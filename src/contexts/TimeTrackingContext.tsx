@@ -562,20 +562,34 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
           const lastUpdatedMs = new Date(data.session.lastUpdated).getTime();
           const isFresh = Date.now() - lastUpdatedMs < STALE_THRESHOLD_MS;
 
-          if (isFresh) {
+          // Case B is only for a session whose event log THIS device holds.
+          // IndexedDB is per device and per origin, so a fresh server session
+          // with no local buffer is being recorded somewhere else — another
+          // machine, or another copy of the app (a dev build on localhost).
+          // Adopting it here recorded nothing: appendEvent no-ops without a
+          // buffer, so the clock restarted at 0 on every reload, Today stayed
+          // empty, Clock Out skipped /stop, and this copy's heartbeats kept the
+          // server doc fresh, so the next reload adopted it again. Never
+          // initBuffer it either: two logs under one sessionId means the first
+          // to commit wins and the real log is refused as `already-committed`.
+          const sid = data.session.sessionId;
+          const buf = isFresh ? await getBuffer(sid) : null;
+
+          if (isFresh && !buf) {
+            // Leave this device clocked out. Clocking in here takes the
+            // startTracking `alreadyActive` path, which reserves the other
+            // session in the ledger (§3b) for its own device to fill in.
+            toast.info('You are clocked in on another device. Clocking in here will end that session.');
+          } else if (isFresh && buf) {
             // Case B: active session within 15 min — transparent resume
-            const sid = data.session.sessionId;
             setSessionId(sid);
 
-            // Reconstruct elapsed from local buffer if available
-            const buf = await getBuffer(sid);
-            if (buf) {
-              const totals = parseBuffer(buf.events);
-              sessionBaseSecondsRef.current = totals.workingSeconds;
-              breakUsedSecondsRef.current = totals.breakSeconds;
-              setBreakUsedSeconds(totals.breakSeconds);
-              setBreakAllowanceSeconds(computeBreakAllowance(totals.workingSeconds));
-            }
+            // Reconstruct elapsed from the local buffer
+            const totals = parseBuffer(buf.events);
+            sessionBaseSecondsRef.current = totals.workingSeconds;
+            breakUsedSecondsRef.current = totals.breakSeconds;
+            setBreakUsedSeconds(totals.breakSeconds);
+            setBreakAllowanceSeconds(computeBreakAllowance(totals.workingSeconds));
 
             const state = data.session.currentState;
             if (state === 'working' || state === 'idle') {
@@ -589,10 +603,12 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
             }
             return; // Done — session resumed
           }
-          // Case C: stale session (> 15 min) — fall through to buffer reconciliation
+          // Case C: stale session (> 15 min), or a fresh one recorded elsewhere —
+          // fall through to buffer reconciliation
         }
 
-        // Case A (no/closed active session) or Case C (stale): don't resume.
+        // Case A (no/closed active session), Case C (stale) or a session held
+        // by another device: don't resume.
         // Reconcile any orphaned local buffer by uploading it. We AWAIT this so
         // the Clock In button stays disabled (isHydrating) until reconciliation
         // finishes — otherwise an impatient click could start a second session
