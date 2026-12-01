@@ -2231,41 +2231,6 @@
       "indexes": []
     },
     {
-      "collectionGroup": "buddyx-team-days",
-      "fieldPath": "totals",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-team-days",
-      "fieldPath": "breakdown",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-team-periods",
-      "fieldPath": "totals",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-team-periods",
-      "fieldPath": "breakdown",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-sync-runs",
-      "fieldPath": "errors",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-sync-runs",
-      "fieldPath": "counts",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-sync-runs",
-      "fieldPath": "scopes",
-      "indexes": []
-    },
-    {
       "collectionGroup": "creator-stats-days",
       "fieldPath": "totalGross",
       "indexes": []
@@ -2351,51 +2316,6 @@
       "indexes": []
     },
     {
-      "collectionGroup": "buddyx-fans",
-      "fieldPath": "spendByMonth",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-fans",
-      "fieldPath": "subscriptions",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-fans",
-      "fieldPath": "acquisition",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-fans",
-      "fieldPath": "name",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-fans",
-      "fieldPath": "salesName",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-fans",
-      "fieldPath": "nameSource",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-fans",
-      "fieldPath": "linkTotalSpent",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-fans",
-      "fieldPath": "isStacker",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-fans",
-      "fieldPath": "updatedAt",
-      "indexes": []
-    },
-    {
       "collectionGroup": "buddyx-links",
       "fieldPath": "series",
       "indexes": []
@@ -2458,26 +2378,6 @@
     {
       "collectionGroup": "buddyx-links",
       "fieldPath": "fansSyncedCount",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-mass-messages",
-      "fieldPath": "price",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-mass-messages",
-      "fieldPath": "previewCount",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-mass-messages",
-      "fieldPath": "unsentBy",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-mass-messages",
-      "fieldPath": "unsentDate",
       "indexes": []
     },
     {
@@ -2601,16 +2501,6 @@
       "indexes": []
     },
     {
-      "collectionGroup": "buddyx-fans",
-      "fieldPath": "displayName",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-fans",
-      "fieldPath": "displayNameSource",
-      "indexes": []
-    },
-    {
       "collectionGroup": "campaign-tracking",
       "fieldPath": "originalTotalAmount",
       "indexes": []
@@ -2618,18 +2508,6 @@
     {
       "collectionGroup": "campaign-tracking",
       "fieldPath": "originalAmountPaid",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-sync-runs",
-      "fieldPath": "expireAt",
-      "ttl": true,
-      "indexes": []
-    },
-    {
-      "collectionGroup": "buddyx-team-periods",
-      "fieldPath": "expireAt",
-      "ttl": true,
       "indexes": []
     },
     {

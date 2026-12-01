@@ -614,8 +614,10 @@ service cloud.firestore {
 
     // 31. BuddyX integration — RETIRED 2026-11-13 (onlymonster-migration.md,
     // Phase 6). Nothing writes these any more; the server still reads a few as
-    // archive (links, the fan registry, hourly activity, subscribers). The
-    // blocks stay until each collection is exported and deleted (§9.3).
+    // archive (models, hourly activity, links, subscribers, stats days). The
+    // unread ones were exported and deleted on 2026-12-01 (meta, sync-runs,
+    // chatters, team-days, team-periods, mass-messages, fans); default deny
+    // covers them. The rest keep their blocks until they are deleted (§9.3).
     //
     // Admin SDK only, every one of them — the same posture as the rest of CA
     // salary, and for the same reason: per-person performance, fan spend and the
@@ -623,22 +625,7 @@ service cloud.firestore {
     // and projected per caller. Chatter Analytics shows an agent an *anonymous*
     // benchmark; a direct read of `buddyx-team-days` would hand them every
     // colleague's figures by name, which is exactly what the API withholds.
-    match /buddyx-meta/{docId} {
-      allow read, write: if false;
-    }
-    match /buddyx-sync-runs/{runId} {
-      allow read, write: if false;
-    }
-    match /buddyx-chatters/{chatterId} {
-      allow read, write: if false;
-    }
     match /buddyx-models/{modelId} {
-      allow read, write: if false;
-    }
-    match /buddyx-team-days/{day} {
-      allow read, write: if false;
-    }
-    match /buddyx-team-periods/{periodId} {
       allow read, write: if false;
     }
     match /buddyx-team-hours/{day} {
@@ -719,9 +706,6 @@ service cloud.firestore {
     match /integrity-state/{uid} {
       allow read, write: if false;
     }
-    match /buddyx-mass-messages/{messageId} {
-      allow read, write: if false;
-    }
     match /creator-stats-days/{docId} {
       allow read, write: if false;
     }
@@ -729,9 +713,6 @@ service cloud.firestore {
       allow read, write: if false;
     }
     match /buddyx-links/{linkId} {
-      allow read, write: if false;
-    }
-    match /buddyx-fans/{fanKey} {
       allow read, write: if false;
     }
     match /buddyx-fan-names/{fanId} {

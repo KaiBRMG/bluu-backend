@@ -543,7 +543,8 @@ The first week live (the gate below) is therefore the period in which to find pr
 - **Done:** steps 1, 2 and 5. The cron, the code (§9.1), the refresh buttons, online time, `never-online` and the `analyticsSource` switch are gone. Compatibility stubs deleted 2026-12-01.
 - **Kept on purpose:** `salesSourceFor` / `ONLYMONSTER_CUTOVER_AT` (they stop OnlyMonster double-paying the frozen `bx-*` rows). The `buddyx-*` rule blocks and index exemptions stay until each collection is deleted, because removing an exemption would *start* indexing the archive.
 - **Accepted consequence of skipping the precondition:** a shift corrected for 1–5 Nov no longer re-credits those sales. Admin reassignment and disputes still move them. `scripts/onlymonster-rollback.js` was deleted, because rollback relied on BuddyX re-pulling.
-- **Left:** step 3 (remove `BUDDYX_API_KEY`, revoke the key); steps 6–7 (export, then delete only on go-ahead, readers first: `creator-stats-days`, `buddyx-links`, `buddyx-subscribers`, `buddyx-models`, `buddyx-team-hours` and the registry are still read as archive).
+- **2026-12-01:** compatibility stubs deleted; the registry moved to `fans`; `buddyx-meta`, `-sync-runs`, `-chatters`, `-team-days`, `-team-periods`, `-mass-messages` and `-fans` exported, verified and deleted (rule blocks and exemptions removed).
+- **Left:** step 3 (remove `BUDDYX_API_KEY`, revoke the key); steps 6–7 for the remaining collections (export, then delete only on go-ahead, readers first: `creator-stats-days`, `buddyx-links`, `buddyx-subscribers`, `buddyx-models`, `buddyx-team-hours` and the registry are still read as archive).
 
 - **Precondition:** the month containing `ONLYMONSTER_CUTOVER_AT` is **finalised for every agent**. Until then the BuddyX sync keeps running on its own side, because the shift-correction re-derivation of `bx-*` rows depends on it.
 - Steps:

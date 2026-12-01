@@ -174,7 +174,7 @@ All three read OnlyMonster's collections and the BuddyX archive (`ofAnalyticsSer
 | Phase 2 sign-off | The backfill completes, and 7 days of the nightly reconciliation are clean or explained. (The analytics already read OnlyMonster.) |
 | Phase 4: switch `salesWriteEnabled` on (the cutover is set, D25) | **Done 2026-11-13** on the user's instruction. |
 | `FAN_REGISTRY` → `fans` | **Done 2026-12-01.** |
-| Phase 6 remainder | **Code removed 2026-11-13** (ahead of the original precondition, on the user's instruction: the team had stopped using BuddyX). Left: remove `BUDDYX_API_KEY` and revoke it; export and delete the archived `buddyx-*` collections only on the user's go-ahead, readers first ([buddyx.md §8](buddyx.md#8-collections-archive)). |
+| Phase 6 remainder | **Code removed 2026-11-13** (ahead of the original precondition, on the user's instruction: the team had stopped using BuddyX). Left: remove `BUDDYX_API_KEY` and revoke it; the unread `buddyx-*` collections were exported and deleted 2026-12-01; `buddyx-fan-names` follows after the registry move has soaked, and the still-read ones stay until their readers move ([buddyx.md §8](buddyx.md#8-collections-archive)). |
 | Phase 7 sending (mass messages, campaigns) | Not built. It needs a separate key and separate approval (§12). |
 
 ## Alerting

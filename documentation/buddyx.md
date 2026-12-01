@@ -145,9 +145,7 @@ All Admin-SDK only (`allow read, write: if false`; the rule blocks stay until ea
 | `buddyx-models` | **Read** (names and folds unmapped `buddyx:{modelId}` history) |
 | `buddyx-team-hours` | **Read** (shift timeline, days ≤ `BUDDYX_LAST_DAY`) |
 | `buddyx-fan-names` | Unread since 2026-12-01: the registry moved to `fans` (copied, hash-verified, delta-copied) |
-| `buddyx-meta` | Unread. `config.salesWriteEnabled` is `false` (2026-11-13) |
-| `buddyx-sync-runs` | Unread; TTL `expireAt` empties it |
-| `buddyx-chatters`, `buddyx-team-days`, `buddyx-team-periods`, `buddyx-mass-messages`, `buddyx-fans` | Unread |
+| `buddyx-meta`, `buddyx-sync-runs`, `buddyx-chatters`, `buddyx-team-days`, `buddyx-team-periods`, `buddyx-mass-messages`, `buddyx-fans` | **Deleted 2026-12-01**: exported and hash-verified first, to `gs://bluu-backend.firebasestorage.app/archive/buddyx/{collection}/2026-12-01.*`, after a verified pay backup (`archive/backups/pre-buddyx-delete-2026-12-01/`). Their rule blocks and index exemptions were removed in the same change. |
 
 **Export, verify, then delete on explicit approval** with `src/scripts/archive-collection.js` (§9.3 of the plan). Do not delete a collection still marked **Read** above without first moving its reader.
 
@@ -156,5 +154,6 @@ All Admin-SDK only (`allow read, write: if false`; the rule blocks stay until ea
 ## 9. Open items
 
 - Remove `BUDDYX_API_KEY` from Vercel (all environments) and revoke it in BuddyX.
-- Export and delete the unread collections (§8) on approval, and the read ones after their readers move: links need an OnlyMonster source.
+- `buddyx-fan-names`: unread since the registry moved to `fans` (2026-12-01); export and delete it once the move has run for a few days.
+- The read collections stay until their readers move: links need an OnlyMonster source; a fan's subscription history needs a per-fan view of `of-subscription-days`. `creator-stats-days`, `buddyx-models` and `buddyx-team-hours` are history with no other source.
 - The terms page still names BuddyX as a processor. Changing the terms means bumping `TERMS_VERSION`, which signs everyone out ([onboarding.md](onboarding.md)), so it waits for the next terms update.
