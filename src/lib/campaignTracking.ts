@@ -221,8 +221,8 @@ export interface Creator {
   /**
    * An account with no real person behind it, there only so its sales import.
    * Present on OnlyFans Analytics, sales, disputes and shift assignment like any
-   * other account; left out of Custom Requests, Campaigns and Content Planning
-   * via `useContentCreators()`. Absent means a real creator.
+   * other account (Campaigns included); left out of Custom Requests and Content
+   * Planning via `useContentCreators()`. Absent means a real creator.
    */
   isAiCreator?: boolean;
 }

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import AppLayout from "@/components/AppLayout";
-import { useContentCreators } from "@/hooks/useCreators";
+import { useCreators } from "@/hooks/useCreators";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
@@ -838,7 +838,8 @@ function CreatorCampaignsTable({ creatorID, creatorName, creators, userNames, is
 
 export default function CACampaignsPage() {
   const { user } = useAuth();
-  const creators = useContentCreators();
+  // useCreators, not useContentCreators: AI creators run campaigns too.
+  const creators = useCreators();
   const { names: userNames } = useUserName();
   const [activeTab, setActiveTab] = useState("overview");
   const [loadedTabs, setLoadedTabs] = useState<Set<string>>(() => new Set(["overview"]));

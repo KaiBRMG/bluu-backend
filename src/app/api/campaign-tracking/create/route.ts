@@ -45,9 +45,8 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
       const fanKey = await resolveFanKeyForLink(profileLink);
       const creatorSnap = await adminDb.collection('creators').doc(creatorID).get();
       if (!creatorSnap.exists) return NextResponse.json({ error: 'Creator not found' }, { status: 404 });
-      if (creatorSnap.get('isAiCreator') === true) {
-        return NextResponse.json({ error: 'AI creators do not take campaigns' }, { status: 400 });
-      }
+      // AI creators ARE allowed here: a campaign is chat-agent-side fan tracking
+      // (no creator fulfils it), unlike a custom request, refused below.
 
       const entryRef = adminDb.collection('campaign-tracking').doc();
       const entryData: Record<string, unknown> = {

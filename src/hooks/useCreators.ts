@@ -183,8 +183,8 @@ let contentCreatorsSource: Creator[] = EMPTY;
 let contentCreators: Creator[] = EMPTY;
 
 /**
- * {@link getCreatorsOnly} without AI creators — the accounts a custom request,
- * campaign or content plan can be raised against. Identity-cached for the same
+ * {@link getCreatorsOnly} without AI creators — the accounts a custom request
+ * or content plan can be raised against. Identity-cached for the same
  * reason as the views above.
  */
 function getContentCreators(): Creator[] {
@@ -234,11 +234,11 @@ export function useCreators(): Creator[] {
 /**
  * Active **real** creators — {@link useCreators} without AI creators.
  *
- * For Custom Requests, Campaigns and Content Planning: an AI creator has no
- * person behind it to fulfil a request or post content, and exists only so its
- * sales import. Everything that is about the account's *sales* — OnlyFans
- * Analytics, the creator combobox on sales/fans/disputes, shift assignment —
- * keeps using the broader views, where AI creators belong.
+ * For Custom Requests and Content Planning: an AI creator has no person behind
+ * it to fulfil a request or post content, and exists only so its sales import.
+ * Everything that is about the account's *sales* or its fans — Campaigns,
+ * OnlyFans Analytics, the creator combobox on sales/fans/disputes, shift
+ * assignment — keeps using the broader views, where AI creators belong.
  */
 export function useContentCreators(): Creator[] {
   const { user } = useAuth();
