@@ -20,11 +20,12 @@
 import { CAMPAIGN_TYPES } from '../campaignTracking';
 import { round2 } from '../salary/salaryEngine';
 
-export type FanNameSource = 'manual' | 'customs' | 'buddyx' | 'infloww';
+export type FanNameSource = 'manual' | 'customs' | 'onlyfans' | 'buddyx' | 'infloww';
 
 export const FAN_NAME_SOURCE_LABEL: Record<FanNameSource, string> = {
   manual: 'Set manually',
   customs: 'From customs',
+  onlyfans: 'From OnlyFans',
   buddyx: 'From BuddyX',
   infloww: 'From Infloww',
 };
@@ -147,9 +148,9 @@ export function pickCustomsName(entries: Array<{ name: string | null | undefined
 export interface FanNameFields {
   manualName?: string | null;
   customsName?: string | null;
-  /** The synced name (BuddyX link list or Infloww), and where it came from. */
+  /** The synced name (OnlyMonster link users, the BuddyX link list or Infloww), and where it came from. */
   name?: string | null;
-  source?: 'buddyx-link' | 'infloww' | string | null;
+  source?: 'onlyfans-link' | 'buddyx-link' | 'infloww' | string | null;
 }
 
 /** Manual → customs → synced → nothing. */
@@ -157,8 +158,25 @@ export function resolveFanName(doc: FanNameFields | null | undefined): { name: s
   if (!doc) return { name: null, source: null };
   if (doc.manualName) return { name: doc.manualName, source: 'manual' };
   if (doc.customsName) return { name: doc.customsName, source: 'customs' };
-  if (doc.name) return { name: doc.name, source: doc.source === 'infloww' ? 'infloww' : 'buddyx' };
+  if (doc.name) return { name: doc.name, source: syncedSourceOf(doc.source) };
   return { name: null, source: null };
+}
+
+/** Where a synced name came from. Anything unrecognised is the (retired) BuddyX link sync's. */
+function syncedSourceOf(source: string | null | undefined): FanNameSource {
+  if (source === 'onlyfans-link') return 'onlyfans';
+  if (source === 'infloww') return 'infloww';
+  return 'buddyx';
+}
+
+/**
+ * The display name OnlyMonster's link users carry, or `null` when it is not a
+ * real name: blank, the fan's own id, or OnlyFans' default `u<digits>`.
+ */
+export function syncedFanName(raw: string | null | undefined, fanId: string): string | null {
+  const name = cleanFanName(raw);
+  if (!name || name === fanId || /^u\d+$/i.test(name)) return null;
+  return name;
 }
 
 /** The name a fan would have without the manual one — what "Revert to automatic" gives. */

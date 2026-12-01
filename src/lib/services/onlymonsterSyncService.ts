@@ -43,6 +43,7 @@ import {
 import { serializeTimestamp } from '../middleware/apiHelpers';
 import { notifications } from '../notificationContent';
 import { clearOpsAlert, sendOpsAlertOnce } from './onlyfansOpsAlerts';
+import { syncLinkUsersStage } from './onlymonsterLinkUsersService';
 import { syncDirectory } from './onlymonsterMappingService';
 import { derivePayStage } from './onlymonsterPayService';
 import {
@@ -166,6 +167,10 @@ async function runStage(stage: OnlyMonsterStage, ctx: LedgerContext): Promise<vo
       return rollupTouched(ctx);
     case 'derive':
       return derivePayStage(ctx);
+    case 'links':
+      // After derive, so a first full-history walk never delays pay. A sale derived blank is
+      // renamed in the same run: the write-through covers every sale of a newly named fan.
+      return syncLinkUsersStage(ctx);
     case 'reconcile':
       return reconcileStage(ctx);
     case 'balances':

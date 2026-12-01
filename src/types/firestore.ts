@@ -2003,9 +2003,9 @@ export interface BuddyxLinkDocument {
 export interface BuddyxFanDocument {
   creatorId: string;
   fanId: string;
-  /** From a BuddyX link's fan list — the freshest name we have. */
+  /** The synced name: OnlyMonster link users (`onlyfans-link`), or historically a BuddyX link's fan list / Infloww. */
   name: string | null;
-  nameSource: 'infloww' | 'buddyx-link' | null;
+  nameSource: 'onlyfans-link' | 'infloww' | 'buddyx-link' | null;
   /** The name on the fan's most recent sale row (Infloww export, or the fan directory at sync time). */
   salesName?: string | null;
   /**
@@ -2039,7 +2039,7 @@ export interface BuddyxFanDocument {
 }
 
 /**
- * `buddyx-fan-names/{fanKey}` — the fan registry. One fan across every
+ * `fans/{fanKey}` — the fan registry (moved from `buddyx-fan-names` 2026-12-01). One fan across every
  * creator, keyed by OnlyFans id, or `h_<handle>` for a fan known only from a
  * custom whose link carries a handle. Server-only (rules deny clients).
  *
@@ -2054,9 +2054,11 @@ export interface FanRegistryDocument {
   handles?: string[];
   /** On an `h_` entry that has been linked: the id it now lives under. */
   mergedInto?: string | null;
-  /** The synced name — a BuddyX link list or the Infloww export. */
+  /** The synced name — OnlyMonster's tracking/trial link users (`onlyfans-link`), or historically a BuddyX link list / the Infloww export. */
   name?: string | null;
-  source?: 'buddyx-link' | 'infloww' | null;
+  source?: 'onlyfans-link' | 'buddyx-link' | 'infloww' | null;
+  /** The fan's OnlyFans username, from OnlyMonster link users. Kept for handle → id suggestions (plan §8). */
+  username?: string | null;
   lastSeenAt?: Timestamp;
   manualName?: string | null;
   manualNameBy?: string | null;

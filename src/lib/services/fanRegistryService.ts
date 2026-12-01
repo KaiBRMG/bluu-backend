@@ -1,9 +1,10 @@
 /**
- * The fan registry — `buddyx-fan-names/{fanKey}` — and the writes that keep a
+ * The fan registry — `fans/{fanKey}` — and the writes that keep a
  * fan's name the same on every surface.
  *
  * Three owners write one document, each its own fields (`FanRegistryDocument`):
- * the BuddyX/Infloww sync owns `name`/`source`, staff own `manualName`, and the
+ * the sync owns `name`/`source` (OnlyMonster link users; historically BuddyX /
+ * Infloww — `applySyncedFanNames`), staff own `manualName`, and the
  * fan's customs own the `customs*` rollup. Resolution is `resolveFanName`.
  *
  * **A name change is written through, not resolved on read.** Sales and the
@@ -30,14 +31,12 @@ import {
 import type { FanRegistryDocument } from '@/types/firestore';
 
 /**
- * The registry collection. **Moving to `fans` (migration plan §8)** is a deploy-time
- * switch of this one line, in this order:
- *   1. `node scripts/migrate-fan-registry.js --copy` then `--verify` (counts + per-doc hashes);
- *   2. change this to `'fans'` and deploy (every reader and writer follows this constant);
- *   3. `node scripts/migrate-fan-registry.js --delta --since <ISO of step 1>` for names written in between;
- *   4. archive `buddyx-fan-names` (`scripts/archive-collection.js`, plan §9.3).
+ * The registry collection. Moved from `buddyx-fan-names` on 2026-12-01 (migration
+ * plan §8: copied and hash-verified, then this switch, then a `--delta` copy of
+ * anything written to the old collection in between). Every reader and writer
+ * follows this constant. The old collection is archive only.
  */
-export const FAN_REGISTRY = 'buddyx-fan-names';
+export const FAN_REGISTRY = 'fans';
 const CUSTOMS = 'campaign-tracking';
 
 const registry = (key: string) => adminDb.collection(FAN_REGISTRY).doc(key);
@@ -237,6 +236,149 @@ export async function linkHandleFan(handleKey: string, fanId: string, actorUid: 
   );
   await writer.close();
   await refreshFanCustoms([fanId]);
+}
+
+// ─── Synced names (OnlyMonster link users) ───────────────────────────
+
+/** One fan's name as an OnlyMonster tracking/trial link user carried it. */
+export interface SyncedFanName {
+  fanId: string;
+  /** Already cleaned by `syncedFanName` — never blank, never a default `u<digits>`. */
+  name: string;
+  username: string | null;
+  /** The record's `collected_at`, epoch ms. The newest sighting wins. */
+  seenAt: number;
+}
+
+const SYNCED_SOURCE = 'onlyfans-link';
+/** Firestore's `in` limit. */
+const IN_CHUNK = 30;
+
+type SyncedFields = NameFields & { username?: string | null; lastSeenAt?: Timestamp | null };
+
+/**
+ * Record the names OnlyMonster's link users carry (the only fan names its API
+ * has, plan §8) as the registry's **synced** name, `source: 'onlyfans-link'`.
+ * A manual or customs name still outranks it (`resolveFanName`).
+ *
+ * Writes only on change, and an older sighting never replaces a newer one, so
+ * a fan seen on two creators' links cannot flip-flop between runs.
+ *
+ * **Unlike the retired BuddyX sync, this writes the name through** — every
+ * fan's rollups (`creator-fans.name`, which the fan picker and Fan Analytics
+ * read) and, where the resolved name moved, their sales' `fanName`. It batches
+ * by `fanId in [30]`, so the cost is the matched rows, not two queries per fan.
+ */
+export async function applySyncedFanNames(entries: SyncedFanName[]): Promise<{ written: number; rollups: number; sales: number }> {
+  const latest = new Map<string, SyncedFanName>();
+  for (const e of entries) {
+    const prev = latest.get(e.fanId);
+    if (!prev || e.seenAt >= prev.seenAt) latest.set(e.fanId, e);
+  }
+  if (latest.size === 0) return { written: 0, rollups: 0, sales: 0 };
+
+  const ids = [...latest.keys()];
+  const prevById = new Map<string, SyncedFields>();
+  for (let i = 0; i < ids.length; i += 300) {
+    const snaps = await adminDb.getAll(...ids.slice(i, i + 300).map(k => registry(k)), {
+      fieldMask: ['fanId', 'handle', 'name', 'source', 'manualName', 'customsName', 'username', 'lastSeenAt'],
+    });
+    for (const snap of snaps) if (snap.exists) prevById.set(snap.id, snap.data() as SyncedFields);
+  }
+
+  // Decide first, write after: the registry entry is the "done" marker (an unchanged name is
+  // skipped next run), so it is written only once the rollups and sales have been updated.
+  const registryWrites: Array<{ fanId: string; e: SyncedFanName; prev: SyncedFields | null }> = [];
+  const nameMoved = new Map<string, string>(); // fanId → new synced name
+  const resolvedMoved = new Map<string, string | null>(); // fanId → new resolved name
+  for (const [fanId, e] of latest) {
+    const prev = prevById.get(fanId) ?? null;
+    const prevSeen = prev?.lastSeenAt?.toMillis?.() ?? 0;
+    if (prev?.source === SYNCED_SOURCE && prevSeen > e.seenAt) continue;
+    const sameName = prev?.name === e.name && prev?.source === SYNCED_SOURCE;
+    if (sameName && (prev?.username ?? null) === e.username) continue;
+    registryWrites.push({ fanId, e, prev });
+    if (sameName) continue;
+    nameMoved.set(fanId, e.name);
+    const before = resolveFanName(prev);
+    const after = resolveFanName({ ...(prev ?? {}), name: e.name, source: SYNCED_SOURCE });
+    if (before.name !== after.name) resolvedMoved.set(fanId, after.name);
+  }
+
+  // ── 1. Write through: rollups and sales ──
+  const through = adminDb.bulkWriter();
+  let rollups = 0;
+  let sales = 0;
+  const moved = [...nameMoved.keys()];
+  for (let i = 0; i < moved.length; i += IN_CHUNK) {
+    const chunk = moved.slice(i, i + IN_CHUNK);
+    const salesChunk = chunk.filter(id => resolvedMoved.has(id));
+    const [fans, saleSnap] = await Promise.all([
+      adminDb.collection('creator-fans').where('fanId', 'in', chunk).select('fanId', 'name', 'nameSource', 'salesName').get(),
+      salesChunk.length
+        ? adminDb.collection('ca-sales').where('fanId', 'in', salesChunk).select('fanId', 'fanName').get()
+        : Promise.resolve(null),
+    ]);
+    for (const doc of fans.docs) {
+      const fanId = doc.get('fanId') as string;
+      const name = nameMoved.get(fanId)!;
+      const update: Record<string, unknown> = {};
+      if (doc.get('name') !== name || doc.get('nameSource') !== SYNCED_SOURCE) Object.assign(update, { name, nameSource: SYNCED_SOURCE });
+      // `salesName` follows the sales' names (see writeNameThrough).
+      if (resolvedMoved.has(fanId) && (doc.get('salesName') ?? null) !== resolvedMoved.get(fanId)) update.salesName = resolvedMoved.get(fanId);
+      if (Object.keys(update).length === 0) continue;
+      through.update(doc.ref, update);
+      rollups += 1;
+    }
+    for (const doc of saleSnap?.docs ?? []) {
+      const name = resolvedMoved.get(doc.get('fanId') as string) ?? '';
+      if ((doc.get('fanName') ?? '') === name) continue;
+      through.update(doc.ref, { fanName: name });
+      sales += 1;
+    }
+  }
+  await through.close();
+
+  // ── 2. Only then the registry ──
+  const writer = adminDb.bulkWriter();
+  for (const { fanId, e, prev } of registryWrites) {
+    writer.set(
+      registry(fanId),
+      {
+        ...identityFields(fanId, prev),
+        name: e.name,
+        source: SYNCED_SOURCE,
+        username: e.username,
+        lastSeenAt: Timestamp.fromMillis(e.seenAt),
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
+  }
+  await writer.close();
+  const written = registryWrites.length;
+  if (written) customsFansCache = null;
+  return { written, rollups, sales };
+}
+
+/**
+ * The name fields a **new** `creator-fans` doc starts with, from the registry,
+ * so a fan named before their first purchase with a creator is not born
+ * nameless (the write-through only updates docs that already exist).
+ */
+export async function rollupNameSeeds(fanIds: string[]): Promise<Map<string, Record<string, string>>> {
+  const out = new Map<string, Record<string, string>>();
+  for (const [fanId, fields] of await readNameFields([...new Set(fanIds.filter(Boolean))])) {
+    const seed: Record<string, string> = {};
+    if (fields.name) Object.assign(seed, { name: fields.name, nameSource: fields.source ?? 'buddyx-link' });
+    const resolved = resolveFanName(fields);
+    if (resolved.name && (resolved.source === 'manual' || resolved.source === 'customs')) {
+      Object.assign(seed, { displayName: resolved.name, displayNameSource: resolved.source });
+    }
+    if (resolved.name) seed.salesName = resolved.name;
+    if (Object.keys(seed).length) out.set(fanId, seed);
+  }
+  return out;
 }
 
 // ─── internals ───────────────────────────────────────────────────────

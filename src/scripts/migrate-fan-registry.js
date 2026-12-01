@@ -63,7 +63,7 @@ async function all(col) {
     const writer = db.bulkWriter();
     for (const [id, d] of src) writer.set(db.collection(TO).doc(id), d.data());
     await writer.close();
-    console.log(`\n  ✓ copied ${src.size} docs ${FROM} → ${TO}. Started at ${new Date().toISOString()} — keep this for --delta.\n`);
+    console.log(`\n  ✓ copied ${src.size} docs ${FROM} → ${TO}. Pass the instant you STARTED --copy (not now) to --delta.\n`);
   } else if (arg('verify')) {
     const [a, b] = await Promise.all([all(FROM), all(TO)]);
     let missing = 0;
@@ -79,17 +79,26 @@ async function all(col) {
   } else if (arg('delta')) {
     const since = Date.parse(opt('since') ?? '');
     if (!Number.isFinite(since)) throw new Error('--delta needs --since <ISO instant of the --copy run>');
-    const src = await all(FROM);
+    const [src, dst] = await Promise.all([all(FROM), all(TO)]);
+    const stamp = d => d.get('updatedAt')?.toMillis?.() ?? d.updateTime?.toMillis?.() ?? 0;
     const writer = db.bulkWriter();
     let n = 0;
+    let newer = 0;
     for (const [id, d] of src) {
-      const at = d.get('updatedAt')?.toMillis?.() ?? d.updateTime?.toMillis?.() ?? 0;
+      const at = stamp(d);
       if (at < since) continue;
+      // After the switch the app writes only to TO; a doc it has touched since is newer than
+      // anything left in FROM, so copying over it would lose that write.
+      const target = dst.get(id);
+      if (target && stamp(target) >= at) {
+        newer += 1;
+        continue;
+      }
       writer.set(db.collection(TO).doc(id), d.data(), { merge: true });
       n += 1;
     }
     await writer.close();
-    console.log(`\n  ✓ delta: ${n} docs updated since ${new Date(since).toISOString()} copied to ${TO}.\n`);
+    console.log(`\n  ✓ delta: ${n} docs updated since ${new Date(since).toISOString()} copied to ${TO}; ${newer} skipped (already newer in ${TO}).\n`);
   } else {
     console.log('Use --copy, --verify or --delta --since <ISO>.');
   }

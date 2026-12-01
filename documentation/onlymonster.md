@@ -49,6 +49,7 @@ API spec: [`OnlyMonsterAPI.md`](../OnlyMonsterAPI.md) (om-api-service v0.77.0). 
 | `metrics` | 2/5 | `/users/metrics` for today + yesterday: team (`chatter-days`) and per account-day (`account-activity-days`). From 2026-11-01 only. |
 | `rollups` | 2/5 | Firestore only. `account-days` for every touched account-day, recomputed from scratch; `creator-fans` for touched months (digest in `creator-fan-months`). |
 | `derive` | 3/4 | Firestore only. The pay derivation (`payPlan.ts`) → `ca-sales-shadow`, or `ca-sales` after the cutover with writes on. |
+| `links` | 8 | `/tracking-link-users` + `/trial-link-users` per mapped account, **incremental** on `collected_from` (watermark per account and kind in `onlymonster-meta/linkUsers`, re-read with a 1 h overlap, saved after each account; the first run walks all history) → the fan registry's synced name (`source: 'onlyfans-link'`), written through to `creator-fans.name` and `ca-sales.fanName` ([fan-base.md](fan-base.md#synced-names--onlymonster-link-users)). The **only** fan names OnlyMonster's API has. Runs **after `derive`**, so a first full-history walk never delays pay; a sale derived blank is renamed in the same run by the write-through. No account starts in the last 60 s of the budget. Counts: `links.named`, `links.rollupsUpdated`, `links.salesUpdated`, `links.unnamed`. [`onlymonsterLinkUsersService.ts`](../src/lib/services/onlymonsterLinkUsersService.ts). |
 | `reconcile` | 2 | 21:01 run only. `/overview-metrics` net + gross per account per open month, Harare bounds → `account-reconciliation`. |
 | `balances` | 7 | 21:01 run only, and only with `ONLYMONSTER_STATEMENTS_KEY`. Read-only payout balances → `account-balances`. |
 
@@ -90,7 +91,7 @@ All Admin SDK only (`allow read, write: if false`, `firestore.rules` §31a).
 
 | Collection | Doc id | Notes |
 |---|---|---|
-| `onlymonster-meta` | `state`, `lock` | `state.stages.{stage}.{lastSuccessAt,lastAttemptAt,lastError}`, `runFailures`, `lastRunOk`. `lock` is the lease. |
+| `onlymonster-meta` | `state`, `lock`, `backfill`, `linkUsers` | `state.stages.{stage}.{lastSuccessAt,lastAttemptAt,lastError}`, `runFailures`, `lastRunOk`. `lock` is the lease. |
 | `onlymonster-sync-runs` | auto | One per run. `expireAt` is a **TTL** field (90 days), declared in `firestore.indexes.json`. `errors`, `warnings`, `counts` and `stages` are index-exempt. |
 | `onlymonster-accounts` | OnlyMonster account id | `OnlyMonsterAccountDocument`. Names and labels are index-exempt. |
 | `onlymonster-members` | OnlyMonster member id | `OnlyMonsterMemberDocument`. `manualUid` stays indexed (the delete cascade queries it). |
@@ -104,7 +105,7 @@ All Admin SDK only (`allow read, write: if false`, `firestore.rules` §31a).
 | `account-reconciliation` | `{creatorId}_{month}` | `om` vs `ledger`, `diff`. |
 | `ca-sales-shadow` | `om-*` | Shadow pay rows; TTL `expireAt` 60 days. |
 | `creator-fans`, `creator-fan-months` | `{creatorId}_{fanId}`, `{creatorId}_{month}` | Fan rollup and its per-month digest. |
-| `fans` | fan key | The registry's new home (empty until the move). |
+| `fans` | fan key | The fan registry (since 2026-12-01). |
 | `account-balances` | creatorId | Read-only payout balances (Phase 7). |
 
 Deploy: `firebase deploy --only firestore:rules,firestore:indexes`.
@@ -149,7 +150,7 @@ All three read OnlyMonster's collections and the BuddyX archive (`ofAnalyticsSer
 |---|---|---|
 | `ONLYMONSTER_CUTOVER_AT` | `salaryConstants.ts` (deploy) | **2026-11-06 01:00 SAST** (D25). BuddyX owns sales at or before it, OnlyMonster after. **No rollback any more**: BuddyX is gone, so nothing would re-pull its side. |
 | `config.salesWriteEnabled` | `PATCH /api/admin/onlymonster/config` (admin claim) | Off → `ca-sales-shadow` only. On (refused while the cutover is unset) → `ca-sales/om-*`. |
-| `FAN_REGISTRY` | `fanRegistryService.ts` (deploy) | `buddyx-fan-names` → `fans`, after `scripts/migrate-fan-registry.js --copy` / `--verify`, then `--delta`. |
+| `FAN_REGISTRY` | `fanRegistryService.ts` (deploy) | **`fans` since 2026-12-01**: moved from `buddyx-fan-names` with `scripts/migrate-fan-registry.js` (`--copy`, `--verify` 13,041/13,041, then `--delta`). |
 
 ## Admin views (CA Admin → Sales)
 
@@ -172,8 +173,8 @@ All three read OnlyMonster's collections and the BuddyX archive (`ofAnalyticsSer
 | Phase 1 gate | Deploy and the key; three clean scheduled runs. |
 | Phase 2 sign-off | The backfill completes, and 7 days of the nightly reconciliation are clean or explained. (The analytics already read OnlyMonster.) |
 | Phase 4: switch `salesWriteEnabled` on (the cutover is set, D25) | **Done 2026-11-13** on the user's instruction. |
-| `FAN_REGISTRY` → `fans` | `scripts/migrate-fan-registry.js` run and verified. |
-| Phase 6 remainder | **Code removed 2026-11-13** (ahead of the original precondition, on the user's instruction: the team had stopped using BuddyX). Left: remove `BUDDYX_API_KEY` and revoke it; delete the compatibility stubs after 2026-11-30; export and delete the archived `buddyx-*` collections only on the user's go-ahead, readers first ([buddyx.md §8](buddyx.md#8-collections-archive)). |
+| `FAN_REGISTRY` → `fans` | **Done 2026-12-01.** |
+| Phase 6 remainder | **Code removed 2026-11-13** (ahead of the original precondition, on the user's instruction: the team had stopped using BuddyX). Left: remove `BUDDYX_API_KEY` and revoke it; export and delete the archived `buddyx-*` collections only on the user's go-ahead, readers first ([buddyx.md §8](buddyx.md#8-collections-archive)). |
 | Phase 7 sending (mass messages, campaigns) | Not built. It needs a separate key and separate approval (§12). |
 
 ## Alerting

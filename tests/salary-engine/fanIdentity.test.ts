@@ -11,6 +11,7 @@ import {
   pickCustomsName,
   profileLinkForKey,
   resolveFanName,
+  syncedFanName,
 } from '@/lib/fans/fanIdentity';
 
 describe('parseProfileLink', () => {
@@ -82,10 +83,25 @@ describe('resolveFanName', () => {
     expect(resolveFanName({ customsName: 'C', name: 'S', source: 'infloww' })).toEqual({ name: 'C', source: 'customs' });
     expect(resolveFanName({ name: 'S', source: 'infloww' })).toEqual({ name: 'S', source: 'infloww' });
     expect(resolveFanName({ name: 'S', source: 'buddyx-link' })).toEqual({ name: 'S', source: 'buddyx' });
+    expect(resolveFanName({ name: 'S', source: 'onlyfans-link' })).toEqual({ name: 'S', source: 'onlyfans' });
+    expect(resolveFanName({ customsName: 'C', name: 'S', source: 'onlyfans-link' })).toEqual({ name: 'C', source: 'customs' });
     expect(resolveFanName({})).toEqual({ name: null, source: null });
   });
   it('reverting drops only the manual name', () => {
     expect(automaticFanName({ manualName: 'M', customsName: 'C' })).toEqual({ name: 'C', source: 'customs' });
+  });
+});
+
+describe('syncedFanName', () => {
+  it('keeps a real display name, tidied', () => {
+    expect(syncedFanName('  Jake   R ', '123')).toBe('Jake R');
+  });
+  it("drops blanks, the fan's own id and OnlyFans' default u<digits>", () => {
+    expect(syncedFanName('', '123')).toBeNull();
+    expect(syncedFanName(null, '123')).toBeNull();
+    expect(syncedFanName('123', '123')).toBeNull();
+    expect(syncedFanName('u598208266', '598208266')).toBeNull();
+    expect(syncedFanName('U42', '7')).toBeNull();
   });
 });
 

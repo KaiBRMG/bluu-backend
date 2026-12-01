@@ -32,16 +32,9 @@ The neutral analytics modules moved to `src/lib/analytics/` and `src/components/
 - **`salesSourceFor` and `ONLYMONSTER_CUTOVER_AT`** (`salaryConstants.ts`). These are what stop OnlyMonster writing a sale the BuddyX rows already hold, which would be **double pay**. They must never be removed.
 - **The serialiser's BuddyX fields:** `buddyxUserId`, `attributedBy` (defaulting to `'buddyx'`), `unmappedChatterId`, `vanishedAfterFinalise`, `removedAt`. `SaleHolderNote` still explains a BuddyX row in BuddyX's terms, because that is what happened to it.
 - **The DELETE guard** in `/api/ca-salary/sales`. Synced rows (BuddyX or OnlyMonster) cannot be deleted, and a deleted BuddyX row would never come back.
-- **Archived collections read as history** (§8): `creator-stats-days` (OnlyFans Analytics before each account's OnlyMonster coverage), `buddyx-links` (OnlyMonster has no link statistics), `buddyx-subscribers` (a fan's subscription history), `buddyx-models` (names and folds unmapped `buddyx:{modelId}` rows), `buddyx-team-hours` (the shift timeline's hourly lane), and `buddyx-fan-names` (the live **fan registry** until the `FAN_REGISTRY` move to `fans`, see [fan-base.md](fan-base.md)). Chatter activity 27 Sep – 31 Oct 2026 was carried into `chatter-days` (D24).
+- **Archived collections read as history** (§8): `creator-stats-days` (OnlyFans Analytics before each account's OnlyMonster coverage), `buddyx-links` (OnlyMonster has no link statistics), `buddyx-subscribers` (a fan's subscription history), `buddyx-models` (names and folds unmapped `buddyx:{modelId}` rows), `buddyx-team-hours` (the shift timeline's hourly lane), and `buddyx-fan-names` (the fan registry until 2026-12-01; it now lives in `fans`, see [fan-base.md](fan-base.md), and this copy is unread). Chatter activity 27 Sep – 31 Oct 2026 was carried into `chatter-days` (D24).
 
-**Compatibility stubs until 2026-11-30 (rule 9c).** Then delete them: weeks-old renderers still call these routes.
-
-| Route | Answers |
-|---|---|
-| `GET /api/buddyx/status` | `{ configured: false, … }`: the old header says "BuddyX not connected" |
-| `POST /api/buddyx/sync` | `410` with a "reload the app" message (the old hook toasts it) |
-| `POST /api/analytics/chatters/pull` | `410`, same |
-| `GET /api/buddyx/creators` | re-exports `GET /api/onlymonster/creators` |
+**Compatibility stubs: deleted 2026-12-01** (they were kept to 2026-11-30 for stale renderers, rule 9c): `GET /api/buddyx/status`, `POST /api/buddyx/sync`, `POST /api/analytics/chatters/pull`, `GET /api/buddyx/creators`. A renderer older than that now gets a 404 there, but `NavigationWatchdog` and `DeploymentRefresher` reload any renderer that old.
 
 ## 2. The cutovers
 
@@ -151,7 +144,7 @@ All Admin-SDK only (`allow read, write: if false`; the rule blocks stay until ea
 | `buddyx-subscribers` | **Read** (a fan's subscription history, `fanId`) |
 | `buddyx-models` | **Read** (names and folds unmapped `buddyx:{modelId}` history) |
 | `buddyx-team-hours` | **Read** (shift timeline, days ≤ `BUDDYX_LAST_DAY`) |
-| `buddyx-fan-names` | **Read and written:** the live fan registry until `FAN_REGISTRY` moves to `fans` |
+| `buddyx-fan-names` | Unread since 2026-12-01: the registry moved to `fans` (copied, hash-verified, delta-copied) |
 | `buddyx-meta` | Unread. `config.salesWriteEnabled` is `false` (2026-11-13) |
 | `buddyx-sync-runs` | Unread; TTL `expireAt` empties it |
 | `buddyx-chatters`, `buddyx-team-days`, `buddyx-team-periods`, `buddyx-mass-messages`, `buddyx-fans` | Unread |
@@ -162,7 +155,6 @@ All Admin-SDK only (`allow read, write: if false`; the rule blocks stay until ea
 
 ## 9. Open items
 
-- Delete the four compatibility stubs (§1) after 2026-11-30.
 - Remove `BUDDYX_API_KEY` from Vercel (all environments) and revoke it in BuddyX.
-- Export and delete the unread collections (§8) on approval, and the read ones after their readers move: links need an OnlyMonster source; the registry needs the `FAN_REGISTRY` move.
+- Export and delete the unread collections (§8) on approval, and the read ones after their readers move: links need an OnlyMonster source.
 - The terms page still names BuddyX as a processor. Changing the terms means bumping `TERMS_VERSION`, which signs everyone out ([onboarding.md](onboarding.md)), so it waits for the next terms update.

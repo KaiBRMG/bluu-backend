@@ -3063,6 +3063,41 @@
       "collectionGroup": "of-chargebacks",
       "fieldPath": "preCutoverSaleId",
       "indexes": []
+    },
+    {
+      "collectionGroup": "buddyx-fan-names",
+      "fieldPath": "source",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "buddyx-fan-names",
+      "fieldPath": "username",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "buddyx-fan-names",
+      "fieldPath": "lastSeenAt",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "fans",
+      "fieldPath": "source",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "fans",
+      "fieldPath": "username",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "fans",
+      "fieldPath": "lastSeenAt",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "onlymonster-meta",
+      "fieldPath": "accounts",
+      "indexes": []
     }
   ]
 }

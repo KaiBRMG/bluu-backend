@@ -349,14 +349,14 @@ Indexed: `(creatorId, occurredAt)` for rollups and chargeback matching, and `(fa
 
 ## 8. Fan base
 
-- **Registry migration:** `buddyx-fan-names` → **`fans`** (same doc ids and fields). Steps:
+- **Registry migration:** `buddyx-fan-names` → **`fans`** (same doc ids and fields) — **done 2026-12-01**. Steps:
   1. Copy with `bulkWriter()`.
   2. Verify count and per-doc hash.
   3. Switch every reader and writer in one deploy (`fanRegistryService`, `fanBaseService`, `fanIdentity` consumers, the sales derivation's `resolvedFanNames`).
   4. Run a final delta copy of anything written between the copy and the switch, keyed on `updatedAt`.
   5. Archive the old collection (§9.3).
   The `source` value `buddyx-link` stays on existing docs as history; new synced names use `onlyfans-link`.
-- **Synced names** come from tracking and trial link users (`fan.name`, `fan.username`). This is the only fan-name source in the OnlyMonster API.
+- **Synced names** come from tracking and trial link users (`fan.name`, `fan.username`). This is the only fan-name source in the OnlyMonster API. **Built 2026-12-01** as the `links` stage (documentation/onlymonster.md). It is incremental on `collected_from` and writes through to rollups and sales. The handle-suggestion feed below is not built yet.
 - **Handle → id linking gets a suggestion feed.** Link users carry `(fan.id, username)`, which can resolve an `h_<handle>` fan from customs to its numeric id. Merging is an identity decision (fan-base.md: `ca-admin` only), so the sync **suggests** links ("h_jake99 is OnlyFans id 123…") on the fan report and the admin confirms. It never auto-merges.
 - Fan Analytics reads `creator-fans` and the registry. Scope rules (an agent sees creators rostered this month; `ca-admin` sees all) are unchanged.
 
@@ -527,7 +527,7 @@ The first week live (the gate below) is therefore the period in which to find pr
 - **Chatter Analytics:** activity reads `chatter-days`, with online time null. BuddyX's 27 Sep – 31 Oct days are carried over (D24, done).
 - **D13 cross-check:** on the admin report.
 - **Fan Analytics:** reads `creator-fans` (every category).
-- **Registry move:** to `fans`, a one-line `FAN_REGISTRY` switch after `scripts/migrate-fan-registry.js`.
+- **Registry move:** to `fans` — **done 2026-12-01** (copy, hash verify 13,041/13,041, switch, delta).
 - **Deferred to Phase 6:** removing the refresh routes and buttons, online time and `never-online`. They serve BuddyX data until BuddyX is gone.
 
 - Chatter Analytics activity on `chatter-days`, the admin cross-check, and the online-time removal (§7).
@@ -540,7 +540,7 @@ The first week live (the gate below) is therefore the period in which to find pr
 
 **Status 2026-11-13: code removed, ahead of the precondition, on the user's instruction** (the team had stopped using BuddyX, and the key was already removed).
 - **The incident that made it urgent:** at 05:01 UTC the BuddyX sync got an empty-but-complete answer and soft-removed all 150 November `bx-*` rows ($13,288). They were restored (only the ids that run removed), and `buddyx-meta/config.salesWriteEnabled` was set to `false` before the next run. The removal itself touched no data (nothing was deployed when it was checked); the real confirmation is to rerun the baseline snapshot after the deploy and after the next OnlyMonster run: 150 rows, $13,288, id hash `e02436496a3e2b24`. See [`documentation/buddyx.md`](documentation/buddyx.md) §3.
-- **Done:** steps 1, 2 and 5. The cron, the code (§9.1), the refresh buttons, online time, `never-online` and the `analyticsSource` switch are gone. Compatibility stubs stay until 2026-11-30.
+- **Done:** steps 1, 2 and 5. The cron, the code (§9.1), the refresh buttons, online time, `never-online` and the `analyticsSource` switch are gone. Compatibility stubs deleted 2026-12-01.
 - **Kept on purpose:** `salesSourceFor` / `ONLYMONSTER_CUTOVER_AT` (they stop OnlyMonster double-paying the frozen `bx-*` rows). The `buddyx-*` rule blocks and index exemptions stay until each collection is deleted, because removing an exemption would *start* indexing the archive.
 - **Accepted consequence of skipping the precondition:** a shift corrected for 1–5 Nov no longer re-credits those sales. Admin reassignment and disputes still move them. `scripts/onlymonster-rollback.js` was deleted, because rollback relied on BuddyX re-pulling.
 - **Left:** step 3 (remove `BUDDYX_API_KEY`, revoke the key); steps 6–7 (export, then delete only on go-ahead, readers first: `creator-stats-days`, `buddyx-links`, `buddyx-subscribers`, `buddyx-models`, `buddyx-team-hours` and the registry are still read as archive).

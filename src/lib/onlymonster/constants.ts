@@ -10,7 +10,7 @@
  * later phase appends its stage here (§4.1 of the migration plan) and nothing
  * else in the orchestrator needs to change.
  */
-export const ONLYMONSTER_STAGES = ['directory', 'transactions', 'subscriptions', 'massMessages', 'metrics', 'rollups', 'derive', 'reconcile', 'balances'] as const;
+export const ONLYMONSTER_STAGES = ['directory', 'transactions', 'subscriptions', 'massMessages', 'metrics', 'rollups', 'derive', 'links', 'reconcile', 'balances'] as const;
 export type OnlyMonsterStage = (typeof ONLYMONSTER_STAGES)[number];
 
 /** The cron schedule, as UTC hours at minute 1 (D10: the BuddyX cadence). */

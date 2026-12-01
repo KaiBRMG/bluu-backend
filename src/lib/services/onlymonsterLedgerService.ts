@@ -39,6 +39,7 @@ import { SALARY_TIMEZONE } from '../salary/salaryConstants';
 import { round2 } from '../salary/salaryEngine';
 import { addDays, addMonths, currentDayKey, dayKeyRange, enumerateDays, monthKeyRange, monthOfDay, toDayKey } from '../salary/salaryDate';
 import { resolvePayrollMonth } from './caSalaryService';
+import { rollupNameSeeds } from './fanRegistryService';
 import type {
   AccountActivityDayDocument,
   AccountDayDocument,
@@ -85,7 +86,7 @@ export class BudgetExceeded extends Error {
   }
 }
 
-function checkBudget(ctx: LedgerContext): void {
+export function checkBudget(ctx: LedgerContext): void {
   if (Date.now() > ctx.deadline) throw new BudgetExceeded();
 }
 
@@ -829,9 +830,12 @@ export async function rollupCreatorFans(ctx: LedgerContext, creatorId: string, a
     const fans = [...changed, ...dropped];
     const docRefs = fans.map(f => adminDb.collection('creator-fans').doc(`${creatorId}_${f}`));
     const docs = await getAllDocs(docRefs);
+    // A fan's first doc with this creator starts with the name the registry already has.
+    const seeds = await rollupNameSeeds(fans.filter((_, i) => !docs[i].exists));
     const writer = adminDb.bulkWriter();
     docs.forEach((snap, i) => {
       const fan = fans[i];
+      const seed = snap.exists ? null : seeds.get(fan);
       const subsByMonth = { ...((snap.get('subsByMonth') ?? {}) as Record<string, FanSubMonth>) };
       const thisSub = subs.get(fan);
       if (thisSub) subsByMonth[month] = thisSub;
@@ -847,8 +851,9 @@ export async function rollupCreatorFans(ctx: LedgerContext, creatorId: string, a
         {
           creatorId,
           fanId: fan,
-          name: snap.get('name') ?? null,
-          nameSource: snap.get('nameSource') ?? null,
+          ...(seed ?? {}),
+          name: snap.get('name') ?? seed?.name ?? null,
+          nameSource: snap.get('nameSource') ?? seed?.nameSource ?? null,
           spendByMonth: { [month]: f ? { tips: f.tips, ppv: f.ppv, subs: f.subs, other: f.other, count: f.count, first: f.first, last: f.last } : FieldValue.delete() },
           spendMonths: [...months].sort(),
           subsByMonth: { [month]: thisSub ?? FieldValue.delete() },
