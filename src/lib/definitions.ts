@@ -126,7 +126,7 @@ export const PAGES: PageDef[] = [
   { pageId: 'admin-creator-management', title: 'Creator Management', teamspaceId: 'creator-portal', href: '/creator-portal/creator-management', icon: 'UserStar', order: 4 },
   // Per-creator OnlyFans performance from OnlyMonster, continuous with the Infloww / BuddyX
   // history. Internal only — not exposed in the Telegram Mini App.
-  { pageId: 'creators-of-analytics', title: 'OnlyFans Analytics', teamspaceId: 'creator-portal', href: '/creator-portal/onlyfans-analytics', icon: 'ChartColumnBig', order: 5 },
+  { pageId: 'creators-of-analytics', title: 'Creator Earnings', teamspaceId: 'creator-portal', href: '/creator-portal/onlyfans-analytics', icon: 'ChartColumnBig', order: 5 },
 
   // Apps
   { pageId: 'time-tracking', title: 'Time Tracking', teamspaceId: 'apps', href: '/applications/time-tracking', icon: 'ClockFading', order: 0 },

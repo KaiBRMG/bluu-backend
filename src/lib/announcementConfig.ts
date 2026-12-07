@@ -1,6 +1,7 @@
 /**
  * In-app announcements — the permanent module behind the card that appears under
- * the top bar when something company-wide needs telling.
+ * the top bar (or, for something compulsory, the centred dialog) when something
+ * company-wide needs telling.
  *
  * **This file is the only thing that decides who sees what.** The card, the
  * dismissal storage and the endpoint are already deployed and inert until an
@@ -35,6 +36,13 @@
  *   than relying on them pressing "×". It is re-evaluated live against the user
  *   snapshot, so the card vanishes the moment the thing happens.
  *
+ * ▸ **`presentation: 'modal'` makes one compulsory.** A centred dialog with no
+ *   exits: no "×", no "remind me later", no Esc or outside click, whatever
+ *   `dismissible` and `secondaryLabel` say. Only `hideWhen` closes it, so never
+ *   arm one without a condition the user can actually satisfy. Only one
+ *   announcement renders at a time, so list it ahead of any optional entry whose
+ *   cohort it overlaps.
+ *
  * ── Adding one ───────────────────────────────────────────────────────────────
  * Append an entry, ship it with `enabled: false`, then arm it in its own commit.
  * Give it an `id` that will never be reused: dismissals are keyed on it, so
@@ -51,7 +59,11 @@ export type AnnouncementAction =
   | { kind: 'route'; href: string };
 
 /** A live precondition that retires the announcement without a dismissal. */
-export type AnnouncementCondition = 'telegram-linked';
+export type AnnouncementCondition =
+  /** Linked, **or** already asked at onboarding — for an optional nudge. */
+  | 'telegram-linked'
+  /** Actually linked. "Skip for now" at onboarding does not count. */
+  | 'telegram-linked-strict';
 
 /**
  * What the card actually renders — and the whole of what crosses the wire.
@@ -73,6 +85,8 @@ export interface ClientAnnouncement {
   dismissible: boolean;
   /** Hide (permanently, without a dismissal) once this is true of the user. */
   hideWhen?: AnnouncementCondition | null;
+  /** Defaults to `'card'`. `'modal'` is the blocking, centred dialog. */
+  presentation?: 'card' | 'modal';
 }
 
 export interface AnnouncementDefinition extends ClientAnnouncement {
@@ -87,6 +101,25 @@ export interface AnnouncementDefinition extends ClientAnnouncement {
 }
 
 export const ANNOUNCEMENTS: AnnouncementDefinition[] = [
+  // Telegram is compulsory for chat agents. Must stay ahead of the optional
+  // entry below, which matches them too.
+  {
+    id: 'telegram-required-ca-2026-12',
+    enabled: true,
+    allUsers: false,
+    uids: [],
+    groups: ['CA'],
+
+    title: 'Link your Telegram to continue',
+    body: 'Bluu Rock uses Telegram for company communication. Link your account so you receive important updates.',
+
+    primaryLabel: 'Link Account',
+    action: { kind: 'telegram-link' },
+    secondaryLabel: null,
+    dismissible: false,
+    presentation: 'modal',
+    hideWhen: 'telegram-linked-strict',
+  },
   {
     id: 'telegram-integration-2026-09',
     // ── Rollout state ────────────────────────────────────────────────────
@@ -141,6 +174,7 @@ export function announcementConditionMet(
   user: AnnouncementAudience | null | undefined,
 ): boolean {
   if (!announcement.hideWhen) return false;
+  if (announcement.hideWhen === 'telegram-linked-strict') return !!user?.telegram?.userId;
   if (announcement.hideWhen === 'telegram-linked') {
     // Also retired by having already been asked at onboarding — the dedicated
     // Link Telegram section there (with its own "Skip for now") is the same

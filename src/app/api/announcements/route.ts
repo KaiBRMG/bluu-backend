@@ -66,6 +66,7 @@ export const GET = withAuth(async (_request: NextRequest, token: DecodedIdToken)
       secondaryLabel: a.secondaryLabel,
       dismissible: a.dismissible,
       hideWhen: a.hideWhen ?? null,
+      presentation: a.presentation ?? 'card',
     }));
 
     return NextResponse.json({ announcements }, { headers: NO_STORE });

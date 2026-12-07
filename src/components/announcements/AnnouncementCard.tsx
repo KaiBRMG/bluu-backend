@@ -15,15 +15,28 @@ import {
 } from '@/lib/announcementConfig';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 /**
- * The persistent announcement card, top-right under the top bar.
+ * The persistent announcement card, top-right under the top bar — or, for a
+ * `presentation: 'modal'` entry, a centred dialog that blocks the app.
  *
  * **A permanent module, not a Telegram feature.** What it says and who sees it
  * lives entirely in [`announcementConfig.ts`](../../lib/announcementConfig.ts);
  * this component only renders the decision, so the next company-wide thing worth
  * telling people is a config entry rather than another one-off component. It
  * renders nothing at all until an entry is armed.
+ *
+ * ── The compulsory variant ───────────────────────────────────────────────────
+ * A modal entry has the primary action and nothing else. It closes only when
+ * `hideWhen` comes true on the live user snapshot, and it shows whether or not
+ * the user is clocked in. The three exits below are the card's.
  *
  * ── The three exits, and why they differ ─────────────────────────────────────
  *
@@ -193,6 +206,41 @@ export default function AnnouncementCard() {
   if (!announcement || isOnboarding) return null;
 
   const isTelegram = announcement.action.kind === 'telegram-link';
+
+  if (announcement.presentation === 'modal') {
+    return (
+      <Dialog open>
+        <DialogContent
+          showCloseButton={false}
+          onEscapeKeyDown={(e) => e.preventDefault()}
+          onInteractOutside={(e) => e.preventDefault()}
+          className="border-white/[0.07] bg-[#171717] sm:max-w-md"
+        >
+          <DialogHeader className="items-center gap-3 text-center sm:text-center">
+            {isTelegram && (
+              <span className="flex size-12 items-center justify-center rounded-xl bg-[#3b82f6]/10 text-[#60a5fa]">
+                <IconBrandTelegram size={26} stroke={1.75} />
+              </span>
+            )}
+            <DialogTitle className="leading-snug">{announcement.title}</DialogTitle>
+            <DialogDescription className="leading-relaxed text-zinc-400">
+              {announcement.body}
+            </DialogDescription>
+          </DialogHeader>
+
+          <Button className="w-full" onClick={handlePrimary} disabled={busy}>
+            {busy && <Loader2 className="size-4 animate-spin" />}
+            {announcement.primaryLabel}
+          </Button>
+          {isTelegram && (
+            <p className="text-center text-xs text-zinc-400">
+              Press Start in Telegram to finish. This message then closes on its own.
+            </p>
+          )}
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   return (
     <div

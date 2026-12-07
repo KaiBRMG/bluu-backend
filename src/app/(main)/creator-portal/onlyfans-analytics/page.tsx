@@ -106,7 +106,7 @@ export default function OnlyFansAnalyticsPage() {
       <div className="max-w-7xl space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">OnlyFans Analytics</h1>
+            <h1 className="text-2xl font-bold tracking-tight">Creator Earnings</h1>
             <p className="mt-1 text-sm text-zinc-400">Each creator&apos;s earnings, subscribers and links — from OnlyMonster, with earlier days from the Infloww and BuddyX history. Gross is what fans paid; net is the creator&apos;s 80% after OnlyFans&apos; 20% — the figure OnlyFans&apos; own statements show.</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
