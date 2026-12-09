@@ -14,11 +14,16 @@ export function DatePicker({
   onChange,
   placeholder = 'Pick a date',
   className,
+  minDate,
+  maxDate,
 }: {
   value: Date | undefined;
   onChange: (date: Date | undefined) => void;
   placeholder?: string;
   className?: string;
+  /** Days outside [minDate, maxDate] are not selectable. */
+  minDate?: Date;
+  maxDate?: Date;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -38,6 +43,7 @@ export function DatePicker({
           mode="single"
           selected={value}
           defaultMonth={value}
+          disabled={[...(minDate ? [{ before: minDate }] : []), ...(maxDate ? [{ after: maxDate }] : [])]}
           onSelect={(date) => {
             onChange(date);
             setOpen(false);

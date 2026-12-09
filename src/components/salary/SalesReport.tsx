@@ -2,6 +2,7 @@
 
 import { usePermissions } from '@/hooks/usePermissions';
 import Link from 'next/link';
+import { format } from 'date-fns';
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Loader2Icon, RotateCcw, Search, Trash2, Undo2 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
@@ -43,7 +44,9 @@ import { getCache, setCache } from '@/lib/queryCache';
 import { formatUsd, pluralise, signedMoneyClass } from '@/lib/salary/salaryFormat';
 import { HintedLabel, SALARY_DAY_HINT, SaleWhen } from './SalaryClock';
 import { SaleHolderNote } from './SaleHolderNote';
-import { formatDayLabel, formatDayLabelWithWeekday, toDayKey } from '@/lib/salary/salaryDate';
+import { currentDayKey, daysInMonth, formatDayLabel, formatDayLabelWithWeekday, toDayKey } from '@/lib/salary/salaryDate';
+import { DatePicker } from '@/components/smm/shared/DatePicker';
+import { dayKeyToDate } from '@/components/analytics/PeriodPicker';
 import { ONLYMONSTER_CUTOVER_AT, SALARY_TZ_OFFSET_MINUTES, SALES_CUTOVER_AT } from '@/lib/salary/salaryConstants';
 import { saleTypeLabel } from '@/lib/salary/saleTypes';
 import { SALE_KIND_COLORS } from '@/lib/analytics/chartColors';
@@ -161,6 +164,22 @@ export function SalesReport({
   const [type, setType] = useState('all');
   const [kind, setKind] = useState<'all' | 'tip' | 'ppv'>('all');
 
+  // The range narrows the month already loaded — it never refetches, and the
+  // pickers are bounded to the month, so a range can't point at rows this view
+  // doesn't hold. It defaults to the 1st → today (a past month: the whole of
+  // it). The override is stamped with its month, so changing the month drops it
+  // without an effect.
+  const monthStart = `${month}-01`;
+  const monthEnd = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
+  const today = currentDayKey();
+  const defaultTo = today < monthStart || today > monthEnd ? monthEnd : today;
+  const [customRange, setCustomRange] = useState<{ month: string; from?: string; to?: string } | null>(null);
+  const activeRange = customRange?.month === month ? customRange : null;
+  const rangeFrom = activeRange?.from ?? monthStart;
+  const rangeTo = activeRange?.to ?? defaultTo;
+  const rangeChanged = rangeFrom !== monthStart || rangeTo !== defaultTo;
+  const pickDay = (date: Date | undefined) => (date ? format(date, 'yyyy-MM-dd') : undefined);
+
   // The whole month is fetched once and the day is a filter on it, so picking
   // a bar costs nothing and the breakdown above the ledger stays the month's.
   const load = useCallback(async (force = false) => {
@@ -227,6 +246,7 @@ export function SalesReport({
     const needle = deferredQuery.trim().toLowerCase();
     return data.sales.filter(sale => {
       if (day && sale.day !== day) return false;
+      if (sale.day < rangeFrom || sale.day > rangeTo) return false;
       if (creator !== 'all' && (sale.creatorId ?? `name:${sale.creatorName}`) !== creator) return false;
       if (type !== 'all' && sale.type !== type) return false;
       if (kind !== 'all' && sale.kind !== kind) return false;
@@ -237,9 +257,9 @@ export function SalesReport({
         sale.creatorName.toLowerCase().includes(needle)
       );
     });
-  }, [data, deferredQuery, creator, type, kind, day]);
+  }, [data, deferredQuery, creator, type, kind, day, rangeFrom, rangeTo]);
 
-  const filtersActive = deferredQuery.trim() !== '' || creator !== 'all' || type !== 'all' || kind !== 'all';
+  const filtersActive = deferredQuery.trim() !== '' || creator !== 'all' || type !== 'all' || kind !== 'all' || rangeChanged;
   const filteredGross = filtered.reduce((sum, sale) => sum + (sale.duringLeave ? 0 : sale.signedGross), 0);
   const visible = showAllRows ? filtered : filtered.slice(0, INITIAL_ROWS);
   const hiddenRows = filtered.length - visible.length;
@@ -248,6 +268,7 @@ export function SalesReport({
     setCreator('all');
     setType('all');
     setKind('all');
+    setCustomRange(null);
   };
 
   if (loading && !data) {
@@ -444,6 +465,26 @@ export function SalesReport({
                 ))}
               </SelectContent>
             </Select>
+
+            <div className="flex items-center gap-1.5">
+              <DatePicker
+                value={dayKeyToDate(rangeFrom)}
+                onChange={d => setCustomRange({ month, from: pickDay(d), to: activeRange?.to })}
+                minDate={dayKeyToDate(monthStart)}
+                maxDate={dayKeyToDate(rangeTo)}
+                placeholder="Start date"
+                className="h-8 w-44 text-sm"
+              />
+              <span className="text-sm text-zinc-500" aria-hidden>–</span>
+              <DatePicker
+                value={dayKeyToDate(rangeTo)}
+                onChange={d => setCustomRange({ month, from: activeRange?.from, to: pickDay(d) })}
+                minDate={dayKeyToDate(rangeFrom)}
+                maxDate={dayKeyToDate(monthEnd)}
+                placeholder="End date"
+                className="h-8 w-44 text-sm"
+              />
+            </div>
 
             <ToggleGroup type="single" variant="outline" size="sm" value={kind} onValueChange={v => v && setKind(v as typeof kind)} aria-label="Kind">
               <ToggleGroupItem value="all" className={SEGMENT}>All</ToggleGroupItem>
