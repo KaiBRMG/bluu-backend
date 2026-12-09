@@ -1,6 +1,7 @@
 'use client';
 
 import { usePermissions } from '@/hooks/usePermissions';
+import Link from 'next/link';
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Loader2Icon, RotateCcw, Search, Trash2, Undo2 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
@@ -11,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   AlertDialog,
@@ -35,6 +37,7 @@ import {
   LegendSwatch,
   LEDGER_PPV_ATTRIBUTION,
   LEDGER_TIPS_ATTRIBUTION,
+  SEGMENT,
 } from '@/components/analytics/analyticsUi';
 import { getCache, setCache } from '@/lib/queryCache';
 import { formatUsd, pluralise, signedMoneyClass } from '@/lib/salary/salaryFormat';
@@ -156,6 +159,7 @@ export function SalesReport({
   const [query, setQuery] = useState('');
   const [creator, setCreator] = useState('all');
   const [type, setType] = useState('all');
+  const [kind, setKind] = useState<'all' | 'tip' | 'ppv'>('all');
 
   // The whole month is fetched once and the day is a filter on it, so picking
   // a bar costs nothing and the breakdown above the ledger stays the month's.
@@ -225,6 +229,7 @@ export function SalesReport({
       if (day && sale.day !== day) return false;
       if (creator !== 'all' && (sale.creatorId ?? `name:${sale.creatorName}`) !== creator) return false;
       if (type !== 'all' && sale.type !== type) return false;
+      if (kind !== 'all' && sale.kind !== kind) return false;
       if (!needle) return true;
       return (
         sale.fanName.toLowerCase().includes(needle) ||
@@ -232,9 +237,9 @@ export function SalesReport({
         sale.creatorName.toLowerCase().includes(needle)
       );
     });
-  }, [data, deferredQuery, creator, type, day]);
+  }, [data, deferredQuery, creator, type, kind, day]);
 
-  const filtersActive = deferredQuery.trim() !== '' || creator !== 'all' || type !== 'all';
+  const filtersActive = deferredQuery.trim() !== '' || creator !== 'all' || type !== 'all' || kind !== 'all';
   const filteredGross = filtered.reduce((sum, sale) => sum + (sale.duringLeave ? 0 : sale.signedGross), 0);
   const visible = showAllRows ? filtered : filtered.slice(0, INITIAL_ROWS);
   const hiddenRows = filtered.length - visible.length;
@@ -242,6 +247,7 @@ export function SalesReport({
     setQuery('');
     setCreator('all');
     setType('all');
+    setKind('all');
   };
 
   if (loading && !data) {
@@ -270,6 +276,7 @@ export function SalesReport({
 
   if (!data) return null;
 
+  const ownView = !userId || userId === user?.uid;
   const daySales = day ? data.sales.filter(s => s.day === day) : data.sales;
   const creatorLabel = (row: { creatorId: string | null; name: string }) =>
     row.creatorId ? <CreatorChip creatorId={row.creatorId} name={row.name || undefined} size="xs" /> : <span>{row.name || '—'}</span>;
@@ -391,6 +398,22 @@ export function SalesReport({
 
       {day && <DayBanner day={day} onClear={onClearDay} />}
 
+      {/* The dispute window lives on the dashboard, not here. Only the agent's own
+          report says so: an admin reading someone else's has nothing to dispute. */}
+      {ownView && (
+        <p className="text-sm text-zinc-400">
+          If you are missing sales,{' '}
+          <Link
+            href="/ca-portal/dashboard"
+            prefetch={false}
+            className="rounded-sm text-foreground underline underline-offset-2 transition-colors duration-[120ms] hover:text-white focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            dispute
+          </Link>{' '}
+          them.
+        </p>
+      )}
+
       {data.sales.length === 0 ? (
         <p className="text-sm text-zinc-400">No sales recorded for this month yet.</p>
       ) : (
@@ -421,6 +444,12 @@ export function SalesReport({
                 ))}
               </SelectContent>
             </Select>
+
+            <ToggleGroup type="single" variant="outline" size="sm" value={kind} onValueChange={v => v && setKind(v as typeof kind)} aria-label="Kind">
+              <ToggleGroupItem value="all" className={SEGMENT}>All</ToggleGroupItem>
+              <ToggleGroupItem value="tip" className={SEGMENT}>Tips</ToggleGroupItem>
+              <ToggleGroupItem value="ppv" className={SEGMENT}>PPV</ToggleGroupItem>
+            </ToggleGroup>
 
             <Select value={type} onValueChange={setType}>
               <SelectTrigger size="sm" className="w-40">
