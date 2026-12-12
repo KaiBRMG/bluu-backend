@@ -7,7 +7,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { SURFACE } from '@/lib/surfaces';
-import type { AnalyticsData } from '@/hooks/useAnalyticsData';
+import type { AnalyticsData, AnalyticsUserRow } from '@/hooks/useAnalyticsData';
+import type { OverviewPerson } from '@/lib/shiftOverview';
 import {
   STATUS_ABSENT,
   STATUS_LATE,
@@ -139,20 +140,39 @@ export function WeekSummary({
   );
 }
 
+/** A person with no rollup in the window: all zeros, no punctuality or activity to speak of. */
+function emptyRow(p: OverviewPerson): AnalyticsUserRow {
+  return {
+    userId: p.uid, displayName: p.displayName, photoURL: p.photoURL,
+    workingSeconds: 0, idleSeconds: 0, breakSeconds: 0, activityMean: null,
+    focusRatio: null, fragmentationRatio: null, daysWorked: 0, noBreakDays: 0,
+    longestFocusBlockSeconds: 0, maxConsecutiveDays: 0, punctuality: null,
+    lateCount: 0, absentCount: 0,
+  };
+}
+
 export function TeamWeek({
   data,
+  people,
   loading,
   onOpen,
 }: {
   data: AnalyticsData | null;
+  /** The whole time-tracking roster — a person with no hours still gets a row. */
+  people: OverviewPerson[];
   loading: boolean;
   onOpen: (uid: string) => void;
 }) {
-  // A–Z: a known name is found by position (DESIGN.md — sort for retrieval).
-  const rows = useMemo(
-    () => [...(data?.byUser ?? [])].sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' })),
-    [data],
-  );
+  // Roster first, so someone who tracked nothing is listed (as zeros) rather than missing;
+  // then anyone with data who is not on the roster. A–Z: a known name is found by
+  // position (DESIGN.md — sort for retrieval).
+  const rows = useMemo(() => {
+    const stats = new Map((data?.byUser ?? []).map(u => [u.userId, u]));
+    const all: AnalyticsUserRow[] = people.map(p => stats.get(p.uid) ?? emptyRow(p));
+    const listed = new Set(people.map(p => p.uid));
+    for (const u of data?.byUser ?? []) if (!listed.has(u.userId)) all.push(u);
+    return all.sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' }));
+  }, [data, people]);
 
   return (
     <section aria-labelledby="team-title" className={`rounded-xl ${SURFACE}`}>
@@ -166,7 +186,7 @@ export function TeamWeek({
           {[0, 1, 2, 3, 4].map(i => <Skeleton key={i} className="h-9 w-full rounded-md" />)}
         </div>
       ) : rows.length === 0 ? (
-        <p className="px-4 pb-5 text-sm text-zinc-400">No one tracked time in the last 7 days.</p>
+        <p className="px-4 pb-5 text-sm text-zinc-400">No people to show.</p>
       ) : (
         <Table>
           <TableHeader>

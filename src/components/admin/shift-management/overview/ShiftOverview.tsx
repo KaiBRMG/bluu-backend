@@ -169,7 +169,8 @@ export default function ShiftOverview({ activeSessions, liveLoading, onOpenPerso
 
       <TeamWeek
         data={week.data}
-        loading={week.loading && !week.data}
+        people={data?.people ?? []}
+        loading={(week.loading && !week.data) || (loading && !data)}
         onOpen={uid => onOpenPerson(uid, 'analytics')}
       />
     </div>

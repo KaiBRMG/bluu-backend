@@ -3,8 +3,7 @@
  * and the pure derivation of the "Needs attention" queue from it.
  *
  * The queue is assembled from two sources on purpose:
- *   - the route's SETTLED facts (shift occurrences + attendance, closed sessions,
- *     yesterday's ledger) — read once per page view, batched server-side;
+ *   - the route's SETTLED facts (shift occurrences + attendance, closed sessions) — read once per page view, batched server-side;
  *   - the LIVE `active_sessions` snapshot the page already subscribes to.
  * Anything that changes by the minute (idle, break length, a silent app, "not in
  * yet") is derived here from the live snapshot plus a minute clock, so the page
@@ -56,8 +55,7 @@ export interface OverviewSession {
 }
 
 export type SettledFlag =
-  | { kind: 'missed-clock-out'; userId: string; sessionId: string; start: number; end: number }
-  | { kind: 'no-break'; userId: string; date: string; workingSeconds: number };
+  | { kind: 'missed-clock-out'; userId: string; sessionId: string; start: number; end: number };
 
 export interface ShiftOverviewResponse {
   generatedAt: number;
@@ -108,8 +106,7 @@ export type AttentionKind =
   | 'overrun'
   | 'missed-shift'
   | 'late'
-  | 'missed-clock-out'
-  | 'no-break';
+  | 'missed-clock-out';
 
 /** `now` waits on someone this minute; `earlier` is a record to review. */
 export type AttentionTier = 'now' | 'earlier';
@@ -284,22 +281,13 @@ export function deriveAttention(
   // ── Settled ─────────────────────────────────────────────────────
   for (const f of data.flags) {
     if (!known.has(f.userId)) continue;
-    if (f.kind === 'missed-clock-out') {
-      const day = toLocalDateStr(f.start, tz);
-      items.push({
-        id: `missed-clock-out:${f.sessionId}`, kind: 'missed-clock-out', tier: 'earlier', tone: 'orange',
-        userId: f.userId, title: "Didn't clock out",
-        detail: `Session from ${formatClock(f.start, tz)} was closed by the system at ${formatClock(f.end, tz)} · check the hours`,
-        at: f.end, target: 'timeline', date: day,
-      });
-    } else {
-      items.push({
-        id: `no-break:${f.userId}:${f.date}`, kind: 'no-break', tier: 'earlier', tone: 'yellow',
-        userId: f.userId, title: 'Worked without a break',
-        detail: `Yesterday · ${formatSpan(f.workingSeconds * 1000)} worked, no break taken`,
-        at: data.todayBounds.start - 1, target: 'timeline', date: f.date,
-      });
-    }
+    const day = toLocalDateStr(f.start, tz);
+    items.push({
+      id: `missed-clock-out:${f.sessionId}`, kind: 'missed-clock-out', tier: 'earlier', tone: 'orange',
+      userId: f.userId, title: "Didn't clock out",
+      detail: `Session from ${formatClock(f.start, tz)} was closed by the system at ${formatClock(f.end, tz)} · check the hours`,
+      at: f.end, target: 'timeline', date: day,
+    });
   }
 
   const tierRank: Record<AttentionTier, number> = { now: 0, earlier: 1 };

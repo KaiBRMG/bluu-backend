@@ -153,8 +153,6 @@ export const GET = withAuth(async (_request: NextRequest, token: DecodedIdToken)
 
     for (const uid of ids) {
       const ledger = ledgerByUser.get(uid) ?? [];
-      let yWorking = 0;
-      let yBreak = 0;
 
       for (const s of ledger) {
         // Per-person guard: one malformed doc must not 500 the roster (time-tracking.md trap 9).
@@ -178,18 +176,9 @@ export const GET = withAuth(async (_request: NextRequest, token: DecodedIdToken)
           if (s.status === 'interrupted' && start >= windowStart) {
             flags.push({ kind: 'missed-clock-out', userId: uid, sessionId: s.sessionId, start, end });
           }
-
-          if (start >= yesterdayBounds.start && start < yesterdayBounds.end && !s.isManual) {
-            yWorking += s.workingSeconds ?? 0;
-            yBreak += s.breakSeconds ?? 0;
-          }
         } catch (err) {
           console.error('[shift-management/overview] skipped session', s?.sessionId, err);
         }
-      }
-
-      if (yWorking >= 4 * 3600 && yBreak === 0) {
-        flags.push({ kind: 'no-break', userId: uid, date: yesterday, workingSeconds: yWorking });
       }
 
     }
