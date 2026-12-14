@@ -5,8 +5,15 @@
 import {
   automaticFanName,
   customMoney,
+  fanKeyForAccount,
   fanKeyOf,
+  fanKeyPlatform,
+  fanPlatformOf,
+  handleOfKey,
+  isHandleKey,
   isValidFanKey,
+  onlyFansIdOf,
+  parseFanLink,
   parseProfileLink,
   pickCustomsName,
   profileLinkForKey,
@@ -53,6 +60,88 @@ describe('fan keys', () => {
     expect(isValidFanKey('../etc')).toBe(false);
     expect(profileLinkForKey('598208266')).toBe('https://onlyfans.com/u598208266');
     expect(profileLinkForKey('h_someone')).toBe('https://onlyfans.com/someone');
+  });
+});
+
+describe('parseFanLink — platforms', () => {
+  it('reads OnlyFans links exactly as parseProfileLink does, keyed as before', () => {
+    expect(parseFanLink('https://onlyfans.com/u598208266?rec=1')).toEqual({ platform: 'onlyfans', key: '598208266', fanId: '598208266', handle: null });
+    expect(parseFanLink('onlyfans.com/SomeHandle')).toEqual({ platform: 'onlyfans', key: 'h_somehandle', fanId: null, handle: 'somehandle' });
+    expect(parseFanLink('598208266')).toEqual({ platform: 'onlyfans', key: '598208266', fanId: '598208266', handle: null });
+  });
+  it('reads Fansly links (both hosts) as fansly_<username>', () => {
+    expect(parseFanLink('https://fansly.com/SomeOne')).toEqual({ platform: 'fansly', key: 'fansly_someone', fanId: null, handle: 'someone' });
+    expect(parseFanLink('fansly.com/someone/posts')?.key).toBe('fansly_someone');
+    expect(parseFanLink('https://fans.ly/someone')?.key).toBe('fansly_someone');
+    expect(parseFanLink('www.fansly.com/someone')?.key).toBe('fansly_someone');
+  });
+  it('reads JustFor.Fans links as jff_<username>', () => {
+    expect(parseFanLink('https://justfor.fans/SomeOne')).toEqual({ platform: 'justforfans', key: 'jff_someone', fanId: null, handle: 'someone' });
+  });
+  it('lets a URL name its own platform, whatever bareAs says', () => {
+    expect(parseFanLink('https://onlyfans.com/u598208266', 'fansly')?.platform).toBe('onlyfans');
+    expect(parseFanLink('https://fansly.com/someone', 'onlyfans')?.platform).toBe('fansly');
+  });
+  it('reads bare values on bareAs: a number is never a Fansly fan, a bare word never a username', () => {
+    expect(parseFanLink('@someone', 'fansly')?.key).toBe('fansly_someone');
+    expect(parseFanLink('@someone', 'justforfans')?.key).toBe('jff_someone');
+    expect(parseFanLink('598208266', 'fansly')).toBeNull();
+    expect(parseFanLink('someone', 'fansly')).toBeNull();
+    expect(parseFanLink('John Smith', 'fansly')).toBeNull();
+  });
+  it('refuses app pages, unknown hosts and junk', () => {
+    expect(parseFanLink('https://fansly.com/')).toBeNull();
+    expect(parseFanLink('https://fansly.com/messages')).toBeNull();
+    expect(parseFanLink('https://of.com/')).toBeNull();
+    expect(parseFanLink('test.com')).toBeNull();
+    expect(parseFanLink('')).toBeNull();
+  });
+});
+
+describe('platform fan keys', () => {
+  it('never collides with OnlyFans keys', () => {
+    expect(fanKeyPlatform('598208266')).toBe('onlyfans');
+    expect(fanKeyPlatform('h_someone')).toBe('onlyfans');
+    expect(fanKeyPlatform('fansly_someone')).toBe('fansly');
+    expect(fanKeyPlatform('jff_someone')).toBe('justforfans');
+    expect(isHandleKey('fansly_someone')).toBe(false);
+    expect(onlyFansIdOf('fansly_someone')).toBeNull();
+    expect(onlyFansIdOf('h_someone')).toBeNull();
+    expect(onlyFansIdOf('598208266')).toBe('598208266');
+  });
+  it('validates, extracts handles and builds links per platform', () => {
+    expect(isValidFanKey('fansly_someone')).toBe(true);
+    expect(isValidFanKey('jff_someone')).toBe(true);
+    expect(isValidFanKey('fansly_')).toBe(false);
+    expect(isValidFanKey('fansly_../x')).toBe(false);
+    expect(handleOfKey('fansly_someone')).toBe('someone');
+    expect(handleOfKey('h_someone')).toBe('someone');
+    expect(handleOfKey('598208266')).toBeNull();
+    expect(profileLinkForKey('fansly_someone')).toBe('https://fansly.com/someone');
+    expect(profileLinkForKey('jff_someone')).toBe('https://justfor.fans/someone');
+  });
+  it('round-trips a canonical link back to its key', () => {
+    for (const key of ['598208266', 'h_someone', 'fansly_someone', 'jff_someone']) {
+      expect(parseFanLink(profileLinkForKey(key))?.key).toBe(key);
+    }
+  });
+});
+
+describe('fanKeyForAccount', () => {
+  it('keys a link on its own account platform', () => {
+    expect(fanKeyForAccount('fansly.com/someone', 'fansly')).toEqual({ key: 'fansly_someone' });
+    expect(fanKeyForAccount('onlyfans.com/u598208266', 'onlyfans')).toEqual({ key: '598208266' });
+    expect(fanKeyForAccount('onlyfans.com/u598208266', undefined)).toEqual({ key: '598208266' });
+  });
+  it('refuses a link from another platform than the account', () => {
+    expect(fanKeyForAccount('onlyfans.com/u598208266', 'fansly')).toEqual({ mismatch: 'onlyfans' });
+    expect(fanKeyForAccount('fansly.com/someone', 'onlyfans')).toEqual({ mismatch: 'fansly' });
+  });
+  it('gives no fan for an unrecognised link or an account on "other"', () => {
+    expect(fanKeyForAccount('whatever', 'fansly')).toEqual({ key: null });
+    expect(fanKeyForAccount('onlyfans.com/u598208266', 'other')).toEqual({ key: null });
+    expect(fanPlatformOf('other')).toBeNull();
+    expect(fanPlatformOf(undefined)).toBe('onlyfans');
   });
 });
 

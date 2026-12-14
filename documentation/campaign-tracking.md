@@ -19,9 +19,21 @@
 ## Firestore
 
 - `campaign-tracking/{id}` — **both** custom requests and campaigns.
-- `fanKey` — the fan this entry belongs to, **derived on the server from `profileLink`** at create and on any edit of the link (`resolveFanKeyForLink`); `null` for a non-OnlyFans link. Every create/edit/delete that touches the fan, the name, the amounts or the status recomputes the fan's registry entry. See [fan-base.md](fan-base.md).
+- `fanKey` — the fan this entry belongs to, **derived on the server from `profileLink`, on the entry's account platform**, at create and on any edit of the link (`resolveFanKeyForLink`). `null` for an empty/unrecognised link or an account on `other`. Every create/edit/delete that touches the fan, the name, the amounts or the status recomputes the fan's registry entry. See [fan-base.md](fan-base.md).
+- `accountId` / `accountPlatform` — **which of the creator's accounts the entry is for** (see below). Index-exempt. Absent on entries created before 2026-12-14 (and from renderers older than that, rule 9c) — those are the parent's.
 - `originalTotalAmount` (custom requests) / `originalAmountPaid` (campaigns) — stamped by `PATCH` when an entry is archived, cleared on unarchive. Archiving rewrites the money (below); these keep what was given up, so the fan report can count **abandoned** customs.
 - **The create wizards pick the fan from the fan base** (`components/fans/FanPicker.tsx`) and cannot continue without a fan name — see [fan-base.md](fan-base.md#the-wizard-rule--every-new-fan-gets-a-name).
+
+## Accounts: the entry is the creator's, the fan is the account's
+
+A creator can run several accounts on different platforms (Cole on OnlyFans, Cole (Fansly), Cole (JFF) — sub-accounts, [ca-salary.md](ca-salary.md#sub-accounts-are-peers-and-cost-the-engine-nothing)). Some creators' only account is not on OnlyFans (Leo, on Fansly). A custom is fulfilled by the creator whatever the account, but the fan lives on one platform and pastes that platform's link.
+
+- **`creatorID` is always the parent creator.** Never a sub-account id: the CR counter (`creators.lastCRID`), the AI-creator refusal, the creator's own Mini App view, every per-creator table and the OFAM notification all key on it, and a sub-account is not a `creators` doc.
+- **`accountId`** is the creator's own id or one of its live sub-accounts; **`accountPlatform`** is that account's `platform`, read by the server (`resolveCustomAccount` in `creatorAccountService.ts`), never taken from the client.
+- **The wizard step** ([`CustomAccountField`](../src/components/fans/CustomAccountField.tsx), in all three wizards): after the creator, if it has sub-accounts the **Account** must be chosen (the creator's own included; no default). With none, nothing is shown and the fan step is ready for the creator's own platform at once. The fan step then searches and accepts only that platform's fans and links.
+- **A link to another platform is refused** — `400` from create and from `PATCH` (an OnlyFans link on Cole (Fansly) would file the fan under the wrong identity). The wizard says so before Next. A legacy entry (no `accountId`) keys its link by its own host, as before.
+- An agent rostered only on a sub-account sees that account's customs in the fan base: the registry's `customsCreatorIds` holds the account id as well as the creator's.
+- **The creator sees the platform** in the Mini App: a greyscale chip (OnlyFans / Fansly / JustFor.Fans) on each custom's row and in its detail dialog — from `accountPlatform`, or the profile link's host on a legacy entry (`customPlatformLabel`, `app/creator/lib/agenda.ts`). The staff request tables do not show it yet.
 
 ---
 

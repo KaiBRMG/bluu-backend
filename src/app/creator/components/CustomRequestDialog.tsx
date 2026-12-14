@@ -3,12 +3,13 @@
 import { CheckCircle2, ExternalLink, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatAmount, TYPE_LABELS } from "@/lib/campaignTracking";
-import { countdownLabel, type AgendaItem } from "../lib/agenda";
+import { countdownLabel, customPlatformLabel, type AgendaItem } from "../lib/agenda";
 import {
   ACCENT_BTN,
   COLOR,
   COMPLETE_BTN,
   FOCUS_RING,
+  PLATFORM_CHIP,
   PRIORITY_CHIP,
   TYPE_META,
   URGENCY,
@@ -53,6 +54,7 @@ export function CustomRequestDialog({
   const showUpload = entry.type === "CR" && !!driveLink;
   const urgencyHex = URGENCY[item.urgency].hex;
   const isLate = item.urgency === "late";
+  const platformLabel = customPlatformLabel(entry);
 
   return (
     <CreatorDialog
@@ -69,6 +71,11 @@ export function CustomRequestDialog({
           <span className="text-sm" style={{ color: COLOR.ink2 }}>
             {meta?.label ?? TYPE_LABELS[entry.type]}
           </span>
+          {platformLabel && (
+            <span className={`rounded px-1.5 py-0.5 text-[10px] leading-4 ${PLATFORM_CHIP}`}>
+              {platformLabel}
+            </span>
+          )}
           {entry.priority && (
             <span
               className={`ml-auto rounded px-1.5 py-0.5 text-[10px] leading-4 ${PRIORITY_CHIP[entry.priority]}`}

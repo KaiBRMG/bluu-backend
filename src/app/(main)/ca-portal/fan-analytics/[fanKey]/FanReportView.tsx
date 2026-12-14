@@ -23,7 +23,7 @@ import { SALES_CUTOVER_AT } from '@/lib/salary/salaryConstants';
 import { daysAgo } from '@/lib/analytics/analyticsFormat';
 import { SALE_KIND_COLORS } from '@/lib/analytics/chartColors';
 import { STATUS_COLORS, TYPE_LABELS, type CRStatus } from '@/lib/campaignTracking';
-import { FAN_NAME_MAX, FAN_NAME_SOURCE_LABEL, cleanFanName } from '@/lib/fans/fanIdentity';
+import { FAN_NAME_MAX, FAN_NAME_SOURCE_LABEL, FAN_PLATFORM_LABEL, cleanFanName } from '@/lib/fans/fanIdentity';
 import { formatMonthLabelShort } from '@/lib/salary/salaryDate';
 import type { FanCustomItem, FanReport } from '@/lib/analytics/analyticsTypes';
 
@@ -121,14 +121,15 @@ function ReportBody({ report, onChanged }: { report: FanReport; onChanged: () =>
     <>
       <FanHeader report={report} creators={creators} onChanged={onChanged} />
 
-      {report.handle && !report.fanId && <UnmatchedNotice report={report} onLinked={onChanged} />}
+      {/* Only an OnlyFans handle can be matched to an id; another platform's fan has no sales here at all. */}
+      {report.platform === 'onlyfans' && report.handle && !report.fanId && <UnmatchedNotice report={report} onLinked={onChanged} />}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <KpiTile
           label="Lifetime spend"
           basis="gross"
           value={formatUsd(report.spend.lifetime)}
-          meta={report.spend.lifetime > 0 ? `${formatUsd(report.spend.tips)} tips · ${formatUsd(report.spend.ppv)} PPV` : report.fanId ? 'No purchases on record' : 'Not matched to sales'}
+          meta={report.spend.lifetime > 0 ? `${formatUsd(report.spend.tips)} tips · ${formatUsd(report.spend.ppv)} PPV` : report.fanId ? 'No purchases on record' : report.platform !== 'onlyfans' ? `No sales tracked on ${FAN_PLATFORM_LABEL[report.platform]}` : 'Not matched to sales'}
         />
         <KpiTile
           label="Last purchase"
@@ -256,6 +257,7 @@ function FanHeader({ report, creators, onChanged }: { report: FanReport; creator
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-zinc-400">
         {report.fanId && <span className="font-mono text-xs text-zinc-300">{report.fanId}</span>}
+        {report.platform !== 'onlyfans' && <AttrChip>{FAN_PLATFORM_LABEL[report.platform]}</AttrChip>}
         {report.handle && <span className="font-mono text-xs text-zinc-300">@{report.handle}</span>}
         {report.handles.length > 0 && <span>also @{report.handles.join(', @')}</span>}
         <a
@@ -264,7 +266,7 @@ function FanHeader({ report, creators, onChanged }: { report: FanReport; creator
           rel="noreferrer"
           className="inline-flex items-center gap-1 rounded-sm underline-offset-2 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
-          OnlyFans profile <ExternalLink className="size-3" aria-hidden />
+          {FAN_PLATFORM_LABEL[report.platform]} profile <ExternalLink className="size-3" aria-hidden />
         </a>
         {report.isStacker && <AttrChip>Stacker</AttrChip>}
         {creators.length > 0 && (

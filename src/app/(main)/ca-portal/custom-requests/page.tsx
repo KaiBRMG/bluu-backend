@@ -38,6 +38,7 @@ import {
 import { useUserData } from "@/hooks/useUserData";
 import { apiRequest } from "@/lib/clientApi";
 import { EMPTY_FAN_PICK, FanPicker, isFanPickComplete, type FanPickValue } from "@/components/fans/FanPicker";
+import { CustomAccountField, accountSummary, showAccountSummary, useWizardAccount } from "@/components/fans/CustomAccountField";
 import { toast } from "sonner";
 import { TransferDialog, ConfirmDialog, ARCHIVE_CR_TEXT, UNARCHIVE_CR_TEXT } from "@/components/campaign/entryActions";
 import { OutstandingPaymentsDonut } from "@/components/campaign/OutstandingPaymentsDonut";
@@ -563,6 +564,8 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
   // The fan is picked from the fan base first; the picker owns name + link.
   const [fan, setFan] = useState<FanPickValue>(EMPTY_FAN_PICK);
   const [type, setType] = useState<CRType | "">("");
+  // Which of the creator's accounts (its own, or a sub-account) the fan is on.
+  const [accountId, setAccountId] = useState("");
   const { userData } = useUserData();
   const [form, setForm] = useState<Record<string, string>>({
     creatorID: "",
@@ -589,8 +592,10 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
   const setField = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm(prev => ({ ...prev, [k]: e.target.value }));
   const setVal = (k: string) => (v: string) => setForm(prev => ({ ...prev, [k]: v }));
+  const wizardAccount = useWizardAccount(form.creatorID, accountId);
   const setCreator = (creatorID: string) => {
     const creator = creators.find(c => c.creatorID === creatorID);
+    setAccountId("");
     setForm(prev => ({
       ...prev,
       creatorID,
@@ -609,7 +614,8 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
   };
 
   const canAdvanceStep2 =
-    isFanPickComplete(fan) &&
+    !!wizardAccount.account &&
+    isFanPickComplete(fan, wizardAccount.platform) &&
     !!form.description.trim() &&
     Number(form.totalAmount) > 0;
 
@@ -625,6 +631,7 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
         body: JSON.stringify({
           ...formToSave,
           dueDate: saveDueDate || null,
+          accountId: wizardAccount.account?.creatorID,
           type,
           totalAmount: Number(form.totalAmount),
           amountPaid: Number(form.amountPaid || 0),
@@ -675,11 +682,11 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
         )}
 
         {step === 2 && type && (
-          <div className="flex flex-col gap-3 py-4 max-h-[60vh] overflow-y-auto">
+          <div className="-ml-1 -mr-3 flex max-h-[60vh] flex-col gap-3 overflow-y-auto py-4 pl-1 pr-3">
             <div>
               <label className="block text-xs text-zinc-400 mb-1">Creator</label>
               <Select value={form.creatorID} onValueChange={setCreator}>
-                <SelectTrigger className="bg-zinc-800 border-zinc-700">
+                <SelectTrigger className="w-full rounded-lg bg-zinc-800 border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700/60">
                   <SelectValue placeholder="Select creator..." />
                 </SelectTrigger>
                 <SelectContent>
@@ -689,14 +696,24 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
                 </SelectContent>
               </Select>
             </div>
-            <FanPicker creatorId={form.creatorID} value={fan} onChange={setFanPick} inputClass={inputClass} />
+            <CustomAccountField wizard={wizardAccount} value={accountId} onChange={setAccountId} />
+            {!wizardAccount.needsChoice || wizardAccount.account ? (
+              <FanPicker
+                creatorId={form.creatorID}
+                accountId={wizardAccount.account?.creatorID}
+                platform={wizardAccount.platform}
+                value={fan}
+                onChange={setFanPick}
+                inputClass={inputClass}
+              />
+            ) : null}
             <div>
               <div className="flex items-center gap-1 mb-1">
                 <label className="block text-xs text-zinc-400">Description</label>
                 <Popover>
                   <PopoverTrigger asChild>
-                    <button type="button" className="text-zinc-500 hover:text-zinc-300 transition-colors">
-                      <Info size={12} />
+                    <button type="button" aria-label="About the description" className="relative rounded-sm text-zinc-500 transition-colors after:absolute after:-inset-2 hover:text-zinc-300 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                      <Info size={12} aria-hidden />
                     </button>
                   </PopoverTrigger>
                   <PopoverContent className="max-w-xs text-xs" side="right">
@@ -741,8 +758,8 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
                 <label className="block text-xs text-zinc-400">Due Date Timezone</label>
                 <Popover>
                   <PopoverTrigger asChild>
-                    <button type="button" className="text-zinc-500 hover:text-zinc-300 transition-colors">
-                      <Info size={12} />
+                    <button type="button" aria-label="About the due date timezone" className="relative rounded-sm text-zinc-500 transition-colors after:absolute after:-inset-2 hover:text-zinc-300 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                      <Info size={12} aria-hidden />
                     </button>
                   </PopoverTrigger>
                   <PopoverContent className="max-w-xs text-xs" side="right">
@@ -757,7 +774,7 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
                 <div>
                   <label className="block text-xs text-zinc-400 mb-1">Call Type</label>
                   <Select value={form.callType} onValueChange={setVal("callType")}>
-                    <SelectTrigger className="bg-zinc-800 border-zinc-700">
+                    <SelectTrigger className="w-full rounded-lg bg-zinc-800 border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700/60">
                       <SelectValue placeholder="Select..." />
                     </SelectTrigger>
                     <SelectContent>
@@ -788,6 +805,7 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
             <p className="text-zinc-400 mb-3">Please confirm the details below are correct before submitting.</p>
             <Row label="Type" value={type === "CR" ? "Custom Request" : type} />
             <Row label="Creator" value={creators.find(c => c.creatorID === form.creatorID)?.stageName ?? form.creatorID} />
+            {showAccountSummary(wizardAccount) && <Row label="Account" value={accountSummary(wizardAccount.account) ?? ""} />}
             <Row label="Fan Name" value={form.fanName} />
             <Row label="Description" value={truncate(form.description, 120)} />
             <Row label="Total Amount" value={`$${form.totalAmount}`} />

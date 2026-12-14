@@ -20,14 +20,19 @@ import { round2 } from '../salary/salaryEngine';
 import {
   cleanFanName,
   customMoney,
-  fanKeyOf,
+  fanKeyForAccount,
+  fanKeyPlatform,
+  handleOfKey,
   isHandleKey,
-  parseProfileLink,
+  onlyFansIdOf,
+  parseFanLink,
   pickCustomsName,
   resolveFanName,
   type CustomMoneyFields,
   type FanNameSource,
+  type FanPlatform,
 } from '../fans/fanIdentity';
+import type { AccountPlatform } from '../creators/accountPlatform';
 import type { FanRegistryDocument } from '@/types/firestore';
 
 /**
@@ -42,16 +47,44 @@ const CUSTOMS = 'campaign-tracking';
 const registry = (key: string) => adminDb.collection(FAN_REGISTRY).doc(key);
 
 /**
- * The registry key a custom's profile link belongs to — a handle entry that
- * has since been linked to an id resolves to the id. `null` for a link that is
- * not an OnlyFans profile (the custom then stays outside the fan base).
+ * The registry key a custom's profile link belongs to — an OnlyFans handle
+ * entry that has since been linked to an id resolves to the id. `null` for a
+ * link that is not a profile on a platform the fan base knows (the custom then
+ * stays outside the fan base).
+ *
+ * **`accountPlatform`** is the platform of the account the custom is for
+ * (`campaign-tracking.accountPlatform`). Given, a bare value is read on that
+ * platform and a link to a *different* platform is refused with
+ * {@link FanLinkMismatchError}. Omitted — an entry from before accounts were
+ * chosen — a URL keys by its own host and a bare value is read as OnlyFans,
+ * which is exactly what such an entry always meant.
  */
-export async function resolveFanKeyForLink(profileLink: string | null | undefined): Promise<string | null> {
-  const key = fanKeyOf(parseProfileLink(profileLink));
+export async function resolveFanKeyForLink(
+  profileLink: string | null | undefined,
+  accountPlatform?: AccountPlatform | null,
+): Promise<string | null> {
+  let key: string | null;
+  if (accountPlatform === undefined) {
+    key = parseFanLink(profileLink)?.key ?? null;
+  } else {
+    const result = fanKeyForAccount(profileLink, accountPlatform);
+    if ('mismatch' in result) throw new FanLinkMismatchError(result.mismatch, accountPlatform);
+    key = result.key;
+  }
   if (!key || !isHandleKey(key)) return key;
   const snap = await registry(key).get();
   return (snap.exists && (snap.get('mergedInto') as string | null)) || key;
 }
+
+/** A custom's profile link points at another platform than its account. A 400, never a 500. */
+export class FanLinkMismatchError extends Error {
+  constructor(readonly linkPlatform: FanPlatform, readonly accountPlatform: AccountPlatform | null) {
+    super(`That is a ${PLATFORM_NAME[linkPlatform]} link, but this account is on ${accountPlatform ? PLATFORM_NAME[accountPlatform] : 'OnlyFans'}. Paste the fan's profile on the account's own platform.`);
+    this.name = 'FanLinkMismatchError';
+  }
+}
+
+const PLATFORM_NAME: Record<AccountPlatform, string> = { onlyfans: 'OnlyFans', fansly: 'Fansly', justforfans: 'JustFor.Fans', other: 'another platform' };
 
 /** Names for a set of fan ids, resolved (manual → customs → synced). Ids without one are absent. */
 export async function resolvedFanNames(fanIds: string[]): Promise<Map<string, string>> {
@@ -88,7 +121,7 @@ export async function readCustomsFans(): Promise<Array<FanRegistryDocument & { k
   return value;
 }
 
-type CustomRow = CustomMoneyFields & { fanName?: string; creatorID?: string; createdTime?: Timestamp };
+type CustomRow = CustomMoneyFields & { fanName?: string; creatorID?: string; accountId?: string | null; createdTime?: Timestamp };
 
 /**
  * Recompute the customs half of each fan's entry — the name staff use and the
@@ -121,7 +154,7 @@ async function refreshOne(key: string, prev: NameFields | null): Promise<void> {
   const snap = await adminDb
     .collection(CUSTOMS)
     .where('fanKey', '==', key)
-    .select('fanName', 'createdTime', 'type', 'status', 'isArchived', 'totalAmount', 'amountPaid', 'originalTotalAmount', 'originalAmountPaid', 'creatorID')
+    .select('fanName', 'createdTime', 'type', 'status', 'isArchived', 'totalAmount', 'amountPaid', 'originalTotalAmount', 'originalAmountPaid', 'creatorID', 'accountId')
     .get();
   const rows = snap.docs.map(d => d.data() as CustomRow);
 
@@ -143,6 +176,9 @@ async function refreshOne(key: string, prev: NameFields | null): Promise<void> {
     if (money.abandoned) abandonedCount += 1;
     if (money.rejected) rejectedCount += 1;
     if (row.creatorID) creators.add(row.creatorID);
+    // The sub-account too: an agent rostered only on Cole (Fansly) is scoped by
+    // that id, and the custom is filed under Cole.
+    if (row.accountId) creators.add(row.accountId);
     lastAt = Math.max(lastAt, row.createdTime?.toMillis?.() ?? 0);
   }
 
@@ -396,18 +432,22 @@ async function readNameFields(keys: string[]): Promise<Map<string, NameFields>> 
   return out;
 }
 
-/** `fanId` / `handle` for a new entry; an existing one keeps what it has. */
+/** `fanId` / `handle` (and, off OnlyFans, `platform`) for a new entry; an existing one keeps what it has. */
 function identityFields(key: string, prev: NameFields | null): Record<string, unknown> {
   if (prev) return {};
-  return isHandleKey(key) ? { fanId: null, handle: key.slice(2) } : { fanId: key };
+  const fanId = onlyFansIdOf(key);
+  if (fanId) return { fanId };
+  const platform = fanKeyPlatform(key);
+  return { fanId: null, handle: handleOfKey(key), ...(platform === 'onlyfans' ? {} : { platform }) };
 }
 
 async function propagateIfChanged(key: string, prev: NameFields | null, next: NameFields): Promise<void> {
   const a = resolveFanName(prev);
   const b = resolveFanName(next);
   if (a.name === b.name && a.source === b.source) return;
-  // A handle-only fan has no sales and no BuddyX rollup to update.
-  if (isHandleKey(key)) return;
+  // Only an OnlyFans id has sales and rollups to update — a handle-only fan and
+  // every other platform's fan have neither.
+  if (!onlyFansIdOf(key)) return;
   await writeNameThrough(key, b.name, b.source);
 }
 

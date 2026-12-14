@@ -56,6 +56,9 @@ export const GET = withAuth(async () => {
       parentStageName: a.parentStageName,
       // Only sent when set, so the roster grows by nothing for real creators.
       ...(a.isAiCreator ? { isAiCreator: true } : {}),
+      // Custom requests / campaigns read it to know whose profile links the
+      // fan step takes. A few bytes per account.
+      ...(a.platform ? { platform: a.platform } : {}),
     }));
 
     return NextResponse.json({ creators });

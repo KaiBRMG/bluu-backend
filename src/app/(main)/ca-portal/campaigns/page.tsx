@@ -33,6 +33,7 @@ import {
 import { useUserData } from "@/hooks/useUserData";
 import { apiRequest } from "@/lib/clientApi";
 import { EMPTY_FAN_PICK, FanPicker, isFanPickComplete, type FanPickValue } from "@/components/fans/FanPicker";
+import { CustomAccountField, accountSummary, showAccountSummary, useWizardAccount } from "@/components/fans/CustomAccountField";
 import { toast } from "sonner";
 import { TransferDialog, ConfirmDialog, ARCHIVE_CR_TEXT } from "@/components/campaign/entryActions";
 import { OutstandingPaymentsDonut } from "@/components/campaign/OutstandingPaymentsDonut";
@@ -299,10 +300,16 @@ function NewCampaignWizard({ creators, defaultCreatorID, onClose }: WizardProps)
   const [submitting, setSubmitting] = useState(false);
   // The fan is picked from the fan base first; the picker owns name + link.
   const [fan, setFan] = useState<FanPickValue>(EMPTY_FAN_PICK);
+  // Which of the creator's accounts (its own, or a sub-account) the fan is on.
+  const [accountId, setAccountId] = useState("");
+  const wizardAccount = useWizardAccount(form.creatorID, accountId);
+  const setCreator = (creatorID: string) => {
+    setAccountId("");
+    setForm(prev => ({ ...prev, creatorID }));
+  };
 
   const setField = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm(prev => ({ ...prev, [k]: e.target.value }));
-  const setVal = (k: string) => (v: string) => setForm(prev => ({ ...prev, [k]: v }));
   const setFanPick = (value: FanPickValue) => {
     setFan(value);
     setForm(prev => ({ ...prev, fanName: value.fanName, profileLink: value.profileLink }));
@@ -310,7 +317,8 @@ function NewCampaignWizard({ creators, defaultCreatorID, onClose }: WizardProps)
 
   const canAdvanceStep2 =
     !!form.creatorID &&
-    isFanPickComplete(fan) &&
+    !!wizardAccount.account &&
+    isFanPickComplete(fan, wizardAccount.platform) &&
     !!form.description.trim() &&
     Number(form.totalAmount) > 0;
 
@@ -319,6 +327,7 @@ function NewCampaignWizard({ creators, defaultCreatorID, onClose }: WizardProps)
     try {
       const body: Record<string, unknown> = {
         creatorID: form.creatorID,
+        accountId: wizardAccount.account?.creatorID,
         type,
         fanName: form.fanName,
         profileLink: form.profileLink,
@@ -375,11 +384,11 @@ function NewCampaignWizard({ creators, defaultCreatorID, onClose }: WizardProps)
 
         {/* Step 2: Input fields */}
         {step === 2 && type && (
-          <div className="flex flex-col gap-3 py-4 max-h-[60vh] overflow-y-auto">
+          <div className="-ml-1 -mr-3 flex max-h-[60vh] flex-col gap-3 overflow-y-auto py-4 pl-1 pr-3">
             <div>
               <label className="block text-xs text-zinc-400 mb-1">Creator</label>
-              <Select value={form.creatorID} onValueChange={setVal("creatorID")}>
-                <SelectTrigger className="bg-zinc-800 border-zinc-700">
+              <Select value={form.creatorID} onValueChange={setCreator}>
+                <SelectTrigger className="w-full rounded-lg bg-zinc-800 border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700/60">
                   <SelectValue placeholder="Select creator..." />
                 </SelectTrigger>
                 <SelectContent>
@@ -389,7 +398,17 @@ function NewCampaignWizard({ creators, defaultCreatorID, onClose }: WizardProps)
                 </SelectContent>
               </Select>
             </div>
-            <FanPicker creatorId={form.creatorID} value={fan} onChange={setFanPick} inputClass={inputClass} />
+            <CustomAccountField wizard={wizardAccount} value={accountId} onChange={setAccountId} />
+            {!wizardAccount.needsChoice || wizardAccount.account ? (
+              <FanPicker
+                creatorId={form.creatorID}
+                accountId={wizardAccount.account?.creatorID}
+                platform={wizardAccount.platform}
+                value={fan}
+                onChange={setFanPick}
+                inputClass={inputClass}
+              />
+            ) : null}
             <div>
               <label className="block text-xs text-zinc-400 mb-1">Description</label>
               <textarea value={form.description} onChange={setField("description")} rows={3} className={`${inputClass} resize-none`} />
@@ -424,6 +443,7 @@ function NewCampaignWizard({ creators, defaultCreatorID, onClose }: WizardProps)
             <p className="text-zinc-400 mb-3">Please confirm the details below are correct before submitting.</p>
             <Row label="Type" value={TYPE_BUTTON_LABELS[type as CampaignType] ?? type} />
             <Row label="Creator" value={creators.find(c => c.creatorID === form.creatorID)?.stageName ?? form.creatorID} />
+            {showAccountSummary(wizardAccount) && <Row label="Account" value={accountSummary(wizardAccount.account) ?? ""} />}
             <Row label="Fan Name" value={form.fanName} />
             {form.description && (
               <Row label="Description" value={form.description.slice(0, 120) + (form.description.length > 120 ? "…" : "")} />

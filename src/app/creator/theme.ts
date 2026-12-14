@@ -264,4 +264,12 @@ export const PRIORITY_CHIP: Record<CRPriority, string> = {
   Low: "bg-[#1e2934] text-[#80878e] border border-[#293440]",
 };
 
+// ── Platform ─────────────────────────────────────────────────────────────────
+/**
+ * Which platform a custom is for (OnlyFans / Fansly / JustFor.Fans) — where the
+ * creator delivers it. A closed vocabulary the record carries, so it is an
+ * attribute chip in greyscale, never a hue (§7: colour is spent on urgency).
+ */
+export const PLATFORM_CHIP = CONTENT_TYPE_FALLBACK;
+
 export type { CRStatus, CRPriority };

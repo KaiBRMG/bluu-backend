@@ -15,9 +15,12 @@
 
 ## Identity — the fan key
 
-- **A fan is one OnlyFans user across every creator**, keyed by their numeric OnlyFans id (the `fanId` on every synced sale).
+- **A fan is one user on one platform, across every creator.** An OnlyFans fan is keyed by their numeric OnlyFans id (the `fanId` on every synced sale).
 - A fan known only from a custom whose profile link carries a **handle** (`onlyfans.com/somehandle`) gets a provisional key **`h_<handle>`**. Numeric ids never start with `h`, so the spaces cannot collide.
-- Profile links look like `onlyfans.com/u598208266?rec=123456789`. **`rec` is a referral code (whoever shared the link), never the fan** — it is ignored. Measured on 2026-10-13: 60% of customs carry a `/u<id>` link, 32% a handle, 8% are Fansly/empty/junk (those stay outside the fan base; `fanKey: null`).
+- Profile links look like `onlyfans.com/u598208266?rec=123456789`. **`rec` is a referral code (whoever shared the link), never the fan** — it is ignored. Measured on 2026-10-13: 60% of customs carry a `/u<id>` link, 32% a handle, 8% are Fansly/empty/junk.
+- **Other platforms (since 2026-12-14).** A Fansly fan is **`fansly_<username>`** (`fansly.com/<username>`, `fans.ly/<username>`, `@username`), a JustFor.Fans fan **`jff_<username>`** (`justfor.fans/<username>`). Same `fans` registry, not a collection per platform: every registry behaviour — customs rollup, name resolution, manual rename, directory, report — applies unchanged, and the prefixes keep the identity spaces disjoint (the same username on OnlyFans and Fansly is two fans). The entry carries `platform` (informational; the key prefix is the truth, `fanKeyPlatform`). They are **customs-only fans**: no sales, no `creator-fans` rollups, no synced names, no write-through, never "unmatched", never linkable. An account on platform `other` has no fan identity (`fanKey: null`).
+- **The platform comes from the custom's account** (`campaign-tracking.accountPlatform`, [campaign-tracking.md](campaign-tracking.md#accounts-the-entry-is-the-creators-the-fan-is-the-accounts)). `parseFanLink(raw, bareAs)`: a URL names its own platform by host; a bare value is read on the account's platform (OnlyFans: id / `u<id>` / `@handle`; others: `@username` only — a bare word is a name search). `fanKeyForAccount` refuses a link to a different platform than the account. Use `onlyFansIdOf(key)` — never "not an `h_` key" — wherever a key is about to be joined to sales or rollups.
+- Before 2026-12-14, 8 customs carried a Fansly/JFF link with `fanKey: null`; they stay outside the fan base until re-keyed (a backfill was offered, not run).
 - **Linking** (`POST /api/fans/[fanKey]/link`, `ca-admin` only): re-keys every custom of the `h_` fan to the id, moves a manual name across if the id has none, and keeps the `h_` entry as an alias (`mergedInto`) so a later custom pasted with the handle link lands on the id. The report follows `{ movedTo }` with a redirect.
 
 ## The registry — `fans/{fanKey}` (`FAN_REGISTRY`; moved from `buddyx-fan-names` on 2026-12-01)
@@ -67,16 +70,16 @@ Three owners, one document, disjoint fields (`FanRegistryDocument`):
 - Directory and report: `ca-fan-analytics` (`analyticsAccess`). Agent → creators rostered this month (sales, subscriptions, customs filtered to them); `ca-admin` → all. The report **404s** a fan with nothing in scope, exactly as a missing fan.
 - Rename: anyone who can see the fan (`canViewFan` re-checked server-side).
 - Link handle → id: `ca-admin` only (it re-keys customs and could merge two people).
-- Wizard lookup: `ca-custom-requests` / `ca-campaigns` / `creators-custom-requests` — the people who already read every custom. A pasted link/id is looked up directly; a name searches the selected creator's fans plus every fan with customs.
+- Wizard lookup: `ca-custom-requests` / `ca-campaigns` / `creators-custom-requests` — the people who already read every custom. Scoped to the chosen **account and its platform** (`?creatorId&accountId&platform`; no platform = OnlyFans, for old renderers). A pasted link/id is looked up directly (only on that platform); a name searches the account's sales fans (OnlyFans only) plus every fan of that platform with customs.
 
 ## The wizard rule — every new fan gets a name
 
-All three create wizards (CA custom requests, CA campaigns, Creator Portal custom requests) use `FanPicker`: search the fan base first; a fan with a name prefills the name field; a fan without one leaves it empty and **Next stays disabled until a name is typed** (`isFanPickComplete`). "Add a new fan" asks for a profile link and a required name, and offers *Use this fan* when the pasted link is already in the fan base. The server re-derives `fanKey` from the link — never trusts the client — and refuses a blank name.
+All three create wizards (CA custom requests, CA campaigns, Creator Portal custom requests) use `FanPicker`, on the platform of the account chosen in the step before it (`CustomAccountField`; a pick made on one platform is dropped when the account moves to another): search the fan base first; a fan with a name prefills the name field; a fan without one leaves it empty and **Next stays disabled until a name is typed** (`isFanPickComplete`). "Add a new fan" asks for a profile link and a required name, and offers *Use this fan* when the pasted link is already in the fan base. The server re-derives `fanKey` from the link — never trusts the client — and refuses a blank name.
 
 ## Firestore
 
 - `campaign-tracking.fanKey` — queried by equality (auto single-field index). `originalTotalAmount` / `originalAmountPaid` index-exempt.
-- `fans` (and the archived `buddyx-fan-names`) — every new field index-exempt, including `source`/`username`/`lastSeenAt`, **except `customsCount`** (`where customsCount > 0` lists fans with customs).
+- `fans` (and the archived `buddyx-fan-names`) — every new field index-exempt, including `source`/`username`/`lastSeenAt`/`platform`, **except `customsCount`** (`where customsCount > 0` lists fans with customs).
 - `creator-fans.displayName` / `displayNameSource` — index-exempt (`buddyx-fans` is archived and no longer written).
 - No rules change: the registry is server-only, `campaign-tracking` is server-written.
 

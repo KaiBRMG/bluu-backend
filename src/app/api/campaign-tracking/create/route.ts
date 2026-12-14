@@ -11,7 +11,39 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { CRType, CallType } from '@/lib/campaignTracking';
 import { formatCR, CAMPAIGN_TYPES } from '@/lib/campaignTracking';
 import { cleanFanName } from '@/lib/fans/fanIdentity';
-import { refreshFanCustomsQuietly, resolveFanKeyForLink } from '@/lib/services/fanRegistryService';
+import { FanLinkMismatchError, refreshFanCustomsQuietly, resolveFanKeyForLink } from '@/lib/services/fanRegistryService';
+import { resolveCustomAccount } from '@/lib/services/creatorAccountService';
+import type { AccountPlatform } from '@/lib/creators/accountPlatform';
+
+/**
+ * The account an entry is raised on, and the fan its link names on that
+ * account's platform. `creatorID` stays the parent creator; `accountId` (the
+ * creator itself or one of its live sub-accounts) rides alongside.
+ *
+ * **No `accountId`** is a renderer from before accounts were chosen (rule 9c):
+ * the entry keeps the legacy shape (no account fields) and the link keys by
+ * its own host, exactly as it always did.
+ */
+async function accountAndFan(
+  creatorID: string,
+  creatorPlatform: AccountPlatform | undefined,
+  rawAccountId: unknown,
+  profileLink: string | undefined,
+): Promise<{ ok: true; fanKey: string | null; fields: Record<string, unknown> } | { ok: false; error: string }> {
+  if (rawAccountId === undefined || rawAccountId === null || rawAccountId === '') {
+    return { ok: true, fanKey: await resolveFanKeyForLink(profileLink), fields: {} };
+  }
+  if (typeof rawAccountId !== 'string') return { ok: false, error: 'Invalid account.' };
+  const account = await resolveCustomAccount(creatorID, creatorPlatform, rawAccountId);
+  if (!account.ok) return account;
+  try {
+    const fanKey = await resolveFanKeyForLink(profileLink, account.platform);
+    return { ok: true, fanKey, fields: { accountId: account.accountId, accountPlatform: account.platform } };
+  } catch (err) {
+    if (err instanceof FanLinkMismatchError) return { ok: false, error: err.message };
+    throw err;
+  }
+}
 
 export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken) => {
   try {
@@ -42,11 +74,13 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
         return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
       }
 
-      const fanKey = await resolveFanKeyForLink(profileLink);
       const creatorSnap = await adminDb.collection('creators').doc(creatorID).get();
       if (!creatorSnap.exists) return NextResponse.json({ error: 'Creator not found' }, { status: 404 });
       // AI creators ARE allowed here: a campaign is chat-agent-side fan tracking
       // (no creator fulfils it), unlike a custom request, refused below.
+      const resolved = await accountAndFan(creatorID, creatorSnap.get('platform'), body.accountId, profileLink);
+      if (!resolved.ok) return NextResponse.json({ error: resolved.error }, { status: 400 });
+      const { fanKey } = resolved;
 
       const entryRef = adminDb.collection('campaign-tracking').doc();
       const entryData: Record<string, unknown> = {
@@ -55,6 +89,7 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
         fanName: cleanFanName(fanName),
         profileLink: profileLink ?? '',
         fanKey,
+        ...resolved.fields,
         description: description ?? '',
         totalAmount: Number(totalAmount),
         amountPaid: Number(amountPaid ?? 0),
@@ -112,9 +147,21 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
-    const fanKey = await resolveFanKeyForLink(profileLink);
     const creatorRef = adminDb.collection('creators').doc(creatorID);
     const entryRef = adminDb.collection('campaign-tracking').doc();
+
+    // The account (and its platform) before the transaction: the fan key needs
+    // it, and the CR counter below is the only thing that must be atomic. Only
+    // read when an account was chosen — a legacy renderer costs nothing extra.
+    let creatorPlatform: AccountPlatform | undefined;
+    if (body.accountId) {
+      const pre = await creatorRef.get();
+      if (!pre.exists) return NextResponse.json({ error: 'Creator not found' }, { status: 404 });
+      creatorPlatform = pre.get('platform');
+    }
+    const resolved = await accountAndFan(creatorID, creatorPlatform, body.accountId, profileLink);
+    if (!resolved.ok) return NextResponse.json({ error: resolved.error }, { status: 400 });
+    const { fanKey } = resolved;
 
     const result = await adminDb.runTransaction(async (tx) => {
       const creatorSnap = await tx.get(creatorRef);
@@ -135,6 +182,7 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
         fanName: cleanFanName(fanName),
         profileLink,
         fanKey,
+        ...resolved.fields,
         description,
         totalAmount: Number(totalAmount),
         amountPaid: Number(amountPaid ?? 0),

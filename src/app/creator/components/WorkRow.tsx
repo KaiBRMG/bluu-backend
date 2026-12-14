@@ -8,6 +8,7 @@ import {
   contentTypeBadge,
   DONE_HEX,
   FOCUS_RING,
+  PLATFORM_CHIP,
   PRIORITY_CHIP,
   SPINE,
   URGENCY,
@@ -106,6 +107,11 @@ export function WorkRow({
             <span className="text-[11px]" style={{ color: COLOR.ink2 }}>
               {item.typeLabel}
             </span>
+            {item.platformLabel && (
+              <span className={`rounded px-1.5 py-px text-[10px] leading-4 ${PLATFORM_CHIP}`}>
+                {item.platformLabel}
+              </span>
+            )}
             {item.contentTypeLabel && (
               <span
                 className={`rounded px-1.5 py-px text-[10px] leading-4 ${contentTypeBadge(item.contentTypeLabel)}`}

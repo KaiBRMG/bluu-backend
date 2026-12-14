@@ -39,6 +39,7 @@ import { useUserData } from "@/hooks/useUserData";
 import { useBasicUsers } from "@/hooks/useBasicUsers";
 import { apiRequest } from "@/lib/clientApi";
 import { EMPTY_FAN_PICK, FanPicker, isFanPickComplete, type FanPickValue } from "@/components/fans/FanPicker";
+import { CustomAccountField, accountSummary, showAccountSummary, useWizardAccount } from "@/components/fans/CustomAccountField";
 import { toast } from "sonner";
 import { TransferDialog, ConfirmDialog, ARCHIVE_CR_TEXT, UNARCHIVE_CR_TEXT } from "@/components/campaign/entryActions";
 import { CreatorAvatar } from '@/components/creators/CreatorChip';
@@ -1345,6 +1346,9 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
   const [submitting, setSubmitting] = useState(false);
   // The fan is picked from the fan base first; the picker owns name + link.
   const [fan, setFan] = useState<FanPickValue>(EMPTY_FAN_PICK);
+  // Which of the creator's accounts (its own, or a sub-account) the fan is on.
+  const [accountId, setAccountId] = useState("");
+  const wizardAccount = useWizardAccount(form.creatorID, accountId);
 
   const setField = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm(prev => ({ ...prev, [k]: e.target.value }));
@@ -1355,9 +1359,11 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
   };
   // The create route refuses anything less; say so before Next, not after Submit.
   const canAdvanceStep2 =
-    !!form.creatorID && isFanPickComplete(fan) && !!form.description.trim() && Number(form.totalAmount) > 0;
+    !!form.creatorID && !!wizardAccount.account && isFanPickComplete(fan, wizardAccount.platform) &&
+    !!form.description.trim() && Number(form.totalAmount) > 0;
   const setCreator = (creatorID: string) => {
     const creator = creators.find(c => c.creatorID === creatorID);
+    setAccountId("");
     setForm(prev => ({
       ...prev,
       creatorID,
@@ -1374,7 +1380,7 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
         : "";
       const res = await apiRequest("/api/campaign-tracking/create", {
         method: "POST",
-        body: JSON.stringify({ ...formToSave, dueDate: saveDueDate || null, type, totalAmount: Number(form.totalAmount), amountPaid: Number(form.amountPaid || 0) }),
+        body: JSON.stringify({ ...formToSave, dueDate: saveDueDate || null, accountId: wizardAccount.account?.creatorID, type, totalAmount: Number(form.totalAmount), amountPaid: Number(form.amountPaid || 0) }),
       });
       if (!res.ok) { const d = await res.json(); throw new Error(d.error ?? "Failed"); }
       toast.success("Entry created");
@@ -1414,10 +1420,10 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
           </div>
         )}
         {step === 2 && type && (
-          <div className="flex flex-col gap-3 py-4 max-h-[60vh] overflow-y-auto">
+          <div className="-ml-1 -mr-3 flex max-h-[60vh] flex-col gap-3 overflow-y-auto py-4 pl-1 pr-3">
             <Field label="Creator">
               <Select value={form.creatorID} onValueChange={setCreator}>
-                <SelectTrigger className="bg-zinc-800 border-zinc-700">
+                <SelectTrigger className="w-full rounded-lg bg-zinc-800 border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700/60">
                   <SelectValue placeholder="Select creator..." />
                 </SelectTrigger>
                 <SelectContent>
@@ -1425,7 +1431,17 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
                 </SelectContent>
               </Select>
             </Field>
-            <FanPicker creatorId={form.creatorID} value={fan} onChange={setFanPick} inputClass={inputClass} />
+            <CustomAccountField wizard={wizardAccount} value={accountId} onChange={setAccountId} />
+            {!wizardAccount.needsChoice || wizardAccount.account ? (
+              <FanPicker
+                creatorId={form.creatorID}
+                accountId={wizardAccount.account?.creatorID}
+                platform={wizardAccount.platform}
+                value={fan}
+                onChange={setFanPick}
+                inputClass={inputClass}
+              />
+            ) : null}
             <Field label="Description"><textarea value={form.description} onChange={setField("description")} rows={3} required className={`${inputClass} resize-none`} /></Field>
             {(type === "CR" || type === "Call") && <Field label="Length"><input value={form.length} onChange={setField("length")} className={inputClass} /></Field>}
             {type === "Item" && <Field label="Address"><input value={form.address} onChange={setField("address")} className={inputClass} /></Field>}
@@ -1454,7 +1470,7 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
             </Field>
             <Field label="Due Date Timezone">
               <Select value={form.dueDateTimezone} onValueChange={setVal("dueDateTimezone")}>
-                <SelectTrigger className="bg-zinc-800 border-zinc-700"><SelectValue placeholder="Select timezone..." /></SelectTrigger>
+                <SelectTrigger className="w-full rounded-lg bg-zinc-800 border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700/60"><SelectValue placeholder="Select timezone..." /></SelectTrigger>
                 <SelectContent>
                   {COMMON_TIMEZONES.map(tz => <SelectItem key={tz.value} value={tz.value}>{tz.label}</SelectItem>)}
                 </SelectContent>
@@ -1463,7 +1479,7 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
             {type === "Call" && <>
               <Field label="Call Type">
                 <Select value={form.callType} onValueChange={setVal("callType")}>
-                  <SelectTrigger className="bg-zinc-800 border-zinc-700">
+                  <SelectTrigger className="w-full rounded-lg bg-zinc-800 border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700/60">
                     <SelectValue placeholder="Select..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -1488,7 +1504,7 @@ function NewEntryWizard({ creators, onClose, onCreated }: NewEntryWizardProps) {
         {step === 3 && (
           <div className="flex flex-col gap-2 py-4 text-sm">
             <p className="text-zinc-400 mb-3">Please confirm the details below are correct before submitting.</p>
-            {[["Type", type === "CR" ? "Custom Request" : type], ["Creator", creators.find(c => c.creatorID === form.creatorID)?.stageName ?? ""], ["Fan Name", form.fanName], ["Description", truncate(form.description, 120)], ["Total Amount", `$${form.totalAmount}`], ["Amount Paid", `$${form.amountPaid || "0"}`]].map(([l, v]) => (
+            {[["Type", type === "CR" ? "Custom Request" : type], ["Creator", creators.find(c => c.creatorID === form.creatorID)?.stageName ?? ""], ...(showAccountSummary(wizardAccount) ? [["Account", accountSummary(wizardAccount.account) ?? ""]] : []), ["Fan Name", form.fanName], ["Description", truncate(form.description, 120)], ["Total Amount", `$${form.totalAmount}`], ["Amount Paid", `$${form.amountPaid || "0"}`]].map(([l, v]) => (
               <div key={l} className="flex justify-between gap-4"><span className="text-zinc-500 shrink-0">{l}</span><span className="text-right text-zinc-200">{v}</span></div>
             ))}
             <div className="flex justify-end gap-2 pt-4">

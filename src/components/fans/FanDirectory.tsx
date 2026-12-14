@@ -11,10 +11,11 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { BasisTag, LoadError, SEGMENT, fanReportHref } from '@/components/analytics/analyticsUi';
+import { AttrChip, BasisTag, LoadError, SEGMENT, fanReportHref } from '@/components/analytics/analyticsUi';
 import { CreatorChip } from '@/components/creators/CreatorChip';
 import { useAnalytics } from '@/hooks/useAnalytics';
 import { formatUsd, pluralise } from '@/lib/salary/salaryFormat';
+import { FAN_PLATFORM_LABEL } from '@/lib/fans/fanIdentity';
 import { daysAgo } from '@/lib/analytics/analyticsFormat';
 import type { FanDirectory as FanDirectoryData, FanDirectoryFilter, FanDirectoryRow, FanDirectorySort } from '@/lib/analytics/analyticsTypes';
 
@@ -71,7 +72,7 @@ export function FanDirectory({ creatorId }: { creatorId: string | null }) {
           <Input
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder="Search a name, OnlyFans id, handle or link"
+            placeholder="Search a name, id, handle or profile link"
             aria-label="Search fans"
             className="pl-8"
           />
@@ -181,6 +182,8 @@ function DirectoryRow({ row, onOpen }: { row: FanDirectoryRow; onOpen: () => voi
           {row.nameSource === 'manual' && <><span aria-hidden>·</span> named by hand</>}
           {!row.name && <span>No name yet</span>}
           {row.unmatched && <><span aria-hidden>·</span><span className="text-orange-400">handle only</span></>}
+          {/* "@x" alone reads as an OnlyFans handle; a fan from another platform says which. */}
+          {row.platform !== 'onlyfans' && <AttrChip className="py-0 text-[10px]">{FAN_PLATFORM_LABEL[row.platform]}</AttrChip>}
         </span>
       </td>
       <td className="px-3 py-2">

@@ -2050,6 +2050,12 @@ export interface BuddyxFanDocument {
 export interface FanRegistryDocument {
   fanId: string | null;
   handle?: string | null;
+  /**
+   * Set only on a fan from another platform than OnlyFans (key `fansly_…` /
+   * `jff_…`); absent means OnlyFans. Informational — the key prefix is the
+   * truth (`fanKeyPlatform`). Index-exempt.
+   */
+  platform?: 'fansly' | 'justforfans';
   /** Handles of `h_` entries that were linked into this id. */
   handles?: string[];
   /** On an `h_` entry that has been linked: the id it now lives under. */

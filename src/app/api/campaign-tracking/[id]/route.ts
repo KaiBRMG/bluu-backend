@@ -12,7 +12,8 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { CRStatus } from '@/lib/campaignTracking';
 import { CAMPAIGN_TYPES } from '@/lib/campaignTracking';
 import { cleanFanName } from '@/lib/fans/fanIdentity';
-import { refreshFanCustomsQuietly, resolveFanKeyForLink } from '@/lib/services/fanRegistryService';
+import { FanLinkMismatchError, refreshFanCustomsQuietly, resolveFanKeyForLink } from '@/lib/services/fanRegistryService';
+import type { AccountPlatform } from '@/lib/creators/accountPlatform';
 
 const EDITABLE_FIELDS = [
   'fanName', 'profileLink', 'description', 'length', 'totalAmount', 'amountPaid',
@@ -67,7 +68,15 @@ export const PATCH = withAuth(async (request: NextRequest, token: DecodedIdToken
     const prevFanKey = (current.fanKey as string | null | undefined) ?? null;
     let nextFanKey = prevFanKey;
     if ('profileLink' in update && update.profileLink !== current.profileLink) {
-      nextFanKey = await resolveFanKeyForLink(String(update.profileLink ?? ''));
+      // Read on the entry's own account platform, and refused when the new link
+      // is another platform's. A legacy entry (no `accountId`) keys by host, as before.
+      const accountPlatform = current.accountId ? ((current.accountPlatform as AccountPlatform | null | undefined) ?? null) : undefined;
+      try {
+        nextFanKey = await resolveFanKeyForLink(String(update.profileLink ?? ''), accountPlatform);
+      } catch (err) {
+        if (err instanceof FanLinkMismatchError) return NextResponse.json({ error: err.message }, { status: 400 });
+        throw err;
+      }
       update.fanKey = nextFanKey;
     }
 

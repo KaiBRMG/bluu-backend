@@ -30,6 +30,7 @@
  */
 
 import { adminDb } from '../firebase-admin';
+import type { AccountPlatform } from '../creators/accountPlatform';
 import type { CreatorFullDocument, CreatorSubAccountDocument } from '@/types/firestore';
 
 const CREATORS = 'creators';
@@ -57,6 +58,12 @@ export interface AssignableAccount {
    * inherits it from its parent.
    */
   isAiCreator: boolean;
+  /**
+   * The platform the account is on (`lib/creators/accountPlatform.ts`). Absent
+   * on a legacy document. Custom requests and campaigns read it to know whose
+   * profile links the fan step takes; pay never does.
+   */
+  platform: AccountPlatform | null;
 }
 
 /**
@@ -83,7 +90,7 @@ export async function getCreatorAccounts({ includeArchived }: { includeArchived:
   const [creatorSnap, subSnap] = await Promise.all([
     adminDb
       .collection(CREATORS)
-      .select('creatorID', 'stageName', 'defaultTimezone', 'isArchived', 'photoURL', 'photoThumb', 'isAiCreator')
+      .select('creatorID', 'stageName', 'defaultTimezone', 'isArchived', 'photoURL', 'photoThumb', 'isAiCreator', 'platform')
       .get(),
     adminDb.collection(SUBACCOUNTS).get(),
   ]);
@@ -104,6 +111,7 @@ export async function getCreatorAccounts({ includeArchived }: { includeArchived:
       parentCreatorId: null,
       parentStageName: null,
       isAiCreator: data.isAiCreator === true,
+      platform: data.platform ?? null,
     });
   }
 
@@ -128,6 +136,7 @@ export async function getCreatorAccounts({ includeArchived }: { includeArchived:
       parentCreatorId: data.parentCreatorId,
       parentStageName: parent.stageName,
       isAiCreator: parent.isAiCreator,
+      platform: data.platform ?? null,
     });
   }
 
@@ -237,6 +246,32 @@ export async function resolveAccountNames(accountIds: string[]): Promise<Map<str
   }
 
   return names;
+}
+
+/**
+ * The account a custom request or campaign is raised on — the creator itself,
+ * or one of **its own, live** sub-accounts — and that account's platform.
+ *
+ * `campaign-tracking.creatorID` stays the parent creator whatever the account
+ * (the CR counter, the creator's own view and every per-creator table key on
+ * it), so the account rides alongside as `accountId`. The platform is read
+ * from the account document, never taken from the client: it decides which
+ * fan identity the profile link is read as.
+ *
+ * `creatorPlatform` is the parent's, which every caller has already read.
+ * One extra read, only for a sub-account.
+ */
+export async function resolveCustomAccount(
+  creatorId: string,
+  creatorPlatform: AccountPlatform | null | undefined,
+  accountId: string,
+): Promise<{ ok: true; accountId: string; platform: AccountPlatform | null } | { ok: false; error: string }> {
+  if (accountId === creatorId) return { ok: true, accountId, platform: creatorPlatform ?? null };
+  const snap = await adminDb.collection(SUBACCOUNTS).doc(accountId).get();
+  const sub = snap.exists ? (snap.data() as CreatorSubAccountDocument) : null;
+  if (!sub || sub.parentCreatorId !== creatorId) return { ok: false, error: 'That account does not belong to this creator.' };
+  if (sub.isArchived === true) return { ok: false, error: 'That account is archived.' };
+  return { ok: true, accountId, platform: sub.platform ?? null };
 }
 
 /** The displayed name for a sub-account. One rule, so the stored name and the picker agree. */

@@ -2511,6 +2511,16 @@
       "indexes": []
     },
     {
+      "collectionGroup": "campaign-tracking",
+      "fieldPath": "accountId",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "campaign-tracking",
+      "fieldPath": "accountPlatform",
+      "indexes": []
+    },
+    {
       "collectionGroup": "buddyx-team-hours",
       "fieldPath": "online",
       "indexes": []
@@ -2825,6 +2835,11 @@
     {
       "collectionGroup": "fans",
       "fieldPath": "handles",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "fans",
+      "fieldPath": "platform",
       "indexes": []
     },
     {

@@ -1,11 +1,19 @@
 /**
  * Fan identity — who a fan is, and what we call them. Client-safe (no I/O).
  *
- * **A fan is one OnlyFans user across every creator**, keyed by their numeric
- * OnlyFans id (the `fanId` BuddyX sends on every sale). A fan known only from
- * a custom request whose profile link carries a handle instead of an id gets a
- * provisional key, `h_<handle>`, until someone links it to the id; numeric ids
- * never start with `h`, so the two spaces cannot collide.
+ * **A fan is one user on one platform, across every creator.** An OnlyFans fan
+ * is keyed by their numeric OnlyFans id (the `fanId` on every synced sale). One
+ * known only from a custom whose profile link carries a handle instead of an id
+ * gets a provisional key, `h_<handle>`, until someone links it to the id;
+ * numeric ids never start with `h`, so the two spaces cannot collide.
+ *
+ * **Other platforms share the registry under their own prefix** — a Fansly fan
+ * is `fansly_<username>`, a JustFor.Fans fan `jff_<username>` (`FAN_KEY_PREFIX`).
+ * Their links name a username, never an id, and they have no sales here, so
+ * they are customs-only fans. The prefixes keep the spaces disjoint: the same
+ * username on OnlyFans and Fansly is two people until proven otherwise. An
+ * account on platform `other` has no fan identity at all (its customs stay
+ * outside the fan base, `fanKey: null`).
  *
  * **The name has one resolution order**, applied everywhere a fan is shown:
  * a name set by hand → the name staff use on the fan's customs → the name a
@@ -19,6 +27,7 @@
 
 import { CAMPAIGN_TYPES } from '../campaignTracking';
 import { round2 } from '../salary/salaryEngine';
+import { ACCOUNT_PLATFORM_LABEL, type AccountPlatform } from '../creators/accountPlatform';
 
 export type FanNameSource = 'manual' | 'customs' | 'onlyfans' | 'buddyx' | 'infloww';
 
@@ -82,7 +91,7 @@ export function parseProfileLink(raw: string | null | undefined): ParsedProfileL
   return { fanId: null, handle: first.toLowerCase() };
 }
 
-/** The registry key for a parsed link: the id, else `h_<handle>`. */
+/** The registry key for a parsed OnlyFans link: the id, else `h_<handle>`. */
 export function fanKeyOf(parsed: ParsedProfileLink | null): string | null {
   if (!parsed) return null;
   if (parsed.fanId) return parsed.fanId;
@@ -90,17 +99,165 @@ export function fanKeyOf(parsed: ParsedProfileLink | null): string | null {
   return null;
 }
 
+/** An OnlyFans fan known by handle only — linkable to their id. Never true of another platform's key. */
 export const isHandleKey = (key: string) => key.startsWith('h_');
 
-/** A fan key is an id or `h_<handle>` — nothing else reaches Firestore as a doc id. */
+// ─── Platforms ───────────────────────────────────────────────────────
+
+/** The platforms a fan can be identified on. An account on `other` has no fan identity. */
+export type FanPlatform = Exclude<AccountPlatform, 'other'>;
+
+/** Key prefix per non-OnlyFans platform. OnlyFans keys are unprefixed (an id, or `h_<handle>`). */
+const FAN_KEY_PREFIX: Record<Exclude<FanPlatform, 'onlyfans'>, string> = {
+  fansly: 'fansly_',
+  justforfans: 'jff_',
+};
+
+/** Profile hosts per platform, `www.` already stripped. */
+const PLATFORM_HOSTS: Record<FanPlatform, readonly string[]> = {
+  onlyfans: ['onlyfans.com'],
+  fansly: ['fansly.com', 'fans.ly'],
+  justforfans: ['justfor.fans', 'justforfans.com'],
+};
+
+/** First path segments that are pages, not profiles, on the username-keyed platforms. */
+const RESERVED_BY_PLATFORM: Record<Exclude<FanPlatform, 'onlyfans'>, ReadonlySet<string>> = {
+  fansly: new Set(['home', 'explore', 'messages', 'notifications', 'settings', 'lists', 'subscriptions', 'collection', 'creator', 'search', 'login', 'signup', 'tos', 'privacy', 'post', 'live', 'application']),
+  justforfans: new Set(['home', 'explore', 'messages', 'notifications', 'settings', 'search', 'login', 'signup', 'ajax', 'posts', 'post', 'help', 'terms', 'privacy']),
+};
+
+/**
+ * The fan platform of an account (`AccountPlatform`). `other` → `null` (no fan
+ * identity). An account without a platform predates the field and was
+ * backfilled to OnlyFans, which is what every account was before it.
+ */
+export function fanPlatformOf(account: AccountPlatform | null | undefined): FanPlatform | null {
+  if (account === 'other') return null;
+  return account ?? 'onlyfans';
+}
+
+export const FAN_PLATFORM_LABEL: Record<FanPlatform, string> = {
+  onlyfans: ACCOUNT_PLATFORM_LABEL.onlyfans,
+  fansly: ACCOUNT_PLATFORM_LABEL.fansly,
+  justforfans: ACCOUNT_PLATFORM_LABEL.justforfans,
+};
+
+/** Which platform a registry key belongs to. */
+export function fanKeyPlatform(key: string): FanPlatform {
+  for (const [platform, prefix] of Object.entries(FAN_KEY_PREFIX) as Array<[FanPlatform, string]>) {
+    if (key.startsWith(prefix)) return platform;
+  }
+  return 'onlyfans';
+}
+
+/** The OnlyFans numeric id a key stands for — `null` for a handle key or another platform's key. */
+export function onlyFansIdOf(key: string): string | null {
+  return ID_RE.test(key) ? key : null;
+}
+
+/** The username / handle a key carries, when it is not an OnlyFans id. */
+export function handleOfKey(key: string): string | null {
+  if (onlyFansIdOf(key)) return null;
+  if (isHandleKey(key)) return key.slice(2);
+  const platform = fanKeyPlatform(key);
+  return platform === 'onlyfans' ? null : key.slice(FAN_KEY_PREFIX[platform].length);
+}
+
+/** A fan key is an OnlyFans id, `h_<handle>`, or `<platform prefix><username>` — nothing else reaches Firestore as a doc id. */
 export function isValidFanKey(key: string): boolean {
   if (ID_RE.test(key)) return true;
-  return isHandleKey(key) && HANDLE_RE.test(key.slice(2));
+  if (isHandleKey(key)) return HANDLE_RE.test(key.slice(2));
+  const platform = fanKeyPlatform(key);
+  return platform !== 'onlyfans' && HANDLE_RE.test(key.slice(FAN_KEY_PREFIX[platform].length));
 }
 
 /** The canonical profile link for a key — what the wizard writes onto a custom. */
 export function profileLinkForKey(key: string): string {
-  return isHandleKey(key) ? `https://onlyfans.com/${key.slice(2)}` : `https://onlyfans.com/u${key}`;
+  switch (fanKeyPlatform(key)) {
+    case 'fansly': return `https://fansly.com/${handleOfKey(key)}`;
+    case 'justforfans': return `https://justfor.fans/${handleOfKey(key)}`;
+    default: return isHandleKey(key) ? `https://onlyfans.com/${key.slice(2)}` : `https://onlyfans.com/u${key}`;
+  }
+}
+
+/** A profile link read into a fan on some platform. */
+export interface FanLink {
+  platform: FanPlatform;
+  /** The registry key — see the module header. */
+  key: string;
+  /** OnlyFans numeric id, when the link carries one. */
+  fanId: string | null;
+  /** The handle / username (lower-cased), when the link names one instead. */
+  handle: string | null;
+}
+
+/**
+ * Read a profile link into a fan on whichever platform it points at.
+ *
+ * **A URL names its own platform** (its host), whatever `bareAs` says — a
+ * pasted Fansly link is a Fansly fan. **A bare value has no host**, so it is
+ * read on `bareAs`: on OnlyFans an id, `u<id>` or `@handle`; on the
+ * username-keyed platforms only `@username` (a bare word is far more often a
+ * name being searched for than a username). `null` when the text is not a
+ * profile on a platform the fan base knows.
+ */
+export function parseFanLink(raw: string | null | undefined, bareAs: FanPlatform = 'onlyfans'): FanLink | null {
+  const text = (raw ?? '').trim();
+  if (!text) return null;
+
+  const looksLikeUrl = /^[a-z]+:\/\//i.test(text) || /^[^\s@/]+\.[a-z]{2,}(\/|$)/i.test(text);
+  if (!looksLikeUrl) {
+    if (bareAs === 'onlyfans') return onlyFansLink(parseProfileLink(text));
+    const at = text.match(/^@([a-z0-9_.-]{2,40})$/i);
+    return at ? usernameLink(bareAs, at[1]) : null;
+  }
+
+  let url: URL;
+  try {
+    url = new URL(/^[a-z]+:\/\//i.test(text) ? text : `https://${text}`);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  const platform = (Object.keys(PLATFORM_HOSTS) as FanPlatform[]).find(p => PLATFORM_HOSTS[p].includes(host));
+  if (!platform) return null;
+  if (platform === 'onlyfans') return onlyFansLink(parseProfileLink(text));
+
+  const first = url.pathname.split('/').filter(Boolean)[0] ?? '';
+  if (!first || RESERVED_BY_PLATFORM[platform].has(first.toLowerCase())) return null;
+  return usernameLink(platform, first.replace(/^@/, ''));
+}
+
+function onlyFansLink(parsed: ParsedProfileLink | null): FanLink | null {
+  const key = fanKeyOf(parsed);
+  return key && parsed ? { platform: 'onlyfans', key, fanId: parsed.fanId, handle: parsed.handle } : null;
+}
+
+function usernameLink(platform: Exclude<FanPlatform, 'onlyfans'>, raw: string): FanLink | null {
+  if (!HANDLE_RE.test(raw)) return null;
+  const handle = raw.toLowerCase();
+  return { platform, key: `${FAN_KEY_PREFIX[platform]}${handle}`, fanId: null, handle };
+}
+
+/**
+ * The fan a custom's link names, for an account on `accountPlatform`.
+ *
+ * - `{ key }` — the fan (or `null`: an empty / unrecognised link, or an
+ *   account on `other`, whose customs stay outside the fan base).
+ * - `{ mismatch }` — the link is a profile on a *different* platform than the
+ *   account (an OnlyFans link on Cole (Fansly)). Refused rather than keyed: it
+ *   would file a fan under the wrong platform's identity.
+ */
+export function fanKeyForAccount(
+  raw: string | null | undefined,
+  accountPlatform: AccountPlatform | null | undefined,
+): { key: string | null } | { mismatch: FanPlatform } {
+  const expected = fanPlatformOf(accountPlatform);
+  if (!expected) return { key: null };
+  const link = parseFanLink(raw, expected);
+  if (!link) return { key: null };
+  if (link.platform !== expected) return { mismatch: link.platform };
+  return { key: link.key };
 }
 
 /** Trim and collapse whitespace; the stored spelling of a name. */

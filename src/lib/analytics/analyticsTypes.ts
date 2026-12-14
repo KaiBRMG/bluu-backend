@@ -3,7 +3,7 @@
  * both the server read models (`buddyxAnalyticsService.ts`) and the pages.
  */
 import type { InputPermission, InputSource } from '../inputQuality';
-import type { FanNameSource } from '../fans/fanIdentity';
+import type { FanNameSource, FanPlatform } from '../fans/fanIdentity';
 
 // ─── Chatter Analytics ───────────────────────────────────────────────
 
@@ -334,6 +334,8 @@ export type FanDirectorySort = (typeof FAN_DIRECTORY_SORTS)[number];
 /** One fan in the directory — every creator they buy from folded together. */
 export interface FanDirectoryRow {
   fanKey: string;
+  /** OnlyFans, or the platform of a customs-only fan from another one. */
+  platform: FanPlatform;
   fanId: string | null;
   handle: string | null;
   name: string | null;
@@ -357,12 +359,13 @@ export interface FanDirectory {
 /** A wizard search hit — just enough to recognise the right fan. */
 export interface FanLookupHit {
   fanKey: string;
+  platform: FanPlatform;
   fanId: string | null;
   handle: string | null;
   name: string | null;
   nameSource: FanNameSource | null;
   profileLink: string;
-  /** Gross lifetime spend with the creator the wizard is for (0 when unknown). */
+  /** Gross lifetime spend with the account the wizard is for (0 when unknown, and always 0 off OnlyFans). */
   spendWithCreator: number;
   customs: number;
 }
@@ -390,6 +393,7 @@ export interface FanCustomItem {
 
 export interface FanReport {
   fanKey: string;
+  platform: FanPlatform;
   fanId: string | null;
   handle: string | null;
   /** Handles that were linked into this id. */

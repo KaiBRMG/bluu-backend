@@ -39,7 +39,9 @@ import type { Creator } from '@/lib/campaignTracking';
 // v3: the cached list now includes archived accounts.
 // v4: rows carry `isAiCreator` — a v3 entry would offer AI creators to the
 // content pickers until it expired.
-const CACHE_KEY = 'bluu_creators_v4';
+// v5: rows carry `platform` — a v4 entry would read every account as OnlyFans
+// in the custom-request account step until it expired.
+const CACHE_KEY = 'bluu_creators_v5';
 const TTL = 5 * 60 * 1000;
 
 /** Stable empty snapshot. A new `[]` per call would spin `useSyncExternalStore`. */

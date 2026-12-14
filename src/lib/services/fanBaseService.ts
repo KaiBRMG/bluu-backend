@@ -20,13 +20,16 @@ import { CAMPAIGN_TYPES } from '../campaignTracking';
 import {
   automaticFanName,
   customMoney,
-  fanKeyOf,
+  fanKeyPlatform,
+  handleOfKey,
   isHandleKey,
   isValidFanKey,
-  parseProfileLink,
+  onlyFansIdOf,
+  parseFanLink,
   profileLinkForKey,
   resolveFanName,
   type FanNameSource,
+  type FanPlatform,
 } from '../fans/fanIdentity';
 import { readFans, resolveFanScope, summariseFan } from './ofAnalyticsService';
 import { FAN_REGISTRY, readCustomsFans, resolveFanKeyForLink } from './fanRegistryService';
@@ -83,6 +86,7 @@ export async function getFanDirectory(params: {
     const summary = summariseFan(doc, null);
     const row = rows.get(doc.fanId) ?? {
       fanKey: doc.fanId,
+      platform: 'onlyfans' as FanPlatform,
       fanId: doc.fanId,
       handle: null,
       name: null,
@@ -109,6 +113,7 @@ export async function getFanDirectory(params: {
     const resolved = resolveFanName(entry);
     const row = rows.get(entry.key) ?? {
       fanKey: entry.key,
+      platform: fanKeyPlatform(entry.key),
       fanId: entry.fanId ?? null,
       handle: entry.handle ?? null,
       name: null,
@@ -175,7 +180,7 @@ export async function getFanDirectory(params: {
 function searchMatcher(raw: string) {
   const q = raw.trim().toLowerCase();
   if (!q) return () => true;
-  const linkKey = fanKeyOf(parseProfileLink(raw));
+  const linkKey = parseFanLink(raw)?.key ?? null;
   return (r: { fanKey: string; fanId: string | null; handle: string | null; name: string | null }) =>
     (linkKey !== null && r.fanKey === linkKey) ||
     (r.name?.toLowerCase().includes(q) ?? false) ||
@@ -186,20 +191,38 @@ function searchMatcher(raw: string) {
 // ─── Wizard lookup ───────────────────────────────────────────────────
 
 /**
- * The custom-request wizard's fan search. A pasted link or id is looked up
- * directly (any fan, any creator); a name searches the selected creator's
- * fans plus every fan who has ordered a custom. With no query, the creator's
- * fans with customs come first, then their biggest spenders.
+ * The custom-request wizard's fan search, for one **account** — the creator
+ * (`creatorId`) or one of its sub-accounts (`accountId`) — on `platform`.
+ *
+ * A pasted link or id is looked up directly (any fan, any creator) — but only
+ * on the account's platform: a fan is one person on one platform, and an
+ * OnlyFans fan offered to a Fansly custom would file it under the wrong
+ * identity. A name searches the account's sales fans (OnlyFans only — no other
+ * platform has sales here) plus every fan of that platform who has ordered a
+ * custom. With no query, the account's fans with customs come first, then its
+ * biggest spenders.
  */
-export async function lookupFans(params: { q: string; creatorId: string | null; limit?: number }): Promise<FanLookupHit[]> {
+export async function lookupFans(params: {
+  q: string;
+  creatorId: string | null;
+  accountId?: string | null;
+  platform?: FanPlatform;
+  limit?: number;
+}): Promise<FanLookupHit[]> {
   const limit = params.limit ?? 8;
+  const platform = params.platform ?? 'onlyfans';
   const creatorId = params.creatorId;
-  const linked = parseProfileLink(params.q);
+  // The sales rollups are keyed by the account OnlyMonster mapped — the parent, or an OnlyFans sub-account.
+  const salesAccountId = params.accountId || creatorId;
+  const scopeIds = [creatorId, params.accountId].filter((id): id is string => Boolean(id));
+  const linked = parseFanLink(params.q, platform);
   if (linked && params.q.trim()) {
-    const key = await resolveFanKeyForLink(params.q);
+    if (linked.platform !== platform) return [];
+    const key = await resolveFanKeyForLink(params.q, platform);
     if (!key) return [];
+    const fanId = onlyFansIdOf(key);
     const refs = [adminDb.collection(FAN_REGISTRY).doc(key)];
-    if (creatorId && !isHandleKey(key)) refs.push(adminDb.collection('creator-fans').doc(`${creatorId}_${key}`));
+    if (salesAccountId && fanId) refs.push(adminDb.collection('creator-fans').doc(`${salesAccountId}_${key}`));
     const [regSnap, fanSnap] = await adminDb.getAll(...refs);
     const reg = regSnap.exists ? (regSnap.data() as FanRegistryDocument) : null;
     const fan = fanSnap?.exists ? (fanSnap.data() as BuddyxFanDocument) : null;
@@ -208,8 +231,9 @@ export async function lookupFans(params: { q: string; creatorId: string | null; 
     const resolved = reg ? resolveFanName(reg) : { name: summary?.name ?? null, source: summary?.nameSource ?? null };
     return [{
       fanKey: key,
-      fanId: isHandleKey(key) ? null : key,
-      handle: reg?.handle ?? (isHandleKey(key) ? key.slice(2) : null),
+      platform,
+      fanId,
+      handle: reg?.handle ?? handleOfKey(key),
       name: resolved.name,
       nameSource: resolved.source,
       profileLink: profileLinkForKey(key),
@@ -218,12 +242,16 @@ export async function lookupFans(params: { q: string; creatorId: string | null; 
     }];
   }
 
-  const [fanDocs, customsFans] = await Promise.all([creatorId ? readFans([creatorId]) : Promise.resolve([]), readCustomsFans()]);
+  const [fanDocs, customsFans] = await Promise.all([
+    salesAccountId && platform === 'onlyfans' ? readFans([salesAccountId]) : Promise.resolve([]),
+    readCustomsFans(),
+  ]);
   const hits = new Map<string, FanLookupHit & { forCreator: boolean }>();
   for (const doc of fanDocs) {
     const summary = summariseFan(doc, null);
     hits.set(doc.fanId, {
       fanKey: doc.fanId,
+      platform: 'onlyfans',
       fanId: doc.fanId,
       handle: null,
       name: summary.name,
@@ -235,9 +263,11 @@ export async function lookupFans(params: { q: string; creatorId: string | null; 
     });
   }
   for (const entry of customsFans) {
+    if (fanKeyPlatform(entry.key) !== platform) continue;
     const resolved = resolveFanName(entry);
     const hit = hits.get(entry.key) ?? {
       fanKey: entry.key,
+      platform,
       fanId: entry.fanId ?? null,
       handle: entry.handle ?? null,
       name: null,
@@ -252,7 +282,7 @@ export async function lookupFans(params: { q: string; creatorId: string | null; 
       hit.nameSource = resolved.source;
     }
     hit.customs = entry.customsCount ?? 0;
-    hit.forCreator = creatorId ? (entry.customsCreatorIds ?? []).includes(creatorId) : false;
+    hit.forCreator = scopeIds.some(id => (entry.customsCreatorIds ?? []).includes(id));
     hits.set(entry.key, hit);
   }
 
@@ -285,10 +315,13 @@ export async function getFanReport(params: {
 }): Promise<FanReport | { movedTo: string } | null> {
   const { fanKey } = params;
   if (!isValidFanKey(fanKey)) return null;
-  const fanId = isHandleKey(fanKey) ? null : fanKey;
+  const fanId = onlyFansIdOf(fanKey);
   const { scope } = await resolveFanScope({ viewerUid: params.viewerUid, isAdmin: params.isAdmin, requested: null });
   const inScope = new Set(scope);
   const visible = (creatorId: string | null | undefined) => params.isAdmin || (creatorId ? inScope.has(creatorId) : false);
+  // A custom is filed under the parent creator; an agent rostered only on its
+  // sub-account ("Cole (Fansly)") is scoped by the account id.
+  const customVisible = (c: Record<string, unknown>) => visible(c.creatorID as string) || visible(c.accountId as string | null);
 
   const [regSnap, fanSnap, customsSnap, salesSnap, subsSnap] = await Promise.all([
     adminDb.collection(FAN_REGISTRY).doc(fanKey).get(),
@@ -302,7 +335,7 @@ export async function getFanReport(params: {
     adminDb
       .collection(CUSTOMS)
       .where('fanKey', '==', fanKey)
-      .select('CR', 'type', 'status', 'isArchived', 'creatorID', 'fanName', 'description', 'createdTime', 'totalAmount', 'amountPaid', 'originalTotalAmount', 'originalAmountPaid')
+      .select('CR', 'type', 'status', 'isArchived', 'creatorID', 'accountId', 'fanName', 'description', 'createdTime', 'totalAmount', 'amountPaid', 'originalTotalAmount', 'originalAmountPaid')
       .get(),
     fanId
       ? adminDb
@@ -324,7 +357,7 @@ export async function getFanReport(params: {
   const fanDocs = (fanSnap?.docs ?? []).map(d => d.data() as BuddyxFanDocument).filter(f => visible(f.creatorId));
   const customs = customsSnap.docs
     .map(d => ({ ...(d.data() as Record<string, unknown>), id: d.id }) as Record<string, unknown> & { id: string })
-    .filter(c => visible(c.creatorID as string));
+    .filter(customVisible);
   const sales = (salesSnap?.docs ?? []).map(d => d.data() as CaSaleDocument).filter(s => !s.removedAt && visible(s.creatorId ?? null));
   if (!reg && fanDocs.length === 0 && customs.length === 0) return null;
   if (!params.isAdmin && fanDocs.length === 0 && customs.length === 0 && sales.length === 0) return null;
@@ -416,8 +449,9 @@ export async function getFanReport(params: {
 
   return {
     fanKey,
+    platform: fanKeyPlatform(fanKey),
     fanId,
-    handle: reg?.handle ?? (fanId ? null : fanKey.slice(2)),
+    handle: reg?.handle ?? handleOfKey(fanKey),
     handles: reg?.handles ?? [],
     profileLink: profileLinkForKey(fanKey),
     name: resolved.name,
@@ -484,14 +518,14 @@ export async function canViewFan(params: { viewerUid: string; isAdmin: boolean; 
   if (params.isAdmin) return true;
   const { scope } = await resolveFanScope({ viewerUid: params.viewerUid, isAdmin: false, requested: null });
   if (scope.length === 0) return false;
-  const fanId = isHandleKey(params.fanKey) ? null : params.fanKey;
+  const fanId = onlyFansIdOf(params.fanKey);
   const [customs, fans] = await Promise.all([
-    adminDb.collection(CUSTOMS).where('fanKey', '==', params.fanKey).select('creatorID').get(),
+    adminDb.collection(CUSTOMS).where('fanKey', '==', params.fanKey).select('creatorID', 'accountId').get(),
     fanId ? adminDb.collection('creator-fans').where('fanId', '==', fanId).select('creatorId').get() : Promise.resolve(null),
   ]);
   const inScope = new Set(scope);
   return (
-    customs.docs.some(d => inScope.has(d.get('creatorID'))) ||
+    customs.docs.some(d => inScope.has(d.get('creatorID')) || inScope.has(d.get('accountId'))) ||
     (fans?.docs ?? []).some(d => inScope.has(d.get('creatorId')))
   );
 }

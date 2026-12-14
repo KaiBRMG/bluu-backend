@@ -1,4 +1,5 @@
 import type { Timestamp } from '@/types/firestore';
+import type { AccountPlatform } from './creators/accountPlatform';
 
 export type CRStatus = 'Awaiting Approval' | 'In Progress' | 'Rejected' | 'Completed' | 'Archived';
 export type CRType = 'CR' | 'Call' | 'Item' | 'BFE' | 'Hubby' | 'VIP';
@@ -36,9 +37,19 @@ export interface CampaignEntry {
   isArchived: boolean;
   /**
    * The fan-registry key (`lib/fans/fanIdentity.ts`), derived from
-   * `profileLink` on the server. `null` for a link that is not an OnlyFans profile.
+   * `profileLink` on the server, on the entry's account platform. `null` for a
+   * link that is not a profile on a platform the fan base knows.
    */
   fanKey?: string | null;
+  /**
+   * The account this entry is for: `creatorID` itself, or one of its
+   * sub-accounts ("Cole (Fansly)"). `creatorID` stays the parent either way.
+   * Absent on entries created before accounts were chosen (2026-12-14) —
+   * those are the parent's.
+   */
+  accountId?: string | null;
+  /** That account's platform, stamped by the server at create. Absent on legacy entries. */
+  accountPlatform?: AccountPlatform | null;
   /** Stamped when a custom request is archived — archiving zeroes the balance. */
   originalTotalAmount?: number | null;
   /** Stamped when a campaign is archived — archiving marks it paid in full. */
@@ -225,6 +236,12 @@ export interface Creator {
    * Planning via `useContentCreators()`. Absent means a real creator.
    */
   isAiCreator?: boolean;
+  /**
+   * The platform the account is on. Absent on a legacy account (read as
+   * OnlyFans — `fanPlatformOf`). Decides whose profile links a custom's fan
+   * step takes.
+   */
+  platform?: AccountPlatform;
 }
 
 export const TYPE_LABELS: Record<CRType, string> = {
@@ -272,6 +289,8 @@ export function firestoreToEntry(id: string, data: Record<string, unknown>): Cam
     createdTime: (data.createdTime as { toDate?: () => Date } | null)?.toDate?.()?.toISOString() ?? '',
     lastEditedTime: (data.lastEditedTime as { toDate?: () => Date } | null)?.toDate?.()?.toISOString() ?? '',
     isArchived: data.isArchived as boolean,
+    accountId: (data.accountId as string | null | undefined) ?? null,
+    accountPlatform: (data.accountPlatform as AccountPlatform | null | undefined) ?? null,
   };
 }
 

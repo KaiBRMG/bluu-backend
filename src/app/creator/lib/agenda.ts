@@ -19,6 +19,8 @@
  *     would let through.
  */
 
+import { ACCOUNT_PLATFORM_LABEL } from "@/lib/creators/accountPlatform";
+import { parseFanLink } from "@/lib/fans/fanIdentity";
 import {
   type CampaignEntry,
   type CRPriority,
@@ -150,6 +152,8 @@ export interface AgendaItem {
    *  content planning. Always present, so a merged stream never leaves it
    *  ambiguous which list an item came from. */
   typeLabel: string;
+  /** The platform a custom is for — "OnlyFans", "Fansly"… Customs only; absent when unknown. */
+  platformLabel?: string;
   /** The content type (`SFW`, `PPV`, …). Content items only — customs carry
    *  their type in `typeLabel` directly, since a custom has no second axis. */
   contentTypeLabel?: string;
@@ -195,6 +199,17 @@ function classify(
   return "later";
 }
 
+/**
+ * The platform a custom is for: its account's, stamped at create. An entry from
+ * before accounts were chosen has none, so its profile link's host stands in
+ * (a fansly.com link is a Fansly custom); nothing to go on → no chip.
+ */
+export function customPlatformLabel(e: CampaignEntry): string | null {
+  if (e.accountPlatform) return ACCOUNT_PLATFORM_LABEL[e.accountPlatform];
+  const link = parseFanLink(e.profileLink);
+  return link ? ACCOUNT_PLATFORM_LABEL[link.platform] : null;
+}
+
 function customToAgenda(e: CampaignEntry, tz: string | undefined, now: number, todayKey: string): AgendaItem {
   const deadlineMs = dueDeadlineMs(e.dueDate, tz);
   const dayKey = dueDayKey(e.dueDate);
@@ -206,6 +221,7 @@ function customToAgenda(e: CampaignEntry, tz: string | undefined, now: number, t
     title: e.fanName || "Unnamed fan",
     code: e.CR,
     typeLabel: e.type === "CR" ? "Custom" : e.type,
+    platformLabel: customPlatformLabel(e) ?? undefined,
     amount: e.totalAmount,
     dueDate: e.dueDate ?? null,
     dueDayKey: dayKey,
