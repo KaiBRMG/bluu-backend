@@ -36,8 +36,8 @@ export default function AdminAnalytics({
   const [scopeState, setScope] = useState<AnalyticsScope>('company');
   const scope: AnalyticsScope = lockedUserId ? 'user' : scopeState;
   const [groupId, setGroupId] = useState<string | null>(null);
-  const [preset, setPreset] = useState<PresetId>('30d');
-  const [range, setRange] = useState<DateRange>(() => presetRange('30d'));
+  const [preset, setPreset] = useState<PresetId>('this-month');
+  const [range, setRange] = useState<DateRange>(() => presetRange('this-month'));
 
   const rangeError = useMemo(() => validateRange(range.start, range.end), [range]);
 

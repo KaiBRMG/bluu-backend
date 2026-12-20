@@ -261,6 +261,13 @@ export function SalesReport({
 
   const filtersActive = deferredQuery.trim() !== '' || creator !== 'all' || type !== 'all' || kind !== 'all' || rangeChanged;
   const filteredGross = filtered.reduce((sum, sale) => sum + (sale.duringLeave ? 0 : sale.signedGross), 0);
+  // The footer total is the NET of every row — a reversal is a negative row — so
+  // when one is in view the foot must say so, or the figure disagrees with the
+  // sum of the positive rows above it. Reversals that don't count (during leave)
+  // are left out of the split, exactly as they are left out of `filteredGross`.
+  const reversalRows = filtered.filter(sale => sale.status === 'reverse');
+  const reversedGross = reversalRows.reduce((sum, sale) => sum + (sale.duringLeave ? 0 : sale.signedGross), 0);
+  const soldGross = filteredGross - reversedGross;
   const visible = showAllRows ? filtered : filtered.slice(0, INITIAL_ROWS);
   const hiddenRows = filtered.length - visible.length;
   const clearFilters = () => {
@@ -563,7 +570,10 @@ export function SalesReport({
               {filtersActive ? (
                 <>
                   Showing {filtered.length} of {pluralise(daySales.length, 'sale')} ·{' '}
-                  <span className="tabular-nums text-foreground">{formatUsd(filteredGross)}</span> gross{' '}
+                  <span className="tabular-nums text-foreground">{formatUsd(filteredGross)}</span> gross
+                  {reversalRows.length > 0 && (
+                    <> ({formatUsd(soldGross)} sold − {formatUsd(Math.abs(reversedGross))} reversed)</>
+                  )}{' '}
                   <button
                     type="button"
                     onClick={clearFilters}
@@ -574,9 +584,12 @@ export function SalesReport({
                 </>
               ) : (
                 <>
-                  {pluralise(filtered.length, 'sale')} ·{' '}
+                  {pluralise(filtered.length - reversalRows.length, 'sale')}
+                  {reversalRows.length > 0 && <> + {pluralise(reversalRows.length, 'reversal')}</>} ·{' '}
                   <span className="tabular-nums text-foreground">{formatUsd(filteredGross)}</span> gross
-                  {data.totals.reversals > 0 && !day && <> · {pluralise(data.totals.reversals, 'reversal')} deducted</>}
+                  {reversalRows.length > 0 && (
+                    <> ({formatUsd(soldGross)} sold − {formatUsd(Math.abs(reversedGross))} reversed)</>
+                  )}
                   {(data.excludedForLeave?.count ?? 0) > 0 && (
                     <> · {pluralise(data.excludedForLeave!.count, 'sale')} during leave not counted</>
                   )}
