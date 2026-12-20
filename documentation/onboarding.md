@@ -38,7 +38,7 @@
 
 `/download` is a public, browser-accessible page (`BROWSER_ALLOWED_PREFIXES` in `src/middleware.ts` — see [auth.md](auth.md#browser-access-middleware)) with one direct-download button per platform: `/api/download/[platform]` 302s to the newest installer on GitHub Releases (see [electron.md](electron.md#the-download-page-direct-links-to-github-releases)). There is no certificate step — Windows builds are Azure-signed from 1.0. This step is entirely outside the app and outside Firestore.
 
-> **`/download` is the only installer page.** `/update` was deleted on 2026-10-22 (it 307s here): updates install in-app on both platforms from 1.0, and `APP_UPDATE.downloadUrl` — opened only by a pre-1.0 Windows shell — points at `/download`. Hand a new colleague `/download`.
+> **`/download` is the only installer page.** `/update` was deleted on 2026-10-22 (it 307s here): updates install in-app on both platforms from 1.0, and `APP_UPDATE.downloadUrl` — opened only by a pre-1.0 Windows shell — points at `/download`. Hand a new colleague `/download`. Registration (§2) emails them that link automatically, with the setup steps (`staffWelcomeEmail`) — keep those steps in line with the flow below.
  The user installs and opens the Electron app, which lands on `Login` (`src/components/Login.tsx`) since there is no Firebase user yet.
 
 **Onboarding itself only exists inside Electron.** `/onboarding/*` lives under the `(main)` route group and is *not* in `BROWSER_ALLOWED_PREFIXES`, so a browser hitting it gets rewritten to `/desktop-only`.

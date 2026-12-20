@@ -4,8 +4,8 @@ import { sendEmail } from './resend';
 import type { RenderedEmail } from './layout';
 
 /**
- * Sending for the account emails (sign-in alerts, staff lifecycle). Both are
- * BEST-EFFORT: the sign-in or admin action they report has already happened,
+ * Sending for the account emails (new-staff welcome, sign-in alerts, staff
+ * lifecycle). All are BEST-EFFORT: the sign-in or admin action behind them has already happened,
  * so a Resend failure is logged and swallowed — never surfaced as a failed
  * login or a failed archive. Call them from `after()` so they never add
  * latency to the response.

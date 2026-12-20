@@ -14,8 +14,8 @@ import { recomputeTimeTrackingSettings } from '@/lib/services/timeTrackingSettin
 import { invalidateDisplayNamesCache } from '@/app/api/users/display-names/route';
 import { normalizeEmail, isPlausibleEmail } from '@/lib/authEmail';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { personName, userAddedEmail } from '@/lib/email/templates';
-import { emailOrganizationManager } from '@/lib/email/accountEmails';
+import { greetingName, personName, staffWelcomeEmail, userAddedEmail } from '@/lib/email/templates';
+import { emailOrganizationManager, sendAccountEmail } from '@/lib/email/accountEmails';
 
 const CACHE_TTL_MS = 30_000;
 let cache: { data: { users: Record<string, unknown>[]; groups: Record<string, unknown>[] }; expiresAt: number } | null = null;
@@ -228,8 +228,10 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
     invalidateDisplayNamesCache();
 
     const addedAt = new Date();
-    after(() =>
-      emailOrganizationManager(
+    // One callback, sent in turn, so the two sends don't hit Resend's rate limit together.
+    after(async () => {
+      await sendAccountEmail(email, staffWelcomeEmail(greetingName(firstName), email), 'staff_welcome');
+      await emailOrganizationManager(
         userAddedEmail({
           fullName: `${firstName} ${lastName}`,
           displayName,
@@ -239,8 +241,8 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
           at: addedAt,
         }),
         'user_added',
-      ),
-    );
+      );
+    });
 
     return NextResponse.json({ success: true, uid });
   } catch (error: unknown) {

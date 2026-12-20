@@ -12,6 +12,8 @@ The group **defaults to the org's default group** (`AdminGroup.isDefault`), not 
 
 Since the personal-email migration, **login is an allowlist check against the docs this creates** ([auth.md](auth.md#the-allowlist-the-authorisation-gate)) — nothing else provisions accounts. Someone not registered here cannot sign in at all.
 
+**Registering emails the new user** a welcome at the login email, with a button to `/download` and the setup steps (`staffWelcomeEmail` in [`templates.ts`](../src/lib/email/templates.ts)). It is best-effort and sent after the response, so a Resend failure never fails the registration, and there is no resend button. The organization manager gets a separate "New user added" email.
+
 - **Authorisation: tier 2** (`user-management` page permission), consistent with the PUT/DELETE handlers on the same page. This is a deliberate widening — anyone with that page can now mint a login. The one exception: **registering into the `admin` group requires the admin claim**, or the page permission would chain straight into control of the auth graph (same guard as `/api/admin/groups/[groupId]/members`).
 - **The email is load-bearing.** A typo means the new hire is turned away with "your account is not in the system". The dialog says so.
 - **Uniqueness** is enforced by the `auth-emails` index inside a transaction, so two admins registering the same address cannot both win.

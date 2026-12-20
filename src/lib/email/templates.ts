@@ -153,6 +153,50 @@ export function trainingInviteEmail(moduleTitle: string): RenderedEmail {
   });
 }
 
+// ─── 4. Welcome to a new staff member ────────────────────────────────────────
+
+/** The public installer page. */
+export const DOWNLOAD_URL = `${PUBLIC_APP_ORIGIN}/download`;
+
+/**
+ * Sent to a new employee, at their login email, when they are registered
+ * (`POST /api/admin/users`). Welcome plus how to install and set up the app.
+ * The setup lines follow the onboarding flow (documentation/onboarding.md).
+ */
+export function staffWelcomeEmail(firstName: string, loginEmail: string): RenderedEmail {
+  return renderEmail({
+    sender: 'system',
+    replyToTeam: true,
+    subject: 'Welcome to Bluu Rock — set up your account',
+    preheader: 'Download the app and sign in to get started.',
+    reason: 'You’re receiving this because you were added to the Bluu Rock team.',
+    blocks: [
+      { kind: 'heading', text: `Welcome to Bluu Rock, ${firstName}.` },
+      { kind: 'p', text: 'We’re glad to have you on the team. Your account is ready, so here’s how to get set up.' },
+      { kind: 'button', href: DOWNLOAD_URL, label: 'Download the app' },
+      {
+        kind: 'list',
+        items: [
+          {
+            label: '1. Download and install',
+            text: 'Open the download page on your Windows PC or Mac (it’s a desktop app), then run the installer.',
+          },
+          {
+            label: '2. Sign in',
+            text: `Open Bluu Backend, choose Sign in with Google and use **${loginEmail}**. Only this address will work.`,
+          },
+          {
+            label: '3. Finish setting up',
+            text: 'Accept the terms, allow screen recording and notifications when asked, and fill in your details.',
+          },
+        ],
+      },
+      { kind: 'signoff', lines: ['Welcome aboard,', 'The Bluu Rock Team'] },
+      { kind: 'fallbackLink', href: DOWNLOAD_URL },
+    ],
+  });
+}
+
 // ─── Shared helpers for the account emails below ─────────────────────────────
 
 /** "Wed 28 Oct 2026, 14:05 (Africa/Harare)" — the zone named, so nobody guesses. */
@@ -174,7 +218,7 @@ function formatWhen(at: Date, timezone: string | null = null): string {
 /** Subject lines carry a person's name; keep them single-line and bounded. */
 const subjectSafe = (s: string) => s.replace(/[\r\n]+/g, ' ').slice(0, 120);
 
-// ─── 4. New sign-in (to the user who signed in) ──────────────────────────────
+// ─── 5. New sign-in (to the user who signed in) ──────────────────────────────
 
 /** Where "Report" points for now: a direct line to the organization manager. */
 export const SECURITY_REPORT_URL = 'https://t.me/KaiJN';
@@ -214,7 +258,7 @@ export function loginAlertEmail(a: LoginAlert): RenderedEmail {
   });
 }
 
-// ─── 5. Staff lifecycle (to the organization manager) ────────────────────────
+// ─── 6. Staff lifecycle (to the organization manager) ────────────────────────
 
 const MANAGER_REASON = 'You’re receiving this because you’re the organization manager for Bluu Rock.';
 

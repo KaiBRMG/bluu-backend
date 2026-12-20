@@ -151,6 +151,7 @@ Model Submissions itself moved into the Creator Portal on 2026-09-28 (`/creator-
 | Training invitation (names the module; button → `/training`) | system | a **new** address added to a module that is **on** — not restores, not while the module is off | `POST /api/admin/training/modules/[moduleId]/participants` |
 | Training sign-in code | system, **replies to hello@** | the candidate | `POST /api/training/request-code` |
 | New sign-in (with a **Report** button → `SECURITY_REPORT_URL`, `t.me/KaiJN` for now) | system | the user who signed in, at the address they signed in with | `POST /api/auth/exchange-code` (desktop app logins) |
+| New staff welcome (button → `/download`, plus setup steps) | system, **replies to hello@** | the new employee, at their login email | `POST /api/admin/users` |
 | User added | system | the **organization manager** | `POST /api/admin/users` |
 | User archived / access revoked | system | the organization manager | `PUT /api/admin/users/[uid]` — on the transition only; an archive (which also sets `isActive: false`) sends one "archived" email |
 | User deleted | system | the organization manager | `DELETE /api/admin/users/[uid]` — only when a user doc existed, so re-running the cascade does not resend |
