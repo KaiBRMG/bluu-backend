@@ -502,14 +502,7 @@ export default function SnippingToolPage() {
                   <span className="font-mono text-zinc-300">
                     {formatSnipShortcut(settings.shortcut, platform)}
                   </span>
-                  .{' '}
-                  {/* Conditional, because the sentence was a standing promise
-                      the Auto-copy setting can now make false — and a
-                      description that lies about what the tool just did is
-                      worse than one that says less. */}
-                  {settings.autoCopyEnabled
-                    ? 'The link is copied to your clipboard after upload.'
-                    : 'Copy each link from its card — auto-copy is off.'}
+                  {' '}and instantly shareable.
                 </>
               ) : (
                 'Capture any part of your screen and share it with a link.'

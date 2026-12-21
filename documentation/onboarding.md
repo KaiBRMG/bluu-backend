@@ -25,7 +25,7 @@
 | `src/app/(main)/onboarding/profile/page.tsx` | Step 5 — personal details form; **this is the step that completes onboarding** |
 | `src/app/(main)/onboarding/done/page.tsx` | Step 6 — terminal confirmation; explains the unassigned-group wait |
 | `src/lib/terms.ts` | `TERMS_VERSION` / `TERMS_EFFECTIVE_DATE` — **the single bump point** — and `termsAcceptanceIsStale`. Bumping it signs the org out (below) |
-| `src/components/TermsUpdateSignOut.tsx`, `src/app/(main)/auth/terms-updated/page.tsx`, `src/app/api/terms/version/route.ts` | The sign-out mechanism, its landing page, and the HTTP-served required version |
+| `src/components/TermsUpdateSignOut.tsx`, `src/app/(main)/auth/terms-updated/page.tsx`, `src/app/api/terms/version/route.ts` | The sign-out mechanism, its landing page (itself a sign-in screen), and the HTTP-served required version |
 | `src/app/terms/page.tsx` | The Terms of Use **& Privacy Policy** (single source, all surfaces — staff, creators, and external individuals: applicants, recruits, training candidates, enquirers, shared-link recipients) — opened in the **system browser**, not in-app |
 | `src/middleware.ts` | `/terms` is in `BROWSER_ALLOWED_PREFIXES` so the external browser can reach it |
 | `src/app/api/user/onboarding/route.ts` | The only write path for `hasAcceptedTerms` / `hasCompletedOnboarding` — one-way (true only) |
@@ -234,7 +234,7 @@ Clause 2 (Part A) and clause 12 (Part B) cover the access model: admin registrat
 
 #### Updating the terms signs the organisation out
 
-Bumping `TERMS_VERSION` ([`lib/terms.ts`](../src/lib/terms.ts)) is the whole trigger. Every login (`recordSuccessfulLogin`, `/api/auth/session-token`) writes `users/{uid}.acceptedTermsVersion` + `acceptedTermsAt` **server-side** (client writes to `users` are denied by the rules). [`TermsUpdateSignOut`](../src/components/TermsUpdateSignOut.tsx), mounted in `(main)/layout.tsx`, compares that stamp to the version the deployment publishes and signs the user out → `/auth/terms-updated` (explains, links `/terms`, "Back to Login"). Signing back in stamps the new version.
+Bumping `TERMS_VERSION` ([`lib/terms.ts`](../src/lib/terms.ts)) is the whole trigger. Every login (`recordSuccessfulLogin`, `/api/auth/session-token`) writes `users/{uid}.acceptedTermsVersion` + `acceptedTermsAt` **server-side** (client writes to `users` are denied by the rules). [`TermsUpdateSignOut`](../src/components/TermsUpdateSignOut.tsx), mounted in `(main)/layout.tsx`, compares that stamp to the version the deployment publishes and signs the user out → `/auth/terms-updated`, a dedicated sign-in screen: the notice is the headline, it links `/terms`, and its **Sign in with Google** button goes straight to Google (Electron: system browser + `bluu://callback`; browser: popup) with no detour through the generic `Login` card. It redirects to `/` once the sign-in it started lands. The exchange is the shared [`useGoogleSignIn`](../src/hooks/useGoogleSignIn.ts) hook — `Login` uses the same one, and **never mount two consumers at once** (`removeOAuthListeners` is `removeAllListeners`; `AuthWrapper` renders neither `Login` on `/auth/*`). Signing back in stamps the new version.
 
 It fires only when **all** hold:
 
