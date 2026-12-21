@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/middleware/withAuth';
+import { CREATOR_ROSTER_PAGES } from '@/lib/userAccess';
 import { handleApiError } from '@/lib/middleware/apiHelpers';
 import { openArchivedAccountIds } from '@/lib/services/creatorArchiveService';
 
@@ -23,4 +24,4 @@ export const GET = withAuth(async () => {
   } catch (error) {
     return handleApiError(error, 'GET /api/ca-sales/archived-creators');
   }
-});
+}, { freelancers: CREATOR_ROSTER_PAGES });

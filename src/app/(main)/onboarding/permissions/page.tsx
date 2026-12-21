@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { Focus, Megaphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useUserData } from '@/hooks/useUserData';
+import { isFreelancer } from '@/lib/userAccess';
 import OnboardingCard from '../_components/OnboardingCard';
 
 const PERMISSIONS = [
@@ -20,9 +22,12 @@ const PERMISSIONS = [
 
 export default function PermissionsPage() {
   const router = useRouter();
+  const { userData } = useUserData();
+  // A freelancer's name step is already saved, so there is nothing to go back to.
+  const freelancer = isFreelancer(userData);
 
   return (
-    <OnboardingCard step={1}>
+    <OnboardingCard path="/onboarding/permissions">
       <h1 className="text-lg font-semibold text-white">Two permissions to set up</h1>
       <p className="mt-1.5 max-w-[65ch] text-sm leading-relaxed text-zinc-400">
         Bluu Backend needs these from your operating system to work. We&apos;ll walk you
@@ -48,14 +53,32 @@ export default function PermissionsPage() {
         ))}
       </ul>
 
+      {/* Employees read this on the terms step, which a freelancer never sees. */}
+      {freelancer && (
+        <p className="mt-4 text-sm leading-relaxed text-zinc-400">
+          You&apos;ve been given time tracking.{' '}
+          <a
+            href="/terms"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-white underline underline-offset-2 transition-colors hover:text-zinc-300"
+          >
+            Part B of the terms
+          </a>{' '}
+          explains exactly what the app records while you&apos;re clocked in.
+        </p>
+      )}
+
       <div className="mt-7 flex gap-3">
-        <Button
-          variant="ghost"
-          onClick={() => router.push('/onboarding/welcome')}
-          className="text-zinc-400"
-        >
-          Back
-        </Button>
+        {!freelancer && (
+          <Button
+            variant="ghost"
+            onClick={() => router.push('/onboarding/welcome')}
+            className="text-zinc-400"
+          >
+            Back
+          </Button>
+        )}
         <Button onClick={() => router.push('/onboarding/permission/screen')} className="flex-1">
           Next
         </Button>

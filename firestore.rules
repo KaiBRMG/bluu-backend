@@ -40,8 +40,8 @@ service cloud.firestore {
     // up-to-date by recomputeUserPermissions / recomputePermissionsForGroup
     // whenever group membership or page permissions change.
     //
-    // Also requires the account to be active and unarchived — the same test
-    // `withAuth` applies on the API. Deactivation revokes refresh tokens, but an
+    // Also requires the account to be active, unarchived and not past its end
+    // date — the same test `withAuth` applies on the API. Deactivation revokes refresh tokens, but an
     // ID token already issued stays valid for up to an hour, and without this a
     // just-offboarded employee could keep reading permission-gated collections
     // directly. Free: it is the same document this function already reads.
@@ -51,6 +51,8 @@ service cloud.firestore {
       return userDoc != null
         && userDoc.data.get('isActive', true) != false
         && userDoc.data.get('isArchived', false) != true
+        && (userDoc.data.get('accessExpiresAt', null) == null
+            || userDoc.data.get('accessExpiresAt', null) > request.time)
         && userDoc.data.get('permittedPageIds', []).hasAny([pageId]);
     }
 
@@ -724,6 +726,13 @@ service cloud.firestore {
     // values reach each client on its own users/{uid} doc, so no client ever
     // needs this collection. Admin SDK only.
     match /org-settings/{docId} {
+      allow read, write: if false;
+    }
+
+    // Access history: who registered, extended, converted, revoked or restored a
+    // person, and group changes. Written by the lifecycle service, read through
+    // /api/admin/users/[uid]/access-log. Admin SDK only.
+    match /user-access-log/{entryId} {
       allow read, write: if false;
     }
 

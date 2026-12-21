@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useId, useRef } from 'react';
 import { toast } from 'sonner';
-import type { AdminFullUser, AdminGroup, UserLifecycleResult } from '@/hooks/useAdminUsers';
+import type { AccessChange, AdminFullUser, AdminGroup, UserLifecycleResult } from '@/hooks/useAdminUsers';
 import { GroupChips } from './GroupPicker';
 import { validateEmail, validatePhoneNumber, validateRequired } from '@/lib/validation';
 import { cn } from '@/lib/utils';
@@ -42,6 +42,15 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useAdminData } from '@/hooks/useAdminData';
+import { useUserData } from '@/hooks/useUserData';
+import { useViewerTimezone } from '@/hooks/useViewerTimezone';
+import { isAccessBlocked, isAccessExpired, isFreelancer } from '@/lib/userAccess';
+import { getPageDef } from '@/lib/definitions';
+import { AccessHistory } from './AccessHistory';
+import { endDateInfo, personLabel } from './accessFormat';
+import { ConvertDialog, EndDateDialog } from './FreelancerDialogs';
+import { FreelancerPageList } from './FreelancerFields';
+import { isInvitedUser } from './userStatus';
 
 interface UserDetailContentProps {
   user: AdminFullUser;
@@ -52,6 +61,8 @@ interface UserDetailContentProps {
   onRemoveGroupMember?: (groupId: string, uid: string) => Promise<void>;
   onRefetch?: () => Promise<void>;
   onDeleteUser?: () => Promise<UserLifecycleResult>;
+  onChangeAccess: (uid: string, change: AccessChange) => Promise<void>;
+  onResendWelcome: (uid: string) => Promise<void>;
   onClose?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }
@@ -85,6 +96,7 @@ interface FormData {
 const FIELD_SECTION: Partial<Record<keyof FormData, string>> = {
   firstName: 'identity',
   lastName: 'identity',
+  displayName: 'identity',
   phoneNumber: 'contact',
   personalEmail: 'contact',
   emergencyContactNumber: 'emergency-contact',
@@ -99,6 +111,7 @@ const SECTION_LABELS: Record<string, string> = {
   contact: 'Contact',
   'emergency-contact': 'Emergency Contact',
   'payment-notes': 'Payment & Notes',
+  history: 'Access History',
 };
 
 const EMPLOYMENT_TYPES = ['Full-time', 'Part-time', 'Contractor', 'Intern'];
@@ -156,10 +169,24 @@ export default function UserDetailContent({
   onRemoveGroupMember,
   onRefetch,
   onDeleteUser,
+  onChangeAccess,
+  onResendWelcome,
   onClose,
   onDirtyChange,
 }: UserDetailContentProps) {
   const { pagePermissions, updatePermission } = useAdminData();
+  const { userData: viewer } = useUserData();
+  const { timezone: viewerTimezone } = useViewerTimezone();
+  // Hides what the server would refuse. The routes check the admin claim.
+  const isAdmin = viewer?.groups?.includes('admin') === true;
+  const canChangeAccess = isAdmin && viewer?.uid !== user.uid;
+  const freelancer = isFreelancer(user);
+  const expired = isAccessExpired(user);
+  const [accessDialog, setAccessDialog] = useState<'end-date' | 'convert' | null>(null);
+  // A page ticked a moment ago, before the server has answered: shown as ticked
+  // straight away so several can be ticked in a row without waiting on each.
+  const [pageOverrides, setPageOverrides] = useState<Record<string, boolean>>({});
+  const [resending, setResending] = useState(false);
   const scope = useId();
   const fid = (name: string) => `${scope}-${name}`;
   const formId = fid('record-form');
@@ -231,12 +258,15 @@ export default function UserDetailContent({
   };
 
   const timeTrackingPermDoc = pagePermissions.find((p) => p.pageId === 'time-tracking');
-  const enableTimeTracking =
-    timeTrackingOverride ?? (user.permittedPageIds?.includes('time-tracking') ?? false);
+  const holdsPage = (pageId: string) => pageOverrides[pageId] ?? (user.permittedPageIds?.includes(pageId) ?? false);
+  const enableTimeTracking = freelancer
+    ? holdsPage('time-tracking')
+    : timeTrackingOverride ?? (user.permittedPageIds?.includes('time-tracking') ?? false);
 
-  const fullName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.displayName;
+  const endInfo = endDateInfo(user, viewerTimezone);
+  const fullName = personLabel(user);
   const shortName = user.firstName || user.displayName || fullName;
-  const deleteConfirmPhrase = fullName || user.workEmail;
+  const canResendWelcome = isInvitedUser(user) && !isAccessBlocked(user);
   const isArchived = !!user.isArchived;
 
   // Only said when there is a seat to lose — the sentence would be noise on
@@ -327,7 +357,7 @@ export default function UserDetailContent({
   };
 
   const confirmDelete = async () => {
-    if (!onDeleteUser || deleteConfirmText.trim() !== deleteConfirmPhrase) return;
+    if (!onDeleteUser || deleteConfirmText.trim() !== fullName) return;
     setIsActionSubmitting(true);
     try {
       const result = await onDeleteUser();
@@ -389,6 +419,42 @@ export default function UserDetailContent({
     }
   };
 
+  const handleTogglePage = async (pageId: string, next: boolean) => {
+    const title = getPageDef(pageId)?.title ?? pageId;
+    setPageOverrides((prev) => ({ ...prev, [pageId]: next }));
+    try {
+      await onChangeAccess(user.uid, { action: 'set-pages', [next ? 'grant' : 'revoke']: [pageId] });
+      toast.success(next ? `${title} added` : `${title} removed`, {
+        description:
+          next && pageId === 'time-tracking'
+            ? 'They’ll set up screen recording and notifications before they can clock in.'
+            : undefined,
+      });
+    } catch (err) {
+      toast.error(`Could not change ${title}`, { description: errorMessage(err, 'Please try again.') });
+    } finally {
+      // The registry has patched its copy by now (or the call failed), so the
+      // record is the truth again either way.
+      setPageOverrides((prev) => {
+        const rest = { ...prev };
+        delete rest[pageId];
+        return rest;
+      });
+    }
+  };
+
+  const handleResendWelcome = async () => {
+    setResending(true);
+    try {
+      await onResendWelcome(user.uid);
+      toast.success(`Welcome email sent to ${user.workEmail}`);
+    } catch (err) {
+      toast.error('Could not send the welcome email', { description: errorMessage(err, 'Please try again.') });
+    } finally {
+      setResending(false);
+    }
+  };
+
   const handleChange = (field: keyof FormData, value: string | boolean) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
     if (errors[field]) {
@@ -411,8 +477,12 @@ export default function UserDetailContent({
       if (err) newErrors[field] = err;
     };
 
-    assign('firstName', validateRequired(formData.firstName, 'First name'));
-    assign('lastName', validateRequired(formData.lastName, 'Last name'));
+    if (freelancer) {
+      assign('displayName', validateRequired(formData.displayName, 'Display name'));
+    } else {
+      assign('firstName', validateRequired(formData.firstName, 'First name'));
+      assign('lastName', validateRequired(formData.lastName, 'Last name'));
+    }
     assign('personalEmail', validateEmail(formData.personalEmail));
     assign('phoneNumber', validatePhoneNumber(formData.phoneNumber));
     assign('emergencyContactNumber', validatePhoneNumber(formData.emergencyContactNumber));
@@ -505,6 +575,14 @@ export default function UserDetailContent({
         dot: 'bg-zinc-400',
         shell: 'border-zinc-500/30 bg-zinc-500/10',
       }
+    : expired
+      ? {
+          label: 'Access Ended',
+          hint: 'Their end date has passed. Set a new one to let them back in.',
+          text: 'text-red-400',
+          dot: 'bg-red-400',
+          shell: 'border-red-500/30 bg-red-500/10',
+        }
     : isActive
       ? {
           label: 'Account Active',
@@ -547,12 +625,18 @@ export default function UserDetailContent({
                   <p className="mt-0.5 text-xs text-zinc-400">{accountState.hint}</p>
                 </div>
               </div>
-              <Switch
-                id={fid('isActive')}
-                checked={isActive}
-                onCheckedChange={(checked) => setPendingIsActive(checked === true)}
-                disabled={isActiveUpdating || isArchived}
-              />
+              {canChangeAccess && (
+                <Switch
+                  id={fid('isActive')}
+                  checked={isActive && !expired}
+                  onCheckedChange={(checked) =>
+                    // Past the end date there is nothing to switch back on
+                    // without choosing a new one.
+                    expired ? setAccessDialog('end-date') : setPendingIsActive(checked === true)
+                  }
+                  disabled={isActiveUpdating || isArchived}
+                />
+              )}
             </div>
             {isArchived && (
               <p className="mt-2 text-xs text-zinc-400">
@@ -560,7 +644,63 @@ export default function UserDetailContent({
               </p>
             )}
 
-            {onAddGroupMembers && onRemoveGroupMember && (
+            {freelancer && (
+              <>
+                <div className="mt-4 flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-medium">End date</p>
+                    <p className={cn('mt-0.5 text-xs', endInfo?.tone === 'warn' ? 'text-orange-400' : 'text-zinc-400')}>
+                      {endInfo?.label ?? 'None. Access stays until you revoke it.'}
+                    </p>
+                  </div>
+                  {canChangeAccess && !isArchived && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => setAccessDialog('end-date')}>
+                      Change
+                    </Button>
+                  )}
+                </div>
+                <div className="mt-4 flex items-start justify-between gap-4">
+                  <div>
+                    <Label htmlFor={fid('timeTracking')} className="text-sm font-medium">
+                      Time Tracking Access
+                    </Label>
+                    <p className="mt-0.5 text-xs text-zinc-400">
+                      {freelancer
+                        ? 'Lets them clock in. They set up screen recording and notifications first.'
+                        : 'Grants this user the Time Tracking page.'}
+                    </p>
+                  </div>
+                  <Switch
+                    id={fid('timeTracking')}
+                    checked={enableTimeTracking}
+                    onCheckedChange={(checked) =>
+                      freelancer
+                        ? void handleTogglePage('time-tracking', checked === true)
+                        : handleTimeTrackingToggle(checked === true)
+                    }
+                    disabled={isTimeTrackingUpdating || !isAdmin}
+                  />
+                </div>
+                <div className="mt-4">
+                  <p className="text-sm font-medium">Pages</p>
+                  <p className="mt-0.5 mb-2 text-xs text-zinc-400">
+                    Home, Tasks and Settings are always theirs. Changes apply as you tick.
+                  </p>
+                  <FreelancerPageList
+                    idPrefix={fid('page')}
+                    selected={(user.permittedPageIds ?? []).filter((id) => pageOverrides[id] !== false).concat(
+                      Object.keys(pageOverrides).filter((id) => pageOverrides[id] && !user.permittedPageIds?.includes(id)),
+                    )}
+                    onToggle={(pageId, next) => {
+                      void handleTogglePage(pageId, next);
+                    }}
+                    disabled={!isAdmin || isArchived}
+                  />
+                </div>
+              </>
+            )}
+
+            {!freelancer && onAddGroupMembers && onRemoveGroupMember && (
               <div className="mt-4">
                 <p className="text-sm font-medium">User groups</p>
                 <p className="mt-0.5 mb-2 text-xs text-zinc-400">
@@ -583,22 +723,30 @@ export default function UserDetailContent({
               </div>
             )}
 
+            {!freelancer && (
             <div className="mt-4 flex items-start justify-between gap-4">
               <div>
                 <Label htmlFor={fid('timeTracking')} className="text-sm font-medium">
                   Time Tracking Access
                 </Label>
                 <p className="mt-0.5 text-xs text-zinc-400">
-                  Grants this user the Time Tracking page.
+                  {freelancer
+                    ? 'Lets them clock in. They set up screen recording and notifications first.'
+                    : 'Grants this user the Time Tracking page.'}
                 </p>
               </div>
               <Switch
                 id={fid('timeTracking')}
                 checked={enableTimeTracking}
-                onCheckedChange={(checked) => handleTimeTrackingToggle(checked === true)}
-                disabled={isTimeTrackingUpdating}
+                onCheckedChange={(checked) =>
+                  freelancer
+                    ? void handleTogglePage('time-tracking', checked === true)
+                    : handleTimeTrackingToggle(checked === true)
+                }
+                disabled={isTimeTrackingUpdating || !isAdmin}
               />
             </div>
+            )}
           </section>
 
           {/* Employee record — deferred, saved with the footer button. */}
@@ -611,7 +759,7 @@ export default function UserDetailContent({
             }}
           >
             <div className="mb-1 flex items-baseline justify-between gap-3">
-              <h3 className="text-sm font-semibold">Employee Record</h3>
+              <h3 className="text-sm font-semibold">{freelancer ? 'Freelancer Record' : 'Employee Record'}</h3>
               <span className="text-xs text-zinc-400">Saved with the button below</span>
             </div>
 
@@ -654,7 +802,7 @@ export default function UserDetailContent({
 
                     <div>
                       <Label htmlFor={fid('displayName')} className="mb-1 block text-xs text-zinc-400">
-                        Preferred Nickname
+                        {freelancer ? 'Display Name' : 'Preferred Nickname'}
                       </Label>
                       <Input
                         type="text"
@@ -663,6 +811,7 @@ export default function UserDetailContent({
                         onChange={(e) => handleChange('displayName', e.target.value)}
                         {...fieldProps('displayName')}
                       />
+                      {fieldError('displayName')}
                     </div>
 
                     <fieldset>
@@ -831,6 +980,8 @@ export default function UserDetailContent({
                 </AccordionContent>
               </AccordionItem>
 
+              {!freelancer && (
+              <>
               {/* Leave Section — keyed 'time-tracking' so existing validation routing holds.
                   Idle/screenshot policy moved to Shift Management → Organization Settings. */}
               <AccordionItem value="time-tracking">
@@ -948,6 +1099,8 @@ export default function UserDetailContent({
                   </div>
                 </AccordionContent>
               </AccordionItem>
+              </>
+              )}
 
               {/* Contact Section */}
               <AccordionItem value="contact">
@@ -1027,6 +1180,8 @@ export default function UserDetailContent({
                 </AccordionContent>
               </AccordionItem>
 
+              {!freelancer && (
+              <>
               {/* Emergency Contact Section */}
               <AccordionItem value="emergency-contact">
                 <AccordionTrigger>
@@ -1126,41 +1281,76 @@ export default function UserDetailContent({
                   </div>
                 </AccordionContent>
               </AccordionItem>
+              </>
+              )}
+
+              <AccordionItem value="history">
+                <AccordionTrigger>
+                  <SectionLabel section="history" count={0} />
+                </AccordionTrigger>
+                <AccordionContent>
+                  <AccessHistory
+                    uid={user.uid}
+                    groups={groups}
+                    refreshKey={`${user.accessExpiresAt ?? ''}|${(user.permittedPageIds ?? []).length}|${user.isActive}`}
+                  />
+                </AccordionContent>
+              </AccordionItem>
             </Accordion>
           </form>
         </div>
 
         {/* Footer — lifecycle actions kept well clear of the primary action. */}
         <div className="flex items-center justify-between gap-3 border-t border-border-subtle bg-background px-6 py-4">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="ghost" size="sm" className="text-zinc-400 hover:text-zinc-200">
-                Actions
-                <ChevronDownIcon className="size-3.5" aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="dark min-w-[180px]">
-              {isArchived ? (
-                <DropdownMenuItem onSelect={() => setShowEnableConfirm(true)}>
-                  Restore from Archive
-                </DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem onSelect={() => setShowArchiveConfirm(true)}>
-                  Archive User
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                onSelect={() => {
-                  setDeleteConfirmText('');
-                  setShowDeleteConfirm(true);
-                }}
-              >
-                Delete Permanently
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {canResendWelcome || canChangeAccess ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="ghost" size="sm" className="text-zinc-400 hover:text-zinc-200">
+                  Actions
+                  <ChevronDownIcon className="size-3.5" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="dark min-w-[180px]">
+                {canResendWelcome && (
+                  <DropdownMenuItem disabled={resending} onSelect={() => void handleResendWelcome()}>
+                    Resend Welcome Email
+                  </DropdownMenuItem>
+                )}
+                {canChangeAccess && (
+                  <>
+                    {freelancer && !isAccessBlocked(user) && (
+                      <DropdownMenuItem onSelect={() => setAccessDialog('convert')}>
+                        Convert to Employee
+                      </DropdownMenuItem>
+                    )}
+                    {isArchived ? (
+                      <DropdownMenuItem
+                        onSelect={() => (expired ? setAccessDialog('end-date') : setShowEnableConfirm(true))}
+                      >
+                        Restore from Archive
+                      </DropdownMenuItem>
+                    ) : (
+                      <DropdownMenuItem onSelect={() => setShowArchiveConfirm(true)}>
+                        Archive User
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onSelect={() => {
+                        setDeleteConfirmText('');
+                        setShowDeleteConfirm(true);
+                      }}
+                    >
+                      Delete Permanently
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <span />
+          )}
 
           <div className="flex gap-3">
             {hasChanges && (
@@ -1174,6 +1364,24 @@ export default function UserDetailContent({
           </div>
         </div>
       </div>
+
+      {accessDialog === 'end-date' && (
+        <EndDateDialog
+          user={user}
+          name={shortName}
+          onClose={() => setAccessDialog(null)}
+          onChangeAccess={onChangeAccess}
+        />
+      )}
+      {accessDialog === 'convert' && (
+        <ConvertDialog
+          user={user}
+          name={shortName}
+          groups={groups}
+          onClose={() => setAccessDialog(null)}
+          onChangeAccess={onChangeAccess}
+        />
+      )}
 
       {/* Archive confirmation */}
       <AlertDialog open={showArchiveConfirm} onOpenChange={setShowArchiveConfirm}>
@@ -1248,7 +1456,7 @@ export default function UserDetailContent({
           </AlertDialogHeader>
           <div>
             <Label htmlFor={fid('delete-confirm')} className="mb-1 block text-xs text-zinc-400">
-              Type <span className="font-medium text-foreground">{deleteConfirmPhrase}</span> to confirm
+              Type <span className="font-medium text-foreground">{fullName}</span> to confirm
             </Label>
             <Input
               id={fid('delete-confirm')}
@@ -1266,7 +1474,7 @@ export default function UserDetailContent({
                 e.preventDefault();
                 confirmDelete();
               }}
-              disabled={isActionSubmitting || deleteConfirmText.trim() !== deleteConfirmPhrase}
+              disabled={isActionSubmitting || deleteConfirmText.trim() !== fullName}
               className="bg-destructive text-white hover:bg-destructive/90"
             >
               {isActionSubmitting ? 'Deleting...' : 'Delete Permanently'}

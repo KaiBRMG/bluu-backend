@@ -6,8 +6,7 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { House, ChevronLeft, ChevronDown } from "lucide-react";
 import type { ResolvedAccess } from "@/types/firestore";
-import type { TeamspaceDef } from "@/lib/definitions";
-import { UNIVERSAL_PAGES } from "@/lib/definitions";
+import type { TeamspaceDef, UniversalPageDef } from "@/lib/definitions";
 import { meetsMinVersion } from "@/lib/appVersion";
 import { readAppVersion } from "@/hooks/useAppVersion";
 import { SNIPPING_TOOL_MIN_APP_VERSION } from "@/lib/snips";
@@ -203,6 +202,8 @@ function SatelliteButton({
 interface SidebarProps {
   teamspaces: TeamspaceDef[];
   accessiblePages: ResolvedAccess[];
+  /** The pages that need no permission, already filtered for this person. */
+  universalPages: UniversalPageDef[];
   userData: {
     name: string;
     groupName: string;
@@ -210,7 +211,7 @@ interface SidebarProps {
   };
 }
 
-export default function Sidebar({ teamspaces, accessiblePages, userData }: SidebarProps) {
+export default function Sidebar({ teamspaces, accessiblePages, universalPages, userData }: SidebarProps) {
   const pathname = usePathname();
   const { state, toggleSidebar } = useSidebar();
 
@@ -292,9 +293,9 @@ export default function Sidebar({ teamspaces, accessiblePages, userData }: Sideb
             </SidebarMenuButton>
           </SidebarMenuItem>
           {/* Org-wide pages sit alongside Home, above the teamspaces. They carry
-              no page permission, so they render for everyone unconditionally —
+              no page permission, so there is nothing to check here —
               there is no `accessiblePages` entry to look them up in. */}
-          {UNIVERSAL_PAGES.map((page) => (
+          {universalPages.map((page) => (
             <SidebarMenuItem key={page.href}>
               <SidebarMenuButton
                 asChild

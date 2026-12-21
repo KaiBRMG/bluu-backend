@@ -4,6 +4,11 @@ import { adminDb, adminAuth } from '@/lib/firebase-admin';
 import { getUserById, invalidateUserCache } from '@/lib/services/userService';
 import { recomputeUserPermissions } from '@/lib/services/pageService';
 import { recomputeTimeTrackingSettings } from '@/lib/services/timeTrackingSettingsService';
+import { recordAccessLog } from '@/lib/services/accessLogService';
+import { actorFor } from '@/lib/services/accessRequest';
+import { invalidateAdminUsersCache } from '@/app/api/admin/users/route';
+import { invalidateDisplayNamesCache } from '@/app/api/users/display-names/route';
+import { isFreelancer } from '@/lib/userAccess';
 import { FieldValue } from 'firebase-admin/firestore';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
@@ -11,6 +16,11 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
  * POST /api/admin/groups/[groupId]/members
  * Add one or more users to a group. Updates both collections atomically.
  * Body: { uids: string[] }
+ *
+ * Freelancers are refused: a group is a staff team, and joining one brings more
+ * than pages (CA membership alone means the salary roster, overtime alerts and
+ * the compulsory Telegram dialog). They get pages directly — see
+ * /api/admin/users/[uid]/access.
  */
 export const POST = withAuth(async (
   request: NextRequest,
@@ -26,7 +36,7 @@ export const POST = withAuth(async (
     const { groupId } = await params;
     const { uids } = await request.json();
 
-    if (!Array.isArray(uids) || uids.length === 0) {
+    if (!Array.isArray(uids) || uids.length === 0 || !uids.every((u) => typeof u === 'string' && u)) {
       return NextResponse.json({ error: 'uids array is required' }, { status: 400 });
     }
 
@@ -43,6 +53,14 @@ export const POST = withAuth(async (
     // Fetch current user docs to determine which are in 'unassigned'
     const userRefs = uids.map(uid => adminDb.collection('users').doc(uid));
     const userSnaps = await adminDb.getAll(...userRefs);
+    const freelancers = userSnaps.filter((s) => isFreelancer(s.data()));
+    if (freelancers.length > 0) {
+      const names = freelancers.map((s) => s.data()?.displayName || s.data()?.workEmail).join(', ');
+      return NextResponse.json(
+        { error: `Freelancers can't join a group: ${names}. Give them pages on their own record, or convert them to an employee.` },
+        { status: 400 },
+      );
+    }
     const usersInUnassigned = new Set<string>();
     for (const snap of userSnaps) {
       if (snap.exists && (snap.data()?.groups ?? []).includes('unassigned')) {
@@ -84,25 +102,31 @@ export const POST = withAuth(async (
     // Invalidate in-process cache for all modified users
     for (const uid of uids) invalidateUserCache(uid);
 
-    // Refresh Custom JWT Claims for affected users so Firestore rules reflect
-    // the updated group membership (e.g. admin claim) without requiring re-login.
-    // Non-blocking — claim update takes effect on next token refresh (~1 hour)
-    // or immediately if the client calls user.getIdToken(true).
-    const refs = uids.map(uid => adminDb.collection('users').doc(uid));
-    adminDb.getAll(...refs).then(snaps =>
-      Promise.all(snaps.map(snap => {
-        if (!snap.exists) return;
+    // Claims and permissions, so Firestore rules reflect the new membership
+    // without a re-login (the claim lands on the next token refresh, ≤1 hour).
+    // Awaited: work left running after the response can be dropped when the
+    // instance is frozen, which would leave a demoted admin with the claim.
+    const updated = (await adminDb.getAll(...userRefs)).filter(snap => snap.exists);
+    await Promise.all([
+      ...updated.flatMap(snap => {
         const userGroups: string[] = snap.data()?.groups ?? [];
-        const isAdmin = userGroups.includes('admin');
-        return Promise.all([
-          adminAuth.setCustomUserClaims(snap.id, { admin: isAdmin }),
+        return [
+          adminAuth.setCustomUserClaims(snap.id, { admin: userGroups.includes('admin') }),
           recomputeUserPermissions(snap.id, userGroups),
-        ]);
-      }))
-    ).catch(err => console.error('[GroupMembers POST] Failed to update claims/permissions:', err));
-    // Group overrides follow membership — re-resolve time-tracking settings.
-    recomputeTimeTrackingSettings(uids)
-      .catch(err => console.error('[GroupMembers POST] Failed to recompute time-tracking settings:', err));
+        ];
+      }),
+      // Group overrides follow membership — re-resolve time-tracking settings.
+      recomputeTimeTrackingSettings(uids),
+    ]);
+    for (const uid of uids) invalidateUserCache(uid);
+    invalidateAdminUsersCache();
+    invalidateDisplayNamesCache();
+
+    const actor = await actorFor(token);
+    const joined = userSnaps.filter(s => !(s.data()?.groups ?? []).includes(groupId));
+    await recordAccessLog(
+      ...joined.map(s => ({ uid: s.id, action: 'group_added' as const, actor, details: { group: groupId } })),
+    );
 
     return NextResponse.json({ success: true });
   } catch (error: unknown) {
@@ -130,7 +154,7 @@ export const DELETE = withAuth(async (
     const { groupId } = await params;
     const { uid } = await request.json();
 
-    if (!uid) {
+    if (!uid || typeof uid !== 'string') {
       return NextResponse.json({ error: 'uid is required' }, { status: 400 });
     }
 
@@ -142,6 +166,11 @@ export const DELETE = withAuth(async (
     // Fetch current user doc to compute remaining groups after removal
     const userRef = adminDb.collection('users').doc(uid);
     const userSnap = await userRef.get();
+    if (!userSnap.exists) return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    // Removing a freelancer would "fall back" into the Unassigned staff group.
+    if (isFreelancer(userSnap.data())) {
+      return NextResponse.json({ error: 'Freelancers are not in any group.' }, { status: 400 });
+    }
     const currentGroups: string[] = userSnap.data()?.groups ?? [];
     const remainingGroups = currentGroups.filter(g => g !== groupId && g !== 'unassigned');
     const needsUnassigned = remainingGroups.length === 0;
@@ -166,14 +195,19 @@ export const DELETE = withAuth(async (
     await batch.commit();
     invalidateUserCache(uid);
 
-    // Refresh Custom JWT Claims and recompute permissions (non-blocking)
+    // Awaited for the same reason as above: a removed admin must lose the claim.
     const updatedGroups = needsUnassigned ? ['unassigned'] : remainingGroups;
-    const isAdmin = updatedGroups.includes('admin');
-    Promise.all([
-      adminAuth.setCustomUserClaims(uid, { admin: isAdmin }),
+    await Promise.all([
+      adminAuth.setCustomUserClaims(uid, { admin: updatedGroups.includes('admin') }),
       recomputeUserPermissions(uid, updatedGroups),
       recomputeTimeTrackingSettings([uid]),
-    ]).catch(err => console.error('[GroupMembers DELETE] Failed to update claims/permissions:', err));
+    ]);
+    invalidateUserCache(uid);
+    invalidateAdminUsersCache();
+    invalidateDisplayNamesCache();
+    if (currentGroups.includes(groupId)) {
+      await recordAccessLog({ uid, action: 'group_removed', actor: await actorFor(token), details: { group: groupId } });
+    }
 
     return NextResponse.json({ success: true });
   } catch (error: unknown) {

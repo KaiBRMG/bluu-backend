@@ -112,4 +112,4 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
     console.error('Error starting time tracking:', error);
     return NextResponse.json({ error: 'Failed to start tracking' }, { status: 500 });
   }
-});
+}, { freelancers: ['time-tracking'] });

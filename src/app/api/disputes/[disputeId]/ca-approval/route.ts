@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse, after } from 'next/server';
 import { withAuth } from '@/lib/middleware/withAuth';
+import { CA_SELF_PAGES } from '@/lib/userAccess';
 import { getUserById } from '@/lib/services/userService';
 import { queueDisputeNotice } from '@/lib/services/disputeNotices';
 import { applyVerdict } from '@/lib/services/disputeTransfer';
@@ -67,4 +68,4 @@ export const PATCH = withAuth(async (
     console.error('[disputes ca-approval PATCH]', error);
     return NextResponse.json({ error: 'Failed to update CA approval' }, { status: 500 });
   }
-});
+}, { freelancers: CA_SELF_PAGES });

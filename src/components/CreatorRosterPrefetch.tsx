@@ -30,6 +30,10 @@ import { useCreators } from '@/hooks/useCreators';
  * that does show creators. The roster is also `sessionStorage`-cached, so a
  * reload usually costs nothing at all.
  *
+ * A freelancer without a creator page gets a 403 here and nothing else happens:
+ * the server decides (`CREATOR_ROSTER_PAGES`), so this does not wait for the user
+ * doc and lose its head start for everyone else.
+ *
  * Renders nothing. It exists only for the fetch its hook performs.
  */
 export default function CreatorRosterPrefetch() {

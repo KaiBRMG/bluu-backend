@@ -1,5 +1,6 @@
 "use client";
 
+import { isAccessBlocked } from '@/lib/userAccess';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../firebase-config';
@@ -96,7 +97,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           try {
             const snap = await getDoc(doc(db, 'users', currentUser.uid));
             isEmployee = snap.exists();
-            isActive = isEmployee && snap.data()?.isActive !== false;
+            isActive = isEmployee && !isAccessBlocked(snap.data());
             try {
               sessionStorage.setItem(ACTIVE_CACHE_KEY, JSON.stringify({
                 uid: currentUser.uid, active: isActive, at: Date.now(),

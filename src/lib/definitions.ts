@@ -52,16 +52,23 @@ export interface UniversalPageDef {
   title: string;
   href: string;
   icon: string;
+  /** Hidden from freelancers, and refused to them by its API. */
+  employeesOnly?: boolean;
 }
 
 export const UNIVERSAL_PAGES: UniversalPageDef[] = [
   // Moved out of the Apps teamspace on 2026-08-26: the whole organisation uses
   // Resources, and the page filters its own contents by group anyway.
-  { title: 'Resources', href: '/applications/apps-resources', icon: 'FileSearch' },
+  { title: 'Resources', href: '/applications/apps-resources', icon: 'FileSearch', employeesOnly: true },
   // Every employee's own task list; admins manage everyone's. Authorization is
   // the data layer's (`lib/taskAccess.ts` + /api/tasks) — see documentation/tasks.md.
   { title: 'Tasks', href: '/applications/apps-tasks', icon: 'ListTodo' },
 ];
+
+/** The org-wide pages this person sees. */
+export function universalPagesFor(freelancer: boolean): UniversalPageDef[] {
+  return freelancer ? UNIVERSAL_PAGES.filter(p => !p.employeesOnly) : UNIVERSAL_PAGES;
+}
 
 export const TEAMSPACES: TeamspaceDef[] = [
   { id: 'admin-portal', name: 'Admin Portal', icon: 'ShieldUser', order: 0 },

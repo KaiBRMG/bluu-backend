@@ -33,6 +33,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/middleware/withAuth';
+import { CA_SELF_PAGES } from '@/lib/userAccess';
 import { handleApiError } from '@/lib/middleware/apiHelpers';
 import { claimOffer, withdrawClaim, getOffer, lateCoverRefusal } from '@/lib/services/caCoverageService';
 import { dequeueClaimNotice, queueClaimNotice } from '@/lib/services/coverageNotices';
@@ -70,7 +71,7 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
     }
     return handleApiError(err, 'ca-coverage/claim POST');
   }
-});
+}, { freelancers: CA_SELF_PAGES });
 
 export const DELETE = withAuth(async (request: NextRequest, token: DecodedIdToken) => {
   try {
@@ -93,4 +94,4 @@ export const DELETE = withAuth(async (request: NextRequest, token: DecodedIdToke
   } catch (err) {
     return handleApiError(err, 'ca-coverage/claim DELETE');
   }
-});
+}, { freelancers: CA_SELF_PAGES });

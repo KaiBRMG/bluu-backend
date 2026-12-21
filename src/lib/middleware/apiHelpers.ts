@@ -3,6 +3,7 @@ import { getUserById } from '@/lib/services/userService';
 import { adminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import type { WriteBatch } from 'firebase-admin/firestore';
+import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { NotificationContent } from '@/lib/notificationContent';
 
 // ─── Permission check ───────────────────────────────────────────────
@@ -23,6 +24,13 @@ export async function checkPageAccess(
     return NextResponse.json({ error: 'Access denied' }, { status: 403 });
   }
   return null;
+}
+
+/** Admin-claim tier (tier 3). Returns a 403 response, or null when allowed. */
+export function requireAdminClaim(token: DecodedIdToken): NextResponse | null {
+  return token.admin === true
+    ? null
+    : NextResponse.json({ error: 'This action requires an administrator account.' }, { status: 403 });
 }
 
 // ─── Request bodies ─────────────────────────────────────────────────

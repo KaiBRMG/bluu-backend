@@ -1,8 +1,12 @@
 "use client";
 
 import { useCallback, useState } from 'react';
-import type { AdminFullUser, AdminGroup, UserLifecycleResult } from '@/hooks/useAdminUsers';
+import type { AccessChange, AdminFullUser, AdminGroup, UserLifecycleResult } from '@/hooks/useAdminUsers';
 import UserDetailContent from './UserDetailContent';
+import { endDateInfo, personLabel } from './accessFormat';
+import { useViewerTimezone } from '@/hooks/useViewerTimezone';
+import { isFreelancer } from '@/lib/userAccess';
+import { cn } from '@/lib/utils';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
@@ -32,6 +36,8 @@ interface UserDetailDrawerProps {
   onUpdateUser: (uid: string, updates: Record<string, unknown>) => Promise<UserLifecycleResult>;
   onRefetch: () => Promise<void>;
   onDeleteUser?: () => Promise<UserLifecycleResult>;
+  onChangeAccess: (uid: string, change: AccessChange) => Promise<void>;
+  onResendWelcome: (uid: string) => Promise<void>;
   onAddGroupMembers?: (groupId: string, uids: string[]) => Promise<void>;
   onRemoveGroupMember?: (groupId: string, uid: string) => Promise<void>;
 }
@@ -44,6 +50,8 @@ export default function UserDetailDrawer({
   onUpdateUser,
   onRefetch,
   onDeleteUser,
+  onChangeAccess,
+  onResendWelcome,
   onAddGroupMembers,
   onRemoveGroupMember,
 }: UserDetailDrawerProps) {
@@ -71,9 +79,9 @@ export default function UserDetailDrawer({
     onClose();
   };
 
-  const fullName = user
-    ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.displayName
-    : 'User Details';
+  const { timezone } = useViewerTimezone();
+  const endInfo = user ? endDateInfo(user, timezone) : null;
+  const fullName = user ? personLabel(user) : 'User Details';
   const avatarSeed = user ? user.displayName || fullName || 'User' : 'User';
   const platformLabel =
     user?.appPlatform === 'darwin' ? 'macOS' : user?.appPlatform === 'win32' ? 'Windows' : null;
@@ -107,7 +115,17 @@ export default function UserDetailDrawer({
                 {user ? user.workEmail : 'Select a user to view their record.'}
               </SheetDescription>
               {user && (
-                <div className="mt-1.5">
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  {isFreelancer(user) && (
+                    <span className="shrink-0 rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[11px] font-medium text-zinc-300">
+                      Freelancer
+                    </span>
+                  )}
+                  {endInfo && (
+                    <span className={cn('text-xs tabular-nums', endInfo.tone === 'warn' ? 'text-orange-400' : 'text-zinc-400')}>
+                      {endInfo.label}
+                    </span>
+                  )}
                   {user.appVersion ? (
                     <Badge variant="secondary" className="font-mono text-xs tabular-nums">
                       v{user.appVersion}
@@ -131,6 +149,8 @@ export default function UserDetailDrawer({
               onUpdateUser={onUpdateUser}
               onRefetch={onRefetch}
               onDeleteUser={onDeleteUser}
+              onChangeAccess={onChangeAccess}
+              onResendWelcome={onResendWelcome}
               onClose={forceClose}
               onDirtyChange={setIsDirty}
             />

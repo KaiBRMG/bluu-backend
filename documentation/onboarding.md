@@ -12,7 +12,9 @@
 | `src/lib/services/userService.ts` (`recordSuccessfulLogin`) | Records each login; fires the welcome notifications on the first one |
 | `src/app/api/auth/exchange-code/route.ts` | Allowlist gate + calls `recordSuccessfulLogin` |
 | `src/components/AuthWrapper.tsx` | Owns the **onboarding guard** — redirects a logged-in user into the flow based on Firestore flags |
-| `src/app/(main)/onboarding/steps.ts` | `ONBOARDING_STEPS` — the ordered step list; the source of truth for the progress rail |
+| `src/app/(main)/onboarding/steps.ts` | `getOnboardingFlow(user)` — the ordered steps **for this person**; the source of truth for the progress rail |
+| `src/app/(main)/onboarding/name/page.tsx` | A freelancer's one form: display name |
+| `src/app/api/user/onboarding/freelancer/route.ts` | Writes that name and completes onboarding, in one update |
 | `src/app/(main)/onboarding/resume.ts` | Per-step **resume** (localStorage, per uid) + the screen step's per-machine state: the remembered prompt and the once-per-machine TCC reset claim |
 | `src/app/(main)/onboarding/_components/OnboardingCard.tsx` | Shared step chrome: progress dots, identity strip, card surface, optional footer. Also exports `UserAvatar` |
 | `src/app/(main)/onboarding/layout.tsx` | Centering shell on the near-black canvas |
@@ -45,7 +47,7 @@
 
 ## 2. An admin registers the user — login no longer creates anything
 
-**The flow now starts before the user does.** An admin opens Employee Registry → **New**, and enters full name, nickname, login email and (optionally) a group. That writes the `users/{uid}` doc:
+**The flow now starts before the user does.** An admin opens the registry → **Add person**, and enters full name, nickname, login email and (optionally) a group. (A freelancer needs only the email — see [Freelancers](#freelancers).) That writes the `users/{uid}` doc:
 
 ```
 hasAcceptedTerms: false
@@ -70,9 +72,9 @@ On the **first** login only, the welcome notifications fire (see §Notifications
 The position lives in [`onboarding/resume.ts`](../src/app/(main)/onboarding/resume.ts):
 
 - **`OnboardingCard` records its step on mount** (`saveOnboardingStep(uid, path)`); the `done` step clears it. Every step renders through the card, so a new step is picked up with no extra wiring.
-- **The guard reads it back** (`getOnboardingResumePath(uid)`) when an incomplete user re-enters — see §3.
+- **The guard reads it back** (`getOnboardingRedirect(uid, user)`) when an incomplete user re-enters — see §3.
 - **localStorage keyed by uid, on purpose.** The permission steps are per-*machine* facts, so device-local is the right granularity, and it costs no Firestore write per step (rule 9). A second account on the same machine has its own entry.
-- **It is a convenience, never a gate.** Only the four permissions-leg/profile paths are accepted back; anything else (or unreadable storage) falls back to `/onboarding/permissions`. It cannot skip a step that writes a flag — `hasAcceptedTerms` and `hasCompletedOnboarding` are still decided by the user doc alone, and the registry still shows the user as *Invited* until the details step completes.
+- **It is a convenience, never a gate.** Only a step in this person's own flow is accepted back; anything else (or unreadable storage) falls back to the flow's first unfinished step. It cannot skip a step that writes a flag — `hasAcceptedTerms` and `hasCompletedOnboarding` are still decided by the user doc alone, and the registry still shows the user as *Invited* until the details step completes.
 
 **RULE — `Login` must write `sessionToken` BEFORE `signInWithCustomToken`.** Signing in triggers `onAuthStateChanged` and the `users/{uid}` snapshot that follows reads it immediately. Writing the token afterwards meant the first snapshot of any *second* login compared the freshly rotated token against the previous one, flagged the session as **displaced**, and left `userData` null permanently — the doc never changes again, so no later snapshot corrects it. The symptom was an onboarding step stuck on skeleton avatars with a sign-out button that appeared inert.
 
@@ -105,31 +107,42 @@ const isOnboardingRoute = pathname?.startsWith('/onboarding/');
 
 useEffect(() => {
   if (!user || userDataLoading || isUnauthenticatedRoute || isOnboardingRoute) return;
-  if (!userData) return;
+  if (!userData || mayBeOnShift) return;
 
-  if (userData.hasAcceptedTerms !== true) {
-    router.replace('/onboarding/welcome');
-    return;
-  }
-  if (userData.hasCompletedOnboarding !== true) {
-    router.replace(getOnboardingResumePath(user.uid)); // the step they left — see below
-    return;
-  }
-}, [userData, userDataLoading, user, isUnauthenticatedRoute, isOnboardingRoute, router]);
+  const target = getOnboardingRedirect(user.uid, userData); // null = nothing to do
+  if (target) router.replace(target);
+}, [userData, userDataLoading, user, isUnauthenticatedRoute, isOnboardingRoute, mayBeOnShift, router]);
 ```
+
+`getOnboardingRedirect` (`resume.ts`) holds the decision: which flow applies, and where in it to land. `mayBeOnShift` holds the redirect back only for someone with `hasCompletedTrackingSetup` — a freelancer converted to an employee while clocked in, the one case that could otherwise interrupt a shift.
 
 **RULE — keep these two predicates separate.** They were once a single `isAuthRoute` that lumped onboarding in with the OAuth pages, which had two bugs: session enforcement (revocation, displacement) silently never ran during onboarding, and the render path returned children *before* the `!user` check — so signing out from an onboarding step cleared the session but kept rendering the step, making the button look inert. Onboarding is an authenticated surface; only `/auth/*` and `/creator` are not.
 
 **Key nuance:** the guard bails on `isOnboardingRoute`. It only *pulls* an incomplete user **into** onboarding when they try to reach anywhere else in the app; once inside `/onboarding/*` it steps back and lets each page's own `router.push` drive navigation. Two consequences:
 
 - **Reloading anywhere inside the flow keeps you there** — the guard never fires on an onboarding route, so a refresh on step 5 stays on step 5.
-- **Re-entering from outside** (quit and relaunch, *Quit & Reopen*, sign out and back in, or navigating to `/`) lands on `/onboarding/welcome` if terms were never accepted, otherwise on **the exact step you left** (`getOnboardingResumePath`, falling back to `/onboarding/permissions`) — see *Onboarding resumes where it was left*. The form step re-hydrates from the user doc.
+- **Re-entering from outside** (quit and relaunch, *Quit & Reopen*, sign out and back in, or navigating to `/`) lands on `/onboarding/welcome` if terms were never accepted, otherwise on **the exact step you left** (`getOnboardingRedirect`, falling back to `/onboarding/permissions`) — see *Onboarding resumes where it was left*. The form step re-hydrates from the user doc.
 
 Because `isAuthRoute` also covers `/auth/` and `/creator`, the mid-session kill-switch (`isActive === false`) and the displaced-session check are both skipped while inside `/onboarding/*`.
 
-## 4. The six steps
+## Freelancers
 
-`ONBOARDING_STEPS` in `steps.ts` is the ordered list; a step's index in that array is the `step` prop its page passes to `OnboardingCard`, which is what the progress rail renders. **Adding a step means adding one entry there and passing the new index** — nothing else reads the order.
+A freelancer ([user-management.md](user-management.md#0c-freelancers)) has their own flow, chosen by `getOnboardingFlow(user)` in `steps.ts`:
+
+| Freelancer | Steps |
+|---|---|
+| Doesn't clock in (default) | `/onboarding/name` |
+| Clocks in | `/onboarding/name` → `permissions` → `permission/screen` → `permission/notifications` |
+
+- **`name` completes onboarding.** `POST /api/user/onboarding/freelancer` stores the display name and `hasCompletedOnboarding` together. `PATCH /api/user/onboarding` refuses that flag from a freelancer, so the name cannot be skipped.
+- **No terms step.** Signing in records acceptance and `Login` says so. The permissions step links to the monitoring terms (Part B) instead.
+- **`hasCompletedTrackingSetup`** marks the permission steps done. It is separate because clock-in can be switched on weeks later: the guard then sends them through those steps once.
+- A flow of one step shows no progress dots.
+- Converting to an employee sets `hasCompletedOnboarding: false`, which starts the six steps below.
+
+## 4. The six steps (employees)
+
+`getOnboardingFlow` in `steps.ts` returns the ordered list; each page passes its own `path` to `OnboardingCard`, which finds its place in the flow and draws the progress rail. **Adding a step means adding one entry there** — nothing else reads the order.
 
 | # | Route | Writes | Advances to |
 |---|---|---|---|
@@ -141,7 +154,7 @@ Because `isAuthRoute` also covers `/auth/` and `/creator`, the mid-session kill-
 | 5 | `/onboarding/done` | — | `/` |
 
 ### Shared chrome (`OnboardingCard`)
-Every step renders inside it, so the flow reads as one object: the Bluu wordmark centred at the top, a **progress dot rail** (filled behind you, Action Blue ringed on you, hairline ahead — one dot per entry in `ONBOARDING_STEPS`), and an **identity strip** (the user's full name + `Avatar`) on the right, over the DESIGN.md overlay surface recipe. Props: `step`, `width` (`default` | `wide` — the form step is wide), `identity` (`strip` | `none`), and `footer` for a pinned action bar.
+Every step renders inside it, so the flow reads as one object: the Bluu wordmark centred at the top, a **progress dot rail** (filled behind you, Action Blue ringed on you, hairline ahead — one dot per step in the user's flow, none for a single step), and an **identity strip** (the user's full name + `Avatar`) on the right, over the DESIGN.md overlay surface recipe. Props: `path`, `width` (`default` | `wide` — the form step is wide), `identity` (`strip` | `none`), and `footer` for a pinned action bar.
 
 Also exports two hooks that must not be confused:
 
@@ -307,7 +320,9 @@ if (body.hasAcceptedTerms === true) updates.hasAcceptedTerms = true;
 if (body.hasCompletedOnboarding === true) updates.hasCompletedOnboarding = true;
 ```
 
-Only `true` is ever accepted — **the client can never clear either flag.** There is no reset path at all any more (the login-time reset was removed with the all-or-nothing discard — see *Onboarding resumes where it was left*). Keep it that way. The route follows [data-layer.md](data-layer.md#firestore-read-optimization-rules)'s cache rule: `invalidateUserCache(token.uid)` runs in the same handler.
+`hasCompletedOnboarding` is refused for a freelancer, and for an employee whose stored record is missing a required field (`hasRequiredOnboardingFields`). `hasCompletedTrackingSetup` is accepted the same way.
+
+Only `true` is ever accepted — **the client can never clear a flag.** There is no reset path at all any more (the login-time reset was removed with the all-or-nothing discard — see *Onboarding resumes where it was left*). Keep it that way. The route follows [data-layer.md](data-layer.md#firestore-read-optimization-rules)'s cache rule: `invalidateUserCache(token.uid)` runs in the same handler.
 
 The profile step writes through the existing allowlisted `/api/user/update` route — **no new fields, no new endpoint**, so onboarding and Settings cannot drift apart in what they are permitted to store.
 

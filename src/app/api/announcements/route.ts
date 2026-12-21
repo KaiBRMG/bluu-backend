@@ -39,6 +39,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/middleware/withAuth';
 import { getUserById } from '@/lib/services/userService';
+import { isFreelancer } from '@/lib/userAccess';
 import { ANNOUNCEMENTS, selectAnnouncements } from '@/lib/announcementConfig';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
@@ -48,6 +49,8 @@ const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 export const GET = withAuth(async (_request: NextRequest, token: DecodedIdToken) => {
   try {
     const user = await getUserById(token.uid);
+    // Announcements are staff notices, whatever their cohort says.
+    if (isFreelancer(user)) return NextResponse.json({ announcements: [] }, { headers: NO_STORE });
 
     const announcements = selectAnnouncements(ANNOUNCEMENTS, {
       uid: token.uid,

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adminAuth } from '@/lib/firebase-admin';
 import { getUserById } from '@/lib/services/userService';
+import { holdsAnyPage, isAccessBlocked, isFreelancer } from '@/lib/userAccess';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
 export type AuthedHandler<TParams = undefined> = TParams extends undefined
@@ -19,6 +20,16 @@ const NOT_STAFF = {
   code: 'USER_NOT_REGISTERED',
 } as const;
 
+export interface WithAuthOptions {
+  /**
+   * Freelancers on this route. Omit when the route checks a page permission
+   * itself, or returns only the caller's own data. A route open to every
+   * employee with no page check MUST set it: `'deny'`, or the pages of which a
+   * freelancer needs to hold one. Employees are never affected.
+   */
+  freelancers?: 'deny' | readonly string[];
+}
+
 /**
  * Wraps a route handler with employee authentication.
  *
@@ -36,7 +47,10 @@ const NOT_STAFF = {
  *  - **Offboarded employees.** Deactivation revokes refresh tokens, but an ID
  *    token already issued stays valid for up to an hour.
  *
- * All three fail the same test: there is no active, unarchived `users` doc
+ *  - **Freelancers past their end date** — refused from that exact moment, not
+ *    from whenever the hourly cron deactivates them.
+ *
+ * All of them fail the same test (`isAccessBlocked`): there is no live `users` doc
  * behind the uid. `getUserById` is cached (60s per instance) and nearly every
  * route reads the caller's doc anyway, so this is usually a cache hit rather
  * than an extra Firestore read (rule 9). The admin deactivate path invalidates
@@ -44,14 +58,16 @@ const NOT_STAFF = {
  * within 60s everywhere else.
  */
 export function withAuth(
-  handler: (req: NextRequest, token: DecodedIdToken) => Promise<NextResponse>
+  handler: (req: NextRequest, token: DecodedIdToken) => Promise<NextResponse>,
+  options?: WithAuthOptions,
 ): (req: NextRequest) => Promise<NextResponse>;
 
 export function withAuth<TParams>(
-  handler: (req: NextRequest, token: DecodedIdToken, params: Promise<TParams>) => Promise<NextResponse>
+  handler: (req: NextRequest, token: DecodedIdToken, params: Promise<TParams>) => Promise<NextResponse>,
+  options?: WithAuthOptions,
 ): (req: NextRequest, context: { params: Promise<TParams> }) => Promise<NextResponse>;
 
-export function withAuth(handler: Function) {
+export function withAuth(handler: Function, options: WithAuthOptions = {}) {
   return async (req: NextRequest, context?: { params: unknown }) => {
     const authHeader = req.headers.get('authorization');
     if (!authHeader?.startsWith('Bearer ')) {
@@ -76,8 +92,13 @@ export function withAuth(handler: Function) {
     }
 
     const user = await getUserById(token.uid);
-    if (!user || user.isActive === false || user.isArchived === true) {
+    if (isAccessBlocked(user)) {
       return NextResponse.json(NOT_STAFF, { status: 403 });
+    }
+
+    const { freelancers } = options;
+    if (freelancers && isFreelancer(user) && (freelancers === 'deny' || !holdsAnyPage(user, freelancers))) {
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
     return context !== undefined

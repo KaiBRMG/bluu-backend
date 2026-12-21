@@ -53,4 +53,4 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
     console.error('[temp-analytics] upload failed:', error);
     return NextResponse.json({ error: 'Failed to upload' }, { status: 500 });
   }
-});
+}, { freelancers: 'deny' });

@@ -11,6 +11,9 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
 import type { AdminFullUser, AdminGroup } from '@/hooks/useAdminUsers';
+import { useViewerTimezone } from '@/hooks/useViewerTimezone';
+import { isFreelancer } from '@/lib/userAccess';
+import { endDateInfo, personLabel } from './accessFormat';
 import {
   invitedStageLabel,
   stageDotClass,
@@ -66,10 +69,6 @@ function SectionHeading({
       <span className="text-[11px] tabular-nums text-zinc-400">{count}</span>
     </div>
   );
-}
-
-function fullNameOf(user: AdminFullUser): string {
-  return `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.displayName;
 }
 
 /** `today` / `yesterday` / `3d ago` / `4mo ago` / `2y ago`, or null if unusable. */
@@ -150,8 +149,10 @@ function EmployeeRow({
   selectionActive,
   onToggleSelect,
   onOpen,
+  timezone,
 }: {
   user: AdminFullUser;
+  timezone: string;
   groups: AdminGroup[];
   selected: boolean;
   selectionActive: boolean;
@@ -160,7 +161,9 @@ function EmployeeRow({
 }) {
   const [copied, setCopied] = useState(false);
 
-  const fullName = fullNameOf(user);
+  const fullName = personLabel(user);
+  const freelancer = isFreelancer(user);
+  const endDate = endDateInfo(user, timezone);
   const stage = userStage(user);
   // The Avatar Seed Rule (DESIGN.md §5): one identity hashes to one colour
   // everywhere, so every surface seeds from `displayName` and nothing else.
@@ -253,7 +256,7 @@ function EmployeeRow({
             />
             <span className="sr-only">{STAGE_LABEL[stage]}</span>
 
-            {!telegramLinked && (
+            {!telegramLinked && !freelancer && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span className="shrink-0 text-orange-400">
@@ -275,7 +278,12 @@ function EmployeeRow({
                 {group.name}
               </span>
             ))}
-            {userGroups.length === 0 && (
+            {freelancer && (
+              <span className="hidden shrink-0 rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[11px] font-medium text-zinc-300 sm:inline">
+                Freelancer
+              </span>
+            )}
+            {userGroups.length === 0 && !freelancer && (
               <span className="hidden shrink-0 text-[11px] font-medium text-zinc-400 sm:inline">
                 Unassigned
               </span>
@@ -288,6 +296,15 @@ function EmployeeRow({
               <>
                 <MetaDot />
                 <span className="truncate">{user.jobTitle}</span>
+              </>
+            )}
+            {endDate && (
+              <>
+                <MetaDot />
+                {/* Orange only while it can still be acted on: a week out, not a year. */}
+                <span className={cn('shrink-0 tabular-nums', endDate.tone === 'warn' && 'text-orange-400')}>
+                  {endDate.label}
+                </span>
               </>
             )}
             {stage === 'invited' ? (
@@ -389,6 +406,7 @@ export function EmployeeIndex({
     (s): s is IndexSection => !!s && s.users.length > 0,
   );
   const selectionActive = selectedUids.length > 0;
+  const { timezone } = useViewerTimezone();
 
   return (
     <div>
@@ -411,6 +429,7 @@ export function EmployeeIndex({
                 key={user.uid}
                 user={user}
                 groups={groups}
+                timezone={timezone}
                 selected={selectedUids.includes(user.uid)}
                 selectionActive={selectionActive}
                 onToggleSelect={onToggleSelect}

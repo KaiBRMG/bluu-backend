@@ -7,72 +7,77 @@ import { releaseTelegramIndexEntries } from '@/lib/services/telegramLinkService'
 import { invalidateAdminUsersCache } from '@/app/api/admin/users/route';
 import { invalidateDisplayNamesCache } from '@/app/api/users/display-names/route';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
-import { randomUUID } from 'crypto';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { deleteAllSnipsForUser } from '@/lib/services/snipService';
 import { clearManualMemberLinksForUser } from '@/lib/services/onlymonsterMappingService';
-import { releaseGoLoginSeat } from '@/lib/services/gologinAccountService';
-import { personName, userOffboardedEmail, type OffboardingKind } from '@/lib/email/templates';
+import { personName, userOffboardedEmail } from '@/lib/email/templates';
 import { emailOrganizationManager } from '@/lib/email/accountEmails';
+import { checkPageAccess, requireAdminClaim } from '@/lib/middleware/apiHelpers';
+import { ACCESS_LOG_COLLECTION } from '@/lib/services/accessLogService';
+import { accessErrorResponse, actorFor } from '@/lib/services/accessRequest';
+import { releaseSeatForOffboarding, setAccountStatus } from '@/lib/services/userLifecycleService';
 
-/**
- * Offboarding frees the person's paid GoLogin seat (and their direct GoLogin
- * page grants). **Best-effort**: the Bluu action is what the admin asked for and
- * has already happened, so a GoLogin outage is reported as `'failed'` — the
- * registry toasts it and the seat stays visible on GoLogin → Members — rather
- * than failing the deactivation. `'none'` means they held no seat.
- */
-type SeatRelease = 'released' | 'none' | 'failed';
+/** Longest value per free-text field; everything else that is text gets the default. */
+const TEXT_LIMITS: Record<string, number> = { userComments: 5000, photoURL: 2000, paymentInfo: 2000 };
+const DEFAULT_TEXT_LIMIT = 300;
+const TEXT_FIELDS = [
+  'firstName', 'lastName', 'displayName', 'gender', 'jobTitle', 'employmentType',
+  'paymentMethod', 'paymentInfo', 'userComments', 'photoURL',
+];
+const TEXT_MAP_FIELDS = ['address', 'contactInfo'];
 
-async function releaseSeatForOffboarding(uid: string): Promise<SeatRelease> {
-  try {
-    return await releaseGoLoginSeat(uid);
-  } catch (err) {
-    console.error(`[UserLifecycle] Failed to release GoLogin seat for ${uid}:`, err);
-    return 'failed';
+const isText = (value: unknown, max: number) =>
+  value === null || (typeof value === 'string' && value.length <= max);
+
+/** The profile half of a PUT body, or the field that is not valid. */
+function parseProfileUpdates(
+  body: Record<string, unknown>,
+): { updates: Record<string, unknown> } | { invalid: string } {
+  const updates: Record<string, unknown> = {};
+  for (const field of TEXT_FIELDS) {
+    if (body[field] === undefined) continue;
+    if (!isText(body[field], TEXT_LIMITS[field] ?? DEFAULT_TEXT_LIMIT)) return { invalid: field };
+    updates[field] = body[field];
   }
-}
-
-/**
- * Brings the Firebase Auth account in line with the users doc after an
- * offboarding or a restore.
- *
- * Rotating `sessionToken` only signs out a client that cooperates. Server-side
- * the person is refused by `withAuth` (which reads the doc), but the Auth
- * account itself would otherwise keep minting tokens from its refresh token and
- * keep its `admin` claim — which Firestore rules trust without a read. So an
- * offboarded account is disabled (no new ID tokens), its refresh tokens are
- * revoked, and its admin claim cleared; a restored one is re-enabled, and
- * `exchange-code` re-derives its claim on the next login.
- *
- * Driven by the doc's resulting state, not the request, because `isActive` and
- * `isArchived` are independent: restoring one of them must not re-enable an
- * account the other still blocks. Best-effort and logged — the doc write has
- * already happened, and `withAuth` enforces it regardless.
- */
-async function syncAuthAccountState(uid: string): Promise<void> {
-  try {
-    const user = await getUserById(uid);
-    const blocked = !user || user.isActive === false || user.isArchived === true;
-    if (blocked) {
-      await adminAuth.updateUser(uid, { disabled: true });
-      await adminAuth.revokeRefreshTokens(uid);
-      await adminAuth.setCustomUserClaims(uid, { admin: false });
-    } else {
-      await adminAuth.updateUser(uid, { disabled: false });
+  for (const field of TEXT_MAP_FIELDS) {
+    const value = body[field];
+    if (value === undefined) continue;
+    if (
+      !value || typeof value !== 'object' || Array.isArray(value) ||
+      Object.keys(value).length > 20 ||
+      !Object.values(value).every((v) => isText(v, DEFAULT_TEXT_LIMIT))
+    ) {
+      return { invalid: field };
     }
-  } catch (err) {
-    if ((err as { code?: string })?.code === 'auth/user-not-found') return;
-    console.error(`[UserLifecycle] Failed to sync Auth account state for ${uid}:`, err);
+    updates[field] = value;
   }
+  if (body.hasPaidLeave !== undefined) {
+    if (typeof body.hasPaidLeave !== 'boolean') return { invalid: 'hasPaidLeave' };
+    updates.hasPaidLeave = body.hasPaidLeave;
+  }
+  if (body.DOB !== undefined) {
+    if (!body.DOB) updates.DOB = null;
+    else {
+      const dob = new Date(String(body.DOB));
+      if (Number.isNaN(dob.getTime())) return { invalid: 'DOB' };
+      updates.DOB = Timestamp.fromDate(dob);
+    }
+  }
+  return { updates };
 }
 
 /**
  * PUT /api/admin/users/[uid]
- * Admin-only. Updates any user's profile fields.
- * Does NOT handle group membership — use /api/admin/groups/[groupId]/members for that.
+ *
+ * Two tiers in one route, because the registry has always sent both here:
+ *  - **Profile fields** — `user-management` page permission.
+ *  - **`isActive` / `isArchived`** (revoke, archive, restore) — admin claim, and
+ *    never on yourself. The side effects live in `userLifecycleService`.
+ *
+ * Does NOT handle group membership — use /api/admin/groups/[groupId]/members.
  * Does NOT handle time-tracking settings (idle timeout, screenshots) — those are
  * resolved org → group → user via /api/admin/time-tracking-settings.
+ * Does NOT handle account type or end dates — see ./access.
  */
 export const PUT = withAuth(async (
   request: NextRequest,
@@ -80,129 +85,56 @@ export const PUT = withAuth(async (
   params: Promise<{ uid: string }>
 ) => {
   try {
-    const caller = await getUserById(token.uid);
-    if (!caller?.permittedPageIds?.includes('user-management')) {
-      return NextResponse.json({ error: 'Access denied' }, { status: 403 });
-    }
+    const denied = await checkPageAccess(token.uid, 'user-management');
+    if (denied) return denied;
 
     const { uid: targetUid } = await params;
-    const updates = await request.json();
+    const body = (await request.json()) as Record<string, unknown>;
 
-    const effectiveFields = [
-      'firstName',
-      'lastName',
-      'displayName',
-      'gender',
-      'DOB',
-      'jobTitle',
-      'employmentType',
-      'address',
-      'contactInfo',
-      'paymentMethod',
-      'paymentInfo',
-      'userComments',
-      'photoURL',
-      'hasPaidLeave',
-      'isActive',
-      'isArchived',
-    ];
-
-    // Filter and sanitize updates
-    const sanitizedUpdates: Record<string, unknown> = {};
-
-    for (const field of effectiveFields) {
-      if (updates[field] !== undefined) {
-        if (field === 'DOB' && updates[field]) {
-          sanitizedUpdates[field] = Timestamp.fromDate(new Date(updates[field]));
-        } else if (field === 'DOB' && !updates[field]) {
-          sanitizedUpdates[field] = null;
-        } else {
-          sanitizedUpdates[field] = updates[field];
-        }
+    const status: { isActive?: boolean; isArchived?: boolean } = {};
+    for (const field of ['isActive', 'isArchived'] as const) {
+      const value = body[field];
+      if (value === undefined) continue;
+      if (typeof value !== 'boolean') {
+        return NextResponse.json({ error: `Invalid value for ${field}` }, { status: 400 });
+      }
+      status[field] = value;
+    }
+    const changesStatus = Object.keys(status).length > 0;
+    if (changesStatus) {
+      const notAdmin = requireAdminClaim(token);
+      if (notAdmin) return notAdmin;
+      if (targetUid === token.uid) {
+        return NextResponse.json({ error: 'You cannot change your own access.' }, { status: 400 });
       }
     }
 
-    if (Object.keys(sanitizedUpdates).length === 0) {
+    const profile = parseProfileUpdates(body);
+    if ('invalid' in profile) {
+      return NextResponse.json({ error: `Invalid value for ${profile.invalid}` }, { status: 400 });
+    }
+    const changesProfile = Object.keys(profile.updates).length > 0;
+    if (!changesStatus && !changesProfile) {
       return NextResponse.json({ error: 'No valid fields to update' }, { status: 400 });
     }
 
-    // Rotating sessionToken forces an immediate sign-out via the onSnapshot
-    // mismatch check in useUserData — required when deactivating an account.
-    //
-    // The device-keyed sessions map is dropped in the same write, and both halves
-    // are needed: a client running the newer bundle compares
-    // `sessions[deviceId].token`, so rotating only the legacy value would leave
-    // it signed in. With the map gone it falls back to the legacy comparison,
-    // which the rotation above has already made fail.
-    if (sanitizedUpdates.isActive === false) {
-      sanitizedUpdates.sessionToken = randomUUID();
-      sanitizedUpdates.sessions = FieldValue.delete();
-    }
-
-    const userRef = adminDb.collection('users').doc(targetUid);
-
-    // Date the departure: the OnlyMonster pay derivation stops crediting someone from
-    // the moment they were offboarded (`getDepartures`). Stamped on the
-    // transition only — a second offboarding write keeps the first date — and
-    // cleared on a full restore. A direct read, not `getUserById`'s cache, so
-    // the transition is judged against the stored state.
-    // What this write does to the person, for the organization manager's email.
-    // Archive sends `isActive: false` too, so archiving wins over revoking.
-    let offboardingKind: OffboardingKind | null = null;
-    let target: Record<string, unknown> = {};
-    if ('isActive' in sanitizedUpdates || 'isArchived' in sanitizedUpdates) {
-      const prev = (await userRef.get()).data() ?? {};
-      target = prev;
-      if (sanitizedUpdates.isArchived === true && prev.isArchived !== true) offboardingKind = 'archived';
-      else if (sanitizedUpdates.isActive === false && prev.isActive !== false) offboardingKind = 'revoked';
-      const blocked = (active: unknown, archived: unknown) => active === false || archived === true;
-      const wasBlocked = blocked(prev.isActive, prev.isArchived);
-      const willBlock = blocked(sanitizedUpdates.isActive ?? prev.isActive, sanitizedUpdates.isArchived ?? prev.isArchived);
-      if (!wasBlocked && willBlock) sanitizedUpdates.offboardedAt = FieldValue.serverTimestamp();
-      else if (wasBlocked && !willBlock) sanitizedUpdates.offboardedAt = FieldValue.delete();
-    }
-
-    await userRef.update({
-      ...sanitizedUpdates,
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-    invalidateUserCache(targetUid);
-    invalidateAdminUsersCache();
-    invalidateDisplayNamesCache();
-
-    // Stop the deactivated account's browsers being recognised on public share
-    // pages. Best-effort: the sign-out above has already happened.
-    if (sanitizedUpdates.isActive === false) {
-      await releaseAllDeviceSessions(targetUid).catch((err) => {
-        console.error(`[UpdateUser] Failed to release device sessions for ${targetUid}:`, err);
+    if (changesProfile) {
+      await adminDb.collection('users').doc(targetUid).update({
+        ...profile.updates,
+        updatedAt: FieldValue.serverTimestamp(),
       });
+      invalidateUserCache(targetUid);
     }
-
-    const offboarding = sanitizedUpdates.isActive === false || sanitizedUpdates.isArchived === true;
-    const restoring = sanitizedUpdates.isActive === true || sanitizedUpdates.isArchived === false;
-    if (offboarding || restoring) {
-      await syncAuthAccountState(targetUid);
-    }
-
-    // Revoking access and archiving both end the person's use of Bluu, so both
-    // free their GoLogin seat. Restoring them does not buy it back.
-    const gologinSeat: SeatRelease | undefined = offboarding
-      ? await releaseSeatForOffboarding(targetUid)
+    const gologinSeat = changesStatus
+      ? (await setAccountStatus(targetUid, status, await actorFor(token))).gologinSeat
       : undefined;
 
-    if (offboardingKind) {
-      const email = userOffboardedEmail({
-        kind: offboardingKind,
-        fullName: personName(target),
-        email: typeof target.workEmail === 'string' ? target.workEmail : null,
-        by: personName(caller),
-        at: new Date(),
-      });
-      after(() => emailOrganizationManager(email, `user_${offboardingKind}`));
-    }
-
+    invalidateAdminUsersCache();
+    invalidateDisplayNamesCache();
     return NextResponse.json({ success: true, gologinSeat });
   } catch (error: unknown) {
+    const refusal = accessErrorResponse(error);
+    if (refusal) return refusal;
     console.error('Error updating user:', error);
     return NextResponse.json({ error: 'Failed to update user' }, { status: 500 });
   }
@@ -227,11 +159,12 @@ async function deleteQueryDocs(query: FirebaseFirestore.Query): Promise<number> 
 
 /**
  * DELETE /api/admin/users/[uid]
- * Admin-only. Permanently deletes a user and ALL of their personal data:
+ * Admin claim only (irreversible). Permanently deletes a user and ALL of their personal data:
  * the user document, group membership, page permissions, active session,
  * time entries (timesheets), screenshots and snips (Firestore docs + Storage
  * files), integrity signals (input quality, unchanged screens),
- * shifts, leave requests, notifications, bug reports, and profile photo.
+ * shifts, leave requests, notifications, bug reports, access history, and
+ * profile photo.
  *
  * Also releases their GoLogin seat, if they hold one (best-effort, first).
  *
@@ -245,10 +178,9 @@ export const DELETE = withAuth(async (
   params: Promise<{ uid: string }>
 ) => {
   try {
+    const denied = requireAdminClaim(token) ?? (await checkPageAccess(token.uid, 'user-management'));
+    if (denied) return denied;
     const caller = await getUserById(token.uid);
-    if (!caller?.permittedPageIds?.includes('user-management')) {
-      return NextResponse.json({ error: 'Access denied' }, { status: 403 });
-    }
 
     const { uid: targetUid } = await params;
 
@@ -312,6 +244,7 @@ export const DELETE = withAuth(async (
       deleteQueryDocs(adminDb.collection('leave-ledger').where('userId', '==', targetUid)),
       deleteQueryDocs(adminDb.collection('notifications').where('userId', '==', targetUid)),
       deleteQueryDocs(adminDb.collection('bugs').where('uid', '==', targetUid)),
+      deleteQueryDocs(adminDb.collection(ACCESS_LOG_COLLECTION).where('uid', '==', targetUid)),
       // Rule 6 — the integrity signals (input quality, unchanged screens) are
       // per-person monitoring data and go with the person.
       deleteQueryDocs(adminDb.collection('integrity-captures').where('uid', '==', targetUid)),

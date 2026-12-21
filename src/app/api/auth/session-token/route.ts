@@ -7,6 +7,7 @@ import { getUserById, invalidateUserCache } from '@/lib/services/userService';
 import { isValidDeviceId, registerSession } from '@/lib/services/sessionService';
 import { FieldValue } from 'firebase-admin/firestore';
 import { TERMS_VERSION } from '@/lib/terms';
+import { isAccessBlocked } from '@/lib/userAccess';
 
 /**
  * POST /api/auth/session-token
@@ -32,7 +33,7 @@ import { TERMS_VERSION } from '@/lib/terms';
  */
 export const POST = withAuth(async (req: NextRequest, token: DecodedIdToken) => {
   const user = await getUserById(token.uid);
-  if (!user || user.isActive === false || user.isArchived === true) {
+  if (isAccessBlocked(user)) {
     // Same wording and status as exchange-code's refusal, for the same reason:
     // the response must not distinguish "never registered" from "deactivated".
     return NextResponse.json(

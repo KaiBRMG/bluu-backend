@@ -10,6 +10,8 @@ import { RegistryRail, type Facet } from "@/components/admin/user-management/Reg
 import { GroupPicker } from "@/components/admin/user-management/GroupPicker";
 import NewUserDialog from "@/components/admin/user-management/NewUserDialog";
 import UserDetailDrawer from "@/components/admin/user-management/UserDetailDrawer";
+import { personLabel } from "@/components/admin/user-management/accessFormat";
+import { isFreelancer } from "@/lib/userAccess";
 import { STAGE_LABEL, USER_STAGES, userStage } from "@/components/admin/user-management/userStatus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,17 +37,24 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const ACTION_BLUE = "#3b82f6";
 
+const ACCOUNT_TYPES = [
+  { value: "employee", label: "Employee" },
+  { value: "freelancer", label: "Freelancer" },
+];
+
 const EMPLOYMENT_TYPES = ["Full-time", "Part-time", "Contractor", "Intern"];
 
 interface Filters {
   /** '' = every stage except archived. Archived is opt-in, never a surprise. */
   stage: string;
+  /** '' = everyone; otherwise 'employee' or 'freelancer'. */
+  account: string;
   groups: string[];
   employment: string[];
   q: string;
 }
 
-const EMPTY_FILTERS: Filters = { stage: "", groups: [], employment: [], q: "" };
+const EMPTY_FILTERS: Filters = { stage: "", account: "", groups: [], employment: [], q: "" };
 
 function matches(user: AdminFullUser, f: Filters): boolean {
   const stage = userStage(user);
@@ -54,6 +63,7 @@ function matches(user: AdminFullUser, f: Filters): boolean {
   } else if (stage === "archived") {
     return false;
   }
+  if (f.account && isFreelancer(user) !== (f.account === "freelancer")) return false;
   if (f.groups.length && !(user.groups || []).some((g) => f.groups.includes(g))) return false;
   if (f.employment.length && !f.employment.includes(user.employmentType || "")) return false;
   if (f.q) {
@@ -71,8 +81,9 @@ function matches(user: AdminFullUser, f: Filters): boolean {
 }
 
 function byName(a: AdminFullUser, b: AdminFullUser): number {
-  const af = (a.firstName || "").toLowerCase();
-  const bf = (b.firstName || "").toLowerCase();
+  // Freelancers have no legal name on file; sort them by what the row shows.
+  const af = (a.firstName || personLabel(a)).toLowerCase();
+  const bf = (b.firstName || personLabel(b)).toLowerCase();
   if (af !== bf) return af.localeCompare(bf);
   return (a.lastName || "").toLowerCase().localeCompare((b.lastName || "").toLowerCase());
 }
@@ -84,6 +95,7 @@ function readFiltersFromUrl(): Filters {
   const list = (key: string) => (p.get(key) || "").split(",").filter(Boolean);
   return {
     stage: p.get("stage") || "",
+    account: p.get("account") || "",
     groups: list("group"),
     employment: list("type"),
     q: p.get("q") || "",
@@ -93,6 +105,7 @@ function readFiltersFromUrl(): Filters {
 function writeFiltersToUrl(f: Filters) {
   const p = new URLSearchParams();
   if (f.stage) p.set("stage", f.stage);
+  if (f.account) p.set("account", f.account);
   if (f.groups.length) p.set("group", f.groups.join(","));
   if (f.employment.length) p.set("type", f.employment.join(","));
   if (f.q) p.set("q", f.q);
@@ -117,6 +130,8 @@ export default function UserManagementPage() {
     addGroupMembers,
     removeGroupMember,
     deleteUser,
+    changeAccess,
+    resendWelcome,
   } = useAdminUsers();
 
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
@@ -161,7 +176,7 @@ export default function UserManagementPage() {
   );
 
   const hasFilters =
-    !!filters.stage || filters.groups.length > 0 || filters.employment.length > 0 || !!filters.q;
+    !!filters.stage || !!filters.account || filters.groups.length > 0 || filters.employment.length > 0 || !!filters.q;
 
   /* --------------------------- Filtering + facets -------------------------- */
 
@@ -183,6 +198,18 @@ export default function UserManagementPage() {
         label: STAGE_LABEL[stage],
         count: users.filter((u) => matches(u, { ...filters, stage })).length,
       })),
+    [users, filters],
+  );
+
+  const accountFacets: Facet[] = useMemo(
+    () =>
+      // Nothing to filter by until there is a freelancer to find.
+      users.some(isFreelancer) || filters.account
+        ? ACCOUNT_TYPES.map((t) => ({
+            ...t,
+            count: users.filter((u) => matches(u, { ...filters, account: t.value })).length,
+          }))
+        : [],
     [users, filters],
   );
 
@@ -264,7 +291,7 @@ export default function UserManagementPage() {
       <div className="min-w-0">
         <h1 className="text-2xl font-bold tracking-tight">User Management</h1>
         <p className="mt-1 max-w-prose text-sm text-zinc-400">
-          Everyone with an account. An employee must be registered here before they can sign in.
+          Everyone with an account. People must be registered here before they can sign in.
         </p>
       </div>
       {createUser && (
@@ -277,6 +304,9 @@ export default function UserManagementPage() {
     stageFacets,
     stage: filters.stage,
     onSetStage: (value: string) => patch({ stage: value }),
+    accountFacets,
+    account: filters.account,
+    onSetAccount: (value: string) => patch({ account: value }),
     groupFacets,
     activeGroups: filters.groups,
     onToggleGroup: (value: string) => toggleIn("groups", value),
@@ -286,7 +316,7 @@ export default function UserManagementPage() {
   };
 
   const activeFilterCount =
-    (filters.stage ? 1 : 0) + filters.groups.length + filters.employment.length;
+    (filters.stage ? 1 : 0) + (filters.account ? 1 : 0) + filters.groups.length + filters.employment.length;
 
   return (
     <AppLayout>
@@ -344,7 +374,7 @@ export default function UserManagementPage() {
                   />
                   <Input
                     type="search"
-                    aria-label="Search employees by name or email"
+                    aria-label="Search people by name or email"
                     placeholder="Search by name or email…"
                     value={filters.q}
                     onChange={(e) => patch({ q: e.target.value })}
@@ -434,6 +464,8 @@ export default function UserManagementPage() {
         onUpdateUser={updateUser}
         onRefetch={refetch}
         onDeleteUser={handleDeleteUser}
+        onChangeAccess={changeAccess}
+        onResendWelcome={resendWelcome}
         onAddGroupMembers={addGroupMembers}
         onRemoveGroupMember={removeGroupMember}
       />
@@ -460,7 +492,7 @@ function EmptyState({
   if (!filtered) {
     return (
       <p className="py-10 text-sm text-zinc-400">
-        Nobody is registered yet. Add the first employee to let them sign in.
+        Nobody is registered yet. Add the first person to let them sign in.
       </p>
     );
   }

@@ -2,7 +2,19 @@
 
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useAuth } from '@/components/AuthProvider';
+import { useAuthFetch } from '@/hooks/useAuthFetch';
+import type { AccountType } from '@/lib/userAccess';
 import { getCache, setCache, invalidateCache } from '@/lib/queryCache';
+
+/** One change to a freelancer's access — the body of `POST …/access`. */
+export type AccessChange =
+  | { action: 'set-end-date'; endDay: string | null; timezone: string; restore?: boolean }
+  | { action: 'set-pages'; grant?: string[]; revoke?: string[] }
+  | { action: 'convert'; firstName: string; lastName: string; groupId: string };
+
+export type NewUserPayload =
+  | { accountType: 'employee'; firstName: string; lastName: string; displayName: string; email: string; groupId: string }
+  | { accountType: 'freelancer'; email: string; endDay: string | null; timezone: string; pageIds: string[] };
 
 export interface AdminFullUser {
   uid: string;
@@ -29,6 +41,10 @@ export interface AdminFullUser {
   hasCompletedOnboarding?: boolean;
   isActive: boolean;
   isArchived?: boolean;
+  /** Absent on everyone registered before freelancers existed: an employee. */
+  accountType?: AccountType;
+  /** ISO. When a freelancer's access ends; null or absent for no end date. */
+  accessExpiresAt?: string | null;
   /** The GoLogin address of the seat they hold, if any — the non-secret mirror on `users/{uid}`. */
   gologinEmail?: string;
   role?: 'admin' | 'member';
@@ -123,6 +139,7 @@ const ADMIN_DATA_CACHE_KEY = 'bluu_admin_pages_v1';
 
 export function useAdminUsers() {
   const { user } = useAuth();
+  const authFetch = useAuthFetch();
   const [state, setState] = useState<AdminUsersState>(() => {
     const cached = getCache<AdminUsersCacheData>(CACHE_KEY, CACHE_TTL_MS);
     if (cached) {
@@ -210,17 +227,11 @@ export function useAdminUsers() {
   );
 
   /**
-   * Registers an employee who has never logged in. This is the only way an
+   * Registers a person who has never logged in. This is the only way an
    * account is created — login itself only checks the allowlist these docs form.
    */
   const createUser = useCallback(
-    async (payload: {
-      firstName: string;
-      lastName: string;
-      displayName: string;
-      email: string;
-      groupId: string;
-    }) => {
+    async (payload: NewUserPayload) => {
       if (!user) throw new Error('Not authenticated');
       const idToken = await user.getIdToken();
 
@@ -243,6 +254,51 @@ export function useAdminUsers() {
       await fetchData(true);
     },
     [user, fetchData]
+  );
+
+  /** End date, pages, or conversion to an employee. Admins only, server-enforced. */
+  const changeAccess = useCallback(
+    async (targetUid: string, change: AccessChange) => {
+      const res: { access?: Partial<AdminFullUser> } = await authFetch(`/api/admin/users/${targetUid}/access`, {
+        method: 'POST',
+        body: JSON.stringify(change),
+      });
+      invalidateCache(ADMIN_DATA_CACHE_KEY);
+
+      // A page or an end date changes one person's one field: patch that, in
+      // state and in the cache, instead of re-reading every user. Conversion
+      // moves group membership too, so it alone takes the full refresh.
+      let patch: ((u: AdminFullUser) => AdminFullUser) | null = null;
+      if (change.action === 'set-pages') {
+        const grant = change.grant ?? [];
+        const revoke = change.revoke ?? [];
+        patch = (u) => ({
+          ...u,
+          permittedPageIds: [...new Set([...(u.permittedPageIds ?? []), ...grant])].filter((id) => !revoke.includes(id)),
+        });
+      } else if (change.action === 'set-end-date' && res.access) {
+        const access = res.access;
+        patch = (u) => ({ ...u, ...access });
+      }
+      if (!patch) {
+        invalidateCache(CACHE_KEY);
+        await fetchData(true);
+        return;
+      }
+      const apply = patch;
+      const patchAll = (users: AdminFullUser[]) => users.map((u) => (u.uid === targetUid ? apply(u) : u));
+      setState((prev) => ({ ...prev, users: patchAll(prev.users) }));
+      const cached = getCache<AdminUsersCacheData>(CACHE_KEY, CACHE_TTL_MS);
+      if (cached) setCache<AdminUsersCacheData>(CACHE_KEY, { ...cached, users: patchAll(cached.users) });
+    },
+    [authFetch, fetchData]
+  );
+
+  const resendWelcome = useCallback(
+    async (targetUid: string) => {
+      await authFetch(`/api/admin/users/${targetUid}/welcome-email`, { method: 'POST' });
+    },
+    [authFetch]
   );
 
   const addGroupMembers = useCallback(
@@ -329,5 +385,7 @@ export function useAdminUsers() {
     addGroupMembers,
     removeGroupMember,
     deleteUser,
-  }), [state, fetchData, createUser, updateUser, addGroupMembers, removeGroupMember, deleteUser]);
+    changeAccess,
+    resendWelcome,
+  }), [state, fetchData, createUser, updateUser, addGroupMembers, removeGroupMember, deleteUser, changeAccess, resendWelcome]);
 }

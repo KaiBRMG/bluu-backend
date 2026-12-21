@@ -12,7 +12,7 @@ import { clearPermissionsCache } from '@/lib/permissionsCache';
 import { auth } from '@/firebase-config';
 import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
 import { cn } from '@/lib/utils';
-import { ONBOARDING_STEPS, type OnboardingStepIndex } from '../steps';
+import { getOnboardingFlow, type OnboardingPath, type OnboardingStep } from '../steps';
 import { clearOnboardingStep, saveOnboardingStep } from '../resume';
 
 /**
@@ -171,16 +171,14 @@ function SignOutButton() {
 }
 
 /** One dot per onboarding page: filled behind you, Action Blue on you, hairline ahead. */
-function ProgressDots({ step }: { step: OnboardingStepIndex }) {
+function ProgressDots({ flow, step }: { flow: readonly OnboardingStep[]; step: number }) {
   return (
     <>
       {/* One spoken summary. Labelling each of the six dots individually made a
           screen reader recite the entire flow on every page. */}
-      <p className="sr-only">
-        {`Step ${step + 1} of ${ONBOARDING_STEPS.length}: ${ONBOARDING_STEPS[step].label}`}
-      </p>
+      <p className="sr-only">{`Step ${step + 1} of ${flow.length}: ${flow[step].label}`}</p>
       <ol className="flex items-center gap-2" aria-hidden="true">
-        {ONBOARDING_STEPS.map((s, i) => {
+        {flow.map((s, i) => {
           const state = i < step ? 'done' : i === step ? 'current' : 'ahead';
           return (
             <li
@@ -200,8 +198,8 @@ function ProgressDots({ step }: { step: OnboardingStepIndex }) {
 }
 
 interface OnboardingCardProps {
-  /** Zero-based index into ONBOARDING_STEPS — drives the dot rail. */
-  step: OnboardingStepIndex;
+  /** This page's own path — its place in the user's flow drives the dot rail. */
+  path: OnboardingPath;
   children: React.ReactNode;
   /** The form step needs more room than the narrative ones. */
   width?: 'default' | 'wide';
@@ -215,7 +213,7 @@ interface OnboardingCardProps {
 }
 
 export default function OnboardingCard({
-  step,
+  path,
   children,
   width = 'default',
   identity = 'strip',
@@ -224,6 +222,11 @@ export default function OnboardingCard({
   const name = useFullName();
   const { user } = useAuth();
   const uid = user?.uid;
+  const { userData } = useUserData();
+  const flow = getOnboardingFlow(userData);
+  const step = flow.findIndex((s) => s.path === path);
+  // One step has no progress to show. Nor does a page outside this user's flow.
+  const showProgress = flow.length > 1 && step >= 0;
 
   // Record this step as the resume point, so re-entering the app (window
   // closed, macOS "Quit & Reopen" after a permission grant, a crash) lands here
@@ -231,12 +234,12 @@ export default function OnboardingCard({
   // onboarding is complete and the guard never resumes anyone. See resume.ts.
   useEffect(() => {
     if (!uid) return;
-    if (ONBOARDING_STEPS[step].path === '/onboarding/done') {
+    if (path === '/onboarding/done') {
       clearOnboardingStep(uid);
     } else {
-      saveOnboardingStep(uid, ONBOARDING_STEPS[step].path);
+      saveOnboardingStep(uid, path);
     }
-  }, [uid, step]);
+  }, [uid, path]);
 
   return (
     // A flex column capped at the viewport: header and footer hold their size,
@@ -262,20 +265,22 @@ export default function OnboardingCard({
           </div>
         </div>
 
-        <div className="mt-5 flex items-center justify-between gap-4">
-          <ProgressDots step={step} />
+        {(showProgress || identity === 'strip') && (
+          <div className="mt-5 flex items-center justify-between gap-4">
+            {showProgress ? <ProgressDots flow={flow} step={step} /> : <span />}
 
-          {identity === 'strip' && (
-            <div className="flex min-w-0 items-center gap-2">
-              {name ? (
-                <span className="truncate text-xs font-medium text-zinc-400">{name}</span>
-              ) : (
-                <Skeleton className="h-3 w-24" />
-              )}
-              <UserAvatar size="sm" />
-            </div>
-          )}
-        </div>
+            {identity === 'strip' && (
+              <div className="flex min-w-0 items-center gap-2">
+                {name ? (
+                  <span className="truncate text-xs font-medium text-zinc-400">{name}</span>
+                ) : (
+                  <Skeleton className="h-3 w-24" />
+                )}
+                <UserAvatar size="sm" />
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* `min-h-0` lets this shrink below its content so a child marked

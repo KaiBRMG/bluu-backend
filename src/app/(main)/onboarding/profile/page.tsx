@@ -388,7 +388,7 @@ export default function ProfilePage() {
 
   return (
     <OnboardingCard
-      step={4}
+      path="/onboarding/profile"
       width="wide"
       footer={
         <div className="flex gap-3">

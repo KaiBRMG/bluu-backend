@@ -7,6 +7,7 @@ import { normalizeEmail } from '@/lib/authEmail';
 import { GROUP_DISPLAY_NAMES } from '@/types/firestore';
 import { DEFAULT_TIME_TRACKING_SETTINGS } from '@/lib/timeTrackingSettings';
 import { TERMS_VERSION } from '@/lib/terms';
+import { isFreelancer, type AccountType } from '@/lib/userAccess';
 
 /** Server-only index: doc id = normalised email, body = { uid, email }. */
 export const AUTH_EMAIL_COLLECTION = 'auth-emails';
@@ -92,7 +93,8 @@ export async function recordSuccessfulLogin(record: LoginRecord): Promise<string
 
   invalidateUserCache(record.uid);
 
-  if (isFirstLogin) {
+  // Not for a freelancer: both notifications are about joining a staff group.
+  if (isFirstLogin && !isFreelancer(data)) {
     // Fires here rather than at registration: an admin may register someone days
     // before their start date, and a welcome sitting unread in an account they
     // cannot yet reach is not a welcome.
@@ -236,11 +238,14 @@ export interface NewUserRecord {
   lastName: string;
   /** Preferred nickname — what the app displays and seeds avatars from. */
   displayName: string;
-  groupId: string;
+  /** Null for a freelancer, who holds pages directly and joins no group. */
+  groupId: string | null;
+  accountType?: AccountType;
+  accessExpiresAt?: Date | null;
 }
 
 /**
- * The `users` doc template for a newly registered (not yet logged-in) employee.
+ * The `users` doc template for a newly registered (not yet logged-in) person.
  *
  * This is the shape login used to create on the fly. It now belongs to
  * registration: an admin fills in the identity fields, and the user completes
@@ -258,7 +263,11 @@ export function buildNewUserDoc(record: NewUserRecord): Record<string, unknown> 
     photoURL: null,
     firstName: record.firstName,
     lastName: record.lastName,
-    groups: [record.groupId],
+    groups: record.groupId ? [record.groupId] : [],
+    accountType: record.accountType ?? 'employee',
+    accessExpiresAt: record.accessExpiresAt ?? null,
+    // The registration route sends the welcome email right after this write.
+    welcomeEmailSentAt: FieldValue.serverTimestamp(),
     createdAt: FieldValue.serverTimestamp(),
     // Null rather than absent, so "never logged in" is a value the registry can
     // filter on rather than the absence of one.

@@ -15,6 +15,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/middleware/withAuth';
+import { CA_SELF_PAGES } from '@/lib/userAccess';
 import { handleApiError } from '@/lib/middleware/apiHelpers';
 import { resolveSalarySubject, refuseHiddenMonth } from '@/lib/salary/salaryAuth';
 import { buildDashboardSalaryMonth, buildSalaryMonth } from '@/lib/services/caSalaryService';
@@ -51,4 +52,4 @@ export const GET = withAuth(async (request: NextRequest, token: DecodedIdToken) 
   } catch (err) {
     return handleApiError(err, 'ca-salary/month GET');
   }
-});
+}, { freelancers: CA_SELF_PAGES });

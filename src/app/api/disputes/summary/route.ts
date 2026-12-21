@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/middleware/withAuth';
+import { CA_SELF_PAGES } from '@/lib/userAccess';
 import { adminDb } from '@/lib/firebase-admin';
 import { DocumentData } from 'firebase-admin/firestore';
 import { byNewest, serialiseDisputes } from '@/lib/services/disputeSerialise';
@@ -143,4 +144,4 @@ export const GET = withAuth(async (_request: NextRequest, token: DecodedIdToken)
     console.error('[disputes summary GET]', error);
     return NextResponse.json({ error: 'Failed to load dispute summary' }, { status: 500 });
   }
-});
+}, { freelancers: CA_SELF_PAGES });

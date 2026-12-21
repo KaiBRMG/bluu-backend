@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse, after } from 'next/server';
+import { requireAdminClaim } from '@/lib/middleware/apiHelpers';
 import { withAuth } from '@/lib/middleware/withAuth';
 import { adminDb, adminAuth } from '@/lib/firebase-admin';
 import {
@@ -9,13 +10,21 @@ import {
   addUserToGroup,
 } from '@/lib/services/userService';
 import { getAllGroups } from '@/lib/services/groupService';
-import { recomputeUserPermissions } from '@/lib/services/pageService';
+import { recomputeUserPermissions, setDirectPageGrants } from '@/lib/services/pageService';
 import { recomputeTimeTrackingSettings } from '@/lib/services/timeTrackingSettingsService';
 import { invalidateDisplayNamesCache } from '@/app/api/users/display-names/route';
 import { normalizeEmail, isPlausibleEmail } from '@/lib/authEmail';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { greetingName, personName, staffWelcomeEmail, userAddedEmail } from '@/lib/email/templates';
+import { personName, userAddedEmail, welcomeEmailFor } from '@/lib/email/templates';
 import { emailOrganizationManager, sendAccountEmail } from '@/lib/email/accountEmails';
+import { recordAccessLog } from '@/lib/services/accessLogService';
+import {
+  accessErrorResponse,
+  actorFor,
+  parseEndDay,
+  parseFreelancerPages,
+} from '@/lib/services/accessRequest';
+import { MAX_DISPLAY_NAME_LENGTH, type AccountType } from '@/lib/userAccess';
 
 const CACHE_TTL_MS = 30_000;
 let cache: { data: { users: Record<string, unknown>[]; groups: Record<string, unknown>[] }; expiresAt: number } | null = null;
@@ -47,11 +56,14 @@ async function fetchUsersAndGroups() {
   ]);
 
   const users = usersSnapshot.docs.map(doc => {
+    // `sessionToken` and `sessions` are what a client's sign-in is checked
+    // against, so they never leave the server either.
+    //
     // The outstanding Telegram invite pointer is dropped before the payload
     // leaves the server. It is only a hash, and this route is already gated on
     // the user-management page permission — but it points at a live,
     // account-binding token, and no admin screen has any use for it.
-    const { telegramLinkTokenHash: _hash, ...data } = doc.data();
+    const { telegramLinkTokenHash: _hash, sessionToken: _token, sessions: _sessions, ...data } = doc.data();
     return serializeTimestamps(data);
   });
   const serializedGroups = groups.map(g => serializeTimestamps(g as Record<string, unknown>));
@@ -80,8 +92,6 @@ export const GET = withAuth(async (request: NextRequest, token: DecodedIdToken) 
   }
 });
 
-const MAX_NAME_LENGTH = 100;
-
 /**
  * POST /api/admin/users
  *
@@ -97,6 +107,11 @@ const MAX_NAME_LENGTH = 100;
  * the page permission would chain straight into full control of the auth graph
  * (same guard as /api/admin/groups/[groupId]/members).
  *
+ * **Freelancers** (`accountType: 'freelancer'`) need only an email. They join no
+ * group; an admin may hand them pages (`pageIds`, `time-tracking` = clock-in)
+ * and anyone registering them may set an end date (`endDay` + `timezone`). Until
+ * they choose a name, the part of their email before the @ stands in for one.
+ *
  * The user lands with `lastLoginAt: null` ("Invited") and walks the normal
  * onboarding flow the first time they sign in.
  */
@@ -108,22 +123,43 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
     }
 
     const body = await request.json();
-    const firstName = String(body.firstName ?? '').trim();
-    const lastName = String(body.lastName ?? '').trim();
-    const displayName = String(body.displayName ?? '').trim();
-    const email = String(body.email ?? '').trim();
-    const groupId = String(body.groupId ?? '').trim() || 'unassigned';
+    const freelancer = body.accountType === 'freelancer';
+    const accountType: AccountType = freelancer ? 'freelancer' : 'employee';
+    const text = (value: unknown) => String(value ?? '').trim();
+    const email = text(body.email);
+    const { firstName, lastName, displayName, groupId, accessExpiresAt, pageIds } = freelancer
+      ? {
+          firstName: '',
+          lastName: '',
+          displayName: email.split('@')[0].slice(0, MAX_DISPLAY_NAME_LENGTH),
+          groupId: null,
+          accessExpiresAt: parseEndDay(body.endDay, body.timezone),
+          pageIds: parseFreelancerPages(body.pageIds),
+        }
+      : {
+          firstName: text(body.firstName),
+          lastName: text(body.lastName),
+          displayName: text(body.displayName),
+          groupId: text(body.groupId) || 'unassigned',
+          accessExpiresAt: null,
+          pageIds: [],
+        };
 
-    if (!firstName || !lastName || !displayName || !email) {
+    if (pageIds.length > 0) {
+      const denied = requireAdminClaim(token);
+      if (denied) return denied;
+    }
+
+    if (!email || (!freelancer && (!firstName || !lastName || !displayName))) {
       return NextResponse.json(
-        { error: 'First name, last name, nickname and email are all required' },
+        { error: freelancer ? 'Email is required' : 'First name, last name, nickname and email are all required' },
         { status: 400 },
       );
     }
     if (
-      firstName.length > MAX_NAME_LENGTH ||
-      lastName.length > MAX_NAME_LENGTH ||
-      displayName.length > MAX_NAME_LENGTH
+      firstName.length > MAX_DISPLAY_NAME_LENGTH ||
+      lastName.length > MAX_DISPLAY_NAME_LENGTH ||
+      displayName.length > MAX_DISPLAY_NAME_LENGTH
     ) {
       return NextResponse.json({ error: 'Name fields are too long' }, { status: 400 });
     }
@@ -144,8 +180,8 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
       );
     }
 
-    const groupSnap = await adminDb.collection('groups').doc(groupId).get();
-    if (!groupSnap.exists) {
+    const groupSnap = groupId ? await adminDb.collection('groups').doc(groupId).get() : null;
+    if (groupSnap && !groupSnap.exists) {
       return NextResponse.json({ error: `Unknown group: ${groupId}` }, { status: 400 });
     }
 
@@ -156,7 +192,7 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
     try {
       const authUser = await adminAuth.createUser({
         email,
-        displayName: `${firstName} ${lastName}`.trim(),
+        displayName: `${firstName} ${lastName}`.trim() || displayName,
       });
       uid = authUser.uid;
     } catch (error: unknown) {
@@ -190,7 +226,7 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
       uid = existing.uid;
       await adminAuth.updateUser(uid, {
         email,
-        displayName: `${firstName} ${lastName}`.trim(),
+        displayName: `${firstName} ${lastName}`.trim() || displayName,
         disabled: false,
       });
     }
@@ -203,7 +239,16 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
         await claimEmailInTransaction(tx, { uid, email });
         tx.set(
           adminDb.collection('users').doc(uid),
-          buildNewUserDoc({ uid, workEmail: email, firstName, lastName, displayName, groupId }),
+          buildNewUserDoc({
+            uid,
+            workEmail: email,
+            firstName,
+            lastName,
+            displayName,
+            groupId,
+            accountType,
+            accessExpiresAt,
+          }),
         );
       });
     } catch (error: unknown) {
@@ -218,8 +263,9 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
 
     // Group membership + permissions. After the doc exists, so a failure here
     // leaves a registered user with no pages rather than an orphaned claim.
-    await addUserToGroup(uid, groupId);
-    await recomputeUserPermissions(uid, [groupId]);
+    if (groupId) await addUserToGroup(uid, groupId);
+    await recomputeUserPermissions(uid, groupId ? [groupId] : []);
+    await setDirectPageGrants([uid], { grant: pageIds });
     // Born with the built-in defaults; resolve against org + group settings.
     await recomputeTimeTrackingSettings([uid]);
 
@@ -227,16 +273,37 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
     invalidateAdminUsersCache();
     invalidateDisplayNamesCache();
 
+    const groupName = groupSnap ? String(groupSnap.data()?.name ?? groupId) : null;
+    await recordAccessLog({
+      uid,
+      action: 'registered',
+      actor: await actorFor(token),
+      details: {
+        accountType,
+        ...(groupId ? { group: groupId } : {}),
+        ...(freelancer ? { endsAt: accessExpiresAt?.toISOString() ?? null, granted: pageIds } : {}),
+      },
+    });
+
     const addedAt = new Date();
+    const welcome = welcomeEmailFor({
+      workEmail: email,
+      firstName,
+      displayName,
+      accountType,
+      accessExpiresAt,
+    });
     // One callback, sent in turn, so the two sends don't hit Resend's rate limit together.
     after(async () => {
-      await sendAccountEmail(email, staffWelcomeEmail(greetingName(firstName), email), 'staff_welcome');
+      await sendAccountEmail(email, welcome, 'staff_welcome');
       await emailOrganizationManager(
         userAddedEmail({
-          fullName: `${firstName} ${lastName}`,
+          fullName: freelancer ? email : `${firstName} ${lastName}`,
           displayName,
           email,
-          groupName: String(groupSnap.data()?.name ?? groupId),
+          accountType,
+          groupName,
+          accessEndsAt: accessExpiresAt,
           addedBy: personName(caller),
           at: addedAt,
         }),
@@ -246,6 +313,8 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
 
     return NextResponse.json({ success: true, uid });
   } catch (error: unknown) {
+    const refusal = accessErrorResponse(error);
+    if (refusal) return refusal;
     console.error('Error registering user:', error);
     return NextResponse.json({ error: 'Failed to register user' }, { status: 500 });
   }

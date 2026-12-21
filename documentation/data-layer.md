@@ -61,6 +61,7 @@
 | Collection | Purpose | Type |
 |---|---|---|
 | `users/{uid}` | Internal employee documents | `UserDocument` |
+| `user-access-log/{id}` | Who changed whose access, and when (server-only) | `AccessLogEntry`, see [user-management.md](user-management.md#0d-who-may-change-access) |
 | `creators/{uid}` | External creator accounts | `CreatorFullDocument` |
 | `active_sessions/{userId}` | Lightweight presence doc; **deleted on clock-out** | `ActiveSessionDocument` |
 | `time_entries/{sessionId}` | Permanent ledger, written at clock-out | `TimeEntryLedgerDocument` |
@@ -121,6 +122,8 @@ Currently exempted (all write-only payload — nothing filters or orders on them
 | `model-submission-sessions`, `model-submission-rate` | `expiresAt` (TTL fields — the TTL policy maintains its own index) |
 | `users` | `lastActiveAt` (presence stamp — the highest-frequency write on the user doc, and nothing queries it; see [user-management.md](user-management.md#last-seen-vs-last-sign-in)) |
 | `users` | `timezoneSource`, `timezoneDetectedAt` (IP timezone detection — read off the doc, never queried; see [user-management.md](user-management.md#0b-timezone--detected-not-declared)) |
+| `users` | `welcomeEmailSentAt` (resend cooldown). `accessExpiresAt` stays **indexed**: the hourly expiry cron queries it |
+| `user-access-log` | everything except `uid`, the only field queried |
 
 **When adding a field, exempt it if nothing queries it** — particularly free text, HTML, arrays of maps, and any timestamp driving a TTL policy.
 

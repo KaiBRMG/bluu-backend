@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/middleware/withAuth';
 import { adminDb } from '@/lib/firebase-admin';
 import { normalizeEmail } from '@/lib/authEmail';
+import { userStage, type DateLike, type UserStage } from '@/lib/userAccess';
 import {
   goLoginErrorResponse,
   requireGoLoginAccessAnd,
@@ -60,7 +61,7 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 export const maxDuration = 120;
 
 /** Where the person stands in Bluu — `userStage`'s vocabulary plus `deleted`. */
-type BluuStatus = 'active' | 'invited' | 'no-access' | 'archived' | 'deleted';
+type BluuStatus = UserStage | 'deleted';
 
 interface UserFields {
   displayName?: string;
@@ -71,15 +72,7 @@ interface UserFields {
   hasCompletedOnboarding?: boolean;
   groups?: string[];
   permittedPageIds?: string[];
-}
-
-/** Same precedence as `userStage` in the registry: archived → invited → no access. */
-function bluuStatus(user: UserFields | undefined): BluuStatus {
-  if (!user) return 'deleted';
-  if (user.isArchived) return 'archived';
-  if (!user.lastLoginAt || user.hasCompletedOnboarding === false) return 'invited';
-  if (user.isActive === false) return 'no-access';
-  return 'active';
+  accessExpiresAt?: DateLike;
 }
 
 const CAPABILITY_ENTRIES = Object.entries(GOLOGIN_CAPABILITIES) as [GoLoginCapability, string][];
@@ -138,7 +131,7 @@ export const GET = withAuth(async (req: NextRequest, token: DecodedIdToken) => {
         // Empty only when the Bluu account is gone — the panel renders that as "Deleted user".
         displayName: user ? user.displayName || user.workEmail || account.uid : '',
         workEmail: user?.workEmail ?? '',
-        bluu: bluuStatus(user),
+        bluu: (user ? userStage(user) : 'deleted') satisfies BluuStatus,
         /** Promoted to admin since the seat was granted — they now run on the master token. */
         isAdmin: usesMasterGoLoginToken(user),
         page: {

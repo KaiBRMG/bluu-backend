@@ -55,7 +55,7 @@ export const PUT = withAuth(async (
     console.error('[resources PUT]', err);
     return NextResponse.json({ error: 'Failed to update resource' }, { status: 500 });
   }
-});
+}, { freelancers: 'deny' });
 
 /**
  * DELETE /api/resources/[id]
@@ -80,4 +80,4 @@ export const DELETE = withAuth(async (
     console.error('[resources DELETE]', err);
     return NextResponse.json({ error: 'Failed to delete resource' }, { status: 500 });
   }
-});
+}, { freelancers: 'deny' });

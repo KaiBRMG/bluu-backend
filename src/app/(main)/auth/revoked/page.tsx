@@ -14,10 +14,10 @@ export default function RevokedPage() {
         <div className="flex justify-center mb-6">
           <img src="/logo/bluu_long.svg" alt="Bluu" className="h-12 w-auto" />
         </div>
-        <h1 className="text-xl font-semibold text-white mb-3">Access Revoked</h1>
+        <h1 className="text-xl font-semibold text-white mb-3">Your access has ended</h1>
         <p className="text-zinc-400 mb-8">
-          Your access to Bluu Backend has been revoked.
-          
+          You can no longer sign in to Bluu Backend. If you think this is a mistake, contact your
+          team leader.
         </p>
         <button
           onClick={() => router.replace('/')}

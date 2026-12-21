@@ -65,7 +65,7 @@ export default function OnboardingDonePage() {
     : [DETAILS_STEP, ADMIN_REVIEW_STEP];
 
   return (
-    <OnboardingCard step={5}>
+    <OnboardingCard path="/onboarding/done">
       <div className="flex flex-col items-center text-center">
         {/* The one celebratory beat in the app. Green is semantic here. */}
         <span

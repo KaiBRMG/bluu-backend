@@ -15,7 +15,7 @@
 
 import { NextResponse } from 'next/server';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { checkPageAccess } from '../middleware/apiHelpers';
+import { checkPageAccess, requireAdminClaim } from '../middleware/apiHelpers';
 import { isSalaryMonthVisible } from './salaryConstants';
 
 /**
@@ -37,12 +37,8 @@ export async function requireCaAdmin(token: DecodedIdToken): Promise<NextRespons
   return checkPageAccess(token.uid, CA_ADMIN_PAGE_ID);
 }
 
-/** Policy tier. Returns a 403 response, or null when allowed. */
-export function requireAdminClaim(token: DecodedIdToken): NextResponse | null {
-  return token.admin === true
-    ? null
-    : NextResponse.json({ error: 'This action requires an administrator account.' }, { status: 403 });
-}
+/** Policy tier. */
+export { requireAdminClaim };
 
 /**
  * Self-or-CA-admin, for endpoints that serve both the agent and the payroll

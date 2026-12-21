@@ -41,6 +41,7 @@
  * index for a field read exactly once (rule 9).
  */
 
+import { isAccessBlocked, type DateLike } from '@/lib/userAccess';
 import crypto from 'crypto';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase-admin';
@@ -204,9 +205,10 @@ export async function consumeTelegramLinkToken(
       stageName?: string;
       isActive?: boolean;
       isArchived?: boolean;
+      accessExpiresAt?: DateLike;
       telegram?: TelegramBinding;
     };
-    if (subject.isActive === false || subject.isArchived === true) return { status: 'inactive' };
+    if (isAccessBlocked(subject)) return { status: 'inactive' };
 
     // The principal may already hold a *different* Telegram account (someone
     // changed accounts). Release the stale index entry or it keeps resolving to
@@ -360,7 +362,7 @@ export async function lookupTelegramSubject(
 
   const subject = await adminDb.collection(COLLECTION_FOR[subjectKind]).doc(subjectUid).get();
   if (!subject.exists) return null;
-  if (subject.get('isActive') === false || subject.get('isArchived') === true) return null;
+  if (isAccessBlocked(subject.data())) return null;
 
   return { subjectKind, subjectUid };
 }

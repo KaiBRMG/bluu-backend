@@ -4,6 +4,7 @@ import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import { invalidateUserCache } from './userService';
 import type { PagePermissionDoc, ResolvedAccess } from '@/types/firestore';
 import { PAGES, getPageDef } from '@/lib/definitions';
+import { FREELANCER_UNGRANTABLE_PAGES, isFreelancer } from '@/lib/userAccess';
 
 /**
  * Gets all page-permission docs from Firestore (single collection read).
@@ -33,6 +34,18 @@ export async function getAccessiblePages(
 }
 
 /**
+ * Refuses to give a freelancer a page that controls other people's access. Here
+ * rather than in the callers, so the Sharing page cannot get round it.
+ */
+async function assertGrantable(pageId: string, uids: string[]): Promise<void> {
+  if (uids.length === 0 || !FREELANCER_UNGRANTABLE_PAGES.includes(pageId)) return;
+  const snaps = await adminDb.getAll(...uids.map((uid) => adminDb.collection('users').doc(uid)));
+  if (snaps.some((snap) => isFreelancer(snap.data()))) {
+    throw new Error('That page cannot be given to a freelancer.');
+  }
+}
+
+/**
  * Updates permissions on a page. Creates the doc if it doesn't exist.
  * After writing, recomputes permittedPageIds for all affected users.
  * Permissions are binary: presence in the map = access.
@@ -50,6 +63,8 @@ export async function updatePagePermissions(
   const prevDoc = await adminDb.collection('page-permissions').doc(pageId).get();
   const prevGroups: Record<string, true> = prevDoc.exists ? (prevDoc.data()?.groups ?? {}) : {};
   const prevUsers: Record<string, true> = prevDoc.exists ? (prevDoc.data()?.users ?? {}) : {};
+
+  await assertGrantable(pageId, Object.keys(permissions.users || {}).filter((uid) => !prevUsers[uid]));
 
   await adminDb.collection('page-permissions').doc(pageId).set({
     pageId,
@@ -121,6 +136,7 @@ export async function setDirectPageGrants(
     if (!getPageDef(pageId)) throw new Error(`Unknown page: ${pageId}`);
   }
   if (uids.length === 0 || pageIds.length === 0) return;
+  await Promise.all(grant.map((pageId) => assertGrantable(pageId, uids)));
 
   const refs = pageIds.map((pageId) => adminDb.collection('page-permissions').doc(pageId));
   const snaps = await adminDb.getAll(...refs);

@@ -106,7 +106,7 @@ bluu://callback?code=...   ── hands code back to Electron ──►  Electro
 
 1. `normalizeEmail(googleEmail)` → the comparison key ([`authEmail.ts`](../src/lib/authEmail.ts)).
 2. `auth-emails/{key}` → `uid`. An O(1) doc get; falls back to a `workEmail ==` query which **heals** the index (for docs predating it).
-3. The `users` doc must exist and have `isActive !== false` and `isArchived !== true`.
+3. The `users` doc must exist and pass `isAccessBlocked` ([`userAccess.ts`](../src/lib/userAccess.ts)): not deactivated, not archived, and not past `accessExpiresAt`.
 
 **RULE — this route must never create a user.** It used to auto-provision an Auth account and a `users` doc for any unknown address. With the domain check gone that would hand an account to any Google user on earth. Registration is an admin action ([`POST /api/admin/users`](../src/app/api/admin/users/route.ts)) and nothing else.
 
@@ -189,7 +189,7 @@ Step 2 must stay. A session established before device identity shipped has no ma
 
 **RULE — revoking rotates, it never deletes.** `revokeSession` replaces the entry's token and drops the index doc. Deleting the *entry* would send that client back to step 2, where the legacy token may still match — i.e. the user would not actually be signed out. Deactivation (`PUT /api/admin/users/[uid]` with `isActive: false`) needs **both** halves for the same reason: it rotates `sessionToken` *and* deletes the whole `sessions` map, so new-bundle clients fall through to a comparison that now fails.
 
-**RULE — that rotation is the client-side half only.** It signs out a renderer that cooperates; it does nothing to someone holding a copied refresh token. The server-side half is `syncAuthAccountState` in the same route: on deactivate **or** archive it disables the Firebase Auth account, revokes its refresh tokens and sets `admin: false`; on restore it re-enables (driven by the doc's resulting state, so restoring one flag never re-enables an account the other still blocks). It is best-effort because `withAuth` already refuses from the doc; `exchange-code` re-enables a still-disabled account for a user whose doc is active, so a failed restore heals on the next login. `firestore.rules`' `hasPagePermission()` applies the same active/unarchived test on the doc it already reads, so permission-gated collections are refused at once too. Residual window, on an already-issued ID token (≤1h): the person's **own** docs (their user doc, time entries, notifications…), and — for an ex-admin — anything behind `isAdmin()`, which is a JWT claim with no read to check against. Closing the latter would cost a `get()` on every admin rule evaluation; deliberately not done.
+**RULE — that rotation is the client-side half only.** It signs out a renderer that cooperates; it does nothing to someone holding a copied refresh token. The server-side half is `syncAuthAccountState`, called by `userLifecycleService.ts`: on deactivate **or** archive it disables the Firebase Auth account, revokes its refresh tokens and sets `admin: false`; on restore it re-enables (driven by the doc's resulting state, so restoring one flag never re-enables an account the other still blocks). It is best-effort because `withAuth` already refuses from the doc; `exchange-code` re-enables a still-disabled account for a user whose doc is active, so a failed restore heals on the next login. `firestore.rules`' `hasPagePermission()` applies the same active/unarchived/not-expired test on the doc it already reads, so permission-gated collections are refused at once too. Residual window, on an already-issued ID token (≤1h): the person's **own** docs (their user doc, time entries, notifications…), and — for an ex-admin — anything behind `isAdmin()`, which is a JWT claim with no read to check against. Closing the latter would cost a `get()` on every admin rule evaluation; deliberately not done.
 
 The delete cascade calls `releaseAllDeviceSessions` — without it the index keeps resolving a deleted employee's browser to their old uid, which is exactly the lookup the public share page performs. See [user-management.md](user-management.md).
 
@@ -215,7 +215,7 @@ See also [data-layer.md](data-layer.md).
 
 Every API route wraps its handler in one of:
 
-- **`withAuth`** — verifies the Firebase Bearer token, refuses a `tg` (creator) token, then requires an **active, unarchived `users` doc** behind the uid (cached `getUserById`), and injects `DecodedIdToken` (as `token`). Refusals are a 403 with the same generic `USER_NOT_REGISTERED` body as `exchange-code`.
+- **`withAuth`** — verifies the Firebase Bearer token, refuses a `tg` (creator) token, then requires a `users` doc behind the uid that is **active, unarchived and not past its end date** (`isAccessBlocked`; cached `getUserById`), and injects `DecodedIdToken` (as `token`). Refusals are a 403 with the same generic `USER_NOT_REGISTERED` body as `exchange-code`.
 - **`withCreatorAuth`** — same, **plus** requires the token's `tg: true` claim (the Telegram session lock — checked first, so a non-Telegram token costs no Firestore read), then verifies the caller exists in the `creators` collection and `isActive !== false`.
 
 **RULE — a valid Firebase token is not an employee.** Three kinds of valid token exist that must never reach an employee route: Telegram creator sessions; **any Google account** (the browser login's `signInWithPopup` makes Firebase Auth create an account and issue a token *before* `/api/auth/session-token` consults the allowlist, and the client-side sign-out does not invalidate it); and offboarded employees (an ID token outlives a refresh-token revocation by up to an hour). `withAuth` refuses all three on the `users` doc. The same reasoning applies to `firestore.rules`: `isSignedIn()` alone must never gate a read — pair it with ownership, `isAdmin()`, `hasPagePermission()` or `isTelegramCreator()`. Never verify a token by hand in a route (`verifyIdToken` directly) and treat it as staff; `/api/app-update` does so only to pick a rollout cohort, which grants nothing.
@@ -233,7 +233,22 @@ Authorization layers **on top of** the middleware inside handlers.
 | 3. Admin claim | `token.admin !== true` guard | Actions gating access to the **system itself** or the **authorization graph** | see below |
 
 **Tier 3 (admin claim) is required for:**
+- **Ending or restoring someone's access** — revoke, archive, restore, delete, end date, convert to employee, and a freelancer's pages. See [user-management.md](user-management.md#0d-who-may-change-access).
 - **Admin group membership writes** — `/api/admin/groups/admin/members` POST/DELETE. Also blocks self-promotion: `uids.includes(token.uid)`.
 - **Page-permission map writes** — `/api/admin/pages/[pageId]/permissions` PUT. Editing this map is the root of all other authorization decisions, so it requires admin **even though** `'sharing'` page permission still gates the read on `/api/admin/pages` (GET). This asymmetry is intentional: anyone with `'sharing'` could otherwise grant themselves any page and chain into account-level changes.
+
+### Freelancers on tier-1 routes
+
+A freelancer holds a valid employee token, so "any employee" would hand them the staff list and creator roster. `withAuth(handler, { freelancers })` closes that:
+
+| Option | A freelancer |
+|---|---|
+| omitted | is allowed. Right for their own data, and for routes with their own page check |
+| `'deny'` | is refused |
+| `['page-a', …]` | is allowed only if they hold one of those pages |
+
+The page lists are in [`userAccess.ts`](../src/lib/userAccess.ts) (`STAFF_DIRECTORY_PAGES`, `CREATOR_ROSTER_PAGES`, `CA_SELF_PAGES`). When a page starts using one of these routes, add the page to its list, or a freelancer given that page sees it fail.
+
+**RULE — a new tier-1 route that returns anyone else's data must set `freelancers`.** Clock-out and the heartbeat stay open on purpose, so a running session can always end.
 
 **RULE:** When adding a new admin-action route, decide which tier applies. **Do not** default to "page permission" if the action affects the auth graph or account state (`isActive`, admin membership, the permission map).

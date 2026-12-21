@@ -154,6 +154,22 @@ const ONBOARDING_REQUIRED_ADDRESS: ReadonlyArray<{
   { key: 'country', label: 'Country' },
 ];
 
+/** Does a stored `users` doc hold everything onboarding requires? */
+export function hasRequiredOnboardingFields(user: {
+  displayName?: unknown;
+  DOB?: unknown;
+  address?: Record<string, unknown> | null;
+  contactInfo?: Record<string, unknown> | null;
+}): boolean {
+  const filled = (v: unknown) => (typeof v === 'string' ? v.trim() !== '' : !!v);
+  const flat: Record<string, unknown> = { ...user.contactInfo, displayName: user.displayName, DOB: user.DOB };
+  return (
+    filled(user.displayName) &&
+    ONBOARDING_REQUIRED_FIELDS.every(({ key }) => filled(flat[key])) &&
+    ONBOARDING_REQUIRED_ADDRESS.every(({ key }) => filled(user.address?.[key]))
+  );
+}
+
 /**
  * Onboarding's profile step: every rule `validatePersonalInfoForm` applies,
  * plus required-field enforcement for the compliance core and a DOB sanity

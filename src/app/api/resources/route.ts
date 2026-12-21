@@ -33,7 +33,7 @@ export const GET = withAuth(async (_req: NextRequest, token: DecodedIdToken) => 
     console.error('[resources GET]', err);
     return NextResponse.json({ error: 'Failed to fetch resources' }, { status: 500 });
   }
-});
+}, { freelancers: 'deny' });
 
 /**
  * POST /api/resources
@@ -62,4 +62,4 @@ export const POST = withAuth(async (req: NextRequest, token: DecodedIdToken) => 
     console.error('[resources POST]', err);
     return NextResponse.json({ error: 'Failed to create resource' }, { status: 500 });
   }
-});
+}, { freelancers: 'deny' });

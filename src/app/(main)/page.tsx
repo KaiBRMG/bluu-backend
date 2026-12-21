@@ -16,6 +16,7 @@ import type { ResourceDocument } from "@/types/resource";
 import { Coffee, Info, Link as LinkIcon } from 'lucide-react';
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { isFreelancer } from "@/lib/userAccess";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -570,18 +571,20 @@ export default function Home() {
 
   // Get the first group from the user's groups array, or default to "General"
   const userGroup = userData?.groups?.[0] || "unassigned";
-  const displayGroup = userGroup.charAt(0).toUpperCase() + userGroup.slice(1);
+  const freelancer = isFreelancer(userData);
+  const displayGroup = freelancer ? 'Freelancer' : userGroup.charAt(0).toUpperCase() + userGroup.slice(1);
 
   const showTimeTracking = userData?.permittedPageIds?.includes('time-tracking') ?? false;
   // The same pages `checkGrowthAccess` accepts, so the widget never renders for
   // someone whose every request would be refused.
   const showGrowth = canUseGrowthTracking(userData?.permittedPageIds);
-  // Resources is org-wide (UNIVERSAL_PAGES) — there is no permission to check.
+  // Resources is for every employee (UNIVERSAL_PAGES) — no permission to check,
+  // but freelancers do not have it.
 
   // Being unassigned is a pending state awaiting an admin, not an error the user
   // caused — orange, per the semantic palette. The explanation now lives at the
   // end of onboarding (/onboarding/done), so the card carries the state only.
-  const isUnassigned = userGroup === 'unassigned';
+  const isUnassigned = !freelancer && userGroup === 'unassigned';
   const groupCard = (
     <Card
       className={`gap-3 py-4${isUnassigned ? ' bg-orange-500/10 border-orange-500/30' : ''}`}
@@ -590,7 +593,7 @@ export default function Home() {
         {/* Muted-on-Tint Rule: on the orange pending-tint, the label lifts to
             foreground-secondary; on the plain surface, muted is correct. */}
         <CardDescription className={isUnassigned ? 'text-foreground-secondary' : undefined}>
-          Group
+          {freelancer ? 'Account' : 'Group'}
         </CardDescription>
         <CardTitle className="text-2xl font-semibold">{displayGroup}</CardTitle>
       </CardHeader>
@@ -647,7 +650,7 @@ export default function Home() {
 
           {/* Right column: the two "things I pinned" widgets, stacked. */}
           <div className="flex flex-col gap-6 w-full min-w-0">
-            <PinnedResourcesWidget />
+            {!freelancer && <PinnedResourcesWidget />}
             {showGrowth && <GrowthHomeWidget />}
           </div>
         </div>

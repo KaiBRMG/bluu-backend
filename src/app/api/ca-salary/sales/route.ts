@@ -32,6 +32,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/middleware/withAuth';
+import { CA_SELF_PAGES } from '@/lib/userAccess';
 import { handleApiError } from '@/lib/middleware/apiHelpers';
 import { requireCaAdmin, resolveSalarySubject, refuseHiddenMonth } from '@/lib/salary/salaryAuth';
 import {
@@ -301,7 +302,7 @@ export const GET = withAuth(async (request: NextRequest, token: DecodedIdToken) 
   } catch (err) {
     return handleApiError(err, 'ca-salary/sales GET');
   }
-});
+}, { freelancers: CA_SELF_PAGES });
 
 export const DELETE = withAuth(async (request: NextRequest, token: DecodedIdToken) => {
   try {

@@ -46,12 +46,12 @@ users/{uid}.permittedPageIds   ── denormalized, read by sidebar + checkPageA
 
 Page permission is **tier 2** (see [auth.md](auth.md#authorization-tiers-least--most-privileged)). Some actions **cannot** be granted through page sharing and require the `token.admin` JWT claim (tier 3):
 - Admin group membership writes
-- `isActive` changes
+- `isActive`, archive, end date and delete; a freelancer's pages
 - The page-permission map itself
 
 ### The one other writer: `setDirectPageGrants`
 
-`pageService.setDirectPageGrants(uids, { grant, revoke })` adds or removes specific users' **direct** grants, writing only their own key in each page's `users` map (field-path update, never the whole map), then recomputes `permittedPageIds` for those users and invalidates their cache (rule 2). Group grants are never touched. Its only caller is GoLogin's Members panel — a seat grant shares `apps-gologin`, a seat removal revokes it and the four capability sub-items — gated on the `members` capability rather than the admin claim, because the write is pinned to those page ids and to the uid whose seat is changing. See [gologin.md](gologin.md#members). Anything new that wants to write `page-permissions` without the admin claim needs the same kind of pinning, not a general grant.
+`pageService.setDirectPageGrants(uids, { grant, revoke })` adds or removes specific users' **direct** grants, writing only their own key in each page's `users` map (field-path update, never the whole map), then recomputes `permittedPageIds` for those users and invalidates their cache (rule 2). Group grants are never touched. It has two callers. **Freelancers' pages** (registration and `POST /api/admin/users/[uid]/access`) need the admin claim, and are a freelancer's whole access because they join no group ([user-management.md](user-management.md#0c-freelancers)). The other is GoLogin's Members panel — a seat grant shares `apps-gologin`, a seat removal revokes it and the four capability sub-items — gated on the `members` capability rather than the admin claim, because the write is pinned to those page ids and to the uid whose seat is changing. See [gologin.md](gologin.md#members). Anything new that wants to write `page-permissions` without the admin claim needs the same kind of pinning, not a general grant.
 
 ### The read/write asymmetry (intentional)
 - **GET** `/api/admin/pages` — gated by the `'sharing'` **page permission**.
@@ -137,7 +137,7 @@ Not being in `PAGES` *is* the mechanism, and it cascades everywhere on its own:
 | `page-permissions/{pageId}` | none exists — nothing to resolve |
 | `users/{uid}.permittedPageIds` | never contains it |
 | `/admin-portal/sharing` | no row (the route returns `pages: PAGES`) |
-| Sidebar | rendered from `UNIVERSAL_PAGES` next to Home, unconditionally |
+| Sidebar | rendered next to Home from `universalPagesFor(freelancer)`, which drops `employeesOnly` pages (Resources) for a freelancer |
 | `AppLayout` route guard | href is added to `ALWAYS_ACCESSIBLE`, or every user would be bounced to `/` |
 
 Current members: **Resources** (`/applications/apps-resources`), moved out of the Apps teamspace on 2026-08-26; **Tasks** (`/applications/apps-tasks`), which filters by assignee inside `/api/tasks` — see [tasks.md](tasks.md).

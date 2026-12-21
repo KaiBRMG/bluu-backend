@@ -42,7 +42,7 @@ export default function WelcomePage() {
   return (
     // The header strip is suppressed: this step presents identity itself, below
     // the heading, so there is never a second avatar on screen.
-    <OnboardingCard step={0} identity="none">
+    <OnboardingCard path="/onboarding/welcome" identity="none">
       <h1 className="text-center text-lg font-semibold text-balance text-white">
         Welcome to Bluu Backend
       </h1>

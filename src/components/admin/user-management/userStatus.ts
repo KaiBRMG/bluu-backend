@@ -1,34 +1,9 @@
 import { STATUS_COLORS, STATUS_DOT, type CRStatus } from '@/lib/campaignTracking';
-import type { AdminFullUser } from '@/hooks/useAdminUsers';
-
-/**
- * "Invited" = registered by an admin but **not yet set up**.
- *
- * The span deliberately runs from registration all the way to the end of
- * onboarding, not just to first login. A user who signs in once and abandons
- * the flow has told us nothing about themselves — no phone, no address, no
- * emergency contact — nothing personal is stored until the final onboarding
- * step (an unfinished run resumes where it was left; it is not discarded). Treating
- * that person as "Active" would mean the registry showed a complete-looking
- * employee record that is in fact empty, which is exactly the case an admin
- * needs to chase.
- *
- * Two signals, because neither is sufficient alone:
- *  • `!lastLoginAt` — never signed in. Catches the fresh registration.
- *  • `hasCompletedOnboarding === false` — signed in, didn't finish.
- *
- * The `=== false` is load-bearing: it must NOT be a plain falsy test. Users
- * created before the onboarding flow shipped have no such field at all, so it
- * arrives as `undefined` — and a falsy test would relabel every one of those
- * long-standing employees as "Invited".
- */
-export function isInvitedUser(user: Pick<AdminFullUser, 'lastLoginAt' | 'hasCompletedOnboarding'>): boolean {
-  return !user.lastLoginAt || user.hasCompletedOnboarding === false;
-}
+import { isInvitedUser, userStage, type UserStage } from '@/lib/userAccess';
 
 /** Where an invited user actually got to, for the registry row. */
 export function invitedStageLabel(
-  user: Pick<AdminFullUser, 'lastLoginAt' | 'hasCompletedOnboarding'>,
+  user: { lastLoginAt?: unknown },
 ): string {
   return user.lastLoginAt ? 'Signed in — onboarding incomplete' : 'Has never signed in';
 }
@@ -46,7 +21,7 @@ export function invitedStageLabel(
  * hex (DESIGN.md §2, the Semantic-Only Rule). This is the same shape
  * `disputeStatus.ts` uses for the two-stage dispute record.
  */
-export type UserStage = 'invited' | 'active' | 'no-access' | 'archived';
+export { isInvitedUser, userStage, type UserStage };
 
 /** Each stage maps onto an existing semantic hue; never a fresh hex. */
 const STAGE_HUE: Record<UserStage, CRStatus> = {
@@ -67,29 +42,12 @@ export const STAGE_LABEL: Record<UserStage, string> = {
 export const STAGE_HINT: Record<UserStage, string> = {
   invited: 'Registered, but has not finished setting up their account.',
   active: 'Signed in and finished onboarding.',
-  'no-access': 'Sign-in has been revoked. Their data is untouched.',
+  'no-access': 'Sign-in was revoked, or their end date has passed. Their data is untouched.',
   archived: 'Removed from the system. Nothing has been deleted.',
 };
 
 /** Ordered as the sections read, top to bottom. */
 export const USER_STAGES: UserStage[] = ['invited', 'active', 'no-access', 'archived'];
-
-/**
- * Precedence is deliberate and matches what the old card showed.
- *
- * Archived wins outright — an archived person is out of the system whatever
- * else is true of them. "Not set up" then beats "No access", because a record
- * that was never completed is the more useful fact about it: an account that
- * has never been used tells you nothing by also being switched off.
- */
-export function userStage(
-  user: Pick<AdminFullUser, 'isArchived' | 'isActive' | 'lastLoginAt' | 'hasCompletedOnboarding'>,
-): UserStage {
-  if (user.isArchived) return 'archived';
-  if (isInvitedUser(user)) return 'invited';
-  if (user.isActive === false) return 'no-access';
-  return 'active';
-}
 
 /** `text-*-400 bg-*-500/10` — the pill recipe from the shared palette. */
 export function stagePillClass(stage: UserStage): string {

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/middleware/withAuth';
+import { CREATOR_ROSTER_PAGES } from '@/lib/userAccess';
 import { handleApiError } from '@/lib/middleware/apiHelpers';
 import { getCreatorAccounts } from '@/lib/services/creatorAccountService';
 
@@ -65,4 +66,4 @@ export const GET = withAuth(async () => {
   } catch (error) {
     return handleApiError(error, 'creators GET');
   }
-});
+}, { freelancers: CREATOR_ROSTER_PAGES });

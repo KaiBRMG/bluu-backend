@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from './AuthProvider';
 import { useUserData } from '@/hooks/useUserData';
 import { useTimeTrackingContext } from '@/contexts/TimeTrackingContext';
@@ -16,12 +16,13 @@ import {
   readWorkArea,
   fitToWorkArea,
 } from '@/lib/windowSize';
-import { getOnboardingResumePath } from '@/app/(main)/onboarding/resume';
+import { getOnboardingRedirect } from '@/app/(main)/onboarding/resume';
+import { dateLikeToMs, isAccessBlocked } from '@/lib/userAccess';
 
 export default function AuthWrapper({ children }: { children: React.ReactNode }) {
   const { user, loading, revokedRedirect } = useAuth();
   const { userData, loading: userDataLoading, displaced } = useUserData();
-  const { clockOutAndFlush } = useTimeTrackingContext();
+  const { clockOutAndFlush, displayState, isHydrating } = useTimeTrackingContext();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -129,16 +130,30 @@ export default function AuthWrapper({ children }: { children: React.ReactNode })
     return () => windowApi.removeUserResizedListener?.();
   }, [isLoggedIn]);
 
-  // Mid-session kill-switch: fires when an admin revokes access while the user is logged in.
-  // useUserData uses onSnapshot — 0 extra reads while isActive stays true.
+  // An end date passes without any write to the doc, so nothing would re-run the
+  // kill switch below. Wake it at that moment. Capped: setTimeout overflows past
+  // ~24 days and would fire at once.
+  const expiresAtMs = dateLikeToMs(userData?.accessExpiresAt);
+  const [expiryTick, setExpiryTick] = useState(0);
+  useEffect(() => {
+    if (expiresAtMs === null) return;
+    const delay = expiresAtMs - Date.now();
+    if (delay <= 0) return;
+    const timer = setTimeout(() => setExpiryTick((n) => n + 1), Math.min(delay + 1000, 86_400_000));
+    return () => clearTimeout(timer);
+  }, [expiresAtMs, expiryTick]);
+
+  // Mid-session kill-switch: fires when an admin revokes access while the user is
+  // logged in, or when their end date passes.
+  // useUserData uses onSnapshot — 0 extra reads while nothing changes.
   useEffect(() => {
     if (!user || userDataLoading || isUnauthenticatedRoute) return;
-    if (userData && userData.isActive === false) {
+    if (userData && isAccessBlocked(userData)) {
       auth.signOut().then(() => {
         router.replace('/auth/revoked');
       });
     }
-  }, [userData, userDataLoading, user, isUnauthenticatedRoute, router]);
+  }, [userData, userDataLoading, user, isUnauthenticatedRoute, router, expiryTick]);
 
   // Single active session enforcement: sign out and redirect if another device logged in.
   // The timer is clocked out first — a displaced user cannot reach the Clock Out button,
@@ -167,19 +182,18 @@ export default function AuthWrapper({ children }: { children: React.ReactNode })
   // back to the step they left (recorded per uid on this device by
   // OnboardingCard — see onboarding/resume.ts). The flags still decide the
   // floor: no terms accepted → the terms step, whatever was recorded.
+  //
+  // Only a freelancer who has clocked in before and was then converted to an
+  // employee can reach this mid-shift, so only they wait for the clock-out.
+  const mayBeOnShift =
+    userData?.hasCompletedTrackingSetup === true && (isHydrating || displayState !== 'clocked-out');
   useEffect(() => {
     if (!user || userDataLoading || isUnauthenticatedRoute || isOnboardingRoute) return;
-    if (!userData) return;
+    if (!userData || mayBeOnShift) return;
 
-    if (userData.hasAcceptedTerms !== true) {
-      router.replace('/onboarding/welcome');
-      return;
-    }
-    if (userData.hasCompletedOnboarding !== true) {
-      router.replace(getOnboardingResumePath(user.uid));
-      return;
-    }
-  }, [userData, userDataLoading, user, isUnauthenticatedRoute, isOnboardingRoute, router]);
+    const target = getOnboardingRedirect(user.uid, userData);
+    if (target) router.replace(target);
+  }, [userData, userDataLoading, user, isUnauthenticatedRoute, isOnboardingRoute, mayBeOnShift, router]);
 
   // While auth resolves, render nothing — the persistent boot loader (rendered by
   // BootLoaderProvider above this component) covers the screen.

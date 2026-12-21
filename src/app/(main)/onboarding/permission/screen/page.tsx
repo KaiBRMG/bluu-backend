@@ -79,7 +79,7 @@ export default function ScreenPermissionPage() {
     : 'Allow screen recording when the system prompt appears.';
 
   return (
-    <OnboardingCard step={2}>
+    <OnboardingCard path="/onboarding/permission/screen">
       <div className="flex items-center gap-2.5">
         <Focus className="shrink-0 text-zinc-400" size={18} aria-hidden="true" />
         <h1 className="text-lg font-semibold text-white">Screen capturing</h1>

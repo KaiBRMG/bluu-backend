@@ -38,6 +38,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/middleware/withAuth';
+import { CA_SELF_PAGES } from '@/lib/userAccess';
 import { handleApiError, checkPageAccess } from '@/lib/middleware/apiHelpers';
 import { getOffers, getClaimantLoads, lateCoverFloorDay } from '@/lib/services/caCoverageService';
 import { resolvePayrollMonth } from '@/lib/services/caSalaryService';
@@ -146,4 +147,4 @@ export const GET = withAuth(async (request: NextRequest, token: DecodedIdToken) 
   } catch (err) {
     return handleApiError(err, 'ca-coverage/offers GET');
   }
-});
+}, { freelancers: CA_SELF_PAGES });

@@ -22,6 +22,7 @@
  * admin-set task. The assignee works it (moves its status); they don't rewrite
  * or remove what they were given.
  */
+import { isAccessBlocked, type AccessFields } from '@/lib/userAccess';
 import {
   ONCE_OFF_STATUSES,
   ROLE_STATUSES,
@@ -95,8 +96,8 @@ export function authorizeTaskDelete(task: Ownership, actor: TaskActor): TaskVerd
 }
 
 /** Can this user doc be given a task? The same test the server and the picker use. */
-export function isAssignableUser(u: { isActive?: boolean; isArchived?: boolean }): boolean {
-  return u.isActive !== false && u.isArchived !== true;
+export function isAssignableUser(u: AccessFields): boolean {
+  return !isAccessBlocked(u);
 }
 
 /** Apply the read rule to a list — server-side, and again on the client's cache. */

@@ -1,6 +1,7 @@
 import 'server-only';
 import { randomBytes } from 'crypto';
 import { adminDb } from '@/lib/firebase-admin';
+import { isAccessBlocked } from '@/lib/userAccess';
 import { FieldValue } from 'firebase-admin/firestore';
 import { summariseChange } from '@/lib/promptDiff';
 import { htmlToPlainText, sanitizePromptHtml } from '@/lib/promptHtml';
@@ -354,22 +355,19 @@ export async function updatePromptAccess(
   const userIds = Array.from(new Set(sets.filter(g => g.kind === 'user').map(g => g.id)));
   const groupIds = Array.from(new Set(sets.filter(g => g.kind === 'group').map(g => g.id)));
 
-  // Only the ids being granted are read, only the two fields that matter, and the
+  // Only the ids being granted are read, only the fields that matter, and the
   // two lookups run together — this also runs on every Undo.
   const [userSnaps, groupSnaps] = await Promise.all([
     userIds.length > 0
       ? adminDb.getAll(...userIds.map(u => adminDb.collection('users').doc(u)), {
-          fieldMask: ['isActive', 'isArchived'],
+          fieldMask: ['isActive', 'isArchived', 'accessExpiresAt'],
         })
       : [],
     groupIds.length > 0
       ? adminDb.getAll(...groupIds.map(g => adminDb.collection('groups').doc(g)), { fieldMask: ['id'] })
       : [],
   ]);
-  const badUser = userSnaps.some(sn => {
-    const d = sn.data();
-    return !sn.exists || d?.isActive === false || d?.isArchived === true;
-  });
+  const badUser = userSnaps.some(sn => !sn.exists || isAccessBlocked(sn.data()));
   if (badUser) return { ok: false, status: 400, error: 'One of those people cannot be given access' };
   if (groupSnaps.some(sn => !sn.exists)) return { ok: false, status: 400, error: 'Unknown group' };
 

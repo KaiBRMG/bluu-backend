@@ -94,6 +94,9 @@ export function RegistryRail({
   stageFacets,
   stage,
   onSetStage,
+  accountFacets,
+  account,
+  onSetAccount,
   groupFacets,
   activeGroups,
   onToggleGroup,
@@ -106,6 +109,10 @@ export function RegistryRail({
   /** Empty string = every stage except archived; archived is opt-in. */
   stage: string;
   onSetStage: (value: string) => void;
+  accountFacets: Facet[];
+  /** Empty string = employees and freelancers. */
+  account: string;
+  onSetAccount: (value: string) => void;
   groupFacets: Facet[];
   activeGroups: string[];
   onToggleGroup: (value: string) => void;
@@ -115,7 +122,7 @@ export function RegistryRail({
   className?: string;
 }) {
   return (
-    <nav aria-label="Filter employees" className={cn('flex flex-col gap-5', className)}>
+    <nav aria-label="Filter people" className={cn('flex flex-col gap-5', className)}>
       <Section title="Status">
         {stageFacets.map((f) => (
           <FacetButton
@@ -128,6 +135,20 @@ export function RegistryRail({
           />
         ))}
       </Section>
+
+      {accountFacets.length > 0 && (
+        <Section title="Account">
+          {accountFacets.map((f) => (
+            <FacetButton
+              key={f.value}
+              label={f.label}
+              count={f.count}
+              active={account === f.value}
+              onClick={() => onSetAccount(account === f.value ? '' : f.value)}
+            />
+          ))}
+        </Section>
+      )}
 
       {groupFacets.length > 0 && (
         <Section title="Group">

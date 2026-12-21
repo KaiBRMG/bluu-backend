@@ -151,9 +151,10 @@ Model Submissions itself moved into the Creator Portal on 2026-09-28 (`/creator-
 | Training invitation (names the module; button → `/training`) | system | a **new** address added to a module that is **on** — not restores, not while the module is off | `POST /api/admin/training/modules/[moduleId]/participants` |
 | Training sign-in code | system, **replies to hello@** | the candidate | `POST /api/training/request-code` |
 | New sign-in (with a **Report** button → `SECURITY_REPORT_URL`, `t.me/KaiJN` for now) | system | the user who signed in, at the address they signed in with | `POST /api/auth/exchange-code` (desktop app logins) |
-| New staff welcome (button → `/download`, plus setup steps) | system, **replies to hello@** | the new employee, at their login email | `POST /api/admin/users` |
-| User added | system | the **organization manager** | `POST /api/admin/users` |
-| User archived / access revoked | system | the organization manager | `PUT /api/admin/users/[uid]` — on the transition only; an archive (which also sets `isActive: false`) sends one "archived" email |
+| New staff welcome (button → `/download`, plus setup steps) | system, **replies to hello@** | the new employee, at their login email | `POST /api/admin/users`, and `POST /api/admin/users/[uid]/welcome-email` (resend) |
+| Freelancer welcome (download, sign in, choose a name) | system, **replies to hello@** | the new freelancer, at their login email | the same two routes |
+| User added (says when it is a freelancer, and until when) | system | the **organization manager** | `POST /api/admin/users` |
+| User archived / access revoked / access ended on its date | system | the organization manager | `userLifecycleService.ts` (the PUT route and the hourly expiry cron) — on the transition only; an archive (which also sets `isActive: false`) sends one "archived" email |
 | User deleted | system | the organization manager | `DELETE /api/admin/users/[uid]` — only when a user doc existed, so re-running the cascade does not resend |
 
 The **organization manager** is `ORGANIZATION_MANAGER_EMAIL` in [`src/lib/organization.ts`](../src/lib/organization.ts) (`kai@bluurock.com`). The account emails are best-effort and sent in `after()`: a Resend failure never fails the login or the admin action.

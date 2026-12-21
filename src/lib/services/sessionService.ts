@@ -3,6 +3,7 @@ import { adminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { randomUUID } from 'crypto';
 import { getUserById, invalidateUserCache } from '@/lib/services/userService';
+import { isAccessBlocked } from '@/lib/userAccess';
 
 /**
  * Device-keyed sessions.
@@ -217,7 +218,7 @@ export async function lookupDeviceOwner(deviceId: string): Promise<string | null
   if (typeof uid !== 'string' || !uid) return null;
 
   const user = await getUserById(uid);
-  if (!user || user.isActive === false || user.isArchived === true) return null;
+  if (isAccessBlocked(user)) return null;
 
   // The index can outlive the session it points at (an eviction races, a doc is
   // edited by hand). The user doc is the authority on whether the device is live.

@@ -7,6 +7,7 @@ import {
   findUserUidByEmail,
 } from '@/lib/services/userService';
 import { normalizeEmail } from '@/lib/authEmail';
+import { isAccessBlocked } from '@/lib/userAccess';
 import { isValidDeviceId, registerSession } from '@/lib/services/sessionService';
 import { greetingName, loginAlertEmail } from '@/lib/email/templates';
 import { sendAccountEmail } from '@/lib/email/accountEmails';
@@ -19,8 +20,8 @@ const oauth2Client = new google.auth.OAuth2(
 
 /**
  * The single message shown for every "you may not come in" outcome: unknown
- * address, deactivated account, archived account. **Deliberately identical in
- * all three cases** — a distinguishable response would let anyone with a Google
+ * address, deactivated account, archived account, past end date. **Deliberately
+ * identical in every case** — a distinguishable response would let anyone with a Google
  * account enumerate who works here and who has been let go.
  */
 const ACCESS_DENIED = {
@@ -150,8 +151,8 @@ export async function POST(request: NextRequest) {
     }
 
     const userDoc = await getUserById(uid);
-    if (!userDoc || userDoc.isActive === false || userDoc.isArchived === true) {
-      console.log(`[exchange-code] rejected inactive/archived user: ${uid}`);
+    if (isAccessBlocked(userDoc)) {
+      console.log(`[exchange-code] rejected inactive/archived/expired user: ${uid}`);
       return NextResponse.json(ACCESS_DENIED, { status: 403 });
     }
 

@@ -1,4 +1,6 @@
-import { ONBOARDING_STEPS } from './steps';
+import type { UserDocument } from '@/types/firestore';
+import { isFreelancer } from '@/lib/userAccess';
+import { TRACKING_STEP_PATHS, needsTrackingSetup, type OnboardingPath } from './steps';
 
 /**
  * Per-step resume for the onboarding flow.
@@ -26,15 +28,11 @@ const RESUME_KEY_PREFIX = 'bluu_onboarding_step:';
 export const ONBOARDING_RESUME_FALLBACK = '/onboarding/permissions';
 
 /**
- * Steps a user may be resumed onto once terms are accepted. Excludes `welcome`
- * (terms are already done) and `done` (only reachable after completion, at
- * which point the guard never fires).
+ * Steps an employee may be resumed onto once terms are accepted. Excludes
+ * `welcome` (terms are already done) and `done` (only reachable after
+ * completion, at which point the guard never fires).
  */
-const RESUMABLE_PATHS: ReadonlySet<string> = new Set(
-  ONBOARDING_STEPS.map((s) => s.path).filter(
-    (p) => p !== '/onboarding/welcome' && p !== '/onboarding/done',
-  ),
-);
+const EMPLOYEE_RESUMABLE: readonly OnboardingPath[] = [...TRACKING_STEP_PATHS, '/onboarding/profile'];
 
 export function saveOnboardingStep(uid: string, path: string): void {
   try {
@@ -44,15 +42,39 @@ export function saveOnboardingStep(uid: string, path: string): void {
   }
 }
 
-/** Where a terms-accepted, not-yet-complete user should land on re-entry. */
-export function getOnboardingResumePath(uid: string): string {
+/** The step they left, if it is one of `allowed`; otherwise the first permissions step. */
+function getResumePath(uid: string, allowed: readonly OnboardingPath[]): string {
   try {
     const saved = localStorage.getItem(RESUME_KEY_PREFIX + uid);
-    if (saved && RESUMABLE_PATHS.has(saved)) return saved;
+    if (saved && (allowed as readonly string[]).includes(saved)) return saved;
   } catch {
     /* fall through */
   }
   return ONBOARDING_RESUME_FALLBACK;
+}
+
+/**
+ * Where the guard must send this user, or null when there is nothing left to do.
+ *
+ * Account type is tested BEFORE the terms flag: a freelancer never sees the
+ * terms step (signing in is the acceptance, and the login screen says so), so
+ * their `hasAcceptedTerms` stays false for good.
+ *
+ * A freelancer has two independent halves — the name, and the OS permissions if
+ * they clock in — so granting clock-in months later sends them through just the
+ * second, once.
+ */
+export function getOnboardingRedirect(uid: string, user: UserDocument): string | null {
+  if (isFreelancer(user)) {
+    if (user.hasCompletedOnboarding !== true) return '/onboarding/name';
+    if (needsTrackingSetup(user) && user.hasCompletedTrackingSetup !== true) {
+      return getResumePath(uid, TRACKING_STEP_PATHS);
+    }
+    return null;
+  }
+  if (user.hasAcceptedTerms !== true) return '/onboarding/welcome';
+  if (user.hasCompletedOnboarding !== true) return getResumePath(uid, EMPLOYEE_RESUMABLE);
+  return null;
 }
 
 export function clearOnboardingStep(uid: string): void {

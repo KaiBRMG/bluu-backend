@@ -1937,6 +1937,36 @@
     },
     {
       "collectionGroup": "users",
+      "fieldPath": "welcomeEmailSentAt",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "user-access-log",
+      "fieldPath": "action",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "user-access-log",
+      "fieldPath": "actorName",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "user-access-log",
+      "fieldPath": "actorUid",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "user-access-log",
+      "fieldPath": "at",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "user-access-log",
+      "fieldPath": "details",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "users",
       "fieldPath": "pinnedGrowthAccounts",
       "indexes": []
     },

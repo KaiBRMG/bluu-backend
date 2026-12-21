@@ -1,4 +1,5 @@
 import 'server-only';
+import { dateLikeToMs, isFreelancer, type AccessFields, type AccountType } from '@/lib/userAccess';
 import { PUBLIC_APP_ORIGIN } from '@/lib/publicOrigin';
 import { safeTimezone } from '@/lib/utils/timezone';
 import { renderEmail, type RenderedEmail } from './layout';
@@ -163,7 +164,7 @@ export const DOWNLOAD_URL = `${PUBLIC_APP_ORIGIN}/download`;
  * (`POST /api/admin/users`). Welcome plus how to install and set up the app.
  * The setup lines follow the onboarding flow (documentation/onboarding.md).
  */
-export function staffWelcomeEmail(firstName: string, loginEmail: string): RenderedEmail {
+function staffWelcomeEmail(firstName: string, loginEmail: string): RenderedEmail {
   return renderEmail({
     sender: 'system',
     replyToTeam: true,
@@ -195,6 +196,54 @@ export function staffWelcomeEmail(firstName: string, loginEmail: string): Render
       { kind: 'fallbackLink', href: DOWNLOAD_URL },
     ],
   });
+}
+
+/**
+ * The freelancer version: they pick a name and nothing else, so it asks for
+ * nothing else. The end date is stated when there is one — it signs them out.
+ */
+function freelancerWelcomeEmail(loginEmail: string, accessEndsAt: Date | null): RenderedEmail {
+  return renderEmail({
+    sender: 'system',
+    replyToTeam: true,
+    subject: 'Your access to Bluu Rock is ready',
+    preheader: 'Download the app and sign in to get started.',
+    reason: 'You’re receiving this because Bluu Rock gave you access to its app.',
+    blocks: [
+      { kind: 'heading', text: 'Your access is ready' },
+      { kind: 'p', text: 'Bluu Rock has given you access to its desktop app for the work you’re doing with us.' },
+      { kind: 'button', href: DOWNLOAD_URL, label: 'Download the app' },
+      {
+        kind: 'list',
+        items: [
+          {
+            label: '1. Download and install',
+            text: 'Open the download page on your Windows PC or Mac (it’s a desktop app), then run the installer.',
+          },
+          {
+            label: '2. Sign in',
+            text: `Open Bluu Backend, choose Sign in with Google and use **${loginEmail}**. Only this address will work.`,
+          },
+          { label: '3. Choose a name', text: 'Enter the name you’d like to go by, and you’re in.' },
+        ],
+      },
+      ...(accessEndsAt
+        ? [{ kind: 'p' as const, text: `Your access ends on **${formatWhen(accessEndsAt)}**.` }]
+        : []),
+      { kind: 'signoff', lines: ['The Bluu Rock Team'] },
+      { kind: 'fallbackLink', href: DOWNLOAD_URL },
+    ],
+  });
+}
+
+/** The right welcome for a `users` doc — registration and "Resend" both use it. */
+export function welcomeEmailFor(user: Record<string, unknown>): RenderedEmail {
+  const email = String(user.workEmail ?? '');
+  if (!isFreelancer(user as AccessFields)) {
+    return staffWelcomeEmail(greetingName(String(user.firstName || user.displayName || '')), email);
+  }
+  const endsAt = dateLikeToMs((user as AccessFields).accessExpiresAt);
+  return freelancerWelcomeEmail(email, endsAt === null ? null : new Date(endsAt));
 }
 
 // ─── Shared helpers for the account emails below ─────────────────────────────
@@ -266,7 +315,11 @@ export interface UserAdded {
   fullName: string;
   displayName: string;
   email: string;
-  groupName: string;
+  /** Null for a freelancer, who joins no group. */
+  groupName: string | null;
+  accountType: AccountType;
+  /** Freelancers only; null = no end date. */
+  accessEndsAt?: Date | null;
   addedBy: string;
   at: Date;
 }
@@ -287,10 +340,18 @@ export function userAddedEmail(u: UserAdded): RenderedEmail {
       {
         kind: 'list',
         items: [
-          { label: 'Name', text: u.fullName },
-          { label: 'Nickname', text: u.displayName },
           { label: 'Login email', text: u.email },
-          { label: 'Group', text: u.groupName },
+          ...(u.accountType === 'freelancer'
+            ? [
+                { label: 'Account type', text: 'Freelancer' },
+                { label: 'Access ends', text: u.accessEndsAt ? formatWhen(u.accessEndsAt) : 'No end date' },
+              ]
+            : [
+                { label: 'Account type', text: 'Employee' },
+                { label: 'Name', text: u.fullName },
+                { label: 'Nickname', text: u.displayName },
+                { label: 'Group', text: u.groupName ?? 'None' },
+              ]),
           { label: 'Added by', text: u.addedBy },
           { label: 'When', text: formatWhen(u.at) },
         ],
@@ -299,7 +360,7 @@ export function userAddedEmail(u: UserAdded): RenderedEmail {
   });
 }
 
-export type OffboardingKind = 'archived' | 'revoked' | 'deleted';
+export type OffboardingKind = 'archived' | 'revoked' | 'expired' | 'deleted';
 
 export interface UserOffboarded {
   kind: OffboardingKind;
@@ -320,6 +381,11 @@ const OFFBOARDING_COPY: Record<OffboardingKind, { subject: string; heading: (n: 
     heading: (n) => `${n}’s access was revoked`,
     body: 'They have been signed out and can no longer sign in. Their data is kept, and access can be restored from the Employee Registry.',
   },
+  expired: {
+    subject: 'Access ended',
+    heading: (n) => `${n}’s access has ended`,
+    body: 'Their end date passed, so they have been signed out and can no longer sign in. Their data is kept, and an admin can set a new end date in the Employee Registry.',
+  },
   deleted: {
     subject: 'User deleted',
     heading: (n) => `${n} was deleted`,
@@ -329,7 +395,8 @@ const OFFBOARDING_COPY: Record<OffboardingKind, { subject: string; heading: (n: 
 
 /**
  * Sent to `ORGANIZATION_MANAGER_EMAIL` when someone is archived or has access
- * revoked (`PUT /api/admin/users/[uid]`), or is deleted (`DELETE` on the same).
+ * revoked (`PUT /api/admin/users/[uid]`), is deleted (`DELETE` on the same), or
+ * reaches their end date (`/api/cron/access-expiry`).
  */
 export function userOffboardedEmail(u: UserOffboarded): RenderedEmail {
   const copy = OFFBOARDING_COPY[u.kind];

@@ -1,5 +1,6 @@
 import type { IdleInputMode, TimeTrackingOverrides } from '@/lib/timeTrackingSettings';
 import type { AccountPlatform } from '@/lib/creators/accountPlatform';
+import type { AccountType } from '@/lib/userAccess';
 import type { LedgerTx } from '@/lib/onlymonster/ledger';
 // Timestamp used in shared types — compatible with both firebase/firestore and firebase-admin/firestore
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -294,6 +295,19 @@ export interface UserDocument {
       lastSeenTime: string;
     }
   >;
+
+  // ── Account type & access (server-written only; see lib/userAccess.ts) ─
+  /** Absent = employee. Changed only by POST /api/admin/users/[uid]/access (convert). */
+  accountType?: AccountType;
+  /**
+   * When access ends, or null/absent for "no end date". Enforced on every
+   * request by `isAccessBlocked`; the hourly cron queries it, so it is indexed.
+   */
+  accessExpiresAt?: Timestamp | null;
+  /** Freelancers who clock in: the OS permission steps are done. */
+  hasCompletedTrackingSetup?: boolean;
+  /** Last welcome email, for the resend cooldown. */
+  welcomeEmailSentAt?: Timestamp | null;
 
   // Onboarding state
   hasAcceptedTerms: boolean;

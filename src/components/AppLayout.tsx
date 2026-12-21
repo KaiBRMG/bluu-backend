@@ -9,20 +9,19 @@ import { useAuth } from "@/components/AuthProvider";
 import { useUserData } from "@/hooks/useUserData";
 import { usePermissions, getHighestGroupName } from "@/hooks/usePermissions";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
-import { UNIVERSAL_PAGES } from "@/lib/definitions";
+import { universalPagesFor } from "@/lib/definitions";
+import { isFreelancer } from "@/lib/userAccess";
 import { TimezoneNotice } from '@/components/TimezoneNotice';
 
 interface AppLayoutProps {
   children: React.ReactNode;
 }
 
-// Routes that are always accessible (no permission check needed). UNIVERSAL_PAGES
-// are org-wide by definition and carry no page permission, so the guard below
-// would bounce every user off them without this.
+// Routes that are always accessible (no permission check needed). The universal
+// pages carry no page permission either, so the guard below adds them per person.
 const ALWAYS_ACCESSIBLE = [
   '/',
   '/applications/settings',
-  ...UNIVERSAL_PAGES.map(p => p.href),
 ];
 
 export default function AppLayout({ children }: AppLayoutProps) {
@@ -48,9 +47,10 @@ export default function AppLayout({ children }: AppLayoutProps) {
 
   useBootPhase('app-data', isDataLoading || !gatesSettled);
 
+  const freelancer = isFreelancer(firestoreUserData);
   const userData = {
     name: firestoreUserData?.displayName || user?.displayName || "User",
-    groupName: getHighestGroupName(firestoreUserData?.groups ?? []),
+    groupName: freelancer ? 'Freelancer' : getHighestGroupName(firestoreUserData?.groups ?? []),
     photoURL: firestoreUserData?.photoURL || null,
   };
 
@@ -58,16 +58,19 @@ export default function AppLayout({ children }: AppLayoutProps) {
   // Only redirect after we have data (from cache or API)
   useEffect(() => {
     if (permissionsLoading) return;
-    if (accessiblePages.length === 0 && teamspaces.length === 0) return;
+    // Empty normally means the load failed, so nobody is bounced on it — but a
+    // freelancer with no pages yet is an ordinary state.
+    if (!freelancer && accessiblePages.length === 0 && teamspaces.length === 0) return;
 
-    if (ALWAYS_ACCESSIBLE.some(r => pathname === r || pathname === r + '/')) return;
+    const open = [...ALWAYS_ACCESSIBLE, ...universalPagesFor(freelancer).map(p => p.href)];
+    if (open.some(r => pathname === r || pathname === r + '/')) return;
     if (pathname.startsWith('/auth/')) return;
 
     const hasAccess = accessiblePages.some(p => p.href && pathname.startsWith(p.href));
     if (!hasAccess) {
       router.replace('/');
     }
-  }, [pathname, accessiblePages, teamspaces, permissionsLoading, router]);
+  }, [pathname, accessiblePages, teamspaces, permissionsLoading, freelancer, router]);
 
   // The real layout renders underneath the persistent boot loader (provided by
   // BootLoaderProvider above), so its widgets mount and start fetching while the
@@ -77,6 +80,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
       <Sidebar
         teamspaces={teamspaces}
         accessiblePages={accessiblePages}
+        universalPages={universalPagesFor(freelancer)}
         userData={userData}
       />
       <SidebarInset>

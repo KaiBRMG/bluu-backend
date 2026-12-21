@@ -1,3 +1,5 @@
+import { zonedTimeToUtcMs } from '@/lib/timezone';
+
 /**
  * Consolidated timezone / date helpers.
  *
@@ -119,4 +121,16 @@ export function getMondayOfWeek(dateStr: string): string {
 export function addCalendarDays(dateStr: string, n: number): string {
   const [y, m, d] = dateStr.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+// ─── End of a calendar day ──────────────────────────────────────────
+
+/**
+ * The last millisecond of a calendar date in a timezone. Unlike
+ * `getDayBoundsUTC` it takes the offset at the midnight that ends the day, so it
+ * is right on a DST change and in zones past UTC+12.
+ */
+export function endOfCalendarDayMs(dateStr: string, timezone: string): number {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return zonedTimeToUtcMs(y, m, d + 1, 0, 0, 0, safeTimezone(timezone)) - 1;
 }

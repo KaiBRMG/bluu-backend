@@ -6,22 +6,22 @@
 
 ## 0. Registering Users (the only way an account is created)
 
-`POST /api/admin/users`, from the **Add employee** button on the user-management page header. Fields: full name, nickname (`displayName`), **login email**, and a group.
+`POST /api/admin/users`, from the **Add person** button on the user-management page header. Pick the account type first: an **employee** needs full name, nickname (`displayName`), **login email** and a group; a **freelancer** needs only a login email — see [Freelancers](#0c-freelancers).
 
 The group **defaults to the org's default group** (`AdminGroup.isDefault`), not to `unassigned`. Assigning a group is half of what the action exists for, and a `Select` reading "Unassigned — decide later" presents as a deliberate choice rather than a skipped step — which quietly shipped hires who signed in to an empty sidebar. `unassigned` is still selectable; it is just not the default.
 
 Since the personal-email migration, **login is an allowlist check against the docs this creates** ([auth.md](auth.md#the-allowlist-the-authorisation-gate)) — nothing else provisions accounts. Someone not registered here cannot sign in at all.
 
-**Registering emails the new user** a welcome at the login email, with a button to `/download` and the setup steps (`staffWelcomeEmail` in [`templates.ts`](../src/lib/email/templates.ts)). It is best-effort and sent after the response, so a Resend failure never fails the registration, and there is no resend button. The organization manager gets a separate "New user added" email.
+**Registering emails the new user** a welcome at the login email, with a button to `/download` and the setup steps (`staffWelcomeEmail` in [`templates.ts`](../src/lib/email/templates.ts)). It is best-effort and sent after the response, so a Resend failure never fails the registration; **Resend Welcome Email** in the record's Actions menu sends it again (§0d). Freelancers get a shorter one (`freelancerWelcomeEmail`). The organization manager gets a separate "New user added" email.
 
-- **Authorisation: tier 2** (`user-management` page permission), consistent with the PUT/DELETE handlers on the same page. This is a deliberate widening — anyone with that page can now mint a login. The one exception: **registering into the `admin` group requires the admin claim**, or the page permission would chain straight into control of the auth graph (same guard as `/api/admin/groups/[groupId]/members`).
+- **Authorisation: tier 2** (`user-management` page permission), consistent with the PUT/DELETE handlers on the same page. This is a deliberate widening — anyone with that page can now mint a login. Two exceptions need the admin claim: giving a new freelancer any page, and **registering into the `admin` group**, or the page permission would chain straight into control of the auth graph (same guard as `/api/admin/groups/[groupId]/members`).
 - **The email is load-bearing.** A typo means the new hire is turned away with "your account is not in the system". The dialog says so.
 - **Uniqueness** is enforced by the `auth-emails` index inside a transaction, so two admins registering the same address cannot both win.
 - **The organization manager is emailed** on every registration (and on every archive, access revocation and delete) — see [creator-onboarding.md](creator-onboarding.md#every-automated-email).
 - **Collisions:** an orphaned Auth account (no Firestore doc) is *adopted* under its existing uid; an address belonging to a **creator** is refused. Creator registration refuses employee addresses symmetrically. Never merge the two — one uid owning both a `users` and a `creators` doc means one identity in two auth contexts.
 ### "Invited" — registered but not yet set up
 
-`isInvitedUser` ([`userStatus.ts`](../src/components/admin/user-management/userStatus.ts)) is the single definition, used by the row mark, the Status facet and the promoted section:
+`isInvitedUser` ([`userAccess.ts`](../src/lib/userAccess.ts)) is the single definition, used by GoLogin's Members panel and here by the row mark, the Status facet and the promoted section:
 
 ```ts
 !user.lastLoginAt || user.hasCompletedOnboarding === false
@@ -31,7 +31,7 @@ Since the personal-email migration, **login is an allowlist check against the do
 
 **RULE — the second test must be `=== false`, never a falsy check.** Users created before the onboarding flow shipped have no `hasCompletedOnboarding` field at all, so it arrives as `undefined`; a falsy test would relabel every long-standing employee as "Invited".
 
-`isInvitedUser` feeds `userStage()` in the same file — the derived, closed four-value vocabulary (`invited` / `active` / `no-access` / `archived`) the whole page reads. Three raw fields (`isArchived`, `isActive`, and the two onboarding signals) collapse into one answer to "where is this person?", and each stage **borrows its hue from `STATUS_COLORS`** rather than re-typing a hex — the same shape [`disputeStatus.ts`](../src/components/disputes/disputeStatus.ts) uses. Precedence is `archived` → `invited` → `no-access` → `active`: archived wins outright, and "not set up" beats "no access" because a record that was never completed is the more useful fact about it.
+`isInvitedUser` feeds `userStage()` in the same file — the derived, closed four-value vocabulary (`invited` / `active` / `no-access` / `archived`) the whole page reads. Three raw fields (`isArchived`, `isActive`, and the two onboarding signals) collapse into one answer to "where is this person?", and each stage **borrows its hue from `STATUS_COLORS`** rather than re-typing a hex — the same shape [`disputeStatus.ts`](../src/components/disputes/disputeStatus.ts) uses. Precedence is `archived` → past their end date (`no-access`) → `invited` → `no-access` → `active`: archived wins outright, an ended freelancer is not worth chasing, and "not set up" beats "no access" because a record that was never completed is the more useful fact about it.
 
 Surfaced in three places, all from that one definition:
 - The **`NOT SET UP` section** at the top of the index — the chase queue is promoted into the list rather than living behind a tab, so "what needs my attention" is answered without a click. A second meta line (`invitedStageLabel`) says whether they never signed in or stalled during onboarding, which is what decides between chasing the person and checking the email for a typo.
@@ -93,11 +93,13 @@ A user's timezone drives every time the product renders: shift times, salary day
 
 | Piece | File | Note |
 |---|---|---|
-| Page shell, filtering, faceted counts, URL state | [`page.tsx`](../src/app/(main)/admin-portal/user-management/page.tsx) | Filters live in the query string (`stage`, `group`, `type`, `q`) via `replaceState`, so a view is linkable and survives a reload |
-| Facet rail (Status / Group / Employment) | `RegistryRail.tsx` | Counts are computed with that one facet cleared, so a count is what clicking will produce |
+| Page shell, filtering, faceted counts, URL state | [`page.tsx`](../src/app/(main)/admin-portal/user-management/page.tsx) | Filters live in the query string (`stage`, `account`, `group`, `type`, `q`) via `replaceState`, so a view is linkable and survives a reload |
+| Facet rail (Status / Account / Group / Employment) | `RegistryRail.tsx` | Counts are computed with that one facet cleared, so a count is what clicking will produce |
 | Sectioned two-line index + bulk selection | `EmployeeIndex.tsx` | Sections are the `userStage` vocabulary |
 | Group multi-select (record field + bulk add) | `GroupPicker.tsx` | shadcn `Popover` + `Command` |
 | Registration dialog | `NewUserDialog.tsx` | The page's primary action, on the `<h1>` row |
+| Freelancer controls | `FreelancerFields.tsx`, `FreelancerDialogs.tsx` | End date (presets: No end date, 1 week, 1 month, 3 months, or a lazily loaded calendar) and the page list (an accordion per teamspace with "N of M" counts), shared by both dialogs and the record; end-date and convert dialogs |
+| Access history | `AccessHistory.tsx` | Fetched when its section opens |
 | Record panel | `UserDetailDrawer.tsx` → `UserDetailContent.tsx` | 560px `Sheet` with a dirty-state guard |
 
 **RULES for this surface:**
@@ -119,10 +121,61 @@ A user's timezone drives every time the product renders: shift times, salary day
 | API: `/api/user/presence/route.ts` | The read-free write half of presence |
 | `src/components/TimezoneReporter.tsx` | Triggers IP timezone detection. `(main)` layout only |
 | API: `/api/user/timezone/route.ts` | Detects the zone from `x-vercel-ip-timezone`; never overrides a manual choice |
-| API: `/api/admin/users/[uid]/route.ts` | DELETE cascade |
+| API: `/api/admin/users/[uid]/route.ts` | Profile edits, revoke/archive, DELETE cascade |
+| `src/lib/userAccess.ts` | Account type and "may this person come in?" — the one definition |
+| `src/lib/services/userLifecycleService.ts`, `accessLogService.ts` | Every access change and its history |
 | API: `/api/users/display-names/route.ts` | Basic user list |
 | API: `/api/shifts/week/route.ts` | `userMap` excludes archived |
 | API: `/api/disputes/route.ts` | Resolves creator/participant photoURLs + names |
+
+---
+
+## 0c. Freelancers
+
+Someone let in for a while, without the staff paperwork. `users/{uid}.accountType: 'freelancer'` — **absent means employee**, so nobody was backfilled. It decides behaviour; the older `employmentType` ("Contractor") is an HR label and decides nothing. The rules live in one client-safe file, [`userAccess.ts`](../src/lib/userAccess.ts), read by both the server and the renderer.
+
+| | Employee | Freelancer |
+|---|---|---|
+| Registered with | Name, nickname, email, group | Email; optionally an end date, clock-in and pages |
+| Onboarding | Six steps | One field: display name (plus the permission steps if they clock in) — [onboarding.md](onboarding.md#freelancers) |
+| Gets pages from | Groups and direct grants | **Direct grants only** (`setDirectPageGrants`) |
+| Always has | Home, Tasks, Resources, Settings | Home, Tasks, Settings |
+| Access ends | When someone revokes it | Same, or by itself on the end date |
+
+- **RULE — a freelancer joins no group** (`groups: []`), and `POST /api/admin/groups/[groupId]/members` refuses them. Membership means more than pages: `CA` alone puts someone on the salary roster, in the overtime alerts and behind the compulsory Telegram dialog.
+- **RULE — `user-management` and `sharing` cannot be granted to one** (`FREELANCER_UNGRANTABLE_PAGES`), enforced in `pageService` so the Sharing page cannot get round it.
+- **What they can fetch is limited on the server**, by `withAuth`'s `freelancers` option — see [auth.md](auth.md#freelancers-on-tier-1-routes). A granted page that needs colleagues' names gets them without emails, job titles or group member lists.
+- **Clock-in is the `time-tracking` page**, off by default. It has its own switch because it also brings the screen-recording and notification steps.
+- Announcements, `welcomeToTeam` and `adminNewUserAlert` are not sent to them: all three are about joining the staff.
+
+### End date
+
+`accessExpiresAt`, optional, freelancers only. The admin picks a day; access lasts to the **end of that day in the admin's timezone**, which the dialog names (`endOfCalendarDayMs`).
+
+- **Refused from the exact moment** by `isAccessBlocked` — in `withAuth`, both login paths, the device lookup and `firestore.rules`' `hasPagePermission()`. An open window signs itself out on a timer in `AuthWrapper`.
+- **`GET /api/cron/access-expiry` tidies up hourly**: it sets `isActive: false` and runs the same offboarding as a manual revoke. Nothing about being refused waits for it.
+- Restoring someone whose date has passed goes through the end-date dialog, because it needs a new date or none. `PUT /api/admin/users/[uid]` answers 409 otherwise.
+- If they are clocked in at that moment, the nightly stale-session job closes the session, as with a manual revoke.
+
+### Converting to an employee
+
+Record → Actions → **Convert to Employee** asks for first name, last name and group, because employee onboarding never collects them. It clears the end date, keeps their pages and sets `hasCompletedOnboarding: false`, so full onboarding starts — once they are clocked out, never mid-shift.
+
+## 0d. Who may change access
+
+**The admin claim is required** to revoke, restore, archive, delete, set an end date, convert, or choose a freelancer's pages, and nobody can revoke or archive themselves. Holding the `user-management` page lets someone register people, edit profile fields, resend the welcome email and read the history. Before 2026-12 that page alone could revoke or delete an admin.
+
+| Route | Does | Tier |
+|---|---|---|
+| `POST /api/admin/users/[uid]/access` | `set-end-date` (returns an `access` patch), `set-pages`, `convert` | Admin claim |
+| `PUT /api/admin/users/[uid]` | Profile fields; `isActive` / `isArchived` | Page; **admin claim** for the last two |
+| `DELETE /api/admin/users/[uid]` | The cascade (§2) | Admin claim |
+| `POST /api/admin/users/[uid]/welcome-email` | Sends the welcome again. Only to someone not set up yet, at most every 5 minutes | Page |
+| `GET /api/admin/users/[uid]/access-log` | Access history | Page |
+
+**RULE — every change to someone's access goes through [`userLifecycleService.ts`](../src/lib/services/userLifecycleService.ts).** It owns the side effects that must happen together: session rotation, `offboardedAt`, the Auth account, device sessions, the GoLogin seat, the manager's email and the log entry. The routes and the cron call it; never write `isActive` or `isArchived` directly.
+
+**Access history** is `user-access-log`, server-only, one doc per change with the actor's name copied in so it survives their deletion. It is queried by `uid` and sorted in memory (no composite index), shown at the bottom of the record, and starts from December 2026. It covers registration, end dates, conversion, revoke/expire/archive/restore, group changes and freelancers' pages — **not** pages changed on the Sharing page (Known Issue 7 in [CLAUDE.md](../CLAUDE.md)).
 
 ---
 
@@ -161,7 +214,7 @@ A user's timezone drives every time the product renders: shift times, salary day
 - **Their GoLogin seat**, first, while the user doc still exists (`releaseGoLoginSeat`): the provider seat, `gologin-accounts/{uid}` (with its encrypted token) and their direct GoLogin page grants. Best-effort — a failure returns `gologinSeat: 'failed'` and is toasted, never stops the cascade. **Revoking access (`isActive: false`) and archiving release it too**, via the PUT handler; restoring does not re-grant it. See [gologin.md](gologin.md#members).
 - `users/{uid}`, group membership (`groups/*.members`), page-permission entries (`page-permissions/*.users.{uid}`), `active_sessions/{uid}`.
 - **The login allowlist entry** `auth-emails/{normalisedEmail}` (`releaseEmailClaim`). The email is read off the doc *before* it is deleted. Leaving the claim behind would keep the address pointing at a dead uid: re-registering that person would fail with "email already taken", and a login attempt would resolve to a doc that no longer exists.
-- Every doc **owned** by the user (`userId`/`uid` field) in: `time_entries`, legacy `time-entries`, `screenshots`, `shifts`, `leave_requests`, `leave-ledger`, `notifications`, `bugs` (legacy — the bug reporter and `/api/bugs` were removed 2026-10-19; the cascade still clears old reports).
+- Every doc **owned** by the user (`userId`/`uid` field) in: `time_entries`, legacy `time-entries`, `screenshots`, `shifts`, `leave_requests`, `leave-ledger`, `user-access-log` (by `uid`), `notifications`, `bugs` (legacy — the bug reporter and `/api/bugs` were removed 2026-10-19; the cascade still clears old reports).
 - Storage: `screenshots/{uid}/` prefix (full-size + thumbnails) and `profile-photos/{uid}/`.
 - The **Firebase Auth account** (`adminAuth.deleteUser(uid)`, tolerant of `auth/user-not-found`). **Why it matters:** deleting only the Firestore doc leaves an orphaned login — the user could sign in again, get the *same* uid back, and silently recreate their doc ("resurrection"). Deleting the Auth account closes that. The mirror failure (Auth account deleted but doc left behind) is what produces **duplicate** `users` docs for one email — see [auth.md](auth.md#login-identity--duplicate-account-prevention).
 
@@ -206,3 +259,12 @@ Internal names live on `users/{uid}` as `displayName` (+ `firstName` / `lastName
 ## 5. Birthday notification
 
 `GET /api/cron/birthday-notifications` (Vercel Cron, 08:00 UTC, `CRON_SECRET`-gated) calls `sendBirthdayNotifications` in `lib/services/birthdayNotifications.ts`. It reads `users` once (projected to `DOB`, `isActive`, `isArchived`, `displayName`) and notifies every **active, unarchived** user whose `DOB` month/day equals today's **UTC** month/day — `DOB` is stored as UTC midnight of the picked date, so UTC is the only zone that does not shift it. 29 Feb birthdays fire on 28 Feb in non-leap years. It is an automated notification — in the app and on Telegram — and nothing else: copy is `notifications.staffBirthday()` in `notificationContent.ts`, and it is catalogued under **Team** in `automatedNotifications.ts`. The notification doc id is deterministic (`birthday-<uid>-<year>`), so a cron retry overwrites rather than duplicates.
+
+
+### Freelancer surfaces: behaviour notes
+
+- The registry patches a row in place after `set-pages` and `set-end-date` (state and query cache). Only `convert` refetches the whole registry.
+- The Account facet in the rail only appears once a freelancer exists or an account filter is active.
+- A row's end date shows orange when access ends within 7 days (`endDateInfo` in `accessFormat.ts`).
+- Access history is a hairline timeline; revoked and expired entries use the red status dot, archived is grey.
+- The name step shows a live avatar and name preview, seeded from the typed name.

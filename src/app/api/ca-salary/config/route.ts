@@ -19,6 +19,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/middleware/withAuth';
+import { CA_SELF_PAGES } from '@/lib/userAccess';
 import { handleApiError } from '@/lib/middleware/apiHelpers';
 import { requireAdminClaim } from '@/lib/salary/salaryAuth';
 import {
@@ -40,7 +41,7 @@ export const GET = withAuth(async () => {
   } catch (err) {
     return handleApiError(err, 'ca-salary/config GET');
   }
-});
+}, { freelancers: CA_SELF_PAGES });
 
 /**
  * Validate a submitted rate table.

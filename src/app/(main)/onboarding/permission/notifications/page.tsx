@@ -3,13 +3,50 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Megaphone } from 'lucide-react';
+import { toast } from 'sonner';
+import { useAuth } from '@/components/AuthProvider';
 import { Button } from '@/components/ui/button';
+import { useUserData } from '@/hooks/useUserData';
+import { isFreelancer } from '@/lib/userAccess';
 import OnboardingCard from '../../_components/OnboardingCard';
 
 export default function NotificationsPermissionPage() {
   const router = useRouter();
   const [platform, setPlatform] = useState<string>('');
   const [prompted, setPrompted] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const { user } = useAuth();
+  const { userData } = useUserData();
+
+  // The last step for a freelancer. Leave only once the live user doc agrees, or
+  // the guard would read the old flag and send them straight back.
+  const freelancer = isFreelancer(userData);
+  const setupDone = freelancer && userData?.hasCompletedTrackingSetup === true;
+  useEffect(() => {
+    if (setupDone) router.replace('/');
+  }, [setupDone, router]);
+
+  const goNext = async () => {
+    if (!freelancer) {
+      router.push('/onboarding/profile');
+      return;
+    }
+    if (!user || finishing) return;
+    setFinishing(true);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/user/onboarding', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({ hasCompletedTrackingSetup: true }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    } catch (err) {
+      console.error('[NotificationsPermissionPage] Could not finish setup:', err);
+      toast.error("Couldn't finish setup. Check your connection and try again.");
+      setFinishing(false);
+    }
+  };
 
   useEffect(() => {
     const init = async () => {
@@ -42,7 +79,7 @@ export default function NotificationsPermissionPage() {
     : 'Allow notifications when the system prompt appears.';
 
   return (
-    <OnboardingCard step={3}>
+    <OnboardingCard path="/onboarding/permission/notifications">
       <div className="flex items-center gap-2.5">
         <Megaphone className="shrink-0 text-zinc-400" size={18} aria-hidden="true" />
         <h1 className="text-lg font-semibold text-white">Notifications</h1>
@@ -69,11 +106,11 @@ export default function NotificationsPermissionPage() {
           Back
         </Button>
         <Button
-          onClick={() => router.push('/onboarding/profile')}
-          disabled={!prompted}
+          onClick={goNext}
+          disabled={!prompted || finishing}
           className="flex-1"
         >
-          Next
+          {freelancer ? (finishing ? 'Finishing…' : 'Finish') : 'Next'}
         </Button>
       </div>
     </OnboardingCard>
