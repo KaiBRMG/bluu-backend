@@ -25,6 +25,7 @@ import { decodeScreens, uploadCapture } from '@/lib/screenshotUpload';
 import { UNVERIFIED_GAP_MS, AWAKE_VERIFIED_META } from '@/lib/unverifiedSpans';
 import { toast } from 'sonner';
 import * as Sentry from '@sentry/nextjs';
+import { stampSessionReload, consumeSessionReloadStamp } from '@/lib/sessionReloadStamp';
 
 const HEARTBEAT_INTERVAL_MS   = 15 * 60 * 1000; // 15 minutes — working state only
 // 20 min — a working gap larger than this implies the process was suspended.
@@ -573,14 +574,18 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
           // initBuffer it either: two logs under one sessionId means the first
           // to commit wins and the real log is refused as `already-committed`.
           const sid = data.session.sessionId;
-          const buf = isFresh ? await getBuffer(sid) : null;
+          // A page reload is not a crash: `pagehide` stamped this session, so
+          // resume it whatever `lastUpdated` says (breaks/idle/pause send no
+          // heartbeat, and the heartbeat period equals STALE_THRESHOLD_MS).
+          const resumable = consumeSessionReloadStamp(sid) || isFresh;
+          const buf = resumable ? await getBuffer(sid) : null;
 
-          if (isFresh && !buf) {
+          if (resumable && !buf) {
             // Leave this device clocked out. Clocking in here takes the
             // startTracking `alreadyActive` path, which reserves the other
             // session in the ledger (§3b) for its own device to fill in.
             toast.info('You are clocked in on another device. Clocking in here will end that session.');
-          } else if (isFresh && buf) {
+          } else if (resumable && buf) {
             // Case B: active session within 15 min — transparent resume
             setSessionId(sid);
 
@@ -720,6 +725,18 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
       prevScreenshotMsRef.current = null;
     }
   }, [user]);
+
+  // ─── Remember the session across a page reload ──────────────────────
+  // See lib/sessionReloadStamp.ts. Whatever tears the page down mid-shift, the
+  // next hydration must resume this session rather than judge it by heartbeat age.
+  useEffect(() => {
+    const onPageHide = () => {
+      const sid = sessionIdRef.current;
+      if (sid && displayStateRef.current !== 'clocked-out') stampSessionReload(sid);
+    };
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
+  }, []);
 
   // ─── App-close / pre-update handler (Electron) ──────────────────────
   useEffect(() => {

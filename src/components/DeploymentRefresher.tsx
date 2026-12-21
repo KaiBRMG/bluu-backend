@@ -135,7 +135,7 @@ async function originReachable(): Promise<boolean> {
 }
 
 export default function DeploymentRefresher() {
-  const { displayState } = useTimeTrackingContext();
+  const { displayState, isLoading, isHydrating } = useTimeTrackingContext();
   const pathname = usePathname();
   const router = useRouter();
   const [covering, setCovering] = useState(false);
@@ -159,6 +159,17 @@ export default function DeploymentRefresher() {
   // Read live inside handlers that are registered once.
   const displayStateRef = useRef(displayState);
   useEffect(() => { displayStateRef.current = displayState; }, [displayState]);
+  // A clock-in/out request in flight or startup hydration still running: the
+  // displayed state says `clocked-out` but a session is being created, resumed
+  // or closed — reloading now orphans it (server session started, local buffer
+  // not yet written → "clocked in on another device", timer never starts).
+  const busyRef = useRef(isLoading || isHydrating);
+  const reloadIfSafeRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    busyRef.current = isLoading || isHydrating;
+    // The moment the busy period ends is a safe moment to release a deferred reload.
+    if (!isLoading && !isHydrating) reloadIfSafeRef.current();
+  }, [isLoading, isHydrating]);
   const pathnameRef = useRef(pathname);
   useEffect(() => { pathnameRef.current = pathname; }, [pathname]);
 
@@ -167,6 +178,7 @@ export default function DeploymentRefresher() {
     // purpose. `idle`, `paused` and `on-break` all mean the session is still
     // open — do not "fix" this into `!== 'working'`.
     if (displayStateRef.current !== 'clocked-out') return false;
+    if (busyRef.current) return false;
     if (isUpdateInFlight()) return false;
     if (pathnameRef.current?.startsWith('/onboarding')) return false;
     if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
@@ -202,6 +214,14 @@ export default function DeploymentRefresher() {
       let issued = false;
       const issue = () => {
         if (issued) return;
+        // The gate was open when we started, but the cover takes frames to paint
+        // and a Clock In click can land in that gap. Re-test at the last moment.
+        if (!canReload(reason)) {
+          issued = true;
+          reloadingRef.current = false;
+          setCovering(false);
+          return;
+        }
         issued = true;
         window.location.reload();
       };
@@ -213,6 +233,8 @@ export default function DeploymentRefresher() {
       }, COVER_FAILSAFE_MS);
     });
   }, [canReload]);
+
+  useEffect(() => { reloadIfSafeRef.current = reloadIfSafe; }, [reloadIfSafe]);
 
   const markResumeStale = useCallback(() => {
     // Deployment staleness outranks resume: it is not rate-limited.
