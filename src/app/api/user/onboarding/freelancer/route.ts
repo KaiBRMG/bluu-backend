@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { withAuth } from '@/lib/middleware/withAuth';
 import { handleApiError, readJsonBody } from '@/lib/middleware/apiHelpers';
-import { adminDb } from '@/lib/firebase-admin';
+import { adminAuth, adminDb } from '@/lib/firebase-admin';
 import { invalidateAdminUsersCache } from '@/app/api/admin/users/route';
 import { invalidateDisplayNamesCache } from '@/app/api/users/display-names/route';
 import { getUserById, invalidateUserCache } from '@/lib/services/userService';
@@ -32,6 +32,10 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
     }
 
     await adminDb.collection('users').doc(token.uid).update({ displayName, hasCompletedOnboarding: true });
+    // Keep the Auth profile in step so nothing reading it shows the email prefix.
+    await adminAuth.updateUser(token.uid, { displayName }).catch((err) => {
+      console.error('[user/onboarding/freelancer] auth profile sync failed:', err);
+    });
     invalidateUserCache(token.uid);
     invalidateAdminUsersCache();
     invalidateDisplayNamesCache();

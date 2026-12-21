@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Focus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { SURFACE } from '@/lib/surfaces';
+import { cn } from '@/lib/utils';
 import OnboardingCard from '../../_components/OnboardingCard';
 import {
   claimOnboardingTccReset,
@@ -86,6 +88,25 @@ export default function ScreenPermissionPage() {
       </div>
 
       <p className="mt-3 max-w-[65ch] text-sm leading-relaxed text-zinc-400">{instructions}</p>
+
+      {/* The one place the user is asked for this permission, so it is also the
+          place we say plainly what it is for. Keep it true to Part B, clause 11. */}
+      <div className={cn('mt-4 max-w-[65ch] rounded-lg p-3.5', SURFACE)}>
+        <p className="text-sm font-medium text-white">When your screen is captured</p>
+        <ul className="mt-2 space-y-1.5 text-sm leading-relaxed text-zinc-400">
+          <li>Only while you are clocked in and working. Never at any other time.</li>
+          <li>Only to check that work is done as your agreement requires.</li>
+          <li>Nothing else from your screen is collected.</li>
+        </ul>
+        <a
+          href="/terms#part-b"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2.5 inline-block text-xs text-zinc-400 underline underline-offset-2 transition-colors hover:text-white"
+        >
+          Read the full terms
+        </a>
+      </div>
 
       <Button
         variant="secondary"

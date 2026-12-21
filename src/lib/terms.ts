@@ -19,8 +19,8 @@
  * against a copy compiled into its own bundle (rule 9c), so the client reads the
  * required version from `GET /api/terms/version` instead of importing this.
  */
-export const TERMS_VERSION = '3.0';
-export const TERMS_EFFECTIVE_DATE = 'November 12, 2026';
+export const TERMS_VERSION = '3.1';
+export const TERMS_EFFECTIVE_DATE = 'December 21, 2026';
 
 /** `"3.0"` → `[3, 0]`; `null` for anything that is not dot-separated integers. */
 function parseVersion(v: unknown): number[] | null {

@@ -557,7 +557,9 @@ export default function Home() {
   const { user } = useAuth();
   const { userData } = useUserData();
   const { notifications } = useNotifications();
-  const firstName = user?.displayName?.split(' ')[0] || 'User';
+  // users/{uid}.displayName is the source of truth (a freelancer's chosen name
+  // lives only there); the Firebase Auth profile name can be the email prefix.
+  const firstName = (userData?.displayName || user?.displayName)?.trim().split(' ')[0] || 'User';
 
   // TEMP ANALYTICS — one-off home-screen capture, allowlisted to specific users
   // (not the whole roster, unlike the CA-portal pages). Fires once per user, ever.

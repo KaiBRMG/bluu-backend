@@ -17,7 +17,9 @@ export const metadata: Metadata = {
  * drift apart and a user cannot tell which one binds them. Part A binds
  * everyone; Part B adds the staff-only monitoring terms; Part C adds the
  * creator terms; Part D is the privacy policy and applies to everyone; Part E
- * adds the terms for people who use a public page with no account.
+ * adds the terms for people who use a public page with no account; Part F adds
+ * the terms for freelancers (temporary, limited staff access) and says which of
+ * Part B's clauses reach them.
  *
  * Part E is APPENDED after the privacy policy rather than inserted before it,
  * on purpose: other surfaces cite "Part B", "Part C" and "Part D" by letter
@@ -189,6 +191,11 @@ const CONTENTS: { id: string; label: string; note: string }[] = [
     label: 'Part E — Applicants, Candidates and Other Visitors',
     note: 'People using a public page without an account',
   },
+  {
+    id: 'part-f',
+    label: 'Part F — Freelancers',
+    note: 'People given temporary access to Bluu Backend',
+  },
 ];
 
 export default function TermsPage() {
@@ -233,8 +240,8 @@ export default function TermsPage() {
         </p>
         <List>
           <Item>
-            <B>Bluu Backend</B> — the internal desktop application used by Bluu Rock employees
-            and contractors.
+            <B>Bluu Backend</B> — the internal desktop application used by Bluu Rock employees,
+            contractors and freelancers.
           </Item>
           <Item>
             <B>The Creator Portal</B> — the app that opens inside our Telegram bot, used by the
@@ -250,7 +257,7 @@ export default function TermsPage() {
         <p className="mt-3 text-sm leading-relaxed text-pretty text-zinc-400">
           Together these are the <B>&ldquo;Services&rdquo;</B>. Read the part that applies to you
           alongside <B>Part A</B> and <B>Part D</B>, which apply to everyone: staff read Part B,
-          creators and clients read Part C, and anyone using a public page without an account —
+          freelancers also read <B>Part F</B>, creators and clients read Part C, and anyone using a public page without an account —
           applicants, people we have invited to onboard, training candidates and enquirers — reads{' '}
           <B>Part E</B>. By creating an account, signing in, submitting a form, taking a test, or
           otherwise using any of the Services, you agree to this document. If you do not agree, do
@@ -311,7 +318,7 @@ export default function TermsPage() {
           <Clause n={2} title="Accounts and Access">
             <Term label="Authorised access only:">
               The Services are proprietary tools. Access is limited to active employees,
-              contractors, creators, clients and other persons expressly authorised by Bluu Rock —
+              contractors, freelancers, creators, clients and other persons expressly authorised by Bluu Rock —
               which includes the applicants, candidates and invitees who use the public pages
               described in Part E, for the limited purpose each page is built for.
             </Term>
@@ -342,7 +349,8 @@ export default function TermsPage() {
               We may suspend or terminate access at any time — immediately and without notice
               where we reasonably suspect a breach of this document, a security risk, or unlawful
               activity — and automatically when your employment, contract or management
-              relationship with Bluu Rock ends.
+              relationship with Bluu Rock ends, or when the end date set on a freelancer account
+              passes (Part F).
             </Term>
           </Clause>
 
@@ -532,7 +540,7 @@ export default function TermsPage() {
           id="part-b"
           letter="B"
           title="Staff — Bluu Backend and Workplace Monitoring"
-          audience="Bluu Rock employees and contractors using the Bluu Backend desktop application. Creators and clients can skip to Part C; applicants, candidates and other visitors to Part E."
+          audience="Bluu Rock employees and contractors using the Bluu Backend desktop application. Freelancers read Part F, which says which of these clauses reach them. Creators and clients can skip to Part C; applicants, candidates and other visitors to Part E."
         >
           <Clause n={10} title="Company Time and “Clocked In”">
             <Term label="Definition:">
@@ -848,6 +856,9 @@ export default function TermsPage() {
           </Clause>
 
           <Clause n={20} title="What We Collect">
+            <Term label="Freelancers (Bluu Backend):">
+              Collected as described in clause 35. It is a smaller set than for staff.
+            </Term>
             <Term label="Staff (Bluu Backend):">
               Name, nickname, work email address, profile picture, group and page permissions,
               date of birth and personal details you enter during onboarding, sign-in records,
@@ -919,7 +930,7 @@ export default function TermsPage() {
                   'Performance of a contract; legitimate interests in securing our systems',
                 ],
                 [
-                  'Time tracking, payroll and billing verification, and workplace monitoring (staff)',
+                  'Time tracking, payroll and billing verification, and workplace monitoring (staff, and freelancers who are given time tracking)',
                   'Performance of a contract; legitimate interests in verifying billable time and protecting company and creator data; legal obligation where records must be kept',
                 ],
                 [
@@ -1313,6 +1324,102 @@ export default function TermsPage() {
           </Clause>
         </Part>
 
+        {/* ═══ PART F ═══════════════════════════════════════════════════ */}
+        <Part
+          id="part-f"
+          letter="F"
+          title="Freelancers — Temporary Access to Bluu Backend"
+          audience="People an administrator has given a freelancer account in Bluu Backend. Employees are covered by Part B; creators by Part C."
+        >
+          <Clause n={34} title="Freelancer Accounts">
+            <Term label="What a freelancer account is:">
+              A freelancer account is temporary, limited access to Bluu Backend for work you do
+              for Bluu Rock as an independent person. It does not make you an employee, and this
+              document is not an employment or engagement contract. Your own agreement with Bluu
+              Rock, if you have one, sets the terms of the work itself, and prevails over this
+              document where they conflict (clause 1).
+            </Term>
+            <Term label="Only the pages you are given:">
+              Besides the Home page, your own tasks and Settings, you can open only the pages an
+              administrator has granted you. We may add or remove pages at any time. Groups and
+              other staff-only areas are not part of a freelancer account. Do not try to reach
+              anything you have not been given.
+            </Term>
+            <Term label="Your display name:">
+              The first time you sign in you choose a display name. Colleagues see it wherever
+              your account appears, for example on a task assigned to you. You may use a name
+              other than your legal name.
+            </Term>
+            <Term label="Which Part B clauses apply:">
+              Clause 12 (sign-in with a personal Google account), clause 13 (devices, sessions and
+              software) and the confidentiality duties in clause 4 apply to you in full. Clauses
+              10 and 11 (Clocked In time and workplace monitoring) apply to you{' '}
+              <B>only if an administrator has switched on time tracking for your account</B>. In
+              that case you are asked to set up screen recording and notifications before you can
+              clock in, and the monitoring described in clause 11 applies for each session you
+              clock in. If time tracking has not been switched on for you, you cannot clock in
+              and no screenshots are taken. Clause 14 is replaced by clause 36.
+            </Term>
+          </Clause>
+
+          <Clause n={35} title="What We Collect About Freelancers">
+            <Term label="At registration and set-up:">
+              Your sign-in email address, the account type, the end date if one is set, the
+              pages and any time-tracking access granted to you, and the display name you choose.
+              We do not ask a freelancer for a date of birth, home address, emergency contact or
+              payment details when the account is set up.
+            </Term>
+            <Term label="While you use it:">
+              Sign-in records, device identifiers and session records, when you were last active,
+              in-app notifications, and technical diagnostics including crash and error reports.
+              If time tracking is switched on for you and you clock in, the time-tracking data
+              listed in clause 20 for staff is collected for those sessions.
+            </Term>
+            <Term label="A record of changes to your access:">
+              We keep a record of changes to your account, with who made each change and when:
+              registration, end-date changes, pages granted or removed, revocation, expiry,
+              restoration and conversion. This is how we show who had access to company and
+              creator data, and it is kept for our legitimate interests in securing those
+              systems.
+            </Term>
+            <Term label="Email:">
+              We may email your sign-in address a welcome message with the download link. Our
+              email provider is listed in clause 25.
+            </Term>
+            <Term label="Sharing, basis and your rights:">
+              Clauses 21 to 28 apply to this data as they do to staff data. Your administrator and
+              the organisation manager can see your account record and its history. You may ask
+              to see, correct or delete your data as described in clause 26.
+            </Term>
+          </Clause>
+
+          <Clause n={36} title="When a Freelancer's Access Ends">
+            <Term label="The end date:">
+              An administrator may set an end date. Access ends at the close of that day in the
+              timezone the administrator was using, which the administrator&rsquo;s screen states
+              when the date is set. From that moment sign-in is refused and any open window is
+              signed out. If you are clocked in at that moment, the session is closed with the
+              others we close automatically. We may also end access earlier at any time
+              (clause 2).
+            </Term>
+            <Term label="Extending or restoring:">
+              Access may be extended or restored only by an administrator setting a new end date
+              or removing it. An end date that has passed does not lift by itself.
+            </Term>
+            <Term label="After access ends:">
+              Your personal Google account is unaffected. You must return or delete any company or
+              creator data held outside the Services, and your confidentiality obligations under
+              clause 4 continue. The record described in clause 35 stays with your account until
+              it is deleted.
+            </Term>
+            <Term label="Becoming an employee:">
+              If you become an employee, an administrator converts your account. You are then
+              asked for the personal details collected from every employee, you complete the
+              staff set-up, and Part B applies to you in full from then on.
+            </Term>
+          </Clause>
+        </Part>
+
         {/* ── Acknowledgement ──────────────────────────────────────────── */}
         <section className="mt-16 border-t pt-8" style={{ borderColor: HAIRLINE }}>
           <h2 className="text-lg font-semibold text-white">Acknowledgement</h2>
@@ -1321,7 +1428,7 @@ export default function TermsPage() {
             form, opening a personal onboarding link or signing in to a training page, or by
             taking a test or otherwise using a Bluu Rock page or link, you acknowledge that you
             have read, understood and agreed to this document, including the monitoring described
-            in Part B and the recording described in Part E where they apply to you, and the
+            in Part B (for freelancers, only where clause 34 says it applies) and the recording described in Part E where they apply to you, and the
             privacy practices described in Part D.
           </p>
           <p className="mt-3 text-sm leading-relaxed text-zinc-400">

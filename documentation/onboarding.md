@@ -209,7 +209,7 @@ The terms link points at **`/terms`** with `target="_blank"`. In Electron that g
 
 [`src/app/terms/page.tsx`](../src/app/terms/page.tsx) is the **single source** of the legal text, and since v2.0 it is **one document for every surface, not just this one** (v3.0 added the external-individual audience, Part E). `src/app/terms/terms.md` used to hold a second, drifting copy; it is now only a pointer at the page.
 
-Its five parts and their audiences:
+Its six parts and their audiences:
 
 | Part | Covers | Binds |
 |---|---|---|
@@ -218,10 +218,13 @@ Its five parts and their audiences:
 | **C — Creator Portal** | the portal is *not* the management agreement (signed agreement prevails), displayed amounts are tracking figures only, **18+ and content warranties**, the content licence, Drive uploads, acting on the creator's behalf | creators/clients |
 | **D — Privacy Policy** | controller + contact, collection by audience, lawful-basis table (incl. explicit consent for orientation/sex-life answers), sharing, named subprocessors, international transfers, security, data-subject rights | everyone |
 | **E — Applicants, Candidates & Other Visitors** (v3.0) | using a public page without an account (18+, accuracy, abuse limits), the **application form and `/join` onboarding** (photos upload before Submit, the link is the credential, answers autosave, sensitive-data consent), **hello@ triage**, **training candidates** (emailed-code sign-in, compulsory whole-screen recording — video only, test-material confidentiality, work copied to Drive, a test is not a job), **`/p` and `/s` share links** | people with no account |
+| **F — Freelancers** (v3.1) | clauses 34–36: a freelancer account is temporary, limited access and not employment; only granted pages; which Part B clauses reach them (clauses 10–11 only when time tracking is switched on for them; clause 14 is replaced by 36); what is collected (clause 35, incl. the access-history record); the end date, restore and convert (clause 36) | freelancers |
 
 > **No retention periods are published, deliberately.** The policy states no schedule and no per-category periods; do not add any without checking first — a published period the system does not actually enforce is worse than silence.
 
 Clause 2 (Part A) and clause 12 (Part B) cover the access model: admin registration, personal Google sign-in, and what Google does and does not share with us; clause 16 (Part C) covers the creator's Telegram sign-in. Keep them accurate when the auth model changes — see [auth.md](auth.md#the-allowlist-the-authorisation-gate) and [telegram.md](telegram.md). Clause 25's provider table must be kept in step with the actual stack.
+
+**RULE — Part F must stay true to the freelancer flow.** When the freelancer onboarding (one display-name step), the page-grant model, the end-date mechanics (end of day in the admin's timezone, hourly cron, `isAccessBlocked`), the per-freelancer time-tracking switch or the access-history log change, update clauses 34–36 in the same change. See [user-management.md](user-management.md#0c-freelancers).
 
 **RULE — Part E was appended, not inserted, and clause numbers are cited by number.** The staff welcome step, the creator welcome page and the spokes cite Parts B/C/D and clauses by number, so a new audience or clause goes at the **end** and nothing is renumbered. Part E's clauses must stay true to what the surfaces actually do — when `/training`'s recording (audio, camera, what is captured), the application form's fields, the `/join` question model or the hello@ triage change, update clauses 30–32 and the matching entries in clause 20/21 in the same change. Part E's clause 32 is the only place a candidate is told about the screen recording in legal terms; see [training.md](training.md#screen-recording).
 
@@ -267,6 +270,8 @@ On **Next**: `PATCH /api/user/onboarding { hasAcceptedTerms: true }`, then push 
 Static two-item explainer (screen capturing, notifications). No writes, no Electron calls.
 
 ### Step 2 — `permission/screen`
+A **disclosure panel** sits above the prompt button: capture happens only while clocked in and working, only to check work against the agreement, and nothing else from the screen is collected, with a link to Part B of `/terms`. It is the only place the permission is requested, so the statement lives here; keep it true to clause 11.
+
 Reads the platform via `electronAPI.app.getPlatform()`. **macOS only, TEMPORARY** (see [CLAUDE.md](../CLAUDE.md#temporary-screenshot-tcc-repair-remove-after-fleet-migrates-off-pre-signing-builds) and [electron.md](electron.md#screen-capture-permission-repair-macos-tcc-temporary)): fires `permissions.resetScreenCapture()` so the grant registers against the signed identity — **at most once per machine**, claimed in localStorage (`claimOnboardingTccReset`) *before* it runs. It used to fire on every mount; since a macOS grant needs a relaunch that lands the user straight back on this step, the reset wiped the grant they had just made, the app vanished from the Screen Recording list, and Next re-locked — an endless loop.
 
 **Prompt screen capture** → on macOS, a real `captureScreenshot()` first (a capture attempt is what makes the app appear in System Settings → Screen Recording at all), then `permissions.requestScreenAccess()`, which on macOS just opens System Settings; on Windows it calls `desktopCapturer.getSources(...)`. Prompting only *unlocks* **Next** — the grant is never verified (there is no screen-status IPC; adding one needs an Electron build). The unlock is remembered per machine (`markScreenCapturePrompted`), so returning after the relaunch does not re-lock it. A very small **"Having issues?"** link under the actions skips straight to the notifications step, so a machine where the prompt misbehaves can never strand the user.
