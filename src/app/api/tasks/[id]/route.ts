@@ -5,7 +5,7 @@ import { handleApiError } from '@/lib/middleware/apiHelpers';
 import { getUserById } from '@/lib/services/userService';
 import {
   NO_STORE,
-  attachCreatorNames,
+  attachCreators,
   deleteTask,
   isAssignable,
   nameOf,
@@ -50,8 +50,7 @@ export const PUT = withAuth(async (
       return NextResponse.json({ error: 'That person cannot be given tasks' }, { status: 400 });
     }
 
-    const keys = Object.keys(w);
-    const result = await updateTask(id, w, existing => authorizeTaskUpdate(existing, keys, actor));
+    const result = await updateTask(id, w, existing => authorizeTaskUpdate(existing, w, actor));
     if (!result.ok) {
       return result.reason === 'invalid'
         ? NextResponse.json({ error: result.message ?? 'Invalid task' }, { status: 400 })
@@ -66,7 +65,7 @@ export const PUT = withAuth(async (
         })
       );
     }
-    const [named] = await attachCreatorNames([task], new Map([[token.uid, nameOf(caller)]]));
+    const [named] = await attachCreators([task], token.uid, caller);
     return NextResponse.json({ task: named }, { headers: NO_STORE });
   } catch (err) {
     return handleApiError(err, 'tasks PUT');

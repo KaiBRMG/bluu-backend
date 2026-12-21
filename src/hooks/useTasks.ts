@@ -17,7 +17,7 @@ const TTL = 60 * 1000;
  * Namespaced by uid. Unlike Resources, nothing here is safe to share between two
  * people signing in on one tab: an admin's payload is every task in the company.
  */
-const cacheKey = (uid: string) => `bluu_tasks_v1:${uid}`;
+const cacheKey = (uid: string) => `bluu_tasks_v2:${uid}`;
 
 interface UseTasksResult {
   /** Null until the list AND the user's identity have both resolved. */

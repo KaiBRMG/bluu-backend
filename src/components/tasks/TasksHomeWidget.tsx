@@ -10,7 +10,7 @@ import { useBootPhase } from '@/contexts/BootLoaderContext';
 import { useTasks } from '@/hooks/useTasks';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
 import { ACTION_BLUE } from '@/lib/actionBlue';
-import { compareByDueThenRecent, formatDue, isAssignedTask, isClosed, isOutstanding } from '@/lib/taskAccess';
+import { compareByDueThenRecent, formatDue, isAssignedTask, isClosed, isOnToday } from '@/lib/taskAccess';
 import { todayStr } from '@/lib/utils/timezone';
 import { cn } from '@/lib/utils';
 import type { TaskDocument } from '@/types/task';
@@ -18,11 +18,11 @@ import type { TaskDocument } from '@/types/task';
 const TASKS_HREF = '/applications/apps-tasks';
 /** Rows shown before "+N more" — the widget is a glance, the page is the list. */
 const MAX_ROWS = 5;
-const MAX_ROLE_CHIPS = 3;
+const MAX_RECURRING_CHIPS = 3;
 
 /**
- * Home widget: your own outstanding tasks, soonest due first, and the roles you
- * hold. The one action is checking a task off (with an Undo) — everything else
+ * Home widget: your own outstanding once-off tasks, soonest due first, and the
+ * recurring ones that are on today. The one action is checking a task off (with an Undo) — everything else
  * lives on the Tasks page, one click away.
  *
  * Always YOUR tasks: for an admin `useTasks` also returns everyone's, so the
@@ -34,13 +34,13 @@ export function TasksHomeWidget() {
   useBootPhase('home-tasks', loading);
   const today = todayStr(timezone);
 
-  const { open, roles } = useMemo(() => {
+  const { open, recurring } = useMemo(() => {
     const mine = (tasks ?? []).filter(t => t.assigneeUid === actor.uid);
     return {
       open: mine.filter(t => t.kind === 'once-off' && !isClosed(t)).sort(compareByDueThenRecent),
-      roles: mine.filter(t => t.kind === 'role' && isOutstanding(t)).sort((a, b) => a.title.localeCompare(b.title)),
+      recurring: mine.filter(t => t.kind === 'role' && isOnToday(t, today)).sort((a, b) => a.title.localeCompare(b.title)),
     };
-  }, [tasks, actor.uid]);
+  }, [tasks, actor.uid, today]);
 
   const markDone = (task: TaskDocument) => {
     const previous = task.status;
@@ -89,11 +89,11 @@ export function TasksHomeWidget() {
               </div>
             ))}
           </div>
-        ) : open.length === 0 && roles.length === 0 ? (
+        ) : open.length === 0 && recurring.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             Nothing outstanding.{' '}
             <Link href={TASKS_HREF} prefetch={false} className="text-foreground underline underline-offset-2">
-              Add a task
+              {actor.isAdmin ? 'Manage the team’s tasks' : 'Add a task'}
             </Link>
             .
           </p>
@@ -140,7 +140,7 @@ export function TasksHomeWidget() {
                             {isAssignedTask(t) && <span className="min-w-0 truncate">From {t.createdByName ?? 'a deleted user'}</span>}
                             {t.blocksClockOut && (
                               <span className="inline-flex shrink-0 items-center gap-1 text-orange-400">
-                                <LogOut className="size-3" aria-hidden /> Checked at clock-out
+                                <LogOut className="size-3" aria-hidden /> Asked at clock-out
                               </span>
                             )}
                           </p>
@@ -160,16 +160,16 @@ export function TasksHomeWidget() {
               </Link>
             )}
 
-            {roles.length > 0 && (
+            {recurring.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.07] pt-3">
-                <span className="mr-1 text-xs text-zinc-400">Roles</span>
-                {roles.slice(0, MAX_ROLE_CHIPS).map(r => (
+                <span className="mr-1 text-xs text-zinc-400">Recurring today</span>
+                {recurring.slice(0, MAX_RECURRING_CHIPS).map(r => (
                   <span key={r.id} className="max-w-[10rem] truncate rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[11px] font-medium text-zinc-300">
                     {r.title}
                   </span>
                 ))}
-                {roles.length > MAX_ROLE_CHIPS && (
-                  <span className="text-xs tabular-nums text-zinc-400">+{roles.length - MAX_ROLE_CHIPS}</span>
+                {recurring.length > MAX_RECURRING_CHIPS && (
+                  <span className="text-xs tabular-nums text-zinc-400">+{recurring.length - MAX_RECURRING_CHIPS}</span>
                 )}
               </div>
             )}

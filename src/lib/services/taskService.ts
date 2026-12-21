@@ -4,15 +4,16 @@ import { getUserById } from '@/lib/services/userService';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { htmlToPlainText, sanitizePromptHtml, hasRichFormatting } from '@/lib/promptHtml';
 import {
+  asksAtClockOut,
   defaultStatus,
   isAssignableUser,
-  isOutstanding,
   isTaskKind,
   isValidDueDate,
   isValidStatus,
   remapStatus,
   type TaskVerdict,
 } from '@/lib/taskAccess';
+import { parseRecurrence } from '@/lib/taskRecurrence';
 import {
   TASK_TEXT_MAX,
   TASK_TITLE_MAX,
@@ -20,6 +21,7 @@ import {
   type TaskDocument,
   type TaskKind,
   type TaskPayload,
+  type TaskRecurrence,
 } from '@/types/task';
 
 const TASKS_COLLECTION = 'tasks';
@@ -68,7 +70,9 @@ function mapDoc(doc: FirebaseFirestore.DocumentSnapshot): TaskDocument {
     assigneeUid: typeof d.assigneeUid === 'string' ? d.assigneeUid : '',
     createdBy: typeof d.createdBy === 'string' ? d.createdBy : '',
     createdByName: null,
+    createdByPhotoURL: null,
     dueDate: isValidDueDate(d.dueDate) ? d.dueDate : null,
+    recurrence: recurrenceFor(kind, parseRecurrence(d.recurrence)),
     blocksClockOut: d.blocksClockOut === true,
     completedAt: typeof d.completedAt === 'string' ? d.completedAt : null,
     createdAt: iso(d.createdAt),
@@ -119,6 +123,13 @@ export function parseTaskWrite(
     }
     write.dueDate = b.dueDate as string | null;
   }
+  if (b.recurrence !== undefined) {
+    const recurrence = parseRecurrence(b.recurrence);
+    if (b.recurrence !== null && !recurrence) {
+      return { ok: false, message: 'Choose the day it repeats on' };
+    }
+    write.recurrence = recurrence;
+  }
   if (b.blocksClockOut !== undefined) {
     if (typeof b.blocksClockOut !== 'boolean') return { ok: false, message: 'Malformed request' };
     write.blocksClockOut = b.blocksClockOut;
@@ -146,7 +157,8 @@ function resolveBody(textHtml: string): { text: string; textHtml: string | null 
 }
 
 const STATUS_MISMATCH = 'That status does not apply to this kind of task';
-/** A role is standing work — a due date has no meaning for it. */
+/** A recurring task has days, a once-off has a due date; neither carries the other's. */
+const recurrenceFor = (kind: TaskKind, r: TaskRecurrence | null | undefined) => (kind === 'role' ? (r ?? null) : null);
 const dueFor = (kind: TaskKind, due: string | null | undefined) => (kind === 'once-off' ? (due ?? null) : null);
 
 /** Every task, or just one person's. A single-field equality query: no composite index. */
@@ -157,17 +169,18 @@ export async function getTasks(scope: { assigneeUid: string } | 'all'): Promise<
 }
 
 /**
- * The caller's outstanding tasks that block clock-out — read on the Clock Out
- * click, so it asks Firestore for only the flagged few (two equality filters, no
- * composite index) and projects four fields, instead of loading and sanitising a
- * person's whole history.
+ * The tasks to raise when this person clocks out — `day` is the one their shift
+ * belongs to, because a recurring task asks only on its chosen days (`asksAtClockOut`). Read
+ * on the Clock Out click, so it asks Firestore for only the flagged few (two
+ * equality filters, no composite index) and projects a handful of fields, instead
+ * of loading and sanitising a person's whole history.
  */
-export async function getBlockingTasks(uid: string): Promise<BlockingTask[]> {
+export async function getBlockingTasks(uid: string, day: string): Promise<BlockingTask[]> {
   const snap = await adminDb
     .collection(TASKS_COLLECTION)
     .where('assigneeUid', '==', uid)
     .where('blocksClockOut', '==', true)
-    .select('title', 'kind', 'status', 'dueDate')
+    .select('title', 'kind', 'status', 'dueDate', 'recurrence')
     .get();
   return snap.docs
     .map(doc => {
@@ -179,26 +192,32 @@ export async function getBlockingTasks(uid: string): Promise<BlockingTask[]> {
         kind,
         status: isValidStatus(kind, d.status) ? d.status : defaultStatus(kind),
         dueDate: isValidDueDate(d.dueDate) ? d.dueDate : null,
+        recurrence: recurrenceFor(kind, parseRecurrence(d.recurrence)),
       };
     })
-    .filter(isOutstanding);
+    .filter(t => asksAtClockOut(t, day));
 }
 
 /**
- * Names the creator on tasks someone else set, so an assignee — who cannot read
- * the staff directory — still sees who gave it to them. `known` seeds names the
- * caller already holds (their own) so they cost no read. A creator who has since
+ * Names (and pictures) the creator on tasks someone else set, so an assignee —
+ * who cannot read the staff directory — still sees who gave it to them. `caller`
+ * is the user doc already in hand, so it costs no read. A creator who has since
  * been deleted stays null and renders as a deleted user.
  */
-export async function attachCreatorNames(
+export async function attachCreators(
   tasks: TaskDocument[],
-  known: Map<string, string | null> = new Map()
+  callerUid: string,
+  caller: Awaited<ReturnType<typeof getUserById>>
 ): Promise<TaskDocument[]> {
   const assigned = tasks.filter(t => t.createdBy !== t.assigneeUid);
-  const missing = [...new Set(assigned.map(t => t.createdBy))].filter(id => !known.has(id));
-  const names = new Map(known);
-  await Promise.all(missing.map(async id => names.set(id, nameOf(await getUserById(id)))));
-  return tasks.map(t => (t.createdBy !== t.assigneeUid ? { ...t, createdByName: names.get(t.createdBy) ?? null } : t));
+  const creators = new Map([[callerUid, caller]]);
+  const missing = [...new Set(assigned.map(t => t.createdBy))].filter(id => id !== callerUid);
+  await Promise.all(missing.map(async id => creators.set(id, await getUserById(id))));
+  return tasks.map(t => {
+    if (t.createdBy === t.assigneeUid) return t;
+    const u = creators.get(t.createdBy) ?? null;
+    return { ...t, createdByName: nameOf(u), createdByPhotoURL: u?.photoURL ?? null };
+  });
 }
 
 export async function createTask(
@@ -221,11 +240,12 @@ export async function createTask(
     assigneeUid: input.assigneeUid,
     createdBy,
     dueDate: dueFor(input.kind, input.dueDate),
+    recurrence: recurrenceFor(input.kind, input.recurrence),
     blocksClockOut: input.blocksClockOut === true,
     completedAt: status === 'Done' ? now : null,
   };
   await ref.set({ ...data, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
-  return { ok: true, value: { id: ref.id, ...data, createdByName: null, createdAt: now, updatedAt: now } };
+  return { ok: true, value: { id: ref.id, ...data, createdByName: null, createdByPhotoURL: null, createdAt: now, updatedAt: now } };
 }
 
 /**
@@ -265,6 +285,7 @@ export async function updateTask(
       kind,
       status,
       dueDate: dueFor(kind, write.dueDate !== undefined ? write.dueDate : existing.dueDate),
+      recurrence: recurrenceFor(kind, write.recurrence !== undefined ? write.recurrence : existing.recurrence),
       assigneeUid: write.assigneeUid ?? existing.assigneeUid,
       blocksClockOut: write.blocksClockOut ?? existing.blocksClockOut,
       completedAt,
@@ -277,6 +298,7 @@ export async function updateTask(
       kind,
       status,
       dueDate: task.dueDate,
+      recurrence: task.recurrence,
       assigneeUid: task.assigneeUid,
       blocksClockOut: task.blocksClockOut,
       completedAt,

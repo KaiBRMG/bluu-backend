@@ -5,7 +5,7 @@ import { handleApiError } from '@/lib/middleware/apiHelpers';
 import { getUserById } from '@/lib/services/userService';
 import {
   NO_STORE,
-  attachCreatorNames,
+  attachCreators,
   createTask,
   getTasks,
   isAssignable,
@@ -25,8 +25,7 @@ import { buildTaskActor } from '@/lib/taskAccess';
 
 /**
  * GET /api/tasks
- * An admin gets every task; everyone else gets their own. The page's Mine /
- * Everyone switch is a client-side filter over what an admin is sent.
+ * An admin gets every task; everyone else gets their own.
  */
 export const GET = withAuth(async (_req: NextRequest, token: DecodedIdToken) => {
   try {
@@ -34,7 +33,7 @@ export const GET = withAuth(async (_req: NextRequest, token: DecodedIdToken) => 
     const actor = buildTaskActor(token.uid, caller?.groups, token.admin === true);
     const tasks = await getTasks(actor.isAdmin ? 'all' : { assigneeUid: token.uid });
     return NextResponse.json(
-      { tasks: await attachCreatorNames(tasks, new Map([[token.uid, nameOf(caller)]])) },
+      { tasks: await attachCreators(tasks, token.uid, caller) },
       { headers: NO_STORE }
     );
   } catch (err) {
@@ -45,8 +44,8 @@ export const GET = withAuth(async (_req: NextRequest, token: DecodedIdToken) => 
 /**
  * POST /api/tasks
  * A non-admin creates for themselves only: `assigneeUid` is forced to the caller
- * and `blocksClockOut` is refused. An admin may create for any active employee,
- * who is then notified.
+ * and `blocksClockOut` is refused. An admin must name another active employee —
+ * never themselves (`lib/taskAccess.ts`) — who is then notified.
  */
 export const POST = withAuth(async (req: NextRequest, token: DecodedIdToken) => {
   try {
@@ -59,8 +58,11 @@ export const POST = withAuth(async (req: NextRequest, token: DecodedIdToken) => 
 
     let assigneeUid = token.uid;
     if (actor.isAdmin) {
-      assigneeUid = w.assigneeUid ?? token.uid;
-      if (assigneeUid !== token.uid && !(await isAssignable(assigneeUid))) {
+      if (!w.assigneeUid || w.assigneeUid === token.uid) {
+        return NextResponse.json({ error: 'Choose who the task is for' }, { status: 400 });
+      }
+      assigneeUid = w.assigneeUid;
+      if (!(await isAssignable(assigneeUid))) {
         return NextResponse.json({ error: 'That person cannot be given tasks' }, { status: 400 });
       }
     } else if (w.blocksClockOut || (w.assigneeUid && w.assigneeUid !== token.uid)) {
@@ -82,7 +84,7 @@ export const POST = withAuth(async (req: NextRequest, token: DecodedIdToken) => 
         })
       );
     }
-    const [named] = await attachCreatorNames([task], new Map([[token.uid, nameOf(caller)]]));
+    const [named] = await attachCreators([task], token.uid, caller);
     return NextResponse.json({ task: named }, { status: 201, headers: NO_STORE });
   } catch (err) {
     return handleApiError(err, 'tasks POST');

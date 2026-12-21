@@ -104,9 +104,9 @@ export const AUTOMATED_NOTIFICATIONS: AutomatedNotification[] = [
   {
     id: 'taskAssigned',
     category: 'Tasks',
-    event: 'Task or role assigned',
+    event: 'Task assigned',
     trigger:
-      'An admin creates a task or role for someone else, or reassigns one to them. Not sent for tasks people make for themselves, or for edits to a task they already hold.',
+      'An admin creates a once-off or recurring task for someone, or reassigns one to them. Not sent for tasks people make for themselves, or for edits to a task they already hold.',
     recipients: 'The person the task is assigned to',
     sources: ['src/app/api/tasks/route.ts', 'src/app/api/tasks/[id]/route.ts'],
     content: notifications.taskAssigned('{title}', 'once-off', '{adminName}'),

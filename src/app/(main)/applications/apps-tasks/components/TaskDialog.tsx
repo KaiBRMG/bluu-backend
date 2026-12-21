@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ListTodo, LogOut, Pencil, Repeat } from 'lucide-react';
 import {
@@ -31,15 +31,20 @@ import { RICH_TEXT_MARK_CLASSES, RichPromptEditor } from '@/components/rich-text
 import { UserAvatarLabel } from '@/components/UserAvatarLabel';
 import { ACTION_BLUE_DEEP } from '@/lib/actionBlue';
 import { promptBodyHtml } from '@/lib/promptHtml';
+import { SEGMENT_ITEM_CLASS } from '@/lib/surfaces';
 import { canDeleteTask, canEditTask, formatDue, isClosed, defaultStatus, remapStatus, statusesFor, type TaskActor } from '@/lib/taskAccess';
+import { describeRecurrence, parseRecurrence } from '@/lib/taskRecurrence';
 import {
+  KIND_LABEL,
   TASK_TEXT_MAX,
   TASK_TITLE_MAX,
   type TaskDocument,
   type TaskKind,
   type TaskPayload,
+  type TaskRecurrence,
   type TaskStatus,
 } from '@/types/task';
+import { EMPTY_RECURRENCE, RecurrenceFields } from './RecurrenceFields';
 
 export interface AssigneeOption {
   uid: string;
@@ -72,6 +77,8 @@ export function TaskDialog({
   task,
   actor,
   assigneeOptions,
+  defaultAssignee,
+  today,
   onCreate,
   onUpdate,
   onDelete,
@@ -84,6 +91,10 @@ export function TaskDialog({
   actor: TaskActor;
   /** Admins only: who a task can be given to. */
   assigneeOptions: AssigneeOption[];
+  /** Admins only: pre-selects a new task's assignee (the person they were looking at). */
+  defaultAssignee?: string | null;
+  /** `YYYY-MM-DD` in the viewer's zone. */
+  today: string;
   onCreate: (payload: TaskPayload) => Promise<unknown>;
   onUpdate: (id: string, payload: Partial<TaskPayload>) => Promise<unknown>;
   onDelete: (id: string) => Promise<void>;
@@ -102,13 +113,16 @@ export function TaskDialog({
     kind: task?.kind ?? ('once-off' as TaskKind),
     status: task?.status ?? defaultStatus('once-off'),
     dueDate: task?.dueDate ?? '',
-    assigneeUid: task?.assigneeUid ?? actor.uid,
+    recurrence: task?.recurrence ?? EMPTY_RECURRENCE,
+    // An admin's new task starts with nobody: it is always for someone else.
+    assigneeUid: task?.assigneeUid ?? (actor.isAdmin ? defaultAssignee ?? '' : actor.uid),
     blocks: task?.blocksClockOut ?? false,
   };
   const [title, setTitle] = useState(initial.title);
   const [kind, setKind] = useState<TaskKind>(initial.kind);
   const [status, setStatus] = useState<TaskStatus>(initial.status);
   const [dueDate, setDueDate] = useState(initial.dueDate);
+  const [recurrence, setRecurrence] = useState<TaskRecurrence>(initial.recurrence);
   const [assigneeUid, setAssigneeUid] = useState(initial.assigneeUid);
   const [blocks, setBlocks] = useState(initial.blocks);
   const [html, setHtml] = useState('');
@@ -122,6 +136,8 @@ export function TaskDialog({
   const [confirmDiscard, setConfirmDiscard] = useState<'close' | 'edit' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [titleError, setTitleError] = useState(false);
+  const [assigneeError, setAssigneeError] = useState(false);
+  const [recurrenceError, setRecurrenceError] = useState(false);
 
   const initialHtml = useMemo(
     () => (task ? promptBodyHtml(task.text, task.textHtml) : ''),
@@ -134,15 +150,16 @@ export function TaskDialog({
       kind !== initial.kind ||
       status !== initial.status ||
       (kind === 'once-off' && dueDate !== initial.dueDate) ||
+      (kind === 'role' && JSON.stringify(recurrence) !== JSON.stringify(initial.recurrence)) ||
       assigneeUid !== initial.assigneeUid ||
       blocks !== initial.blocks ||
       (baseHtml !== null && html !== baseHtml));
 
-  const requestClose = useCallback(() => {
+  const requestClose = () => {
     if (saving) return;
     if (dirty) setConfirmDiscard('close');
     else onOpenChange(false);
-  }, [dirty, saving, onOpenChange]);
+  };
 
   /** Re-seeds every field from the task AS IT IS NOW — a status moved while reading must not be reverted. */
   const startEditing = () => {
@@ -151,11 +168,14 @@ export function TaskDialog({
     setKind(task.kind);
     setStatus(task.status);
     setDueDate(task.dueDate ?? '');
+    setRecurrence(task.recurrence ?? EMPTY_RECURRENCE);
     setAssigneeUid(task.assigneeUid);
     setBlocks(task.blocksClockOut);
     setBaseHtml(null);
     setHtml('');
     setTitleError(false);
+    setAssigneeError(false);
+    setRecurrenceError(false);
     setEditing(true);
   };
 
@@ -173,9 +193,16 @@ export function TaskDialog({
 
   const save = async () => {
     if (readOnly || saving) return;
-    if (!title.trim()) {
-      setTitleError(true);
-      document.getElementById('task-title')?.focus();
+    // Every problem is marked at once; focus goes to the first.
+    const noTitle = !title.trim();
+    const noAssignee = actor.isAdmin && !assigneeUid;
+    const noDay = kind === 'role' && !parseRecurrence(recurrence);
+    setTitleError(noTitle);
+    setAssigneeError(noAssignee);
+    setRecurrenceError(noDay);
+    if (noTitle || noAssignee || noDay) {
+      const first = noTitle ? '#task-title' : noAssignee ? '#task-assignee' : '#task-days button';
+      document.querySelector<HTMLElement>(first)?.focus();
       return;
     }
     setSaving(true);
@@ -186,6 +213,7 @@ export function TaskDialog({
         kind,
         status,
         dueDate: kind === 'once-off' && dueDate ? dueDate : null,
+        recurrence: kind === 'role' ? recurrence : null,
       };
       // Admin-only fields are only ever sent by an admin — the server refuses
       // them from anyone else, so a non-admin must not even include the key.
@@ -251,7 +279,7 @@ export function TaskDialog({
                   autoFocus
                   aria-invalid={titleError || undefined}
                   onChange={e => { setTitle(e.target.value); setTitleError(false); }}
-                  placeholder={kind === 'role' ? 'Name the role' : 'What needs doing?'}
+                  placeholder={kind === 'role' ? 'What comes round?' : 'What needs doing?'}
                   // A heading-weight field: no box, but a hairline underline that appears on
                   // focus (the ring is dropped, so the underline IS the focus indicator)
                   // and turns red on a failed save.
@@ -262,7 +290,7 @@ export function TaskDialog({
             )}
             {readOnly && locked && (
               <p className="text-xs text-zinc-400">
-                {task.kind === 'role' ? 'A role' : 'A task'} assigned to you by {task.createdByName ?? 'a deleted user'}.
+                {task.kind === 'role' ? 'A recurring task' : 'A task'} assigned to you by {task.createdByName ?? 'a deleted user'}.
                 {task.dueDate && ` Due ${formatDue(task.dueDate)}.`} You can change its status.
               </p>
             )}
@@ -279,15 +307,15 @@ export function TaskDialog({
                   variant="outline"
                   aria-label="Kind"
                 >
-                  <ToggleGroupItem value="once-off" className="gap-1.5 px-3">
+                  <ToggleGroupItem value="once-off" className={`gap-1.5 px-3 ${SEGMENT_ITEM_CLASS}`}>
                     <ListTodo className="size-3.5" aria-hidden /> Once-off
                   </ToggleGroupItem>
-                  <ToggleGroupItem value="role" className="gap-1.5 px-3">
-                    <Repeat className="size-3.5" aria-hidden /> Role
+                  <ToggleGroupItem value="role" className={`gap-1.5 px-3 ${SEGMENT_ITEM_CLASS}`}>
+                    <Repeat className="size-3.5" aria-hidden /> Recurring
                   </ToggleGroupItem>
                 </ToggleGroup>
                 <p className="text-xs text-zinc-400">
-                  {kind === 'role' ? 'Ongoing — a standing responsibility.' : 'Finished once it is done.'}
+                  {kind === 'role' ? 'Comes round again on the days you choose.' : 'Finished once it is done.'}
                 </p>
               </div>
             )}
@@ -298,12 +326,21 @@ export function TaskDialog({
                   <Label>Kind</Label>
                   <p className="flex h-9 items-center gap-1.5 text-sm text-zinc-200">
                     {task.kind === 'role' ? (
-                      <><Repeat className="size-3.5 text-zinc-400" aria-hidden /> Role — ongoing</>
+                      <Repeat className="size-3.5 text-zinc-400" aria-hidden />
                     ) : (
-                      <><ListTodo className="size-3.5 text-zinc-400" aria-hidden /> Once-off</>
+                      <ListTodo className="size-3.5 text-zinc-400" aria-hidden />
                     )}
+                    {KIND_LABEL[task.kind]}
                   </p>
                 </div>
+                {task.kind === 'role' && (
+                  <div className="flex flex-col gap-1.5">
+                    <Label>Repeats</Label>
+                    <p className={`flex h-9 items-center text-sm ${task.recurrence ? 'text-zinc-200' : 'text-orange-400'}`}>
+                      {task.recurrence ? describeRecurrence(task.recurrence) : 'No day set'}
+                    </p>
+                  </div>
+                )}
                 {task.dueDate && (
                   <div className="flex flex-col gap-1.5">
                     <Label>Due date</Label>
@@ -362,8 +399,8 @@ export function TaskDialog({
             {actor.isAdmin && !readOnly && (
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="task-assignee">Assigned to</Label>
-                <Select value={assigneeUid} onValueChange={setAssigneeUid}>
-                  <SelectTrigger id="task-assignee" className="w-full">
+                <Select value={assigneeUid} onValueChange={v => { setAssigneeUid(v); setAssigneeError(false); }}>
+                  <SelectTrigger id="task-assignee" className="w-full" aria-invalid={assigneeError || undefined}>
                     <SelectValue>
                       {assignee ? (
                         <UserAvatarLabel name={assignee.name} photoURL={assignee.photoURL} />
@@ -380,14 +417,20 @@ export function TaskDialog({
                     ))}
                   </SelectContent>
                 </Select>
+                {assigneeError && <p className="text-xs text-red-400">Choose who it is for.</p>}
               </div>
             )}
           </div>
 
+          {kind === 'role' && !readOnly && (
+            <RecurrenceFields value={recurrence} onChange={setRecurrence} today={today} showError={recurrenceError} />
+          )}
+
           {readOnly && task?.blocksClockOut && !isClosed(task) && (
             <p className="flex items-center gap-1.5 text-xs text-orange-400">
               <LogOut className="size-3.5" aria-hidden />
-              {actor.isAdmin ? 'The assignee is asked about this when they clock out.' : 'You will be asked about this when you clock out.'}
+              {actor.isAdmin ? 'The assignee is asked about this when they clock out' : 'You will be asked about this when you clock out'}
+              {task.kind === 'role' ? (task.recurrence ? ', on the day it is due.' : ', once it has a day.') : '.'}
             </p>
           )}
 
@@ -396,8 +439,10 @@ export function TaskDialog({
               <div className="min-w-0">
                 <Label htmlFor="task-blocks" className="text-sm">Ask before they clock out</Label>
                 <p className="text-xs text-zinc-400">
-                  While this is outstanding, the assignee is shown it when they press Clock Out. They can still
-                  clock out anyway.
+                  {kind === 'role'
+                    ? 'On the days it is due, the assignee is shown it when they press Clock Out.'
+                    : 'Until this is done, the assignee is shown it when they press Clock Out.'}{' '}
+                  They can still clock out anyway.
                 </p>
               </div>
               <Switch id="task-blocks" checked={blocks} onCheckedChange={setBlocks} />
@@ -508,7 +553,7 @@ export function TaskDialog({
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this {task?.kind === 'role' ? 'role' : 'task'}?</AlertDialogTitle>
+            <AlertDialogTitle>Delete this {task?.kind === 'role' ? 'recurring task' : 'task'}?</AlertDialogTitle>
             <AlertDialogDescription>
               “{task?.title}” will be removed for {task && task.assigneeUid !== actor.uid ? 'its assignee too' : 'good'}. This cannot be undone.
             </AlertDialogDescription>

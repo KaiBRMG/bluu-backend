@@ -684,6 +684,11 @@
     },
     {
       "collectionGroup": "tasks",
+      "fieldPath": "recurrence",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "tasks",
       "fieldPath": "completedAt",
       "indexes": []
     },

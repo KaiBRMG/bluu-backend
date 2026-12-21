@@ -26,8 +26,8 @@ const CHECK_TIMEOUT_MS = 2500;
 
 /**
  * Puts a question between the Clock Out button and the clock-out itself when an
- * admin has marked a task or role of the user's as blocking and it is still
- * outstanding. Cancel, Clock Out Anyway, or Go to Tasks (the default).
+ * admin has marked a task of the user's as blocking and it is still outstanding
+ * (a recurring one: only on its chosen days — the server decides). Cancel, Clock Out Anyway, or Go to Tasks (the default).
  *
  * **A nudge, not a lock.** Every failure — offline, a slow answer, a 500 —
  * clocks the user out as normal; a person must never be unable to end their
@@ -87,10 +87,10 @@ export function useClockOutGuard() {
       >
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {count === 1 ? 'You still have 1 outstanding item' : `You still have ${count} outstanding items`}
+            Before you clock out
           </AlertDialogTitle>
           <AlertDialogDescription>
-            Your admin asked for {count === 1 ? 'this' : 'these'} to be dealt with before you clock out.
+            Your admin asked for {count === 1 ? 'this' : `these ${count} tasks`} to be dealt with first.
           </AlertDialogDescription>
         </AlertDialogHeader>
 
@@ -101,14 +101,14 @@ export function useClockOutGuard() {
               className="flex items-center gap-2.5 rounded-lg bg-white/[0.04] px-3 py-2 text-sm"
             >
               {t.kind === 'role' ? (
-                <Repeat className="size-4 shrink-0 text-zinc-400" aria-label="Role" />
+                <Repeat className="size-4 shrink-0 text-zinc-400" aria-label="Recurring" />
               ) : (
-                <ListTodo className="size-4 shrink-0 text-zinc-400" aria-label="Task" />
+                <ListTodo className="size-4 shrink-0 text-zinc-400" aria-label="Once-off" />
               )}
               <span className="min-w-0 flex-1 truncate font-medium text-white">{t.title}</span>
               <span className="shrink-0 text-xs text-zinc-400">
                 {t.dueDate ? `Due ${formatDue(t.dueDate)} · ` : ''}
-                {t.status}
+                {t.kind === 'role' ? 'Recurring' : t.status}
               </span>
             </li>
           ))}

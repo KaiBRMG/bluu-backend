@@ -9,7 +9,7 @@
  * ```
  *                          admin        assignee           anyone else
  * see                      every task   their own          —
- * create                   for anyone   for themselves     —
+ * create                   for others   for themselves     —
  * edit own task            yes          yes                —
  * edit an ASSIGNED task    yes          status only        —
  * delete own task          yes          yes                —
@@ -21,13 +21,19 @@
  * only an admin can create a task for another person, so that is exactly an
  * admin-set task. The assignee works it (moves its status); they don't rewrite
  * or remove what they were given.
+ *
+ * **Admins hand work out; they don't keep a list of their own** — an admin can
+ * neither create a task for themselves nor move one onto themselves. (Another
+ * admin can still give them one.)
  */
 import { isAccessBlocked, type AccessFields } from '@/lib/userAccess';
+import { occursOn } from '@/lib/taskRecurrence';
 import {
   ONCE_OFF_STATUSES,
   ROLE_STATUSES,
   type TaskDocument,
   type TaskKind,
+  type TaskPayload,
   type TaskStatus,
 } from '@/types/task';
 
@@ -75,16 +81,20 @@ export function canDeleteTask(task: Ownership, actor: TaskActor): boolean {
 export type TaskVerdict = 'ok' | 'forbidden' | 'not-found';
 
 /**
- * May this actor apply a write touching `writtenKeys` to this stored task?
+ * May this actor apply this write to this stored task?
  * The one place the server's write rule lives (the routes only call it):
- *  - admin: anything;
+ *  - admin: anything, except moving a task onto themselves (one they already
+ *    hold can still be saved — the form sends the unchanged assignee);
  *  - a non-admin never sets `assigneeUid` or `blocksClockOut`;
  *  - on an admin-ASSIGNED task the assignee may send the status and nothing else
  *    — a refusal, not a silent strip.
  */
-export function authorizeTaskUpdate(task: Ownership, writtenKeys: string[], actor: TaskActor): TaskVerdict {
+export function authorizeTaskUpdate(task: Ownership, write: Partial<TaskPayload>, actor: TaskActor): TaskVerdict {
   if (!canReadTask(task, actor)) return 'not-found';
-  if (actor.isAdmin) return 'ok';
+  if (actor.isAdmin) {
+    return write.assigneeUid === actor.uid && task.assigneeUid !== actor.uid ? 'forbidden' : 'ok';
+  }
+  const writtenKeys = Object.keys(write);
   if (writtenKeys.includes('assigneeUid') || writtenKeys.includes('blocksClockOut')) return 'forbidden';
   if (canEditTask(task, actor)) return 'ok';
   return writtenKeys.every(k => k === 'status') ? 'ok' : 'forbidden';
@@ -126,7 +136,7 @@ export function isTaskKind(v: unknown): v is TaskKind {
 /**
  * The status a task carries after its kind changes. Each kind has its own
  * vocabulary, so a flip maps across rather than leaving a status that means
- * nothing for the new kind ("Done" on a role).
+ * nothing for the new kind ("Done" on a recurring task).
  */
 export function remapStatus(status: TaskStatus, toKind: TaskKind): TaskStatus {
   if (isValidStatus(toKind, status)) return status;
@@ -141,12 +151,29 @@ export function remapStatus(status: TaskStatus, toKind: TaskKind): TaskStatus {
 }
 
 /**
- * Still owed, for the clock-out prompt. A once-off task is outstanding until it
- * is Done (Blocked and In progress still count); a role is outstanding while
- * Active — a Paused or Ended role is, by its status, not being asked of anyone.
+ * Still owed. A once-off task is outstanding until it is Done (Blocked and In
+ * progress still count); a recurring one while Active — Paused or Ended, it is by
+ * its status not being asked of anyone.
  */
 export function isOutstanding(task: Pick<TaskDocument, 'kind' | 'status'>): boolean {
   return task.kind === 'role' ? task.status === 'Active' : task.status !== 'Done';
+}
+
+/** Is a recurring task being asked of its assignee today? Never, without a chosen day. */
+export function isOnToday(task: Pick<TaskDocument, 'status' | 'recurrence'>, today: string): boolean {
+  return task.status === 'Active' && task.recurrence !== null && occursOn(task.recurrence, today);
+}
+
+/**
+ * Should a flagged task be raised at clock-out? `today` is the
+ * assignee's day (at clock-out: the day their shift started). A once-off asks until it is Done; a recurring one asks only on
+ * its chosen days.
+ */
+export function asksAtClockOut(
+  task: Pick<TaskDocument, 'kind' | 'status' | 'recurrence'>,
+  today: string
+): boolean {
+  return task.kind === 'role' ? isOnToday(task, today) : isOutstanding(task);
 }
 
 /** Soonest due first, undated last, then most recently touched. Overdue tasks therefore lead. */
@@ -162,7 +189,16 @@ export function compareByDueThenRecent(
   return b.updatedAt.localeCompare(a.updatedAt);
 }
 
-/** Finished with: Done (a task) or Ended (a role). */
+/** What is moving leads, then what has not started, then what is stuck. */
+const STATUS_ORDER: TaskStatus[] = ['In progress', 'To do', 'Blocked', 'Done', 'Active', 'Paused', 'Ended'];
+
+/** Date first, then status — the order of an assignee's columns. */
+export function compareByDueThenStatus(a: TaskDocument, b: TaskDocument): number {
+  if (a.dueDate !== b.dueDate) return compareByDueThenRecent(a, b);
+  return STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || compareByDueThenRecent(a, b);
+}
+
+/** Finished with: Done (once-off) or Ended (recurring). */
 export function isClosedStatus(status: TaskStatus): boolean {
   return status === 'Done' || status === 'Ended';
 }

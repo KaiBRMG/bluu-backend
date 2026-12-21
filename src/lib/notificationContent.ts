@@ -1,4 +1,5 @@
 import type { NotificationType } from '@/types/firestore';
+import type { TaskKind } from '@/types/task';
 
 export interface NotificationContent {
   title: string;
@@ -38,8 +39,8 @@ export const notifications = {
    * (`/api/tasks`). Never sent for a task people create for themselves, nor for an
    * admin's own edits.
    */
-  taskAssigned: (title: string, kind: 'once-off' | 'role', assignerName: string): NotificationContent => ({
-    title: kind === 'role' ? 'You have a new role' : 'You have a new task',
+  taskAssigned: (title: string, kind: TaskKind, assignerName: string): NotificationContent => ({
+    title: kind === 'role' ? 'You have a new recurring task' : 'You have a new task',
     message: `${assignerName} assigned you "${title}".`,
     type: 'action',
     actionUrl: '/applications/apps-tasks',

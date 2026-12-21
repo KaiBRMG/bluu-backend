@@ -3,8 +3,27 @@
  * See documentation/tasks.md.
  */
 
-/** A once-off task finishes; a role is a standing responsibility that never does. */
+/**
+ * A once-off task finishes; a recurring one comes round again on its chosen days.
+ *
+ * `'role'` IS the recurring kind. It was renamed to "Recurring" everywhere a
+ * person reads it, but the stored value stays: existing documents hold it, and a
+ * desktop window left open for weeks still sends and expects it (rule 9c).
+ * Never show the raw value — use `KIND_LABEL`.
+ */
 export type TaskKind = 'once-off' | 'role';
+
+export const KIND_LABEL: Record<TaskKind, string> = { 'once-off': 'Once-off', role: 'Recurring' };
+
+/**
+ * When a recurring task falls due. Weekdays are ISO (1 = Monday … 7 = Sunday).
+ * `weekOf` is the Monday of a week the fortnightly pattern is ON. A `monthDay`
+ * past the end of a month means its last day. Rules: `lib/taskRecurrence.ts`.
+ */
+export type TaskRecurrence =
+  | { every: 'week'; weekdays: number[] }
+  | { every: '2-weeks'; weekdays: number[]; weekOf: string }
+  | { every: 'month'; monthDay: number };
 
 export const ONCE_OFF_STATUSES = ['To do', 'In progress', 'Blocked', 'Done'] as const;
 export const ROLE_STATUSES = ['Active', 'Paused', 'Ended'] as const;
@@ -36,11 +55,19 @@ export interface TaskDocument {
    * so an assignee who cannot read the staff directory still sees who set it.
    */
   createdByName: string | null;
+  /** The creator's photo, resolved and scoped exactly like `createdByName`. */
+  createdByPhotoURL: string | null;
   /** `YYYY-MM-DD`, once-off tasks only. A calendar date, not an instant. */
   dueDate: string | null;
   /**
-   * Admin-set. While the task is outstanding (`isOutstanding`) the assignee is
-   * asked to confirm before clocking out. A nudge, never a lock — "Clock Out
+   * Recurring tasks only. Null on one that predates recurrence (or was made by an
+   * old client): it has no day, so it is never "on" and never asks at clock-out.
+   */
+  recurrence: TaskRecurrence | null;
+  /**
+   * Admin-set. While the task is due an answer (`asksAtClockOut` — for a
+   * recurring one, only on its chosen days) the assignee is asked to confirm
+   * before clocking out. A nudge, never a lock — "Clock Out
    * Anyway" is always there. Only an admin can set or clear it.
    */
   blocksClockOut: boolean;
@@ -57,11 +84,12 @@ export interface TaskPayload {
   kind: TaskKind;
   status: TaskStatus;
   dueDate: string | null;
+  recurrence?: TaskRecurrence | null;
   /** Honoured for admins only — a non-admin sending `true` is refused. */
   blocksClockOut?: boolean;
-  /** Honoured for admins only. A non-admin's task is always their own. */
+  /** Required from an admin, and never themselves. A non-admin's task is always their own. */
   assigneeUid?: string;
 }
 
 /** What the clock-out prompt needs to name an outstanding task — nothing more. */
-export type BlockingTask = Pick<TaskDocument, 'id' | 'title' | 'kind' | 'status' | 'dueDate'>;
+export type BlockingTask = Pick<TaskDocument, 'id' | 'title' | 'kind' | 'status' | 'dueDate' | 'recurrence'>;

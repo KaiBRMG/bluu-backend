@@ -2,72 +2,35 @@
 
 import { useDeferredValue, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Plus, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Plus, RefreshCw, Search, Users } from 'lucide-react';
 import AppLayout from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { UserAvatarLabel } from '@/components/UserAvatarLabel';
-import { FacetButton, FacetSection, type Facet } from '@/components/facets/Facet';
 import { useTasks } from '@/hooks/useTasks';
 import { useBasicUsers } from '@/hooks/useBasicUsers';
+import { useUserData } from '@/hooks/useUserData';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
-import { compareByDueThenRecent, isAssignableUser, isClosed, isClosedStatus, statusesFor } from '@/lib/taskAccess';
+import { isAssignableUser, isClosed, isClosedStatus } from '@/lib/taskAccess';
+import { cn } from '@/lib/utils';
 import { todayStr } from '@/lib/utils/timezone';
-import { ONCE_OFF_STATUSES, ROLE_STATUSES, type TaskDocument, type TaskKind, type TaskStatus } from '@/types/task';
-import { TaskRow } from './components/TaskRow';
+import type { TaskDocument, TaskStatus } from '@/types/task';
+import { PeopleRail, type PersonLoad } from './components/PeopleRail';
+import { AdminBoard, AssigneeBoard, CARD_GRID, COLUMN_GRID } from './components/TaskBoards';
+import { TaskCard, type TaskPerson } from './components/TaskCard';
 import { TaskDialog, type AssigneeOption } from './components/TaskDialog';
 
-type Scope = 'mine' | 'everyone';
-type KindFilter = 'all' | TaskKind;
-const ALL_STATUSES: TaskStatus[] = [...ONCE_OFF_STATUSES, ...ROLE_STATUSES];
-/** Completed rows are capped so a long history never buries the live work. */
-const CLOSED_CAP = 25;
+/** Completed cards are capped so a long history never buries the live work. */
+const CLOSED_CAP = 24;
 
-interface Filters {
-  q: string;
-  kind: KindFilter;
-  statuses: TaskStatus[];
-  assignees: string[];
-}
-
-function matches(t: TaskDocument, f: Filters): boolean {
-  if (f.kind !== 'all' && t.kind !== f.kind) return false;
-  if (f.statuses.length > 0 && !f.statuses.includes(t.status)) return false;
-  if (f.assignees.length > 0 && !f.assignees.includes(t.assigneeUid)) return false;
-  return !f.q || `${t.title} ${t.text}`.toLowerCase().includes(f.q);
-}
-
-interface Section {
-  key: string;
-  label: React.ReactNode;
-  tasks: TaskDocument[];
-}
-
-/** Roles, then open tasks, then (when shown) what is finished — one person's list. */
-function arrange(tasks: TaskDocument[], showClosed: boolean) {
-  const open = tasks.filter(t => !isClosed(t));
-  return {
-    roles: open.filter(t => t.kind === 'role').sort((a, b) => a.title.localeCompare(b.title)),
-    once: open.filter(t => t.kind === 'once-off').sort(compareByDueThenRecent),
-    closed: showClosed
-      ? tasks.filter(isClosed).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, CLOSED_CAP)
-      : [],
-  };
-}
-
-function ListSkeleton() {
+function BoardSkeleton() {
   return (
-    <div className="flex flex-col gap-1">
-      {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="flex items-center gap-3 py-2 pl-2.5">
-          <Skeleton className="h-5 w-[6.25rem] rounded-full" />
-          <div className="flex flex-1 flex-col gap-1.5">
-            <Skeleton className="h-3.5 w-[40%]" />
-            <Skeleton className="h-2.5 w-[22%]" />
-          </div>
+    <div className={COLUMN_GRID} role="status" aria-label="Loading tasks">
+      {[3, 2, 2].map((n, c) => (
+        <div key={c} className="flex flex-col gap-2">
+          <Skeleton className="mb-2 h-5 w-24" />
+          {Array.from({ length: n }).map((_, i) => <Skeleton key={i} className="h-32 w-full rounded-xl" />)}
         </div>
       ))}
     </div>
@@ -75,29 +38,36 @@ function ListSkeleton() {
 }
 
 /**
- * Tasks — an org-wide page (a universal page, like Resources): everyone sees and
- * works their own; admins can also see and manage everyone's. Which of those a
- * viewer gets is decided by `lib/taskAccess.ts` on the server (`/api/tasks`) —
- * nothing here is load-bearing for security.
+ * Tasks — an org-wide page (a universal page, like Resources) with two views on
+ * one collection. An **assignee** sees their own work arranged by when it is due.
+ * An **admin** sees everyone's, arranged by status, with a rail of who is carrying
+ * what; they hand work out and never hold a list of their own here.
+ *
+ * Who gets which data is decided by `lib/taskAccess.ts` on the server
+ * (`/api/tasks`) — nothing here is load-bearing for security.
  */
 export default function TasksPage() {
-  const { tasks, loading, refreshing, refresh, error, actor, createTask, updateTask, setStatus, deleteTask } = useTasks();
-  const { users } = useBasicUsers(actor.isAdmin);
+  const { tasks, loading: tasksLoading, refreshing, refresh, error: tasksError, actor, createTask, updateTask, setStatus, deleteTask } = useTasks();
+  const { users, loading: usersLoading, error: usersError, refetch: refetchUsers } = useBasicUsers(actor.isAdmin);
+  // An admin's cards name people, so the board waits for the directory too.
+  const loading = tasksLoading || (actor.isAdmin && usersLoading);
+  // Without it every assignee would read as a deleted user, so its failure is the board's.
+  const error = tasksError || (actor.isAdmin && users.length === 0 ? usersError : null);
+  const { userData } = useUserData();
   const { timezone } = useViewerTimezone();
 
-  const [scope, setScope] = useState<Scope>('mine');
   const [query, setQuery] = useState('');
   // Typing stays instant; the filter passes over every task catch up a beat behind.
   const deferredQuery = useDeferredValue(query);
-  const [kind, setKind] = useState<KindFilter>('all');
-  const [statuses, setStatuses] = useState<TaskStatus[]>([]);
-  const [assignees, setAssignees] = useState<string[]>([]);
+  const [person, setPerson] = useState<string | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   // `null` = closed; `'new'` = creating; otherwise the id being opened.
   const [openId, setOpenId] = useState<string | 'new' | null>(null);
+  const [announcement, setAnnouncement] = useState('');
 
-  const everyone = actor.isAdmin && scope === 'everyone';
   const today = todayStr(timezone);
+  const all = useMemo(() => tasks ?? [], [tasks]);
+  const openTask = openId && openId !== 'new' ? all.find(t => t.id === openId) ?? null : null;
 
   const people = useMemo(() => {
     const m = new Map<string, AssigneeOption>();
@@ -111,182 +81,144 @@ export default function TasksPage() {
     return m;
   }, [users]);
 
-  /** Archived and deactivated people cannot be handed new work. */
+  /**
+   * Archived and deactivated people cannot be handed new work, and an admin never
+   * assigns to themselves — unless the open task is already theirs, so that saving
+   * it does not force a reassignment.
+   */
+  const holdsOpenTask = openTask?.assigneeUid === actor.uid;
   const assigneeOptions = useMemo(
     () => users
-      .filter(isAssignableUser)
+      .filter(u => isAssignableUser(u) && (u.uid !== actor.uid || holdsOpenTask))
       .map(u => people.get(u.uid)!)
       .sort((a, b) => a.name.localeCompare(b.name)),
-    [users, people]
+    [users, people, actor.uid, holdsOpenTask]
   );
 
-  const base = useMemo(
-    () => (tasks ?? []).filter(t => everyone || t.assigneeUid === actor.uid),
-    [tasks, everyone, actor.uid]
+  const q = deferredQuery.trim().toLowerCase();
+  const matching = useMemo(
+    () => (q ? all.filter(t => `${t.title} ${t.text}`.toLowerCase().includes(q)) : all),
+    [all, q]
   );
 
-  const filters: Filters = useMemo(
-    () => ({ q: deferredQuery.trim().toLowerCase(), kind, statuses, assignees: everyone ? assignees : [] }),
-    [deferredQuery, kind, statuses, assignees, everyone]
-  );
-  const filtered = useMemo(() => base.filter(t => matches(t, filters)), [base, filters]);
-
-  // Facet counts are each taken against every OTHER filter, so a count is a
-  // promise about what clicking it produces (the same rule as Resources).
-  const kindFacets: Facet[] = useMemo(() => {
-    const pool = base.filter(t => matches(t, { ...filters, kind: 'all' }));
-    return [
-      { value: 'all', label: 'Everything', count: pool.length },
-      { value: 'once-off', label: 'Tasks', count: pool.filter(t => t.kind === 'once-off').length },
-      { value: 'role', label: 'Roles', count: pool.filter(t => t.kind === 'role').length },
-    ];
-  }, [base, filters]);
-
-  const statusFacets: Facet[] = useMemo(() => {
-    const pool = base.filter(t => matches(t, { ...filters, statuses: [] }));
-    const counts = new Map<TaskStatus, number>();
-    for (const t of pool) counts.set(t.status, (counts.get(t.status) ?? 0) + 1);
-    const kinds = kind === 'all' ? ALL_STATUSES : [...statusesFor(kind)];
-    return kinds
-      .filter(s => (counts.get(s) ?? 0) > 0 || statuses.includes(s))
-      .map(s => ({ value: s, label: s, count: counts.get(s) ?? 0 }));
-  }, [base, filters, kind, statuses]);
-
-  const assigneeFacets: Facet[] = useMemo(() => {
-    if (!everyone) return [];
-    const pool = base.filter(t => matches(t, { ...filters, assignees: [] }));
-    const counts = new Map<string, number>();
-    for (const t of pool) counts.set(t.assigneeUid, (counts.get(t.assigneeUid) ?? 0) + 1);
-    return [...counts].map(([uid, count]) => ({
-      value: uid,
-      label: people.get(uid)?.name ?? 'Deleted user',
-      count,
-    })).sort((a, b) => a.label.localeCompare(b.label));
-  }, [everyone, base, filters, people]);
-
-  const closedCount = filtered.filter(isClosed).length;
-  // Picking a finished status in the rail is an explicit ask to see them.
-  const closedPicked = statuses.some(isClosedStatus);
-  const closedVisible = showClosed || closedPicked;
-
-  const sections: Section[] = useMemo(() => {
-    if (!everyone) {
-      const { roles, once, closed } = arrange(filtered, closedVisible);
-      return [
-        { key: 'roles', label: 'Roles', tasks: roles },
-        { key: 'once', label: roles.length > 0 ? 'Tasks' : null, tasks: once },
-        { key: 'closed', label: 'Completed', tasks: closed },
-      ].filter(s => s.tasks.length > 0);
-    }
-    const byPerson = new Map<string, TaskDocument[]>();
-    for (const t of filtered) {
-      const list = byPerson.get(t.assigneeUid);
-      if (list) list.push(t);
-      else byPerson.set(t.assigneeUid, [t]);
-    }
-    return [...byPerson]
-      .map(([uid, list]) => {
-        const { roles, once, closed } = arrange(list, closedVisible);
+  // Counted against the search, so a number is a promise about what clicking it shows.
+  const loads: PersonLoad[] = useMemo(() => {
+    if (!actor.isAdmin) return [];
+    const m = new Map<string, PersonLoad>();
+    const at = (uid: string) => {
+      let load = m.get(uid);
+      if (!load) {
         const p = people.get(uid);
-        return {
-          key: uid,
-          sortName: p?.name ?? '~',
-          label: <UserAvatarLabel name={p?.name ?? ''} photoURL={p?.photoURL ?? null} size="md" />,
-          tasks: [...roles, ...once, ...closed],
-        };
-      })
-      .filter(s => s.tasks.length > 0)
-      .sort((a, b) => a.sortName.localeCompare(b.sortName));
-  }, [everyone, filtered, closedVisible, people]);
+        load = { uid, name: p?.name ?? '', photoURL: p?.photoURL ?? null, open: 0, overdue: 0 };
+        m.set(uid, load);
+      }
+      return load;
+    };
+    for (const t of matching) {
+      if (isClosed(t)) continue;
+      const load = at(t.assigneeUid);
+      load.open += 1;
+      if (t.dueDate !== null && t.dueDate < today) load.overdue += 1;
+    }
+    if (person) at(person); // the selection never vanishes from under the reader
+    return [...m.values()].sort((a, b) => (a.name || '~').localeCompare(b.name || '~'));
+  }, [actor.isAdmin, matching, people, person, today]);
 
-  const shown = sections.reduce((n, s) => n + s.tasks.length, 0);
-  const activeFilterCount = (kind === 'all' ? 0 : 1) + statuses.length + assignees.length;
-  const anyFilter = activeFilterCount > 0 || filters.q.length > 0;
-  const clearAll = () => { setQuery(''); setKind('all'); setStatuses([]); setAssignees([]); };
-  const toggleIn = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
+  const visible = useMemo(
+    () => (person ? matching.filter(t => t.assigneeUid === person) : matching),
+    [matching, person]
+  );
+  const closed = useMemo(
+    () => visible.filter(isClosed).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    [visible]
+  );
+  const openCount = visible.length - closed.length;
 
-  const changeStatus = (id: string, status: TaskStatus) =>
-    setStatus(id, status).catch(e => {
-      toast.error(e instanceof Error ? e.message : 'Could not update the status');
-    });
+  const reportFailure = (e: unknown) =>
+    void toast.error(e instanceof Error ? e.message : 'Could not update the status');
 
-  const onRefresh = () =>
-    refresh().then(
+  /** Finishing a task takes its card off the board, so that one change says so, with an Undo. */
+  const changeStatus = (id: string, status: TaskStatus) => {
+    const before = all.find(t => t.id === id);
+    return setStatus(id, status).then(() => {
+      if (!before || !isClosedStatus(status)) return;
+      toast(status === 'Done' ? 'Marked done' : 'Recurring task ended', {
+        description: before.title,
+        action: { label: 'Undo', onClick: () => void setStatus(id, before.status).catch(reportFailure) },
+      });
+    }, reportFailure);
+  };
+
+  /**
+   * A status change re-renders the card in another column (or takes it off the
+   * board), which unmounts the menu that had focus. Pick it back up from the
+   * card's new place, or the board, once the menu has closed — and say what moved.
+   */
+  const moveCard = (task: TaskDocument, status: TaskStatus) => {
+    void changeStatus(task.id, status);
+    setAnnouncement(`${task.title || 'Task'} moved to ${status}`);
+    setTimeout(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const target =
+        document.querySelector<HTMLElement>(`[data-task-id="${task.id}"]`) ?? document.getElementById('task-board');
+      target?.focus({ preventScroll: true });
+    }, 200);
+  };
+
+  const onRefresh = () => {
+    if (usersError) void refetchUsers();
+    return refresh().then(
       () => toast.success('Tasks up to date'),
       e => toast.error(e instanceof Error ? e.message : 'Could not refresh tasks')
     );
+  };
 
-  const openTask = openId && openId !== 'new' ? (tasks ?? []).find(t => t.id === openId) ?? null : null;
+  const creatorOf = (t: TaskDocument): TaskPerson => {
+    const known = people.get(t.createdBy);
+    if (known) return known;
+    if (t.createdBy === actor.uid) return { name: userData?.displayName ?? '', photoURL: userData?.photoURL ?? null };
+    return { name: t.createdByName ?? '', photoURL: t.createdByPhotoURL };
+  };
 
-  const rail = (
-    <nav aria-label="Filter tasks" className="flex flex-col gap-5">
-      <FacetSection title="Show">
-        {kindFacets.map(f => (
-          <FacetButton
-            key={f.value}
-            label={f.label}
-            count={f.count}
-            active={kind === f.value}
-            onClick={() => { setKind(f.value as KindFilter); setStatuses([]); }}
-          />
-        ))}
-      </FacetSection>
-      {statusFacets.length > 0 && (
-        <FacetSection title="Status">
-          {statusFacets.map(f => (
-            <FacetButton
-              key={f.value}
-              label={f.label}
-              count={f.count}
-              active={statuses.includes(f.value as TaskStatus)}
-              onClick={() => setStatuses(prev => toggleIn(prev, f.value as TaskStatus))}
-            />
-          ))}
-        </FacetSection>
-      )}
-      {assigneeFacets.length > 0 && (
-        <FacetSection title="Assigned to">
-          {assigneeFacets.map(f => (
-            <FacetButton
-              key={f.value}
-              label={f.label}
-              count={f.count}
-              active={assignees.includes(f.value)}
-              onClick={() => setAssignees(prev => toggleIn(prev, f.value))}
-            />
-          ))}
-        </FacetSection>
-      )}
-    </nav>
+  const renderCard = (t: TaskDocument) => (
+    <TaskCard
+      key={t.id}
+      task={t}
+      today={today}
+      creator={creatorOf(t)}
+      assignee={actor.isAdmin ? people.get(t.assigneeUid) ?? { name: '', photoURL: null } : undefined}
+      onOpen={() => setOpenId(t.id)}
+      onSetStatus={s => moveCard(t, s)}
+    />
   );
 
-  const hasFacets = base.length > 0;
+  const Board = actor.isAdmin ? AdminBoard : AssigneeBoard;
+  const newLabel = actor.isAdmin ? 'Assign task' : 'New task';
+  const showRail = actor.isAdmin && !loading && !error && all.length > 0;
+  const personName = person ? people.get(person)?.name || 'Deleted user' : null;
+
+  const rail = (
+    <PeopleRail
+      people={loads}
+      total={loads.reduce((n, p) => n + p.open, 0)}
+      selected={person}
+      onSelect={setPerson}
+    />
+  );
 
   return (
     <AppLayout>
-      <div className="max-w-6xl">
+      <div className="max-w-7xl">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="mb-2 text-2xl font-bold tracking-tight">Tasks</h1>
             <p className="text-sm text-zinc-400">
-              {everyone
-                ? 'Everyone’s tasks and roles. Assign work and set what has to be done before clock-out.'
-                : 'What you need to do, and the roles you hold.'}
+              {actor.isAdmin
+                ? 'Who is working on what. Assign work and set what is asked at clock-out.'
+                : 'What needs you now, and what is coming up.'}
             </p>
           </div>
           <div className="flex items-center gap-3">
-            {actor.isAdmin && (
-              <ToggleGroup
-                type="single"
-                value={scope}
-                onValueChange={v => v && setScope(v as Scope)}
-                variant="outline"
-                aria-label="Whose tasks"
-              >
-                <ToggleGroupItem value="mine" className="px-3">Mine</ToggleGroupItem>
-                <ToggleGroupItem value="everyone" className="px-3">Everyone</ToggleGroupItem>
-              </ToggleGroup>
-            )}
             <Button
               variant="outline"
               size="icon"
@@ -296,121 +228,100 @@ export default function TasksPage() {
               title="Refresh tasks"
               className="shrink-0"
             >
-              <RefreshCw className={`size-4 ${refreshing ? 'animate-spin' : ''}`} aria-hidden />
+              <RefreshCw className={cn('size-4', refreshing && 'animate-spin')} aria-hidden />
             </Button>
-            <Button onClick={() => setOpenId('new')} className="shrink-0">
-              <Plus className="size-4" /> New task
+            <Button onClick={() => setOpenId('new')} disabled={loading} className="shrink-0">
+              <Plus className="size-4" /> {newLabel}
             </Button>
           </div>
         </div>
 
-        <div className="mt-8 grid items-start gap-x-10 gap-y-4 lg:grid-cols-[12rem_minmax(0,1fr)]">
-          {hasFacets && !loading && <div className="hidden lg:sticky lg:top-4 lg:block">{rail}</div>}
-          {loading && (
-            <div className="hidden flex-col gap-2 lg:flex">
-              {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-7 w-full rounded-md" />)}
-            </div>
-          )}
+        <div className={cn('mt-8 grid items-start gap-8', showRail && 'lg:grid-cols-[14rem_minmax(0,1fr)]')}>
+          {showRail && <div className="hidden lg:sticky lg:top-4 lg:block">{rail}</div>}
 
-          <div className="flex min-w-0 flex-col gap-3 lg:col-start-2">
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" aria-hidden />
-                <Input
-                  value={query}
-                  onChange={e => setQuery(e.target.value)}
-                  placeholder="Search tasks"
-                  aria-label="Search tasks by title or details"
-                  className="h-10 pl-9 text-sm"
-                />
-              </div>
-              {hasFacets && (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" className="h-10 shrink-0 lg:hidden">
-                      <SlidersHorizontal className="size-4" /> Filters
-                      {activeFilterCount > 0 && <span className="tabular-nums text-zinc-400">{activeFilterCount}</span>}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className="max-h-[70vh] w-64 overflow-y-auto p-3">{rail}</PopoverContent>
-                </Popover>
-              )}
-            </div>
-
-            {!loading && (anyFilter || closedCount > 0) && (
-              <div className="flex items-center gap-2 text-xs text-zinc-400">
-                {anyFilter && (
-                  <>
-                    <span className="tabular-nums">{filtered.length} {filtered.length === 1 ? 'match' : 'matches'}</span>
-                    <Button variant="ghost" size="xs" onClick={clearAll} className="h-6 gap-1 px-1.5 text-zinc-400 hover:text-white">
-                      <X className="size-3" /> Clear
-                    </Button>
-                  </>
-                )}
-                {closedCount > 0 && !closedPicked && (
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => setShowClosed(v => !v)}
-                    aria-pressed={showClosed}
-                    className="ml-auto h-6 px-1.5 text-zinc-400 hover:text-white"
-                  >
-                    {showClosed ? 'Hide' : 'Show'} completed ({closedCount})
-                  </Button>
+          <div id="task-board" tabIndex={-1} className="@container flex min-w-0 flex-col gap-6 outline-none">
+            <p role="status" className="sr-only">{announcement}</p>
+            {!loading && !error && all.length > 0 && (
+              <div className="flex items-center gap-2">
+                <div className="relative max-w-md flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" aria-hidden />
+                  <Input
+                    value={query}
+                    onChange={e => setQuery(e.target.value)}
+                    placeholder="Search tasks"
+                    aria-label="Search tasks by title or details"
+                    className="h-9 pl-9 text-sm"
+                  />
+                </div>
+                {showRail && (
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button variant="outline" className="min-w-0 max-w-48 lg:hidden">
+                        <Users className="size-4" /> <span className="truncate">{personName ?? 'Everyone'}</span>
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="max-h-[70vh] w-64 overflow-y-auto p-3">{rail}</PopoverContent>
+                  </Popover>
                 )}
               </div>
             )}
 
             {loading ? (
-              <ListSkeleton />
+              <BoardSkeleton />
             ) : error ? (
-              <p className="py-6 text-sm text-zinc-400">Couldn&apos;t load tasks. Please refresh the page.</p>
-            ) : base.length === 0 ? (
+              <p className="py-6 text-sm text-zinc-400">Couldn&apos;t load tasks. Use Refresh to try again.</p>
+            ) : all.length === 0 ? (
               <div className="py-8 text-sm text-zinc-400">
-                <p className="text-zinc-200">{everyone ? 'Nobody has any tasks yet.' : 'You have no tasks.'}</p>
+                <p className="text-zinc-200">{actor.isAdmin ? 'Nobody has any tasks yet.' : 'You have no tasks.'}</p>
                 <p className="mt-1">
-                  Anything an admin assigns you appears here.{' '}
+                  {actor.isAdmin ? 'Work you assign appears here, by person and status. ' : 'Anything an admin assigns you appears here. '}
                   <button type="button" onClick={() => setOpenId('new')} className="text-white underline underline-offset-2 hover:no-underline">
-                    Add one for yourself
+                    {actor.isAdmin ? 'Assign the first one' : 'Add one for yourself'}
                   </button>
                   .
                 </p>
               </div>
-            ) : shown === 0 ? (
+            ) : openCount === 0 ? (
               <p className="py-6 text-sm text-zinc-400">
-                {anyFilter ? (
+                {q ? 'No open tasks match that search.' : personName ? `${personName} has nothing outstanding.` : 'Nothing outstanding.'}
+                {(q || person) && (
                   <>
-                    Nothing matches these filters.{' '}
-                    <button type="button" onClick={clearAll} className="text-white underline underline-offset-2 hover:no-underline">Clear them</button>.
+                    {' '}
+                    <button
+                      type="button"
+                      onClick={() => { setQuery(''); setPerson(null); }}
+                      className="text-white underline underline-offset-2 hover:no-underline"
+                    >
+                      Show everything
+                    </button>
+                    .
                   </>
-                ) : (
-                  <>Nothing outstanding. {closedCount > 0 && 'Your finished work is under “Show completed”.'}</>
                 )}
               </p>
             ) : (
-              <div className="flex flex-col gap-5">
-                {sections.map(s => (
-                  <section key={s.key} aria-label={typeof s.label === 'string' ? s.label : 'Tasks'}>
-                    {s.label && (
-                      <h2 className="px-2.5 pb-1 text-xs font-medium text-zinc-400">{s.label}</h2>
+              <Board tasks={visible} today={today} renderCard={renderCard} />
+            )}
+
+            {!loading && !error && closed.length > 0 && (
+              <section aria-label="Completed" className="flex flex-col items-start gap-3">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowClosed(v => !v)}
+                  aria-expanded={showClosed}
+                  className="-ml-2 h-7 px-2 text-xs text-zinc-400 hover:text-white"
+                >
+                  {showClosed ? 'Hide' : 'Show'} completed ({closed.length})
+                </Button>
+                {showClosed && (
+                  <>
+                    <ul className={cn('w-full', CARD_GRID)}>{closed.slice(0, CLOSED_CAP).map(renderCard)}</ul>
+                    {closed.length > CLOSED_CAP && (
+                      <p className="text-xs text-zinc-400">Showing the {CLOSED_CAP} most recent. Search to find older ones.</p>
                     )}
-                    <ul className="flex flex-col">
-                      {s.tasks.map(t => (
-                        <TaskRow
-                          key={t.id}
-                          task={t}
-                          today={today}
-                          onOpen={() => setOpenId(t.id)}
-                          onSetStatus={st => void changeStatus(t.id, st)}
-                        />
-                      ))}
-                    </ul>
-                  </section>
-                ))}
-                <p className="text-xs tabular-nums text-zinc-400">
-                  {shown} {shown === 1 ? 'item' : 'items'}
-                </p>
-              </div>
+                  </>
+                )}
+              </section>
             )}
           </div>
         </div>
@@ -424,6 +335,8 @@ export default function TasksPage() {
           task={openTask}
           actor={actor}
           assigneeOptions={assigneeOptions}
+          defaultAssignee={person && assigneeOptions.some(o => o.uid === person) ? person : null}
+          today={today}
           onCreate={createTask}
           onUpdate={updateTask}
           onDelete={deleteTask}

@@ -5,7 +5,7 @@ import { ACTION_BLUE } from '@/lib/actionBlue';
 
 /**
  * The facet-rail primitives — a count-bearing row and a labelled group —
- * shared by every faceted index (Resources, Tasks). See DESIGN.md → The faceted
+ * shared by the faceted index (Resources) and Tasks' people rail. See DESIGN.md → The faceted
  * index for why the rail is greyscale with one Action Blue voice.
  */
 
