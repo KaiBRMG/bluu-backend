@@ -1,16 +1,20 @@
 'use client';
 
 /**
- * The tracking VIEW (final-redesign.md §8.3). Today it mounts the engine
- * in-process, which is exactly the previous TimeTrackingProvider; in v2.0
- * build A it will instead map the shell broker's published state onto the
- * same context. `useTimeTrackingContext()` keeps its shape either way.
+ * The tracking VIEW (final-redesign.md §8.3). It asks where the engine runs
+ * (useTrackingOwner): in this page, or in the desktop shell's service host, in
+ * which case it maps the published state onto the same context
+ * (useHostedTracking). `useTimeTrackingContext()` keeps its shape either way.
  */
 
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { invalidateTimesheetCache } from '@/hooks/useTimesheetData';
+import { useAuth } from '@/components/AuthProvider';
 import { useTimeTrackingEngine } from './engine';
+import { TRACKING_SERVICE } from './protocol';
+import { useHostedTracking } from './useHostedTracking';
+import { useTrackingOwner } from './useTrackingOwner';
 import type { TimeTrackingContextType, TimeTrackingSink, TimerAnchor } from './types';
 
 const TimeTrackingContext = createContext<TimeTrackingContextType | null>(null);
@@ -52,7 +56,31 @@ export function useTimeTrackingContext(): TimeTrackingContextType {
 }
 
 export function TimeTrackingProvider({ children }: { children: ReactNode }) {
-  const value = useTimeTrackingEngine(IN_PAGE_SINK);
+  const { user } = useAuth();
+  const services = typeof window === 'undefined' ? undefined : window.electronAPI?.services;
+  const owner = useTrackingOwner(services, user);
+  const inPage = owner.where === 'page';
+
+  // Always mounted, inert unless this page owns tracking, so the tree below
+  // never remounts when that is decided.
+  const engine = useTimeTrackingEngine(IN_PAGE_SINK, {
+    enabled: inPage,
+    resumeSessionId: inPage ? owner.resumeSessionId : null,
+  });
+  const hosted = useHostedTracking(owner, services, user, IN_PAGE_SINK);
+  // Until the shell answers, "clocked out" is not known to be true.
+  const undecided = owner.where === 'undecided';
+  const inPageValue = useMemo(() => (undecided ? { ...engine, isHydrating: true } : engine), [undecided, engine]);
+  const value = hosted ?? inPageValue;
+
+  // The shell never moves tracking to the host while this page is mid-shift.
+  // Silent while hydrating: a reload has not ended the session it is resuming.
+  const { displayState, isLoading, isHydrating } = engine;
+  const hold = displayState !== 'clocked-out' || isLoading;
+  useEffect(() => {
+    if (inPage && user && !isHydrating) services?.report(TRACKING_SERVICE, { hold });
+  }, [inPage, user, services, isHydrating, hold]);
+
   const status = useMemo<TimerStatus>(
     () => ({ anchor: value.anchor, clockOutAndFlush: value.clockOutAndFlush }),
     [value.anchor, value.clockOutAndFlush],

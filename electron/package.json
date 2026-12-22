@@ -1,6 +1,6 @@
 {
   "name": "bluu-backend",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "description": "Bluu Rock MGMT SaaS",
   "author": "BluuRockMGMT",
   "private": true,
@@ -32,6 +32,8 @@
     "files": [
       "main.js",
       "preload.js",
+      "host-preload.js",
+      "broker.js",
       "widget-preload.js",
       "snip-preload.js",
       "snip-record-preload.js",

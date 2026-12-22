@@ -574,16 +574,25 @@ The mapping mirrors the tick branch for branch, which is the whole point:
 - **Hover a segment** and the line under the clock becomes that span's state, times and duration. Pointer only; the ring is one `role="img"` with a sentence, and *Today's sessions* carries the same facts as text for keyboard and screen-reader users.
 - **Tabs:** *Today's sessions* (one row per session, its track on the ring's scale), *History* (`UserTimesheet`, seven days up to a picked date), *Screenshots* (`UserScreenshots`). No integrity or activity scoring is shown to the employee (rule 9k).
 
-## 9. Engine and View (v2.0 tracking step 1)
+## 9. Engine and View
 
-Split on 2026-12-22 so the tracker can later move into the shell's hidden host (REDESIGN.md §2, final-redesign.md §8.3) **with no change in behaviour**.
+The engine runs in **one** of two places: the page, or the desktop shell's hidden [service host](electron.md#the-service-host) (build 1.1.0+, off until `shellServicesConfig.ts` names someone). The shell decides; the rules in this file are the same code in both.
 
-- **Engine** — `useTimeTrackingEngine(sink)` in [`time-tracking/engine.ts`](../src/contexts/time-tracking/engine.ts) is the former `TimeTrackingProvider` body, verbatim: every ref, timer, effect and rule in this file still lives there. It renders nothing.
-- **View** — `TimeTrackingProvider` ([`view.tsx`](../src/contexts/time-tracking/view.tsx)) mounts the engine in-process and provides its result. `useTimeTrackingContext()` keeps its shape; every consumer still imports from `@/contexts/TimeTrackingContext`.
+- **Engine** — `useTimeTrackingEngine(sink, { enabled, resumeSessionId })` in [`time-tracking/engine.ts`](../src/contexts/time-tracking/engine.ts) is the former `TimeTrackingProvider` body, verbatim: every ref, timer, effect and rule in this file still lives there. It renders nothing.
+- **View** — `TimeTrackingProvider` ([`view.tsx`](../src/contexts/time-tracking/view.tsx)) asks the shell where the engine runs ([`useTrackingOwner.ts`](../src/contexts/time-tracking/useTrackingOwner.ts)). In the page: it enables the engine and provides its result. In the host: its own engine stays inert and [`useHostedTracking.ts`](../src/contexts/time-tracking/useHostedTracking.ts) maps the published state onto the same context. `useTimeTrackingContext()` keeps its shape; every consumer still imports from `@/contexts/TimeTrackingContext`.
 - **`useTimerStatus()`** — a second, narrower context from the same provider: `{ anchor, clockOutAndFlush }` only, both stable between transitions. **The app frame (header timer, user menu) must read this, never the full context**, whose `elapsedSeconds` changes every second and would re-render the frame at 1 Hz (CLAUDE.md navigation known issue 2). `HeaderTimer` ticks from the anchor with a layout effect writing `textContent` ([`headerTimerMath.ts`](../src/components/frame/headerTimerMath.ts) is the shared arithmetic, tested).
 - **Sink** — the engine's **window-local** effects go through an injected `TimeTrackingSink`: `notice` (the three toasts), `timesheetChanged(uid)` (`invalidateTimesheetCache`) and `clockedOut()` (`bluu:clocked-out`). The view applies them in its own window. **A new toast, cache clear or window event from the engine goes through the sink**, never a direct `toast`/`window` call — or it fires in the wrong window once the engine runs in the host.
 - **Anchor** — the context also exposes `anchor: { state, mode, baseSeconds, anchorMs } | null`, computed in the timer-widget push effect from the same inputs at the same commit, so a view's clock and the widget agree by construction. It changes only on transitions. New clocks derive from it (ticking in a ref) instead of reading the 1 Hz `elapsedSeconds`, which stays for compatibility.
 - **Event log transactions** — every read-modify-write in [`localBuffer.ts`](../src/lib/localBuffer.ts) runs in **one** IndexedDB `readwrite` transaction (`withTx`). Before, separate read and write transactions let overlapping calls (a heartbeat's `markBufferFlushed` over an `idle` append) drop events. **Inside `withTx`, await only IDB requests on its store** — any other await auto-commits the transaction. Tested in `tests/salary-engine/localBuffer.test.ts` (fake-indexeddb).
+
+### In the service host
+
+- **[`hostService.tsx`](../src/contexts/time-tracking/hostService.tsx)** mounts the same engine over a [`window.electronAPI` shim](../src/contexts/time-tracking/hostShim.ts), publishes on **transitions only**, and runs commands strictly one at a time.
+- **Pages derive the ticking figures** from the anchor with [`deriveClock`](../src/contexts/time-tracking/clock.ts), the same arithmetic as the engine's tick.
+- **After a crash** the new copy is given the session id the dead one was running. It resumes that session whatever the heartbeat's age, **still only if this device holds its log**, and takes the state from the log, since the last transition may never have reached the server. If the server cannot be reached it resumes from the log alone.
+- **Power events held during a restart are replayed** with their original timestamps, after hydration. A replayed `suspend` may be earlier than the segment start, so it subtracts from the banked time (`replayed` in `goIdle`).
+- **`isHydrating` stays true until the page knows** where tracking runs and what state it is in. "Not known yet" must never read as "clocked out": that is what lets `DeploymentRefresher` reload.
+- **Stopped** (the host used up its restarts): the clock freezes at that moment, a message says time is not being recorded, and Clock Out and sign-out close the session from the page instead.
 
 ## Gotchas Checklist
 
@@ -596,6 +605,7 @@ Split on 2026-12-22 so the tracker can later move into the shell's hidden host (
 - [ ] Keep `useDayTotal` and *Today's sessions* summing `workingSeconds + breakSeconds` only (via `todaySessionWorkedSeconds`).
 - [ ] After clock-in/out, call `invalidateTimesheetCache(uid)`.
 - [ ] A "second active session" is a client buffer bug — check hydration/`isHydrating`, not the server.
+- [ ] Never start an engine without the shell's answer (`useTrackingOwner`) — two engines on one session double every event and screenshot.
 - [ ] Engine side effects that belong to a window (toast, cache clear, `window` event) go through the `TimeTrackingSink` (§9).
 - [ ] Every new read-modify-write in `localBuffer.ts` goes inside one `withTx`, awaiting only IDB requests (§9).
 - [ ] Timer widget: push an **anchor**, never an elapsed number, and keep the push inside the engine (`useTimeTrackingEngine`, §7). Never add `elapsedSeconds` to its deps.

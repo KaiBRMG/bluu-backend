@@ -19,6 +19,7 @@ import { idleThresholdSeconds, normalizeIdleInputMode, type IdleInputMode } from
 import { breakBlockAt, breakBlockMessage, nextBreakBlockBoundary, type BreakBlockWindow } from '@/lib/shiftBreakPolicy';
 import { buildTimerWidgetPayload, pushTimerWidgetState, hideTimerWidget } from '@/lib/timerWidget';
 import type { TimeTrackingContextType, TimeTrackingSink, TimerAnchor } from './types';
+import { BREAK_DURATION_SECONDS, computeBreakAllowance } from './clock';
 import { summariseInputWindow, type InputWindowSummary } from '@/lib/inputQuality';
 import { computeFingerprint } from '@/lib/screenFingerprint';
 import { decodeScreens, uploadCapture } from '@/lib/screenshotUpload';
@@ -40,11 +41,12 @@ const IDLE_CHECK_INTERVAL_MS  = 30_000;          // poll for idle every 30s
 const IDLE_RESUME_CHECK_MS    = 5_000;           // poll for resume every 5s
 const LOCK_CONFIRM_IDLE_SECONDS = 60;            // a `lock` is only "user walked away" if they were active just before it
 const SAMPLE_GAP_TOLERANCE_MS = 60_000;          // native sampler ticks every 5s — a hole this big means the process was stopped
-const BREAK_DURATION_SECONDS  = 2700;            // 45-minute break allowance per period
-const WORK_PERIOD_SECONDS     = 8 * 3600;        // new break period unlocked every 8 hours
 const SCREENSHOT_WINDOW_MS    = 15 * 60 * 1000;
 const STALE_THRESHOLD_MS      = 15 * 60 * 1000; // 15 minutes — beyond this, don't resume
 const BREAK_POLICY_REFRESH_MS = 15 * 60 * 1000; // re-read shift no-break windows while a session runs
+const RESUME_STATUS_TRIES     = 3;              // status reads before a replacement copy resumes from its log alone
+const RESUME_STATUS_RETRY_MS  = 3_000;
+const RESUME_STATUS_BACKGROUND_MS = 30_000;
 
 /**
  * Seconds since the last input that COUNTS for this user's idle policy.
@@ -88,13 +90,6 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
-
-/** Total break seconds allowed based on how many 8-hour periods have elapsed. */
-function computeBreakAllowance(workingSeconds: number): number {
-  const periods = Math.floor(workingSeconds / WORK_PERIOD_SECONDS) + 1;
-  return periods * BREAK_DURATION_SECONDS;
-}
-
 
 /**
  * Compute activity % for a screenshot window by comparing working vs idle
@@ -235,21 +230,30 @@ function calcActivityPercentFromSamples(
 /**
  * The tracking ENGINE (final-redesign.md §8.3, REDESIGN.md §2): every rule,
  * timer, ref and effect of time tracking, unchanged from the former
- * TimeTrackingProvider body. It renders nothing; a VIEW mounts it
- * (`TimeTrackingProvider` in ./view.tsx today, the shell host later) and maps
- * its result onto the context.
+ * TimeTrackingProvider body. It renders nothing. It is mounted by the page
+ * (`TimeTrackingProvider` in ./view.tsx) or by the service host
+ * (./hostService.tsx), never both at once: the shell's broker decides which.
  *
  * Window-local side effects (notices, the timesheet cache, the
  * `bluu:clocked-out` event) go through `sink`, so a view in another window can
  * apply them where they belong. The timer-widget push stays HERE: this is the
  * only scope holding its derivation inputs (time-tracking.md §7).
+ *
+ * `enabled: false` makes it inert: it behaves as if nobody were signed in, but
+ * keeps `isHydrating` true, since "not decided yet" must not read as "clocked
+ * out". `resumeSessionId` is the session a copy that just died was running; it
+ * is resumed whatever the heartbeat's age, and still only from a local buffer.
  */
-export function useTimeTrackingEngine(sink: TimeTrackingSink): TimeTrackingContextType {
+export function useTimeTrackingEngine(
+  sink: TimeTrackingSink,
+  { enabled = true, resumeSessionId = null }: { enabled?: boolean; resumeSessionId?: string | null } = {},
+): TimeTrackingContextType {
   // Read through a ref so no callback depends on the sink's identity.
   const sinkRef = useRef(sink);
   useEffect(() => { sinkRef.current = sink; }, [sink]);
 
-  const { user } = useAuth();
+  const { user: signedInUser } = useAuth();
+  const user = enabled ? signedInUser : null;
   const { userData } = useUserData();
 
   const [displayState, setDisplayState]                 = useState<TimerDisplayState>('clocked-out');
@@ -539,11 +543,33 @@ export function useTimeTrackingEngine(sink: TimeTrackingSink): TimeTrackingConte
 
     (async () => {
       try {
-
-        const [data, lastSessionId] = await Promise.all([
-          apiCall('status', 'GET'),
-          getLastSessionId(),
-        ]);
+        // Replacing a copy that died mid-session: a network blip must not turn
+        // into "clocked out", so retry, then resume from the log regardless.
+        const readStatus = async () => {
+          for (let attempt = 1; ; attempt++) {
+            try {
+              return await apiCall('status', 'GET');
+            } catch (err) {
+              if (!resumeSessionId) throw err;
+              if (attempt >= RESUME_STATUS_TRIES) return null;
+              await new Promise(resolve => setTimeout(resolve, RESUME_STATUS_RETRY_MS));
+            }
+          }
+        };
+        const [status, lastSessionId] = await Promise.all([readStatus(), getLastSessionId()]);
+        const data = status ?? {
+          session: { sessionId: resumeSessionId, userClockOut: false, lastUpdated: 0, currentState: null },
+        };
+        if (!status) {
+          // Only the screenshot setting is missing; pick it up when we can.
+          const readSetting = () => {
+            if (!hasHydratedRef.current) return; // signed out
+            apiCall('status', 'GET')
+              .then(late => setEnableScreenshots(late.enableScreenshots ?? false))
+              .catch(() => { setTimeout(readSetting, RESUME_STATUS_BACKGROUND_MS); });
+          };
+          setTimeout(readSetting, RESUME_STATUS_BACKGROUND_MS);
+        }
 
         setEnableScreenshots(data.enableScreenshots ?? false);
 
@@ -565,15 +591,20 @@ export function useTimeTrackingEngine(sink: TimeTrackingSink): TimeTrackingConte
           // A page reload is not a crash: `pagehide` stamped this session, so
           // resume it whatever `lastUpdated` says (breaks/idle/pause send no
           // heartbeat, and the heartbeat period equals STALE_THRESHOLD_MS).
-          const resumable = consumeSessionReloadStamp(sid) || isFresh;
+          const isReplacement = sid === resumeSessionId;
+          const resumable = consumeSessionReloadStamp(sid) || isFresh || isReplacement;
           const buf = resumable ? await getBuffer(sid) : null;
+          // The dead copy may never have told the server its last transition,
+          // so a replacement takes its state from the log. A log that already
+          // ends in clock-out is a finished session: commit it below instead.
+          const logState = isReplacement && buf ? stateAtMs(buf.events, Date.now()) : null;
 
           if (resumable && !buf) {
             // Leave this device clocked out. Clocking in here takes the
             // startTracking `alreadyActive` path, which reserves the other
             // session in the ledger (§3b) for its own device to fill in.
             sinkRef.current.notice({ kind: 'info', title: 'You are clocked in on another device. Clocking in here will end that session.' });
-          } else if (resumable && buf) {
+          } else if (resumable && buf && logState !== 'clocked-out') {
             // Case B: active session within 15 min — transparent resume
             setSessionId(sid);
 
@@ -584,7 +615,7 @@ export function useTimeTrackingEngine(sink: TimeTrackingSink): TimeTrackingConte
             setBreakUsedSeconds(totals.breakSeconds);
             setBreakAllowanceSeconds(computeBreakAllowance(totals.workingSeconds));
 
-            const state = data.session.currentState;
+            const state = logState ?? data.session.currentState;
             if (state === 'working' || state === 'idle') {
               setEntryStartTime(Date.now());
               setDisplayState(state);
@@ -650,7 +681,7 @@ export function useTimeTrackingEngine(sink: TimeTrackingSink): TimeTrackingConte
    * app close, pre-update install, and a displaced (multiple-session) logout.
    * The local buffer is left in IndexedDB and uploaded on the next startup.
    */
-  const clockOutAndFlush = useCallback(async () => {
+  const runClockOutFlush = useCallback(async () => {
     if (displayStateRef.current === 'clocked-out') return;
 
     const sid = sessionIdRef.current;
@@ -693,11 +724,18 @@ export function useTimeTrackingEngine(sink: TimeTrackingSink): TimeTrackingConte
     }
   }, [user, checkSleepGap]);
 
+  // Quit, displacement and a sign-out in a page can all ask at once.
+  const flushInFlightRef = useRef<Promise<void> | null>(null);
+  const clockOutAndFlush = useCallback((): Promise<void> => {
+    flushInFlightRef.current ??= runClockOutFlush().finally(() => { flushInFlightRef.current = null; });
+    return flushInFlightRef.current;
+  }, [runClockOutFlush]);
+
   // Reset on logout
   useEffect(() => {
     if (!user) {
       hasHydratedRef.current = false;
-      setIsHydrating(false);
+      setIsHydrating(!enabled);
       setDisplayState('clocked-out');
       setSessionId(null);
       setEntryStartTime(null);
@@ -712,7 +750,7 @@ export function useTimeTrackingEngine(sink: TimeTrackingSink): TimeTrackingConte
       sessionStartMsRef.current = null;
       prevScreenshotMsRef.current = null;
     }
-  }, [user]);
+  }, [user, enabled]);
 
   // ─── Remember the session across a page reload ──────────────────────
   // See lib/sessionReloadStamp.ts. Whatever tears the page down mid-shift, the
@@ -993,17 +1031,20 @@ export function useTimeTrackingEngine(sink: TimeTrackingSink): TimeTrackingConte
      * indistinguishable event is what made the false-idle reports impossible to
      * attribute — see documentation/time-tracking.md.
      */
-    const goIdle = async (atMs: number, trigger: 'suspend' | 'lock') => {
+    const goIdle = async (atMs: number, trigger: 'suspend' | 'lock', replayed: boolean) => {
       const sid = sessionIdRef.current;
       if (!sid) return;
       const startTime = entryStartTimeRef.current;
-      const segmentSeconds = startTime ? Math.max(0, Math.floor((atMs - startTime) / 1000)) : 0;
+      // Negative only for an event the shell held while this copy was starting:
+      // hydration banked time up to now, and the event says to stop earlier.
+      const sinceStart = startTime ? Math.floor((atMs - startTime) / 1000) : 0;
+      const segmentSeconds = replayed ? sinceStart : Math.max(0, sinceStart);
       // Log first, then the renderer — never gate the state change on the network.
       // On the `suspend` path the request is issued as the OS tears down
       // networking, so it fails routinely; awaiting it used to strand the session
       // as "working" against a log that said "idle".
       await appendEvent(sid, { type: 'idle-start', timestamp: atMs, meta: { trigger } });
-      sessionBaseSecondsRef.current += segmentSeconds;
+      sessionBaseSecondsRef.current = Math.max(0, sessionBaseSecondsRef.current + segmentSeconds);
       entryStartTimeRef.current = null;
       displayStateRef.current = 'idle';
       setEntryStartTime(null);
@@ -1011,7 +1052,7 @@ export function useTimeTrackingEngine(sink: TimeTrackingSink): TimeTrackingConte
       syncTransition('idle');
     };
 
-    electronAPI.power.onEvent(async ({ event, at }) => {
+    electronAPI.power.onEvent(async ({ event, at, replayed = false }) => {
       const atMs = at ?? Date.now();
       try {
         if (event === 'suspend') {
@@ -1020,7 +1061,7 @@ export function useTimeTrackingEngine(sink: TimeTrackingSink): TimeTrackingConte
           // what makes the heartbeat's gap guess unnecessary on this path.
           if (isTransitioningRef.current || displayStateRef.current !== 'working') return;
           isTransitioningRef.current = true;
-          try { await goIdle(atMs, 'suspend'); } finally { isTransitioningRef.current = false; }
+          try { await goIdle(atMs, 'suspend', replayed); } finally { isTransitioningRef.current = false; }
           return;
         }
 
@@ -1036,7 +1077,7 @@ export function useTimeTrackingEngine(sink: TimeTrackingSink): TimeTrackingConte
           if (idleTime >= LOCK_CONFIRM_IDLE_SECONDS) return;
           if (isTransitioningRef.current || displayStateRef.current !== 'working') return;
           isTransitioningRef.current = true;
-          try { await goIdle(atMs, 'lock'); } finally { isTransitioningRef.current = false; }
+          try { await goIdle(atMs, 'lock', replayed); } finally { isTransitioningRef.current = false; }
           return;
         }
 
@@ -1188,7 +1229,7 @@ export function useTimeTrackingEngine(sink: TimeTrackingSink): TimeTrackingConte
     pushTimerWidgetState(timerWidgetEnabled ? payload : { visible: false });
     // Keep the previous object when nothing changed (e.g. a widget-setting
     // toggle), so context consumers do not re-render for nothing.
-    const next = toAnchor(payload);
+    const next = toAnchor(payload, sessionBaseSecondsRef.current, breakUsedSecondsRef.current);
     setAnchor(prev => (sameAnchor(prev, next) ? prev : next));
   }, [timerWidgetEnabled, displayState, entryStartTime, breakStartTime]);
 
@@ -1207,8 +1248,10 @@ export function useTimeTrackingEngine(sink: TimeTrackingSink): TimeTrackingConte
   // Coming back into view is also when a sleep that never fired `suspend` first
   // becomes visible to us, so check for the gap before snapping the display.
   useEffect(() => {
-    const recompute = async () => {
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    const recompute = async (e: Event) => {
+      // `focus` is trusted as it stands: in the service host it means "the
+      // person came back to the app", and that window is never visible itself.
+      if (e.type === 'visibilitychange' && document.visibilityState !== 'visible') return;
       await checkSleepGap(sessionIdRef.current);
       const state = displayStateRef.current;
       if (state === 'working' && entryStartTimeRef.current) {
@@ -1695,11 +1738,23 @@ export function useTimeTrackingEngine(sink: TimeTrackingSink): TimeTrackingConte
 
 function sameAnchor(a: TimerAnchor | null, b: TimerAnchor | null): boolean {
   if (a === null || b === null) return a === b;
-  return a.state === b.state && a.mode === b.mode && a.baseSeconds === b.baseSeconds && a.anchorMs === b.anchorMs;
+  return a.state === b.state && a.mode === b.mode && a.baseSeconds === b.baseSeconds && a.anchorMs === b.anchorMs
+    && a.workedBaseSeconds === b.workedBaseSeconds && a.breakUsedBaseSeconds === b.breakUsedBaseSeconds;
 }
 
 /** The widget payload, as a view's anchor (null when clocked out). */
-function toAnchor(p: ReturnType<typeof buildTimerWidgetPayload>): TimerAnchor | null {
+function toAnchor(
+  p: ReturnType<typeof buildTimerWidgetPayload>,
+  workedBaseSeconds: number,
+  breakUsedBaseSeconds: number,
+): TimerAnchor | null {
   if (!p.visible || !p.state || !p.mode || p.baseSeconds === undefined) return null;
-  return { state: p.state, mode: p.mode, baseSeconds: p.baseSeconds, anchorMs: p.anchorMs ?? null };
+  return {
+    state: p.state,
+    mode: p.mode,
+    baseSeconds: p.baseSeconds,
+    anchorMs: p.anchorMs ?? null,
+    workedBaseSeconds,
+    breakUsedBaseSeconds,
+  };
 }

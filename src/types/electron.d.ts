@@ -211,6 +211,92 @@ export interface PendingRecording {
   state: 'pending' | 'uploading' | 'failed';
 }
 
+export type PowerEventName = 'suspend' | 'resume' | 'lock' | 'unlock';
+
+type Unsubscribe = () => void;
+
+/** Where one service runs, as the shell's broker sees it (electron/broker.js). */
+export interface ServiceStatus {
+  owner: 'page' | 'host' | null;
+  /** Host-owned only. `stopped` = it used up its restarts and needs `retry`. */
+  phase: 'idle' | 'starting' | 'running' | 'stopped';
+  /** When `phase` last changed (ms). */
+  since: number;
+  version: number | null;
+  capabilities: string[];
+}
+
+export interface ServicesStatus {
+  contract: number;
+  services: Record<string, ServiceStatus | undefined>;
+}
+
+export interface ServiceCommandResult {
+  ok: boolean;
+  value?: unknown;
+  error?: string;
+}
+
+/** `window.electronAPI.services` — a page's side of the service broker. */
+export interface ServicesAPI {
+  status: () => Promise<ServicesStatus>;
+  /** Ask BEFORE starting a copy in this page. `resume` = take over what a stopped host held. */
+  acquire: (name: string, options: { preferHost: boolean }) => Promise<{ owner: 'page' | 'host' | 'none'; resume: unknown }>;
+  report: (name: string, state: { hold: boolean }) => void;
+  getState: (name: string) => Promise<unknown>;
+  command: (name: string, op: string, args?: unknown) => Promise<ServiceCommandResult>;
+  retry: (name: string) => Promise<boolean>;
+  onStatus: (callback: (status: ServicesStatus) => void) => Unsubscribe;
+  onState: (callback: (data: { service: string; state: unknown }) => void) => Unsubscribe;
+  onNotice: (callback: (data: { service: string; payload: unknown }) => void) => Unsubscribe;
+  onNavigate: (callback: (path: string) => void) => Unsubscribe;
+}
+
+export interface WantedService {
+  name: string;
+  /** A new value means "mount a fresh copy". */
+  generation: number;
+}
+
+export type HostEvent =
+  | { service: string; event: PowerEventName; at: number }
+  | { service: string; event: 'focus'; at: number };
+
+/**
+ * `window.bluuHost` (electron/host-preload.js) — only in the hidden service host.
+ * `native` mirrors the matching `electronAPI` groups; only what a service that
+ * has moved uses is typed here.
+ */
+export interface BluuHostAPI {
+  getWanted: () => Promise<WantedService[]>;
+  onWanted: (callback: (list: WantedService[]) => void) => Unsubscribe;
+  claim: (name: string, details: { version: number; capabilities: string[]; generation: number }) =>
+    Promise<{ ok: boolean; error?: string; contract?: number; resume?: unknown; events?: { event: PowerEventName; at: number }[] }>;
+  publish: (name: string, state: unknown, meta: { hold: boolean; resume: unknown }) => Promise<{ ok: boolean; error?: string }>;
+  onCommand: (callback: (data: { service: string; id: number; op: string; args?: unknown }) => void) => Unsubscribe;
+  commandResult: (name: string, id: number, result: ServiceCommandResult) => Promise<void>;
+  onEvent: (callback: (data: HostEvent) => void) => Unsubscribe;
+  serviceFailed: (name: string) => Promise<void>;
+  signedOut: () => Promise<void>;
+  /** Refused (false) while any service is mid-something. */
+  requestReload: () => Promise<boolean>;
+  notice: (name: string, payload: unknown, audience: 'active' | 'all') => Promise<void>;
+  openPath: (path: string) => Promise<boolean>;
+  native: {
+    timeTracking: ElectronAPI['timeTracking'];
+    timerWidget: { update: (payload: TimerWidgetPayload) => void };
+    lifecycle: {
+      onAppClosing: (callback: () => void) => Unsubscribe;
+      closingFlushed: () => void;
+      onBeforeInstall: (callback: () => void) => Unsubscribe;
+      readyToInstall: () => void;
+    };
+    app: { getPlatform: () => Promise<string>; getVersion: () => Promise<string> };
+    notifications: { show: (options: NotificationOptions) => Promise<unknown> };
+    permissions: { resetScreenCapture: () => Promise<{ success: boolean }> };
+  };
+}
+
 interface ElectronAPI {
   isElectron: boolean;
   auth: {
@@ -572,8 +658,11 @@ interface ElectronAPI {
     onDeepLink?: (callback: (data: DeepLinkRoute) => void) => void;
     removeDeepLinkListener?: () => void;
   };
+  /** Absent before 1.1.0: run every service in the page. */
+  services?: ServicesAPI;
   power?: {
-    onEvent: (callback: (data: { event: 'suspend' | 'resume' | 'lock' | 'unlock'; at: number }) => void) => void;
+    /** `replayed`: held by the shell while the service host was restarting. */
+    onEvent: (callback: (data: { event: PowerEventName; at: number; replayed?: boolean }) => void) => void;
     removeEventListener: () => void;
   };
   permissions: {
@@ -671,6 +760,7 @@ interface ElectronAPI {
 declare global {
   interface Window {
     electronAPI?: ElectronAPI;
+    bluuHost?: BluuHostAPI;
   }
 }
 

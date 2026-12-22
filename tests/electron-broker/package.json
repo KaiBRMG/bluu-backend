@@ -1,0 +1,9 @@
+{
+  "name": "electron-broker-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The desktop shell's service broker (electron/broker.js). Plain Node, no dependencies.",
+  "scripts": {
+    "test": "node --test"
+  }
+}

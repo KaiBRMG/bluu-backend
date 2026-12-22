@@ -1,6 +1,12 @@
 // electron/preload.js
 const { contextBridge, ipcRenderer } = require('electron');
 
+function subscribe(channel, callback) {
+  const listener = (_event, data) => callback(data);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
+
 contextBridge.exposeInMainWorld('electronAPI', {
   // Check if running in Electron
   isElectron: true,
@@ -63,7 +69,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
 
     // ─── Satellite windows ───────────────────────────────────────────
-    // `path` must be under an allowlisted prefix (/of-manager, /gologin);
+    // `path` must be under an allowlisted prefix (/gologin);
     // main validates it and re-checks the page permission server-side before
     // the window is created. One window per `key`; a repeat call focuses it.
     openSatellite: (idToken, options = {}) =>
@@ -72,13 +78,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
     listSatellites: () => ipcRenderer.invoke('window:list-satellites'),
   },
 
-  // OF Manager — spawns the OnlyFans window. The ID token is passed so the main
-  // process can verify the page permission server-side before the window is
-  // created (see 'onlyfans:open-window' in main.js). `options.path` opens a
-  // sub-route (a popped-out chat, a vault view) in its own window.
-  onlyfans: {
-    openWindow: (idToken, options = {}) =>
-      ipcRenderer.invoke('onlyfans:open-window', { idToken, ...options }),
+  // Services that run once per machine, in the page or in the hidden service
+  // host; main's broker decides which (electron/broker.js). A page asks with
+  // `acquire` BEFORE starting its own copy. Absent on older shells, which means
+  // "run it here". Every `on*` returns its own unsubscribe function.
+  services: {
+    status: () => ipcRenderer.invoke('services:status'),
+    acquire: (name, options) => ipcRenderer.invoke('services:acquire', name, options),
+    /** The page's own copy says whether it is mid-something: `{ hold }`. */
+    report: (name, state) => ipcRenderer.send('services:report', name, state),
+    getState: (name) => ipcRenderer.invoke('services:get-state', name),
+    /** Resolves `{ ok, value?, error? }`; never rejects for a service failure. */
+    command: (name, op, args) => ipcRenderer.invoke('services:command', name, op, args),
+    retry: (name) => ipcRenderer.invoke('services:retry', name),
+    onStatus: (callback) => subscribe('services:status', callback),
+    onState: (callback) => subscribe('services:state', callback),
+    onNotice: (callback) => subscribe('services:notice', callback),
+    onNavigate: (callback) => subscribe('services:navigate', callback),
   },
 
   // GoLogin — launches a profile's Orbita browser on THIS machine. The browser

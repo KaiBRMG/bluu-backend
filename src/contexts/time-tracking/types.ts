@@ -15,6 +15,10 @@ export interface TimerAnchor {
   baseSeconds: number;
   /** Wall-clock ms at which `baseSeconds` was true; null when `frozen`. */
   anchorMs: number | null;
+  /** Worked seconds banked before the current segment (`baseSeconds` except on a break). */
+  workedBaseSeconds: number;
+  /** Break seconds used before the current break. */
+  breakUsedBaseSeconds: number;
 }
 
 /**

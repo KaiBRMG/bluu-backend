@@ -67,6 +67,12 @@ This file guides Claude Code (claude.ai/code) when working in this repository. I
  window (spawned)   │                                               │   (NO TimeTrackingProvider)
                     └───────────────────────────────────────────────┘   satellite prefixes in main.js
                     ┌───────────────────────────────────────────────┐
+ Hidden window   ─►│  Service host      /shell/host                │─► one per machine, build 1.1.0+, OFF
+ (main.js only)     └───────────────────────────────────────────────┘   until shellServicesConfig.ts names
+                                                                        someone. Runs time tracking for every
+                                                                        page; the shell's broker decides page
+                                                                        or host — see electron.md
+                    ┌───────────────────────────────────────────────┐
  Native surface  ─►│  Session timer widget (no route)              │─► mac: tray title
  (main.js only)     └───────────────────────────────────────────────┘   win: docked HUD
                     ┌───────────────────────────────────────────────┐
@@ -311,7 +317,7 @@ The frame hoist was the single largest remaining FOT reduction; **re-read the us
 | [model-submissions.md](documentation/model-submissions.md) | The **public** application form `/model-submissions` (an unauthenticated write path — `/training`'s code request is the other), its abuse model, and the `apps-model-submissions` review queue |
 | [boot-loading-screen.md](documentation/boot-loading-screen.md) | `BootLoaderProvider`, `useBootPhase`, home-widget gating |
 | [user-management.md](documentation/user-management.md) | Registering people, **freelancers** (end date, pages, convert), who may change access, access history, archiving vs deleting, name resolution, profile pictures |
-| [electron.md](documentation/electron.md) | `electron/` shell, `window.electronAPI` IPC surface, deep-link OAuth, crash/offline recovery, clock-out flush, power events, version nudge, build/release |
+| [electron.md](documentation/electron.md) | `electron/` shell, `window.electronAPI` IPC surface, **the service host** (hidden window, broker, rollout switch), deep-link OAuth, crash/offline recovery, clock-out flush, power events, version nudge, build/release |
 
 ## Cross-Cutting Rules (do not violate)
 

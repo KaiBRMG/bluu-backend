@@ -43,7 +43,9 @@ Rules:
 | File | Purpose |
 |---|---|
 | `electron/main.js` | Main process: window creation, IPC handlers, deep-link OAuth, crash recovery, offline fallback, power events, lifecycle. |
-| `electron/preload.js` | `contextBridge` — exposes `window.electronAPI` to the renderer. The **only** bridge between renderer and main. |
+| `electron/preload.js` | `contextBridge` — exposes `window.electronAPI` to the app's windows. |
+| `electron/broker.js` | Where each service runs, and supervision of the hidden host. See [The service host](#the-service-host). |
+| `electron/host-preload.js` | `window.bluuHost`, for the hidden service host **only**. |
 | `electron/loading.html` | Local splash shown instantly on launch (logo inlined as data-URI), then the app navigates to Vercel. |
 | `electron/offline.html` | Local retry screen shown when the Vercel app can't load (logo data-URI + "Try again" button → `app:retry-load`). |
 | `electron/widget.html` | The **Windows** timer HUD page (see [Session timer widget](#session-timer-widget-tray-title--docked-hud)). Renders nothing on its own — main sends it a finished string each second. |
@@ -87,7 +89,12 @@ All renderer↔main communication goes through `preload.js` → `window.electron
 | `window.onUserResized(cb)` | main→renderer | `window:user-resized` | **user-initiated** resize/maximize only — never the programmatic auto-size (optional; absent pre-fix) |
 | `window.onFocusChange(cb)` | main→renderer | `window:focus-changed` | focus/blur of *this* window — decide whether a message deserves a notification (v0.10.0+) |
 | `window.openSatellite(idToken, opts)` | invoke | `window:open-satellite` | the generalised spawner (v0.10.0+). `closeSatellite(key)` / `listSatellites()` alongside it |
-| `onlyfans.openWindow(idToken, opts?)` | invoke | `onlyfans:open-window` | **Dead — retained only until the next native build.** The legacy name of `window:open-satellite`, left over from the OF Manager (removed 2026-12-21). Nothing in the renderer calls it. See [Multi-window](#multi-window-the-main-window-and-its-satellites) |
+| `services.status()` / `getState(name)` | invoke | `services:status` / `services:get-state` | where each service runs, and its last published state (v1.1.0+). Open to satellites |
+| `services.acquire(name, { preferHost })` | invoke | `services:acquire` | **ask before starting a copy in this page** → `{ owner, resume }`. Main window only, like the three below |
+| `services.command(name, op, args)` / `retry(name)` | invoke | `services:command` / `services:retry` | run an action in the host; resolves `{ ok, value?, error? }` when it has finished |
+| `services.report(name, { hold })` | send | `services:report` | the page's own copy says whether it is mid-something |
+| `services.onStatus/onState/onNotice/onNavigate(cb)` | main→renderer | `services:*` | each returns its own unsubscribe function |
+| `bluuHost.*` | both | `host:*` | the host's side: claim, publish, commands, events. Refused from every other window |
 | `gologin.launch(idToken, profileId, deviceId)` | invoke | `gologin:launch` | Runs the GoLogin SDK **in main** to open a profile in **Orbita — a separate application window, not an Electron one**. In order: claims the server-side session lock (refuses with `in-use` + the holder if someone else has it), fetches **the caller's own** API token from `/api/gologin/launch-token`, instruments the Orbita downloader, then starts. Heartbeats the lock every 60s. Idempotent per profile; capped at 5 live sessions. **v0.12.0+** |
 | `gologin.stop(profileId)` | invoke | `gologin:stop` | Two-step teardown: kill Orbita, **then** commit the profile back to GoLogin. The SDK's `stop()` does NOT close the browser — see [gologin.md](gologin.md). Bounded, re-entrant, and shared with the manual-close watcher and the quit path |
 | `gologin.getSession(id)` / `listSessions()` | invoke | `gologin:get-session` · `gologin:list-sessions` | Serialisable snapshot only — never the SDK instance, never the token |
@@ -190,14 +197,11 @@ The shell owns **one main window and zero or more satellites**. A satellite is a
 
 ```js
 const SATELLITE_PREFIXES = [
-  { prefix: '/of-manager', accessPath: '/api/onlyfans/access', title: 'OF Manager' }, // DEAD — see below
-  { prefix: '/gologin',    accessPath: '/api/gologin/access',  title: 'GoLogin' },
+  { prefix: '/gologin', accessPath: '/api/gologin/access', title: 'GoLogin' },
 ];
 ```
 
 So `/gologin` and `/gologin/session/abc` both work — a popped-out console or a viewer ships as a **renderer-only change**. Adding a whole new *prefix* is the only thing that needs a native build, because each prefix names the access route that guards it.
-
-> **The `/of-manager` entry (and the `onlyfans:open-window` IPC, and the `onlyfans` preload bridge) are dead code, deliberately left in.** The OF Manager was removed on 2026-12-21, but deleting them is a change under `electron/`, which forces a native build released in two pushes (CLAUDE.md rule 14) — not worth shipping on its own. They are inert: `/api/onlyfans/access` no longer exists, so main's access check gets a 404, maps it to a refusal, and no window opens (fail-closed); and no renderer calls the IPC. **Remove all three in the next native release** — and when you do, note that `normalizeSatelliteTarget` defaults a missing `path` to `SATELLITE_PREFIXES[0]`, so make GoLogin first (or require `path`) rather than leaving the default pointing nowhere.
 
 The path is treated as untrusted input: same origin, under a prefix, no `..`, no `\`, no protocol-relative host. `key` identifies the window instance (defaults to the path) — a repeat call with the same key **focuses** the existing window rather than spawning a second. Capped at `SATELLITE_MAX` (8) windows.
 
@@ -205,9 +209,39 @@ The path is treated as untrusted input: same origin, under a prefix, no `..`, no
 
 Satellites are destroyed on the main window's `closed` (hooked to `closed`, not `close`, so the clock-out flush veto still runs). Without that, `window-all-closed` never fires and the app never quits. Satellites themselves have **no** close flush — they hold no time-tracking state.
 
+## The service host
+
+One hidden window, `/shell/host`, for work that must run exactly once per machine whatever tabs or pages are open (build **1.1.0+**). Time tracking is its first service. **Inert until a page asks for it**: with the rollout switch off no window is created and every channel behaves as before.
+
+| Piece | Job |
+|---|---|
+| [`electron/broker.js`](../electron/broker.js) | Decides where each service runs and supervises the host. Pure logic, no Electron import; tests: `cd tests/electron-broker && npm test` |
+| `electron/main.js`, "Service host" | The window, sender checks, where a channel is delivered |
+| [`electron/host-preload.js`](../electron/host-preload.js) | `window.bluuHost`, the host's own bridge: no sign-in, window, satellite, GoLogin or file surface |
+| [`src/app/shell/host/`](../src/app/shell/host/) | The page: auth + user doc, then one error boundary per service ([`hostServices.ts`](../src/lib/services/hostServices.ts)) |
+| [`shellServicesConfig.ts`](../src/lib/shellServicesConfig.ts) → `GET /api/shell/config` | The rollout switch, by uid / group / everyone. **Ships off** |
+
+**Ownership.**
+- A page calls `services.acquire(name, { preferHost })` **before** starting its own copy. That is the only place the decision is made, so there is never a second engine.
+- A service that is mid-something (`hold`, e.g. an open shift) stays where it is, whatever the switch says. Turning the switch off therefore takes effect at each person's next clock-out.
+- Commands come only from the main window; satellites may read state. `host:*` is accepted only from the live host window's top frame at `/shell/host`.
+
+**Supervision.**
+- A crash restarts the host and hands the service back its `resume` value. Power events that arrive meanwhile are kept with their original timestamps.
+- More than 3 restarts in 60s, or 3 starts that never produce a service → `stopped`: the page says so, with **Retry**. It never fails silently.
+- A failed page load is not a crash: it is retried with backoff (2s → 30s) for as long as it takes, and at once on wake or unlock.
+- The host reloads itself for a new deployment only while every service is idle.
+- Signing out closes it. A signed-in page asks for a new one.
+
+**Routing.** `serviceWindow(name)` is the host once it has claimed the service, otherwise the main window. Snips, notification clicks, deep links and updater events already go through it, so moving one of those is a **web deploy**.
+
+**The window.** Not in `winRecords`, so it is outside satellite limits and app-wide broadcasts: iterate `appWindows()`, never `BrowserWindow.getAllWindows()`. It refuses an ordinary close, because `app.quit()` closes every window and it would go before flushing; only `broker.shutdown()` ends it.
+
+**Rolling back.** A web build from before the engine split does not ask the broker and would run a second tracker beside the host. **Turn the switch off and let people clock out before rolling the web app back past it.** Backstop: while the host holds a shift, main refuses `captureScreenshot` to any other window.
+
 ## Notifications: routed to a window
 
-`notifications.show({ …, target })` picks the destination: omitted → **the calling window** (identical to the old main-window-only behaviour when called from the main window), `'main'` → the main window, any other string → that satellite key (falling back to main). Click focuses *that* window and sends `notification:navigate` to it — a new-DM alert raised by the OF window must not drag the operator out of the inbox.
+`notifications.show({ …, target })` picks the destination: omitted → **the calling window** (identical to the old main-window-only behaviour when called from the main window), `'main'` → the main window, any other string → that satellite key (falling back to main). Click focuses *that* window and sends `notification:navigate` to it — an alert raised by a satellite must not drag the operator out of it. The service host is hidden, so from there `target` is required (`'main'`).
 
 - `id` — stable identity. A repeat `show` with the same id **replaces** the banner instead of stacking five alerts for one chat, and it is echoed back on click/reply/action. It is also the handle for `notifications.close(id)`.
 - `hasReply` + `replyPlaceholder` — macOS inline reply. The text arrives on `onReply`; it deliberately does **not** focus the window, because replying inline exists precisely so the operator doesn't have to switch.
@@ -381,13 +415,13 @@ The renderer *is* the product, so a renderer crash must not leave a blank window
 
 ## Clock-out flush on app quit
 
-Time-tracking data integrity depends on the renderer completing its clock-out POST before the process dies. The **window `close` event** is the choke-point (`before-quit` misses the Windows X path because the window is destroyed first). On a close that is *not* a macOS hide: `preventDefault()`, send `app-closing`, then complete the close only when the renderer calls `app.closingFlushed()` **or** a 4s hard timeout elapses. Renderer side: `TimeTrackingContext.clockOutAndFlush` runs then calls `closingFlushed()` in a `finally`. See [time-tracking.md](time-tracking.md).
+Time-tracking data integrity depends on the renderer completing its clock-out POST before the process dies. The **window `close` event** is the choke-point (`before-quit` misses the Windows X path because the window is destroyed first). On a close that is *not* a macOS hide: `preventDefault()`, send `app-closing`, then complete the close only when the renderer calls `app.closingFlushed()` **or** a 4s hard timeout elapses. It is asked of **whichever window runs the tracker**, and only that window's ack counts: the page has a listener too, which would ack at once with nothing flushed. Renderer side: the engine's `clockOutAndFlush` runs then calls `closingFlushed()` in a `finally`. See [time-tracking.md](time-tracking.md).
 
 So the flush now runs on: the **Windows** X button, and a real quit on either platform (Cmd/Ctrl-Q, app-menu Quit, update restart). On macOS the X button reaches it only via the quit path — which is the point.
 
 ## Power events → precise session boundaries
 
-Main forwards `powerMonitor` `suspend`/`resume`/`lock-screen`/`unlock-screen` as a single `power:event` IPC. `TimeTrackingContext` transitions to **idle immediately** on `lock`/`suspend` while working (instead of waiting up to the user's idle timeout — default 6 min — for the idle poll); the idle-resume poll returns to `working` on unlock/resume. Feature-detected — no-ops on builds that don't forward power events.
+Main forwards `powerMonitor` `suspend`/`resume`/`lock-screen`/`unlock-screen` as a single `power:event` IPC (and to the [service host](#the-service-host) through the broker). The tracking engine transitions to **idle immediately** on `lock`/`suspend` while working (instead of waiting up to the user's idle timeout — default 6 min — for the idle poll); the idle-resume poll returns to `working` on unlock/resume. Feature-detected — no-ops on builds that don't forward power events.
 
 ## Version reporting & the update prompt
 
@@ -594,6 +628,8 @@ The reset repairs the **next** scheduled capture, not the one that just failed. 
 - [ ] New native IPC → type it **optional** in `src/types/electron.d.ts` and **feature-detect** in the renderer (older installed builds lack it).
 - [ ] **Never close over `mainWindow` in a window-scoped handler.** Resolve the window from `event.sender`, and put per-window state on the `winRecords` record — not in a module-level variable. See [Multi-window](#multi-window-the-main-window-and-its-satellites).
 - [ ] A new satellite **route** is renderer-only (any path under an allowlisted prefix). A new **prefix** needs a native build, because the prefix names the server-side access route that guards it.
+- [ ] Sending to "every window" → iterate `appWindows()`, never `BrowserWindow.getAllWindows()`, which includes the hidden service host.
+- [ ] A channel that belongs to a service goes to `serviceWindow(name)`, never straight to `mainWindow`.
 - [ ] New satellite window → it inherits crash/offline handling from `attachWindowBehaviour`. Don't hand-roll a second copy.
 - [ ] A notification raised from a satellite must carry `target` (or default to the sender) — routing it to `'main'` drags the operator out of the window they were working in.
 - [ ] Anything that must survive app close → route it through the `close`-event flush (`closingFlushed()`), not `before-quit`.

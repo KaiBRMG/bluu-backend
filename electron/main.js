@@ -10,6 +10,7 @@ const { pathToFileURL } = require('url');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
+const { createBroker } = require('./broker');
 
 const isDev = process.env.ELECTRON_DEV === 'true' || !app.isPackaged;
 const BASE_URL = isDev ? 'http://localhost:3000' : 'https://app.bluurock.com';
@@ -126,6 +127,185 @@ function recordFor(win) {
   return winRecords.get(win.id) || null;
 }
 
+/** The app's own windows: main + satellites. Never the hidden service host. */
+function appWindows() {
+  return [...winRecords.values()].map(rec => rec.win).filter(win => win && !win.isDestroyed());
+}
+
+// ─── Service host ────────────────────────────────────────────────────
+//
+// One hidden window, `/shell/host`, that runs work which must happen exactly
+// once per machine (time tracking first). `broker.js` decides whether a service
+// runs there or in the page and supervises the window; everything here is the
+// Electron half: the window, sender checks, and where a channel is delivered.
+// Nothing starts until a page calls `services.acquire` with the rollout switch
+// on. See documentation/electron.md "The service host".
+const HOST_PATH = '/shell/host';
+let hostWindow = null;
+
+/** Sent by the live host window's own top frame, and nothing else. */
+function fromHost(event) {
+  return !!hostWindow && !hostWindow.isDestroyed()
+    && event.sender === hostWindow.webContents
+    && event.senderFrame === hostWindow.webContents.mainFrame;
+}
+
+/** An app tab. Satellites may read service state but never command it. */
+function fromTab(event) {
+  const rec = recordFor(senderWindow(event));
+  return !!rec && rec.isMain;
+}
+
+/**
+ * Where a service's channels are delivered: the host once it has claimed the
+ * service, the main window until then. Every reroute goes through this, so with
+ * no claim each channel behaves exactly as it did before the host existed.
+ */
+function serviceWindow(name) {
+  return broker.isClaimed(name) ? hostWindow : mainWindow;
+}
+
+const sendToService = (name, channel, payload) => sendTo(serviceWindow(name), channel, payload);
+
+/** Is this sender the one copy of the service allowed to drive native state? */
+function ownsService(event, name) {
+  return broker.isHosted(name) ? fromHost(event) : fromTab(event);
+}
+
+function destroyHostWindow() {
+  const win = hostWindow;
+  hostWindow = null;
+  if (win && !win.isDestroyed()) win.destroy();
+}
+
+function createHostWindow() {
+  const win = new BrowserWindow({
+    show: false,
+    skipTaskbar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'host-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      // Never shown, so without this Chromium would throttle its timers.
+      backgroundThrottling: false,
+      autoplayPolicy: 'no-user-gesture-required',
+    },
+  });
+  hostWindow = win;
+  const wc = win.webContents;
+  const current = () => hostWindow === win;
+
+  // `app.quit()` closes every window, and this one would go before it has
+  // flushed the open session. Only `destroy()` ends it (`broker.shutdown`).
+  win.on('close', (e) => { if (current()) e.preventDefault(); });
+
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.on('will-navigate', (e, url) => {
+    if (!isAppUrl(url) || new URL(url).pathname !== HOST_PATH) e.preventDefault();
+  });
+  wc.on('did-start-navigation', (details) => {
+    if (current() && details.isMainFrame && !details.isSameDocument) broker.hostUnloaded();
+  });
+  wc.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => {
+    if (!current() || !isMainFrame || code === -3) return;
+    console.warn(`[host] load failed (${code} ${desc})`);
+    broker.hostLoadFailed();
+  });
+  wc.on('did-finish-load', () => { if (current()) broker.hostDidLoad(); });
+  wc.on('render-process-gone', (_e, details) => {
+    console.error('[host] render-process-gone:', details.reason, details.exitCode);
+    if (current()) broker.hostGone();
+  });
+}
+
+const broker = createBroker({
+  effects: {
+    loadHost: () => {
+      if (!hostWindow || hostWindow.isDestroyed()) createHostWindow();
+      // A rejection is the same event as did-fail-load, handled above.
+      hostWindow.loadURL(`${BASE_URL}${HOST_PATH}`).catch(() => {});
+    },
+    stopHost: destroyHostWindow,
+    toHost: (channel, payload) => sendTo(hostWindow, channel, payload),
+    toTabs: (channel, payload) => { for (const win of appWindows()) sendTo(win, channel, payload); },
+    onServiceDown: (name) => {
+      if (name !== 'tracking') return;
+      // Nobody is left to correct either of these.
+      teardownTimerWidget();
+      setPowerSaveBlocker(false);
+    },
+  },
+});
+
+// Pages ↔ broker. Reads are open to satellites; anything that acts is tab-only.
+ipcMain.handle('services:status', () => broker.status());
+ipcMain.handle('services:get-state', (_event, name) => broker.getState(name));
+ipcMain.handle('services:acquire', (event, name, options) => (
+  fromTab(event) ? broker.acquire(name, options || {}) : { owner: 'none', resume: null }
+));
+ipcMain.on('services:report', (event, name, state) => {
+  if (fromTab(event)) broker.report(name, state || {});
+});
+ipcMain.handle('services:command', (event, name, op, args) => (
+  fromTab(event) ? broker.command(name, op, args) : { ok: false, error: 'forbidden' }
+));
+ipcMain.handle('services:retry', (event, name) => (fromTab(event) ? broker.retry(name) : false));
+
+// Host → broker. Refused from every other window, including the main one.
+function handleHost(channel, listener) {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!fromHost(event)) throw new Error('Not the service host');
+    return listener(...args);
+  });
+}
+handleHost('host:wanted', () => broker.wantedList());
+handleHost('host:claim', (name, details) => broker.claim(name, details || {}));
+handleHost('host:publish', (name, state, meta) => broker.publish(name, state, meta || {}));
+handleHost('host:command-result', (name, id, result) => { broker.commandResult(name, id, result); });
+handleHost('host:service-failed', (name) => { broker.serviceFailed(name); });
+handleHost('host:signed-out', () => { broker.signedOut(); });
+handleHost('host:request-reload', () => broker.requestReload());
+/** `active`: one message for the person. `all`: an effect each window repeats. */
+handleHost('host:notice', (name, payload, audience) => {
+  const notice = { service: name, payload };
+  if (audience === 'all') for (const win of appWindows()) sendTo(win, 'services:notice', notice);
+  else sendTo(mainWindow, 'services:notice', notice);
+});
+/** Ask the app to open one of its own pages (a notification or deep link). */
+handleHost('host:open-path', (raw) => {
+  const target = normalizeAppPath(raw);
+  if (!target) return false;
+  revealMainWindow();
+  sendTo(mainWindow, 'services:navigate', target.relative);
+  return true;
+});
+
+// ── Waiting for a flush ─────────────────────────────────────────────
+//
+// Quit and update-install both ask the tracker to clock out and wait for its
+// ack. The ack must come from the window that was asked: once the host owns
+// tracking, the page still has a listener that acks at once with nothing
+// flushed, and taking that one would kill the host mid-request.
+const pendingAcks = new Map(); // ack channel -> { sender, done }
+
+function waitForAck(win, channel, timeoutMs, done) {
+  const finish = () => {
+    clearTimeout(timer);
+    if (pendingAcks.get(channel)?.done === finish) pendingAcks.delete(channel);
+    done();
+  };
+  const timer = setTimeout(finish, timeoutMs);
+  pendingAcks.set(channel, { sender: win.webContents, done: finish });
+}
+
+for (const channel of ['app:closing-flushed', 'updater:ready-to-install']) {
+  ipcMain.on(channel, (event) => {
+    const pending = pendingAcks.get(channel);
+    if (pending && pending.sender === event.sender) pending.done();
+  });
+}
+
 // Handle deep links (macOS)
 app.on('open-url', (event, url) => {
   event.preventDefault();
@@ -231,7 +411,7 @@ function handleDeepLink(url) {
     const params = {};
     urlObj.searchParams.forEach((value, key) => { params[key] = value; });
     pendingDeepLinkRoute = { url, host: urlObj.host, pathname: urlObj.pathname, params, at: Date.now() };
-    sendTo(mainWindow, 'deeplink:route', pendingDeepLinkRoute);
+    sendToService('routing', 'deeplink:route', pendingDeepLinkRoute);
   } catch (err) {
     console.error('Error parsing deep link:', err);
   }
@@ -613,7 +793,8 @@ setInterval(() => {
   if (inputMonitor.enabled && inputMonitor.source !== 'hook') refreshInputSource();
 }, 60_000);
 
-ipcMain.handle('timeTracking:setInputMonitoring', (_event, enabled) => {
+ipcMain.handle('timeTracking:setInputMonitoring', (event, enabled) => {
+  if (broker.isHosted('tracking') && !fromHost(event)) return { source: null, permission: inputMonitoringPermission() };
   setInputMonitoring(enabled === true);
   return { source: inputMonitor.source, permission: inputMonitoringPermission() };
 });
@@ -703,7 +884,7 @@ ipcMain.handle('timeTracking:getActivitySince', (_event, sinceMs) => {
 
 // IPC handler to prevent/allow display sleep based on timer state
 let powerSaveBlockerId = null;
-ipcMain.handle('timeTracking:setPowerSaveBlocker', (_event, enable) => {
+function setPowerSaveBlocker(enable) {
   if (enable) {
     if (powerSaveBlockerId === null) {
       powerSaveBlockerId = powerSaveBlocker.start('prevent-display-sleep');
@@ -716,6 +897,13 @@ ipcMain.handle('timeTracking:setPowerSaveBlocker', (_event, enable) => {
       powerSaveBlockerId = null;
     }
   }
+}
+
+ipcMain.handle('timeTracking:setPowerSaveBlocker', (event, enable) => {
+  // A page whose tracking runs in the host still mounts an inactive engine,
+  // which would release the host's blocker on every reload.
+  if (!ownsService(event, 'tracking')) return { success: false };
+  setPowerSaveBlocker(!!enable);
   return { success: true };
 });
 
@@ -1152,10 +1340,9 @@ function teardownTimerWidget() {
 }
 
 ipcMain.on('timer-widget:update', (event, raw) => {
-  // Only the main window carries time-tracking state, so only it may drive the
-  // widget — a satellite must not be able to paint the menu bar.
-  const rec = recordFor(senderWindow(event));
-  if (!rec || !rec.isMain) return;
+  // Only the window that runs the tracker may drive the widget — a satellite,
+  // or a page whose tracking lives in the host, must not paint the menu bar.
+  if (!ownsService(event, 'tracking')) return;
 
   const payload = sanitizeTimerWidgetPayload(raw);
   // Hidden covers clocked-out (an explicit requirement — the widget must never
@@ -1220,7 +1407,14 @@ ipcMain.handle('permissions:resetScreenCapture', async () => {
 });
 
 // IPC handler for screenshot capture (all screens)
-ipcMain.handle('timeTracking:captureScreenshot', async () => {
+ipcMain.handle('timeTracking:captureScreenshot', async (event) => {
+  // While the host holds an open session, no other window may capture: a page
+  // from before the engine split does not ask the broker, and would otherwise
+  // photograph the same shift twice. Onboarding's permission prompt is
+  // unaffected — nobody is clocked in there.
+  if (broker.isHosted('tracking') && broker.isHeld('tracking') && !fromHost(event)) {
+    return { success: false, error: 'Tracking runs in the service host' };
+  }
   try {
     const sources = await desktopCapturer.getSources({
       types: ['screen'],
@@ -1504,7 +1698,7 @@ function ensureSnipTray() {
       label: 'My Snips',
       click: () => {
         revealMainWindow();
-        sendTo(mainWindow, 'snip:navigate', '/applications/snipping-tool');
+        sendToService('routing', 'snip:navigate', '/applications/snipping-tool');
       },
     },
   ]);
@@ -1869,7 +2063,7 @@ ipcMain.on('snip:region', async (event, commit) => {
       // lagging rather than as confirmation that the shot was taken. Main has
       // no audio output of its own, so the app window plays it; see
       // `src/lib/snipSounds.ts`.
-      sendTo(mainWindow, 'snip:shutter', {});
+      sendToService('snips', 'snip:shutter', {});
       const shotSize = shot.getSize();
       // CSS pixels on the surface → device pixels in the capture. Derived from
       // the capture's ACTUAL size rather than from `scaleFactor`, because
@@ -1899,14 +2093,14 @@ ipcMain.on('snip:region', async (event, commit) => {
   teardownSnip();
 
   if (payload) {
-    sendTo(mainWindow, 'snip:captured', payload);
+    sendToService('snips', 'snip:captured', payload);
   } else {
     // Logged here and not only in the catch: `captureDisplay` returning a reason
     // is not an exception, so this branch used to produce a user-visible toast
     // with NOTHING in the log to explain it. A failure the user can see and
     // nobody can diagnose is the worst of both.
     console.error(`[snip] capture produced nothing (${failure})`);
-    sendTo(mainWindow, 'snip:failed', { reason: failure });
+    sendToService('snips', 'snip:failed', { reason: failure });
   }
 });
 
@@ -2077,7 +2271,7 @@ function snipQueueSnapshot() {
 }
 
 function notifySnipQueueChanged() {
-  sendTo(mainWindow, 'snip:pending-changed', snipQueueSnapshot());
+  sendToService('snips', 'snip:pending-changed', snipQueueSnapshot());
 }
 
 /**
@@ -2337,7 +2531,7 @@ async function startSnipRecording({ display, rect, audio }) {
   // Recording — it hands back a stream of empty frames — and "you have not
   // allowed this" needs completely different advice from "that failed".
   if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted') {
-    sendTo(mainWindow, 'snip:failed', { reason: 'permission' });
+    sendToService('snips', 'snip:failed', { reason: 'permission' });
     return;
   }
 
@@ -2401,7 +2595,7 @@ async function startSnipRecording({ display, rect, audio }) {
   // recording's soundtrack. Everything between here and the first encoded frame
   // — window creation, `getDisplayMedia`, the canvas loop spinning up — is
   // several hundred milliseconds of head start.
-  sendTo(mainWindow, 'snip:rec-started', {});
+  sendToService('snips', 'snip:rec-started', {});
 
   // Refuse up front on a disk with no room, while nothing has been captured
   // and the user loses nothing. `statfs` is advisory: if it is unavailable the
@@ -2410,7 +2604,7 @@ async function startSnipRecording({ display, rect, audio }) {
     const fsStats = await fsp.statfs(ensureSnipQueueDir());
     if (fsStats.bavail * fsStats.bsize < SNIP_MIN_FREE_BYTES) {
       console.error('[snip] not enough free disk space to start a recording');
-      sendTo(mainWindow, 'snip:failed', { reason: 'storage' });
+      sendToService('snips', 'snip:failed', { reason: 'storage' });
       return;
     }
   } catch { /* advisory */ }
@@ -2448,11 +2642,11 @@ async function startSnipRecording({ display, rect, audio }) {
         return;
       }
       clearSnipRecording();
-      sendTo(mainWindow, 'snip:failed', { reason: 'storage' });
+      sendToService('snips', 'snip:failed', { reason: 'storage' });
     });
   } catch (err) {
     console.error('[snip] could not open a temp file for the recording:', err.message);
-    sendTo(mainWindow, 'snip:failed', { reason: 'storage' });
+    sendToService('snips', 'snip:failed', { reason: 'storage' });
     return;
   }
 
@@ -2596,7 +2790,7 @@ async function startSnipRecording({ display, rect, audio }) {
   win.on('closed', () => {
     if (snipRecording && snipRecording.window === win && !snipRecording.settled) {
       console.error('[snip] the recorder window closed mid-recording');
-      sendTo(mainWindow, 'snip:failed', { reason: 'recorder-lost' });
+      sendToService('snips', 'snip:failed', { reason: 'recorder-lost' });
       clearSnipRecording();
     }
   });
@@ -2728,7 +2922,7 @@ ipcMain.on('snip:rec-done', (event, summary) => {
     try { bytes = fs.statSync(snipQueuePaths(id).video).size; } catch { /* never created */ }
     if (bytes <= 0) {
       console.error('[snip] the recording produced no data');
-      sendTo(mainWindow, 'snip:failed', { reason: 'empty-recording' });
+      sendToService('snips', 'snip:failed', { reason: 'empty-recording' });
       // Nothing to keep, so nothing to queue. An empty file is not work.
       snipQueue.set(id, { token: id });
       removeSnipQueueEntry(id);
@@ -2780,7 +2974,7 @@ ipcMain.on('snip:rec-done', (event, summary) => {
       state: 'pending',
     });
 
-    sendTo(mainWindow, 'snip:recorded', {
+    sendToService('snips', 'snip:recorded', {
       token: id,
       durationMs,
       width,
@@ -2795,7 +2989,7 @@ ipcMain.on('snip:rec-done', (event, summary) => {
   const settle = () => {
     finalize().catch((err) => {
       console.error('[snip] finishing the recording failed:', err.message);
-      sendTo(mainWindow, 'snip:failed', { reason: 'unknown' });
+      sendToService('snips', 'snip:failed', { reason: 'unknown' });
     });
   };
   if (recording.writeFailed || recording.stream.destroyed) settle();
@@ -2831,7 +3025,7 @@ ipcMain.on('snip:rec-failed', (event, payload) => {
   }
 
   clearSnipRecording();
-  sendTo(mainWindow, 'snip:failed', { reason });
+  sendToService('snips', 'snip:failed', { reason });
 });
 
 /**
@@ -3087,7 +3281,7 @@ function parseResumeOffset(headers, currentOffset, assumedEnd) {
 }
 
 ipcMain.handle('snip:uploadRecording', async (event, options = {}) => {
-  if (senderWindow(event) !== mainWindow) return { success: false, error: 'forbidden' };
+  if (!ownsService(event, 'snips')) return { success: false, error: 'forbidden' };
 
   const token = options.token;
   const entry = snipQueue.get(token);
@@ -3136,7 +3330,7 @@ ipcMain.handle('snip:uploadRecording', async (event, options = {}) => {
   const result = options.resumable === false
     ? await putSmallFile(options.uploadUrl, 'video/webm', fs.readFileSync(paths.video))
     : await uploadRecordingResumable(options.uploadUrl, paths.video, totalBytes, (sent, total) => {
-        sendTo(mainWindow, 'snip:upload-progress', { token, sent, total });
+        sendToService('snips', 'snip:upload-progress', { token, sent, total });
       });
 
   if (!result.success) {
@@ -3178,14 +3372,14 @@ ipcMain.handle('snip:uploadRecording', async (event, options = {}) => {
  * go and keeping it would grow a queue of recordings that can never upload.
  */
 ipcMain.handle('snip:discardRecording', (event, token) => {
-  if (senderWindow(event) !== mainWindow) return { success: false };
+  if (!ownsService(event, 'snips')) return { success: false };
   removeSnipQueueEntry(token);
   return { success: true };
 });
 
 /** Everything waiting to upload, for the Snipping Tool page. */
 ipcMain.handle('snip:listPendingRecordings', (event) => {
-  if (senderWindow(event) !== mainWindow) return [];
+  if (!ownsService(event, 'snips')) return [];
   return snipQueueSnapshot();
 });
 
@@ -3201,7 +3395,7 @@ ipcMain.handle('snip:listPendingRecordings', (event) => {
  * dialog, and the destination is whatever the user picked.
  */
 ipcMain.handle('snip:savePendingRecording', async (event, token) => {
-  if (senderWindow(event) !== mainWindow) return { success: false };
+  if (!ownsService(event, 'snips')) return { success: false };
   const entry = snipQueue.get(token);
   if (!entry) return { success: false, error: 'That recording is no longer available' };
 
@@ -3264,7 +3458,7 @@ ipcMain.handle('snip:audio-prefs', (event, prefs) => {
   snipConfig.systemAudioEnabled = next.systemAudioEnabled;
   snipConfig.micEnabled = next.micEnabled;
   snipConfig.micDeviceId = next.micDeviceId;
-  sendTo(mainWindow, 'snip:audio-prefs', next);
+  sendToService('snips', 'snip:audio-prefs', next);
   // Acknowledged so the caller can sequence against it. The relay to the app
   // window above is still fire-and-forget — that one only persists to
   // Firestore and nothing waits on it.
@@ -3282,9 +3476,9 @@ ipcMain.handle('snip:audio-prefs', (event, prefs) => {
  * nothing will store.
  */
 ipcMain.handle('snip:configure', (event, raw = {}) => {
-  // Only the main window configures this. A satellite must not be able to
+  // Only the window that owns snips configures this. A satellite must not be able to
   // register a global shortcut or plant a tray item.
-  if (senderWindow(event) !== mainWindow) return { ok: false };
+  if (!ownsService(event, 'snips')) return { ok: false };
 
   snipConfig = {
     enabled: !!raw.enabled,
@@ -3339,7 +3533,7 @@ ipcMain.handle('snip:configure', (event, raw = {}) => {
 });
 
 ipcMain.handle('snip:start', (event) => {
-  if (senderWindow(event) !== mainWindow) return { success: false, error: 'forbidden' };
+  if (!ownsService(event, 'snips')) return { success: false, error: 'forbidden' };
   return startSnip('renderer');
 });
 
@@ -3359,10 +3553,9 @@ ipcMain.handle('clipboard:writeText', (_event, text) => {
 
 
 // ─── Notifications ───────────────────────────────────────────────────
-// Notifications are routed to a *window*, not to `mainWindow`. A new-DM alert
-// raised by the OF Manager window must focus and navigate that window — routing
-// everything to the main window (the pre-multi-window behaviour) would drag the
-// operator out of the inbox they were working in.
+// Notifications are routed to a *window*, not to `mainWindow`: one raised by a
+// satellite must focus and navigate that satellite, not drag the operator out of
+// the window they were working in.
 //
 // `target` selects the destination: omitted/'sender' → the window that called
 // (the default, and identical to the old behaviour for the main window), 'main'
@@ -3370,6 +3563,8 @@ ipcMain.handle('clipboard:writeText', (_event, text) => {
 const activeNotifications = new Map(); // id -> Notification
 
 function resolveTargetWindow(event, target) {
+  // The host is hidden: a banner that focused it would open an empty window.
+  if (fromHost(event) && (!target || target === 'sender')) return null;
   if (target === 'main') return mainWindow;
   if (typeof target === 'string' && target && target !== 'sender') {
     const satellite = satelliteWindows.get(target);
@@ -3382,6 +3577,13 @@ function resolveTargetWindow(event, target) {
 ipcMain.handle('notifications:show', async (event, options = {}) => {
   const { id, title, body, playSound, actionUrl, target, hasReply, replyPlaceholder, actions } = options;
   const targetWin = resolveTargetWindow(event, target);
+  if (!targetWin) return { success: false };
+  // The window that comes forward on a click, and the one told about it. They
+  // differ only once the host runs notifications: it then decides what a click
+  // on a main-window banner opens.
+  const tell = (channel, payload) => (
+    targetWin === mainWindow ? sendToService('notifications', channel, payload) : sendTo(targetWin, channel, payload)
+  );
 
   if (Notification.isSupported()) {
     const notif = new Notification({
@@ -3405,13 +3607,13 @@ ipcMain.handle('notifications:show', async (event, options = {}) => {
 
     notif.on('click', () => {
       focusTarget();
-      if (actionUrl) sendTo(targetWin, 'notification:navigate', actionUrl);
-      if (id) sendTo(targetWin, 'notification:activated', { id });
+      if (actionUrl) tell('notification:navigate', actionUrl);
+      if (id) tell('notification:activated', { id });
     });
     // Deliberately does NOT focus: replying inline exists so the operator can stay
     // in whatever they were doing.
-    notif.on('reply', (_e, reply) => sendTo(targetWin, 'notification:reply', { id: id || null, reply }));
-    notif.on('action', (_e, index) => sendTo(targetWin, 'notification:action', { id: id || null, index }));
+    notif.on('reply', (_e, reply) => tell('notification:reply', { id: id || null, reply }));
+    notif.on('action', (_e, index) => tell('notification:action', { id: id || null, index }));
     notif.on('close', () => { if (id) activeNotifications.delete(id); });
 
     if (id) {
@@ -3425,7 +3627,7 @@ ipcMain.handle('notifications:show', async (event, options = {}) => {
     notif.show();
   }
 
-  if (playSound) sendTo(targetWin, 'notifications:play-sound');
+  if (playSound) tell('notifications:play-sound');
 
   return { success: true };
 });
@@ -3455,7 +3657,7 @@ ipcMain.handle('app:setBadgeCount', (_event, count) => {
 
 ipcMain.on('window:set-overlay-icon', (event, { dataUrl, description } = {}) => {
   if (process.platform !== 'win32') return;
-  const win = senderWindow(event);
+  const win = fromHost(event) ? mainWindow : senderWindow(event); // the host has no taskbar button
   if (!win) return;
   try {
     if (!dataUrl) {
@@ -3471,7 +3673,7 @@ ipcMain.on('window:set-overlay-icon', (event, { dataUrl, description } = {}) => 
 });
 
 ipcMain.on('window:flash-frame', (event, flag) => {
-  const win = senderWindow(event);
+  const win = fromHost(event) ? mainWindow : senderWindow(event);
   if (win) win.flashFrame(!!flag);
 });
 
@@ -4210,6 +4412,9 @@ function attachWindowBehaviour(win, { isMain, appUrl, minWidth, minHeight, satel
   // than at the end of whatever backoff step it had reached while nobody looked.
   win.on('focus', () => retryIfOffline(win));
   win.on('show', () => retryIfOffline(win));
+  // The host never gains focus itself, and the tracker re-checks for a missed
+  // sleep whenever the user comes back to the app.
+  win.on('focus', () => broker.event({ event: 'focus', at: Date.now() }, { queue: false }));
   win.on('blur', () => sendTo(win, 'window:focus-changed', { focused: false }));
 
   // Open external links (target=_blank) in default browser
@@ -4238,7 +4443,7 @@ function attachWindowBehaviour(win, { isMain, appUrl, minWidth, minHeight, satel
       // The tracker's renderer is gone, so its anchor is stale — the widget would
       // otherwise keep counting up against a session nobody is holding. It comes
       // back on its own: the provider pushes fresh state when the app reloads.
-      if (isMain) teardownTimerWidget();
+      if (isMain && !broker.isHosted('tracking')) teardownTimerWidget();
       showOfflineScreen(win, errorCode === ERR_CERT_AUTHORITY_INVALID ? 'network-intercepted' : undefined);
     }
   });
@@ -4271,7 +4476,7 @@ function attachWindowBehaviour(win, { isMain, appUrl, minWidth, minHeight, satel
     console.error(`[main] render-process-gone (${satelliteKey || 'main'}):`, details.reason, details.exitCode);
     // Same reasoning as did-fail-load: a dead renderer's anchor is stale, so
     // stop the widget rather than let it tick on by itself.
-    if (isMain) teardownTimerWidget();
+    if (isMain && !broker.isHosted('tracking')) teardownTimerWidget();
     // A clean exit isn't a crash.
     if (details.reason === 'clean-exit') return;
 
@@ -4313,16 +4518,16 @@ function attachWindowBehaviour(win, { isMain, appUrl, minWidth, minHeight, satel
   return rec;
 }
 
-// ─── Satellite windows (OF Manager and anything after it) ────────────
-// OnlyFans messaging lives in its own window, spawned from the sidebar. Three
-// properties are load-bearing:
+// ─── Satellite windows (GoLogin and anything after it) ───────────────
+// A satellite is its own window, spawned from the sidebar. Three properties are
+// load-bearing:
 //   • **Co-equal with the main window, not a child.** It is deliberately NOT
 //     created with `parent: mainWindow`: on macOS a parented window is pinned
 //     above its parent forever, so the main window sits permanently behind it
 //     and cannot be worked in. Operators need both windows side by side and
 //     either one on top, so the close-dependency below is enforced by hand
 //     (`closeAllSatellites()` on the main window's `closed`) instead.
-//   • `resizable: true` with its own minimum — operators size the inbox
+//   • `resizable: true` with its own minimum — operators size a satellite
 //     independently of the main window, which is locked to its own geometry.
 //   • one window per `key` — a second request with the same key focuses it.
 //
@@ -4331,11 +4536,10 @@ function attachWindowBehaviour(win, { isMain, appUrl, minWidth, minHeight, satel
 // it. Hiding the sidebar item is a UI convenience; this is the check that counts.
 //
 // The route is NOT an enum. Any path under an allowlisted prefix is accepted, so
-// new sub-routes (a popped-out chat, a vault browser, a media viewer) ship as
+// new sub-routes ship as
 // renderer-only changes — no native build. Adding a whole new *prefix* is the only
 // thing that needs one, because each prefix names the access route that guards it.
 const SATELLITE_PREFIXES = [
-  { prefix: '/of-manager', accessPath: '/api/onlyfans/access', title: 'OF Manager' },
   { prefix: '/gologin', accessPath: '/api/gologin/access', title: 'GoLogin' },
 ];
 const SATELLITE_MAX = 8;
@@ -4350,21 +4554,26 @@ function matchSatellitePrefix(pathname) {
   return SATELLITE_PREFIXES.find(p => pathname === p.prefix || pathname.startsWith(`${p.prefix}/`)) || null;
 }
 
-// The renderer supplies the route, so it is validated as untrusted input: same
-// origin, under an allowlisted prefix, no traversal, no protocol-relative host.
-function normalizeSatelliteTarget(raw) {
-  const value = typeof raw === 'string' && raw ? raw : SATELLITE_PREFIXES[0].prefix;
-  if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\') || value.includes('..')) return null;
+// An app path from a renderer, validated as untrusted input: same origin, no
+// traversal, no protocol-relative host.
+function normalizeAppPath(raw) {
+  if (typeof raw !== 'string') return null;
+  if (!raw.startsWith('/') || raw.startsWith('//') || raw.includes('\\') || raw.includes('..')) return null;
   let parsed;
   try {
-    parsed = new URL(value, BASE_URL);
+    parsed = new URL(raw, BASE_URL);
   } catch {
     return null;
   }
   if (parsed.origin !== BASE_ORIGIN) return null;
-  const prefix = matchSatellitePrefix(parsed.pathname);
-  if (!prefix) return null;
-  return { prefix, pathname: parsed.pathname, relative: `${parsed.pathname}${parsed.search}` };
+  return { pathname: parsed.pathname, relative: `${parsed.pathname}${parsed.search}` };
+}
+
+/** ...that must also sit under an allowlisted satellite prefix. */
+function normalizeSatelliteTarget(raw) {
+  const target = normalizeAppPath(raw);
+  const prefix = target && matchSatellitePrefix(target.pathname);
+  return prefix ? { prefix, ...target } : null;
 }
 
 function closeAllSatellites() {
@@ -4467,9 +4676,6 @@ async function openSatelliteWindow(options = {}) {
   return { success: true, key };
 }
 
-// Legacy channel — pre-generalisation renderers call this with `{ idToken }` only
-// and get the OF Manager root, exactly as before.
-ipcMain.handle('onlyfans:open-window', (_event, args = {}) => openSatelliteWindow(args));
 ipcMain.handle('window:open-satellite', (_event, args = {}) => openSatelliteWindow(args));
 
 ipcMain.handle('window:close-satellite', (_event, key) => {
@@ -4569,8 +4775,8 @@ function gologinSnapshot(profileId) {
 
 function broadcastGoLoginSession(profileId) {
   const payload = gologinSnapshot(profileId);
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed()) win.webContents.send('gologin:session-changed', payload);
+  for (const win of appWindows()) {
+    win.webContents.send('gologin:session-changed', payload);
   }
 }
 
@@ -4713,8 +4919,8 @@ function broadcastOrbita(force = false) {
   if (!force && now - orbitaLastBroadcastMs < GOLOGIN_ORBITA_PROGRESS_MS) return;
   orbitaLastBroadcastMs = now;
   const payload = { ...orbitaState };
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed()) win.webContents.send('gologin:orbita-changed', payload);
+  for (const win of appWindows()) {
+    win.webContents.send('gologin:orbita-changed', payload);
   }
 }
 
@@ -5144,8 +5350,8 @@ function resolveGoLoginPendingClose() {
   // still `running` before its teardown flips it to `stopping`, and closing in
   // that gap would be exactly the early exit this whole guard exists to prevent.
   if (gologinBusyProfiles().length) return;
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (win.isDestroyed() || !gologinPendingClose.has(win)) continue;
+  for (const win of appWindows()) {
+    if (!gologinPendingClose.has(win)) continue;
     gologinPendingClose.delete(win);
     gologinForceClose.add(win);
     win.close();
@@ -5323,25 +5529,29 @@ function createWindow() {
       return;
     }
 
-    const wc = mainWindow.webContents;
+    // Whoever runs the tracker is who has a session to close. While a host is
+    // restarting that falls to the page, which has nothing open and acks at
+    // once: the log is on disk and is committed at the next launch, as after
+    // any crash.
+    const flusher = serviceWindow('tracking');
+    const wc = flusher && !flusher.isDestroyed() ? flusher.webContents : null;
     if (!wc || wc.isDestroyed()) return;
 
     e.preventDefault();
-    wc.send('app-closing');
 
     const finish = () => {
       closeFlushed = true;
+      // Before the close and the re-issued quit below: a hidden window still
+      // counts as open, so it would keep `window-all-closed` from firing.
+      broker.shutdown();
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
       // Vetoing the close above also cancelled the `app.quit()` that triggered
       // it, and on macOS `window-all-closed` no longer quits — so a real quit
       // has to be re-issued here or the app would linger with no windows.
       if (isQuitting) app.quit();
     };
-    const timer = setTimeout(finish, QUIT_FLUSH_TIMEOUT_MS);
-    ipcMain.once('app:closing-flushed', () => {
-      clearTimeout(timer);
-      finish();
-    });
+    waitForAck(flusher, 'app:closing-flushed', QUIT_FLUSH_TIMEOUT_MS, finish);
+    wc.send('app-closing');
   });
 
   // Satellites are satellites of this window. They are not Electron child windows
@@ -5351,6 +5561,7 @@ function createWindow() {
   // fire and the app would never quit.
   mainWindow.on('closed', () => {
     closeAllSatellites();
+    broker.shutdown();
     // A live Tray keeps the app alive on macOS, so this is also what lets
     // window-all-closed actually quit.
     teardownTimerWidget();
@@ -5437,6 +5648,8 @@ let pendingUpdate = null;
 
 function sendToRenderer(channel, payload) {
   sendTo(mainWindow, channel, payload);
+  // The host decides whether a prompt is due; the page still draws it.
+  if (channel !== 'updater:before-install' && broker.isClaimed('prompts')) sendTo(hostWindow, channel, payload);
 }
 
 // Quit into the installer exactly once, whether the renderer flushed in time or
@@ -5444,6 +5657,7 @@ function sendToRenderer(channel, payload) {
 function installUpdate() {
   if (updateInstallStarted) return;
   updateInstallStarted = true;
+  broker.shutdown(); // the installer waits for every window to close
   // Windows: run the NSIS installer silently and relaunch afterwards — the
   // renderer has already told the user the app will restart, so a wizard here
   // would only be a second, redundant prompt. Both flags are ignored on macOS.
@@ -5477,12 +5691,15 @@ function registerAutoUpdater() {
   autoUpdater.on('update-downloaded', () => {
     // Give the renderer a bounded window to flush the open session, then
     // install regardless so a wedged renderer can't strand the update.
-    const timer = setTimeout(installUpdate, INSTALL_FLUSH_TIMEOUT_MS);
-    ipcMain.once('updater:ready-to-install', () => {
-      clearTimeout(timer);
+    const flusher = serviceWindow('tracking');
+    if (!flusher || flusher.isDestroyed()) {
       installUpdate();
-    });
+      return;
+    }
+    waitForAck(flusher, 'updater:ready-to-install', INSTALL_FLUSH_TIMEOUT_MS, installUpdate);
+    // The page always hears it too: its banner shows the restart.
     sendToRenderer('updater:before-install');
+    if (flusher !== mainWindow) sendTo(flusher, 'updater:before-install');
   });
 
   autoUpdater.on('error', (err) => {
@@ -5528,10 +5745,12 @@ function registerAutoUpdater() {
 
 // Forward native power/session transitions to the renderer so time-tracking can
 // pause/resume precisely (more accurate than the 15-min idle threshold) and so
-// lock/unlock patterns can be recorded. Time tracking lives in the main window
-// only, so this stays main-window-scoped.
+// lock/unlock patterns can be recorded. The broker passes it to the host as
+// well, holding it with this timestamp if the host is restarting.
 function forwardPowerEvent(name) {
-  sendToRenderer('power:event', { event: name, at: Date.now() });
+  const payload = { event: name, at: Date.now() };
+  sendTo(mainWindow, 'power:event', payload);
+  broker.event(payload);
 }
 
 function registerPowerListeners() {
@@ -5539,11 +5758,13 @@ function registerPowerListeners() {
   powerMonitor.on('resume', () => {
     forwardPowerEvent('resume');
     retryAllOfflineWindows(2500);
+    setTimeout(broker.retryLoad, 2500);
   });
   powerMonitor.on('lock-screen', () => forwardPowerEvent('lock'));
   powerMonitor.on('unlock-screen', () => {
     forwardPowerEvent('unlock');
     retryAllOfflineWindows(1500);
+    setTimeout(broker.retryLoad, 1500);
   });
 }
 
@@ -5807,7 +6028,7 @@ app.whenReady().then(() => {
   createWindow();
   // Dock-icon click / Cmd+Tab. On macOS the main window is usually only hidden,
   // not gone, so reveal it rather than testing for zero windows — a live
-  // satellite (OF Manager) would otherwise make this a no-op and leave the user
+  // satellite (GoLogin) would otherwise make this a no-op and leave the user
   // with no way back to the app.
   app.on('activate', () => {
     if (!mainWindow || mainWindow.isDestroyed()) {
