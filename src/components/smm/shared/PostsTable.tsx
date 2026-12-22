@@ -32,7 +32,7 @@ const ACTION_LABELS: Record<PostAction, string> = {
 
 /** Long captions truncate to a hover-card trigger (the retired admin dispute table's CommentCell pattern). */
 function CaptionCell({ caption }: { caption: string }) {
-  if (!caption) return <span className="text-muted-foreground">—</span>;
+  if (!caption) return <span className="text-muted">—</span>;
   if (caption.length <= 30) return <span>{caption}</span>;
   return (
     <HoverCard>
@@ -60,8 +60,8 @@ function PostActionPopover({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button className="p-1 rounded hover:bg-muted transition-colors" aria-label="Actions">
-          <EllipsisIcon className="size-4 text-muted-foreground" />
+        <button className="p-1 rounded hover:bg-default transition-colors" aria-label="Actions">
+          <EllipsisIcon className="size-4 text-muted" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-52 p-1">
@@ -69,7 +69,7 @@ function PostActionPopover({
           {actions.map((action) => (
             <button
               key={action}
-              className={`w-full text-left px-3 py-1.5 text-sm rounded hover:bg-muted transition-colors ${action === 'delete' ? 'text-red-600' : ''}`}
+              className={`w-full text-left px-3 py-1.5 text-sm rounded hover:bg-default transition-colors ${action === 'delete' ? 'text-red-600' : ''}`}
               onClick={() => onAction(action, post)}
             >
               {ACTION_LABELS[action]}
@@ -105,10 +105,10 @@ export function PostsTable({
   onAction: (action: PostAction, post: SmmPost) => void;
 }) {
   if (loading) {
-    return <div className="py-12 text-center text-sm text-muted-foreground">Loading...</div>;
+    return <div className="py-12 text-center text-sm text-muted">Loading...</div>;
   }
   if (posts.length === 0) {
-    return <div className="py-12 text-center text-sm text-muted-foreground">No posts found.</div>;
+    return <div className="py-12 text-center text-sm text-muted">No posts found.</div>;
   }
 
   const cellValue = (post: SmmPost, col: PostColumnKey) => {
@@ -124,7 +124,7 @@ export function PostsTable({
       case 'postLink':
         return post.postLink
           ? <LinkWithCopy url={post.postLink} className="max-w-48" />
-          : <span className="text-muted-foreground">—</span>;
+          : <span className="text-muted">—</span>;
       case 'caption':
         return <CaptionCell caption={post.caption} />;
     }

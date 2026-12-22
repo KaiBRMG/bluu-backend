@@ -34,7 +34,7 @@ function ReportSectionHeader({
     <div className="flex items-start justify-between gap-2">
       <div>
         <p className="text-xs font-medium text-foreground">{label}</p>
-        <p className="text-[11px] text-muted-foreground">{hint}</p>
+        <p className="text-[11px] text-muted">{hint}</p>
       </div>
       {count > 0 && <Badge variant="secondary" className="shrink-0 font-normal tabular-nums">{count}</Badge>}
     </div>
@@ -44,7 +44,7 @@ function ReportSectionHeader({
 /** Empty-state line for a report section, matching DESIGN's "one quiet line" rule. */
 function ReportEmpty({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-lg border border-dashed p-2.5 text-xs text-muted-foreground">{children}</p>
+    <p className="rounded-lg border border-dashed p-2.5 text-xs text-muted">{children}</p>
   );
 }
 
@@ -57,10 +57,10 @@ function ReportPostRow({ post }: { post: SmmPost }) {
         photoURL={post.postedByPhotoURL ?? null}
         className="min-w-0 flex-1"
       />
-      <span className="hidden shrink-0 max-w-[8rem] truncate text-xs text-muted-foreground sm:inline">
+      <span className="hidden shrink-0 max-w-[8rem] truncate text-xs text-muted sm:inline">
         {post.accountName}
       </span>
-      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+      <span className="shrink-0 text-xs tabular-nums text-muted">
         {post.postDate ? format(new Date(post.postDate), 'PP') : '—'}
       </span>
       {post.bonusSubmission && (
@@ -82,7 +82,7 @@ function ReportSubmissionRow({ submission }: { submission: SmmSubmission }) {
         photoURL={submission.submittedByPhotoURL ?? null}
         className="min-w-0 flex-1"
       />
-      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+      <span className="shrink-0 text-xs tabular-nums text-muted">
         {submission.submissionDate ? format(new Date(submission.submissionDate), 'PP') : '—'}
       </span>
       <span className="shrink-0 text-sm font-medium tabular-nums">{formatMoney(submission.bonusAmount)}</span>
@@ -238,16 +238,16 @@ export function ViralLinkReportCard({
           )}
         </div>
         <p className="break-all">
-          <span className="text-muted-foreground">Original link: </span>
+          <span className="text-muted">Original link: </span>
           {link.trim() || '—'}
         </p>
         <p>
-          <span className="text-muted-foreground">Account: </span>
+          <span className="text-muted">Account: </span>
           {eligibility.account
             ? (
               <>
                 {eligibility.account.name}
-                <span className="text-muted-foreground"> ({eligibility.account.network})</span>
+                <span className="text-muted"> ({eligibility.account.network})</span>
                 {!isViralAccount && (
                   <span className="text-destructive"> — not a Viral Account</span>
                 )}
@@ -259,14 +259,14 @@ export function ViralLinkReportCard({
         </p>
         {eligibility.found ? (
           <p className="tabular-nums">
-            <span className="text-muted-foreground">Last used: </span>
+            <span className="text-muted">Last used: </span>
             {eligibility.daysDiff != null ? `${eligibility.daysDiff} day${eligibility.daysDiff === 1 ? '' : 's'} ago` : '—'}
-            <span className="text-muted-foreground"> (as {eligibility.source === 'submission' ? 'a bonus submission source' : 'a scheduled post'})</span>
+            <span className="text-muted"> (as {eligibility.source === 'submission' ? 'a bonus submission source' : 'a scheduled post'})</span>
           </p>
         ) : ok && (
           // The cleanest result the check can return — worth saying out loud
           // rather than leaving as the absence of a "last used" line.
-          <p className="text-muted-foreground">Untouched — nobody here has used this link before.</p>
+          <p className="text-muted">Untouched — nobody here has used this link before.</p>
         )}
       </div>
 

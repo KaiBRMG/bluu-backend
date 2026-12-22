@@ -45,7 +45,7 @@ export default function NotificationHistoryList({
           border: '1px solid var(--border-subtle)',
         }}
       >
-        <p className="text-sm text-muted-foreground">No notifications sent yet.</p>
+        <p className="text-sm text-muted">No notifications sent yet.</p>
       </div>
     );
   }
@@ -73,7 +73,7 @@ export default function NotificationHistoryList({
             return (
               <TableRow
                 key={batch.id}
-                className="cursor-pointer hover:bg-accent/50 transition-colors"
+                className="cursor-pointer hover:bg-default/50 transition-colors"
                 onClick={() => onSelectBatch(batch)}
               >
                 <TableCell className="font-medium">
@@ -81,7 +81,7 @@ export default function NotificationHistoryList({
                     {batch.title}
                     {batch.sentViaTelegram && (
                       <span
-                        className="inline-flex items-center gap-1 text-xs font-normal text-muted-foreground"
+                        className="inline-flex items-center gap-1 text-xs font-normal text-muted"
                         title="Also sent as a Telegram alert"
                       >
                         <SendHorizontal className="h-3 w-3" />
@@ -95,13 +95,13 @@ export default function NotificationHistoryList({
                     {typeMeta.label}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-center text-sm text-muted-foreground">
+                <TableCell className="text-center text-sm text-muted">
                   {batch.recipientCount}
                 </TableCell>
-                <TableCell className="text-sm text-muted-foreground">
+                <TableCell className="text-sm text-muted">
                   {batch.sentByName}
                 </TableCell>
-                <TableCell className="text-sm text-muted-foreground">
+                <TableCell className="text-sm text-muted">
                   {sentAt
                     ? formatDistanceToNow(sentAt, { addSuffix: true })
                     : '—'}

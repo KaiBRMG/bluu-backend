@@ -90,7 +90,7 @@ export function TasksHomeWidget() {
             ))}
           </div>
         ) : open.length === 0 && recurring.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted">
             Nothing outstanding.{' '}
             <Link href={TASKS_HREF} prefetch={false} className="text-foreground underline underline-offset-2">
               {actor.isAdmin ? 'Manage the team’s tasks' : 'Add a task'}
@@ -151,7 +151,7 @@ export function TasksHomeWidget() {
                 })}
               </ul>
             ) : (
-              <p className="text-sm text-muted-foreground">No open tasks.</p>
+              <p className="text-sm text-muted">No open tasks.</p>
             )}
 
             {hidden > 0 && (

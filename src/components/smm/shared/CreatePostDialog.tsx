@@ -272,7 +272,7 @@ function PostForm({
             aria-invalid={!!trimmedLink && !postLinkValid && !checkingDuplicate}
           />
           {!trimmedLink && (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted">
               Paste the link to your <span className="font-semibold">new</span> post — the link must be from an account assigned to you.
             </p>
           )}
@@ -280,7 +280,7 @@ function PostForm({
             <p className="text-xs text-destructive">Enter a valid x.com or twitter.com post link.</p>
           )}
           {accountNotFound && (resolving
-            ? <p className="text-xs text-muted-foreground">Looking up the account…</p>
+            ? <p className="text-xs text-muted">Looking up the account…</p>
             : <AccountMissMessage handle={linkHandle} resolution={resolution} />)}
           {/* The resolved account — the confirmation that the link was understood
               and which page the post is being filed under. */}
@@ -309,7 +309,7 @@ function PostForm({
             </p>
           )}
           {checkingDuplicate && (
-            <p className="text-xs text-muted-foreground">Checking the schedule for this post…</p>
+            <p className="text-xs text-muted">Checking the schedule for this post…</p>
           )}
         </div>
         <div className="space-y-1.5">

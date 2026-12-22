@@ -209,7 +209,7 @@ function ClockWidget() {
               {primaryTz ? formatClockTime(primaryTz) : '--:--'}
             </span>
             {primaryTz ? (
-              <span className="text-sm text-muted-foreground">{shortTzLabel(primaryTz)}</span>
+              <span className="text-sm text-muted">{shortTzLabel(primaryTz)}</span>
             ) : (
               <span className="text-xs text-orange-400">Time zone not configured</span>
             )}
@@ -224,7 +224,7 @@ function ClockWidget() {
               >
                 {formatClockTime(tz)}
               </span>
-              <span className="text-sm text-muted-foreground">
+              <span className="text-sm text-muted">
                 {shortTzLabel(tz)}
               </span>
             </div>
@@ -354,7 +354,7 @@ function NotificationsWidget() {
       </CardHeader>
       <CardContent className="px-4">
         {unread.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No unread notifications.</p>
+          <p className="text-sm text-muted">No unread notifications.</p>
         ) : (
           <div className="flex flex-col gap-0 overflow-y-auto" style={{ maxHeight: '240px' }}>
             {unread.map((n) => {
@@ -408,7 +408,7 @@ function NotificationsWidget() {
 function PinnedDocIcon({ icon }: { icon: ResourceDocument['icon'] }) {
   if (!icon) {
     return (
-      <span className="flex h-5 w-5 shrink-0 items-center justify-center text-xs text-muted-foreground">
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center text-xs text-muted">
         •
       </span>
     );
@@ -468,7 +468,7 @@ function PinnedResourceCard({ doc }: { doc: ResourceDocument }) {
             type="button"
             onClick={copyLink}
             aria-label="Copy link"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             <LinkIcon className="h-3.5 w-3.5" />
           </button>
@@ -505,7 +505,7 @@ function PinnedResourcesWidget() {
               <button
                 type="button"
                 aria-label="About pinned resources"
-                className="inline-flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
+                className="inline-flex h-4 w-4 items-center justify-center rounded-full text-muted transition-colors hover:text-foreground"
               >
                 <Info className="h-3.5 w-3.5" />
               </button>
@@ -531,7 +531,7 @@ function PinnedResourcesWidget() {
             ))}
           </div>
         ) : pinnedDocs.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted">
             No pinned resources yet. Pin your most used resources from the{' '}
             <Link
               href="/applications/apps-resources"
@@ -608,7 +608,7 @@ export default function Home() {
         <CardDescription>Welcome to Bluu Backend!</CardDescription>
       </CardHeader>
       <CardContent className="px-4">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted">
           {"We're still a work-in-progress. See a bug? Have a suggestion? "}
           <a
             href="https://forms.gle/wdxoEFSH7GxXo8Wg8"

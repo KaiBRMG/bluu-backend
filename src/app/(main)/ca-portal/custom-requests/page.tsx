@@ -1009,7 +1009,7 @@ function CreatorRequestsTable({ creatorID, creatorName, creators, userNames, onC
       {/* Table */}
       {displayed.length === 0 ? (
         <div className="rounded-lg p-8 text-center" style={{ background: "var(--sidebar-background)", border: "1px solid var(--border-subtle)" }}>
-          <p className="text-sm text-muted-foreground">No custom requests found.</p>
+          <p className="text-sm text-muted">No custom requests found.</p>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
@@ -1271,7 +1271,7 @@ function MyCustomsKanban({ currentUserUid, creators, userNames, isActive }: MyCu
       {/* Kanban Board */}
       {activeCreators.length === 0 ? (
         <div className="rounded-lg p-8 text-center" style={{ background: "var(--sidebar-background)", border: "1px solid var(--border-subtle)" }}>
-          <p className="text-sm text-muted-foreground">No active custom requests.</p>
+          <p className="text-sm text-muted">No active custom requests.</p>
         </div>
       ) : (
         <>

@@ -17,7 +17,7 @@ import type { SmmPageSuggestion } from '@/types/firestore';
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="space-y-0.5 min-w-0">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
       <div className="text-sm break-words">{children}</div>
     </div>
   );
@@ -88,7 +88,7 @@ export function SuggestionsSection() {
           {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
         </div>
       ) : suggestions.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No pending suggestions.</p>
+        <p className="text-sm text-muted">No pending suggestions.</p>
       ) : (
         <div className="rounded-lg border divide-y">
           {suggestions.map((s) => (

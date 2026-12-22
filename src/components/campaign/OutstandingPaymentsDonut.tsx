@@ -115,7 +115,7 @@ export function OutstandingPaymentsDonut({ entries, creators }: OutstandingPayme
           <CardDescription>Outstanding Payments</CardDescription>
           <Tooltip>
             <TooltipTrigger asChild>
-              <button type="button" className="text-muted-foreground hover:text-foreground transition-colors">
+              <button type="button" className="text-muted hover:text-foreground transition-colors">
                 <Info className="w-3.5 h-3.5" />
               </button>
             </TooltipTrigger>
@@ -147,7 +147,7 @@ export function OutstandingPaymentsDonut({ entries, creators }: OutstandingPayme
                         <div className="flex w-full flex-col gap-1">
                           <div className="flex items-center gap-2">
                             <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: fill }} />
-                            <span className="text-muted-foreground">
+                            <span className="text-muted">
                               {donutConfig[name as keyof typeof donutConfig]?.label ?? name}
                             </span>
                             <span className="ml-auto font-mono font-medium tabular-nums text-foreground">
@@ -155,7 +155,7 @@ export function OutstandingPaymentsDonut({ entries, creators }: OutstandingPayme
                             </span>
                           </div>
                           {fans.map(([fan, amt]) => (
-                            <div key={fan} className="flex items-center justify-between gap-4 pl-4 text-muted-foreground">
+                            <div key={fan} className="flex items-center justify-between gap-4 pl-4 text-muted">
                               <span className="truncate">{fan}</span>
                               <span className="font-mono tabular-nums">{formatAmountWhole(amt)}</span>
                             </div>
@@ -198,7 +198,7 @@ export function OutstandingPaymentsDonut({ entries, creators }: OutstandingPayme
             </PieChart>
           </ChartContainer>
         ) : (
-          <p className="text-sm text-muted-foreground">Nothing outstanding.</p>
+          <p className="text-sm text-muted">Nothing outstanding.</p>
         )}
       </CardContent>
     </Card>

@@ -19,7 +19,7 @@ export function DiffView({ before, after }: { before: string; after: string }) {
 
   if (!parts) {
     return (
-      <p className="p-4 text-sm text-muted-foreground">
+      <p className="p-4 text-sm text-muted">
         This prompt is too long to compare inline.
       </p>
     );

@@ -149,7 +149,7 @@ export default function NotificationRecipientsDialog({
         </DialogHeader>
 
         {batch && (
-          <p className="text-sm text-muted-foreground border rounded-md p-3 bg-muted/30 whitespace-pre-wrap break-words max-h-40 overflow-y-auto">
+          <p className="text-sm text-muted border rounded-md p-3 bg-default/30 whitespace-pre-wrap break-words max-h-40 overflow-y-auto">
             {batch.message}
           </p>
         )}
@@ -163,12 +163,12 @@ export default function NotificationRecipientsDialog({
         ) : (
           <>
             {recipients.length > 0 && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted">
                 {readCount}/{recipients.length} opened &middot; {dismissedCount} dismissed
               </p>
             )}
             {creatorRecipientCount > 0 && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted">
                 +{creatorRecipientCount} creator{creatorRecipientCount !== 1 ? 's' : ''} notified via
                 Telegram — creators have no in-app tray, so they aren&rsquo;t listed below.
               </p>
@@ -186,7 +186,7 @@ export default function NotificationRecipientsDialog({
                 <TableBody>
                   {recipients.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={3} className="text-center text-muted-foreground py-6">
+                      <TableCell colSpan={3} className="text-center text-muted py-6">
                         No recipients found.
                       </TableCell>
                     </TableRow>
@@ -198,14 +198,14 @@ export default function NotificationRecipientsDialog({
                           {r.read ? (
                             <Check className="h-4 w-4 text-green-500 mx-auto" />
                           ) : (
-                            <X className="h-4 w-4 text-muted-foreground/40 mx-auto" />
+                            <X className="h-4 w-4 text-muted/40 mx-auto" />
                           )}
                         </TableCell>
                         <TableCell className="text-center">
                           {r.dismissedByUser ? (
                             <Check className="h-4 w-4 text-green-500 mx-auto" />
                           ) : (
-                            <X className="h-4 w-4 text-muted-foreground/40 mx-auto" />
+                            <X className="h-4 w-4 text-muted/40 mx-auto" />
                           )}
                         </TableCell>
                       </TableRow>

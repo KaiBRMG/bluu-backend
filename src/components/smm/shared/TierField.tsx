@@ -52,7 +52,7 @@ export function TierField({
         </SelectContent>
       </Select>
       {!bonus ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-muted">
           Only bonus accounts can have a tier, set this in Type
         </p>
       ) : error ? (
@@ -77,7 +77,7 @@ export function ViralAccountField({
         <Switch id={id} checked={value} onCheckedChange={onChange} />
         <Label htmlFor={id}>Viral Account</Label>
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs text-muted">
         Set to true if this an account that SMMs may use to copy viral posts from for bonus
       </p>
     </div>

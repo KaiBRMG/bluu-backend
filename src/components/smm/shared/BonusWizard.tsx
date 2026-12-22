@@ -83,21 +83,21 @@ export function BonusWizard({
             </DialogHeader>
             <div className="space-y-3">
               <div className="rounded-lg border p-3 space-y-1 text-sm">
-                <p><span className="text-muted-foreground">Post link: </span>{post.postLink || '—'}</p>
+                <p><span className="text-muted">Post link: </span>{post.postLink || '—'}</p>
                 <p>
-                  <span className="text-muted-foreground">Post date: </span>
+                  <span className="text-muted">Post date: </span>
                   {post.postDate ? format(new Date(post.postDate), 'PPp') : '—'}
                 </p>
                 <p>
-                  <span className="text-muted-foreground">Uploaded from: </span>
+                  <span className="text-muted">Uploaded from: </span>
                   {post.sourceAccName || 'not recorded — no network bonus'}
                 </p>
                 {post.isViralCopy && (
                   <>
                     <p className="break-words">
-                      <span className="text-muted-foreground">Original Link: </span>{post.originalLink}
+                      <span className="text-muted">Original Link: </span>{post.originalLink}
                     </p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs text-muted">
                       Declared as a copied viral post when scheduled — this bonus is halved.
                     </p>
                   </>
@@ -138,10 +138,10 @@ export function BonusWizard({
               <DialogDescription>Your submission is awaiting admin approval.</DialogDescription>
             </DialogHeader>
             <div className="rounded-lg border p-4 text-center space-y-1">
-              <p className="text-sm text-muted-foreground">{result.status}</p>
+              <p className="text-sm text-muted">{result.status}</p>
               <p className="text-2xl font-semibold tabular-nums">{formatMoney(result.bonusAmount)}</p>
               {result.suggestionShareCreated && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-muted">
                   A $2 share was sent to the SMM who suggested this creator page.
                 </p>
               )}

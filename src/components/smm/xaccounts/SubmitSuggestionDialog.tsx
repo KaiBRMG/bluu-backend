@@ -77,7 +77,7 @@ export function SubmitSuggestionDialog({
             <p className="text-xs text-destructive">Enter a valid X/Twitter account link.</p>
           )}
           {handle && !alreadyViral && (
-            <p className="text-xs text-muted-foreground">Account: @{handle}</p>
+            <p className="text-xs text-muted">Account: @{handle}</p>
           )}
           {alreadyViral && (
             <p className="text-xs text-destructive">This account is already a Viral Account.</p>

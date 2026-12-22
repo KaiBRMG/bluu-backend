@@ -95,7 +95,7 @@ export function AccountDatabaseTab({
     <div className="space-y-4">
       <div className="flex items-center gap-3">
         <div className="relative flex-1 max-w-sm">
-          <SearchIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+          <SearchIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted" />
           <Input
             placeholder="Search account names, profile links, SMMs..."
             value={search}
@@ -141,7 +141,7 @@ export function AccountDatabaseTab({
           </Badge>
         </div>
         <div className="ml-auto flex items-center gap-2">
-          {dirty && <span className="text-xs text-muted-foreground">Unsaved changes</span>}
+          {dirty && <span className="text-xs text-muted">Unsaved changes</span>}
           <Button variant="outline" onClick={() => handleSave().catch(() => {})} disabled={!dirty || saving}>
             {saving ? 'Saving…' : 'Save'}
           </Button>

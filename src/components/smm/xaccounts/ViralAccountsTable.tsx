@@ -55,7 +55,7 @@ export function ViralAccountsTable({
   }
 
   if (accounts.length === 0) {
-    return <p className="py-12 text-center text-sm text-muted-foreground">No viral accounts yet.</p>;
+    return <p className="py-12 text-center text-sm text-muted">No viral accounts yet.</p>;
   }
 
   return (
@@ -77,7 +77,7 @@ export function ViralAccountsTable({
             return [
               <GroupHeaderRow key={`n-${network}`} open={open} onToggle={() => toggle(network)} colSpan={COLS}>
                 <NetworkBadge network={network} />
-                <span className="text-xs text-muted-foreground tabular-nums">
+                <span className="text-xs text-muted tabular-nums">
                   {group.length} account{group.length === 1 ? '' : 's'}
                 </span>
               </GroupHeaderRow>,
@@ -87,17 +87,17 @@ export function ViralAccountsTable({
                   <TableCell>
                     {account.accountLink
                       ? <LinkWithCopy url={account.accountLink} className="max-w-56" />
-                      : <span className="text-muted-foreground">—</span>}
+                      : <span className="text-muted">—</span>}
                   </TableCell>
                   <TableCell>
                     {account.type.length > 0
                       ? <TypeBadges type={account.type} />
-                      : <span className="text-muted-foreground">—</span>}
+                      : <span className="text-muted">—</span>}
                   </TableCell>
                   <TableCell>
                     {account.suggestedBy
                       ? <UserAvatarLabel name={account.suggestedByName ?? ''} photoURL={account.suggestedByPhotoURL ?? null} size="md" />
-                      : <span className="text-muted-foreground">—</span>}
+                      : <span className="text-muted">—</span>}
                   </TableCell>
                 </TableRow>
               )) : []),

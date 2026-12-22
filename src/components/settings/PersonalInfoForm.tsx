@@ -369,7 +369,7 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
                 htmlFor="photo-upload"
                 className={`text-sm transition-colors cursor-pointer w-fit ${
                   isUploadingPhoto || isRemovingPhoto
-                    ? 'text-muted-foreground pointer-events-none'
+                    ? 'text-muted pointer-events-none'
                     : 'text-blue-500 hover:text-blue-600'
                 }`}
               >
@@ -452,7 +452,7 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
                         >
                           <span>{getFlagEmoji(country.code)}</span>
                           <span>{country.name}</span>
-                          <span className="ml-auto text-xs text-muted-foreground">{country.dialCode}</span>
+                          <span className="ml-auto text-xs text-muted">{country.dialCode}</span>
                         </CommandItem>
                       ))}
                     </CommandGroup>

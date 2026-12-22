@@ -24,7 +24,7 @@ const NETWORK_STYLES: Record<SmmNetwork, string> = {
   'Inhouse': 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/30',
   'X Managed': 'bg-violet-500/10 text-violet-700 dark:text-violet-400 border-violet-500/30',
   'Twink': 'bg-pink-500/10 text-pink-700 dark:text-pink-400 border-pink-500/30',
-  'Other': 'bg-muted text-muted-foreground',
+  'Other': 'bg-default text-muted',
 };
 
 export function NetworkBadge({ network }: { network: SmmNetwork }) {
@@ -63,7 +63,7 @@ export function AccountStatusBadge({ status }: { status: SmmAccountStatus }) {
   return (
     <Badge variant="outline" className={cn('gap-1.5 font-medium', status === 'active'
       ? 'bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/30'
-      : 'bg-muted text-muted-foreground')}
+      : 'bg-default text-muted')}
     >
       <span className={cn('size-1.5 rounded-full', status === 'active' ? 'bg-green-500' : 'bg-muted-foreground/50')} />
       {status === 'active' ? 'Active' : 'Inactive'}

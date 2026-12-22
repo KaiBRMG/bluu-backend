@@ -59,7 +59,7 @@ function NotificationRow({ entry }: { entry: AutomatedNotification }) {
 
   return (
     <AccordionItem value={entry.id} className="border-white/[0.07] last:border-b-0">
-      <AccordionTrigger className="items-center rounded-none px-3 py-3 transition-colors hover:bg-accent/50 hover:no-underline">
+      <AccordionTrigger className="items-center rounded-none px-3 py-3 transition-colors hover:bg-default/50 hover:no-underline">
         <div className="flex min-w-0 flex-1 items-center gap-3 text-left">
           <span className="min-w-0 flex-1 truncate text-sm font-medium">
             {entry.content.title}
@@ -69,7 +69,7 @@ function NotificationRow({ entry }: { entry: AutomatedNotification }) {
           </span>
           {entry.telegramEnabled && (
             <span
-              className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground"
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted"
               title="Also sent as a Telegram alert"
             >
               <SendHorizontal className="h-3 w-3" />
@@ -114,14 +114,14 @@ function NotificationRow({ entry }: { entry: AutomatedNotification }) {
 function CreatorNotificationRow({ entry }: { entry: AutomatedCreatorNotification }) {
   return (
     <AccordionItem value={entry.id} className="border-white/[0.07] last:border-b-0">
-      <AccordionTrigger className="items-center rounded-none px-3 py-3 transition-colors hover:bg-accent/50 hover:no-underline">
+      <AccordionTrigger className="items-center rounded-none px-3 py-3 transition-colors hover:bg-default/50 hover:no-underline">
         <div className="flex min-w-0 flex-1 items-center gap-3 text-left">
           <span className="min-w-0 flex-1 truncate text-sm font-medium">{entry.event}</span>
           <span className="hidden min-w-0 shrink truncate text-xs text-zinc-400 sm:block">
             {entry.recipients}
           </span>
           <span
-            className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground"
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted"
             title="Sent as a Telegram message — creators have no in-app tray"
           >
             <SendHorizontal className="h-3 w-3" />
@@ -154,7 +154,7 @@ function CreatorNotificationRow({ entry }: { entry: AutomatedCreatorNotification
 export default function AutomatedNotificationsList() {
   return (
     <div className="mt-6 space-y-6">
-      <p className="max-w-[70ch] text-sm text-muted-foreground">
+      <p className="max-w-[70ch] text-sm text-muted">
         Sent by the system when an event occurs — nobody triggers these by hand, and they
         cannot be edited or unsent. Values shown as{' '}
         <code className="rounded bg-white/[0.08] px-1 py-0.5 font-mono text-xs text-zinc-300">
@@ -196,7 +196,7 @@ export default function AutomatedNotificationsList() {
               {AUTOMATED_CREATOR_NOTIFICATIONS.length}
             </Badge>
           </div>
-          <p className="mb-2 max-w-[70ch] text-xs text-muted-foreground">
+          <p className="mb-2 max-w-[70ch] text-xs text-muted">
             Sent to creators, not staff — Telegram only, since the creator portal has no
             in-app notification tray.
           </p>

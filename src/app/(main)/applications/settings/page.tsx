@@ -47,7 +47,7 @@ export default function Settings() {
         <h1 className="text-2xl font-bold tracking-tight mb-2">
           Settings
         </h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted">
           Update your user settings.
         </p>
 

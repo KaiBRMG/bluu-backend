@@ -29,7 +29,7 @@ export function CopyLinkButton({ url, className }: { url: string; className?: st
         <Button
           variant="ghost"
           size="icon"
-          className={cn('size-6 shrink-0 text-muted-foreground hover:text-foreground', className)}
+          className={cn('size-6 shrink-0 text-muted hover:text-foreground', className)}
           onClick={copy}
           aria-label="Copy link"
         >

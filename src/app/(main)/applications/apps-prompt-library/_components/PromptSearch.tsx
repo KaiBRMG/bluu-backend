@@ -177,7 +177,7 @@ export function PromptSearch({ scope, onOpen }: { scope?: LlmType; onOpen: (id: 
       )}
 
       {searching && ordered.length === 0 && (
-        <p className="py-6 text-sm text-muted-foreground">
+        <p className="py-6 text-sm text-muted">
           No prompt matches every word. Try fewer words.
         </p>
       )}

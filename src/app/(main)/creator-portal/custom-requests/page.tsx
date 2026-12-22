@@ -983,7 +983,7 @@ function OverviewTab({ creators, userNames, isActive }: OverviewProps) {
                             <div className="flex w-full flex-col gap-1">
                               <div className="flex items-center gap-2">
                                 <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: fill }} />
-                                <span className="text-muted-foreground">
+                                <span className="text-muted">
                                   {donutConfig[name as keyof typeof donutConfig]?.label ?? name}
                                 </span>
                                 <span className="ml-auto font-mono font-medium tabular-nums text-foreground">
@@ -991,7 +991,7 @@ function OverviewTab({ creators, userNames, isActive }: OverviewProps) {
                                 </span>
                               </div>
                               {chatters.map(([uid, amt]) => (
-                                <div key={uid} className="flex items-center justify-between gap-4 pl-4 text-muted-foreground">
+                                <div key={uid} className="flex items-center justify-between gap-4 pl-4 text-muted">
                                   <span className="truncate">{resolveUserName(uid, userNames)}</span>
                                   <span className="font-mono tabular-nums">{formatAmountWhole(amt)}</span>
                                 </div>

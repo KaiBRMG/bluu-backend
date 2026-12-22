@@ -118,7 +118,7 @@ export default function SmmDashboardPage() {
           <section className="lg:col-span-3 space-y-3">
             <div className="space-y-0.5">
               <h2 className="text-lg font-semibold">📅 Upload Schedule</h2>
-              <p className="text-sm text-muted-foreground">Click on a day to schedule a post</p>
+              <p className="text-sm text-muted">Click on a day to schedule a post</p>
             </div>
             <WeekCalendar
               posts={weekPosts}

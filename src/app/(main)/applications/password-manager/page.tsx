@@ -19,7 +19,7 @@ export default function PasswordManagerPage() {
               border: '1px solid var(--border-subtle)'
             }}
           >
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-muted">
               .
             </p>
           </div>

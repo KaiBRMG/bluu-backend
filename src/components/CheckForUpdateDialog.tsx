@@ -325,7 +325,7 @@ export default function CheckForUpdateDialog({
 
         {/* In-app, update found, waiting on the shell's own check. */}
         {outcome === 'available' && inApp && phase === 'waiting' && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted">
             {pollExhausted
               ? 'The updater hasn’t been able to reach GitHub yet. Try again in a moment — your work is unaffected in the meantime.'
               : 'Preparing the download…'}
@@ -343,7 +343,7 @@ export default function CheckForUpdateDialog({
         {outcome === 'available' && inApp && phase === 'downloading' && (
           <div className="space-y-2">
             <Progress value={percent} />
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted">
               {total
                 ? `${formatMB(transferred)} of ${formatMB(total)} · ${Math.round(percent)}%`
                 : 'Starting download…'}
@@ -352,7 +352,7 @@ export default function CheckForUpdateDialog({
         )}
 
         {outcome === 'available' && phase === 'installing' && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted">
             Saving your session and restarting into the new version…
           </p>
         )}
@@ -366,7 +366,7 @@ export default function CheckForUpdateDialog({
         {/* Windows shell older than 1.0.0, update found. It has no updater — a
             hand reinstall is the only path, and the last one it will need. */}
         {outcome === 'available' && !inApp && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted">
             Download the installer and run it. You can keep working until you do —
             quit the app before installing.
           </p>

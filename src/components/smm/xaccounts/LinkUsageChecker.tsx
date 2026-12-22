@@ -69,7 +69,7 @@ export function LinkUsageChecker() {
         >
           <div className="relative min-w-0 flex-1">
             <SearchIcon
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
               aria-hidden
             />
             <Input
@@ -94,7 +94,7 @@ export function LinkUsageChecker() {
                 <verdict.Icon className="size-4 shrink-0" aria-hidden />
                 {verdict.title}
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted">
                 {!verdict.accountFound
                   ? `${eligibility.handle ? `@${eligibility.handle}` : 'That link'} isn’t in the account database, so nothing can be recorded as copied from it. Ask an admin to add the page if it should be there.`
                   : !verdict.isViralAccount

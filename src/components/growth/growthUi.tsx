@@ -40,7 +40,7 @@ import { useGrowthCategories } from './categoryContext';
  * Segmented-control item styling, shared by the chart-mode and date-range groups.
  *
  * shadcn's `outline` toggle variant paints **both** hover and the on-state with
- * `bg-accent`, so the selected option is indistinguishable from the hovered one
+ * `bg-default`, so the selected option is indistinguishable from the hovered one
  * and measures ~1.5:1 against the card — under the 3:1 floor WCAG 1.4.11 sets for
  * a state indicator. Selection is therefore the filled Action Blue Deep the
  * page's own filter chips already use: `#2563eb`, never `#3b82f6` (white on the

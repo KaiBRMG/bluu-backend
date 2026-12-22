@@ -774,7 +774,7 @@ export default function RafflePage() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2 px-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2 px-0.5 text-xs font-medium uppercase tracking-wider text-muted">
             <span>Name</span>
             <span className="w-20 text-center">Tickets</span>
             <span className="w-9" />
@@ -783,7 +783,7 @@ export default function RafflePage() {
           <ScrollArea className="max-h-[45vh]">
             <div className="space-y-2 pr-3">
               {participants.length === 0 && (
-                <p className="py-6 text-center text-sm text-muted-foreground">
+                <p className="py-6 text-center text-sm text-muted">
                   No participants yet. Add your first below.
                 </p>
               )}
@@ -804,7 +804,7 @@ export default function RafflePage() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="text-muted-foreground hover:text-destructive"
+                    className="text-muted hover:text-destructive"
                     onClick={() => removeParticipant(p.id)}
                   >
                     <Trash2 className="size-4" />
@@ -842,7 +842,7 @@ export default function RafflePage() {
           <ScrollArea className="max-h-[45vh]">
             <div className="space-y-2 pr-3">
               {prizes.length === 0 && (
-                <p className="py-6 text-center text-sm text-muted-foreground">
+                <p className="py-6 text-center text-sm text-muted">
                   No prizes yet. Add your first below.
                 </p>
               )}
@@ -861,7 +861,7 @@ export default function RafflePage() {
                       type="button"
                       onClick={() => movePrize(i, -1)}
                       disabled={i === 0}
-                      className="text-muted-foreground transition-colors hover:text-foreground disabled:opacity-30"
+                      className="text-muted transition-colors hover:text-foreground disabled:opacity-30"
                     >
                       <ChevronUp className="size-3.5" />
                     </button>
@@ -869,7 +869,7 @@ export default function RafflePage() {
                       type="button"
                       onClick={() => movePrize(i, 1)}
                       disabled={i === prizes.length - 1}
-                      className="text-muted-foreground transition-colors hover:text-foreground disabled:opacity-30"
+                      className="text-muted transition-colors hover:text-foreground disabled:opacity-30"
                     >
                       <ChevronDown className="size-3.5" />
                     </button>
@@ -877,7 +877,7 @@ export default function RafflePage() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="text-muted-foreground hover:text-destructive"
+                    className="text-muted hover:text-destructive"
                     onClick={() => removePrize(i)}
                   >
                     <Trash2 className="size-4" />

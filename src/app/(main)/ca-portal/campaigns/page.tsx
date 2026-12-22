@@ -526,7 +526,7 @@ function OverviewPanel({ creators, userNames, isActive, uid }: OverviewPanelProp
       {/* Pending Payments list */}
       {pendingPayments.length === 0 ? (
         <div className="rounded-lg p-8 text-center" style={{ background: "var(--sidebar-background)", border: "1px solid var(--border-subtle)" }}>
-          <p className="text-sm text-muted-foreground">No pending payments.</p>
+          <p className="text-sm text-muted">No pending payments.</p>
         </div>
       ) : (
         <div className="rounded-xl border overflow-hidden" style={{ borderColor: "var(--border-subtle)" }}>
@@ -710,7 +710,7 @@ function CreatorCampaignsTable({ creatorID, creatorName, creators, userNames, is
       {/* Table */}
       {displayed.length === 0 ? (
         <div className="rounded-lg p-8 text-center" style={{ background: "var(--sidebar-background)", border: "1px solid var(--border-subtle)" }}>
-          <p className="text-sm text-muted-foreground">No entries found.</p>
+          <p className="text-sm text-muted">No entries found.</p>
         </div>
       ) : (
         <div className="flex flex-col gap-3">

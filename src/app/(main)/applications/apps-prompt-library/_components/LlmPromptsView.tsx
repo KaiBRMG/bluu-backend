@@ -112,7 +112,7 @@ export function LlmPromptsView({
             ))}
           </div>
         ) : visible.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted">
             No {llm?.name ?? slug} prompts yet. Create the first one.
           </p>
         ) : (

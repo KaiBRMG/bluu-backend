@@ -20,7 +20,7 @@ function capCaption(caption: string): string {
 /** Default card body: the (character-capped) caption. */
 function CaptionBody({ post }: { post: SmmPost }) {
   if (!post.caption) return null;
-  return <p className="text-[11px] text-muted-foreground line-clamp-2 break-words">{capCaption(post.caption)}</p>;
+  return <p className="text-[11px] text-muted line-clamp-2 break-words">{capCaption(post.caption)}</p>;
 }
 
 /**
@@ -40,7 +40,7 @@ function PostCard({
   return (
     <button
       onClick={onClick}
-      className="w-full text-left rounded-md border border-border/60 bg-card px-2 py-1.5 shadow-xs transition-colors hover:border-primary/50 hover:bg-accent"
+      className="w-full text-left rounded-md border border-border/60 bg-card px-2 py-1.5 shadow-xs transition-colors hover:border-primary/50 hover:bg-default"
     >
       <div className="flex items-center gap-1">
         {post.bonusSubmission && (
@@ -48,7 +48,7 @@ function PostCard({
         )}
         <p className="min-w-0 flex-1 text-xs font-semibold truncate">{post.accountName}</p>
         {post.postDate && (
-          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+          <span className="shrink-0 text-[11px] tabular-nums text-muted">
             {format(new Date(post.postDate), 'HH:mm')}
           </span>
         )}
@@ -112,7 +112,7 @@ export function WeekCalendar({
         <Button variant="outline" size="icon" onClick={() => onWeekChange(addWeeks(weekStart, 1))} aria-label="Next week">
           <ChevronRightIcon className="size-4" />
         </Button>
-        <span className="ml-2 text-sm font-medium text-muted-foreground">{rangeLabel}</span>
+        <span className="ml-2 text-sm font-medium text-muted">{rangeLabel}</span>
         {onShowAll && (
           <Button variant="outline" size="sm" className="ml-auto" onClick={onShowAll}>
             <ListIcon className="size-4" />
@@ -134,7 +134,7 @@ export function WeekCalendar({
                 'flex items-center justify-between px-2 py-1.5 text-xs font-medium border-b',
                 isToday(day) && 'bg-primary/5',
               )}>
-                <span className="text-muted-foreground">{format(day, 'EEE')}</span>
+                <span className="text-muted">{format(day, 'EEE')}</span>
                 <span className={cn(
                   'flex size-6 items-center justify-center rounded-full',
                   isToday(day) && 'bg-primary text-primary-foreground',
@@ -157,7 +157,7 @@ export function WeekCalendar({
                 aria-label={onDayClick ? `Add post on ${format(day, 'PPP')}` : undefined}
               >
                 {loading ? (
-                  <div className="h-10 rounded-md bg-muted animate-pulse" />
+                  <div className="h-10 rounded-md bg-default animate-pulse" />
                 ) : (
                   dayPosts.map((post) => (
                     <div key={`${post.accountId}-${post.id}`} onClick={(e) => e.stopPropagation()}>

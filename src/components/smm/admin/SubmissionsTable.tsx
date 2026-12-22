@@ -36,7 +36,7 @@ export function SubmissionsTable({
   });
 
   if (submissions.length === 0) {
-    return <div className="py-12 text-center text-sm text-muted-foreground">No submissions this round.</div>;
+    return <div className="py-12 text-center text-sm text-muted">No submissions this round.</div>;
   }
 
   const byUser = new Map<string, SmmSubmission[]>();
@@ -65,7 +65,7 @@ export function SubmissionsTable({
             return [
               <GroupHeaderRow key={`u-${uid}`} open={open} onToggle={() => toggle(uid)} colSpan={COLS}>
                 <UserAvatarLabel name={subs[0].submittedByName ?? ''} photoURL={subs[0].submittedByPhotoURL ?? null} size="md" />
-                <span className="text-xs text-muted-foreground">
+                <span className="text-xs text-muted">
                   {subs.length} submission{subs.length === 1 ? '' : 's'}
                 </span>
               </GroupHeaderRow>,
@@ -82,20 +82,20 @@ export function SubmissionsTable({
                 <TableCell className="text-right">
                   <Popover>
                     <PopoverTrigger asChild>
-                      <button className="p-1 rounded hover:bg-muted transition-colors" aria-label="Actions">
-                        <EllipsisIcon className="size-4 text-muted-foreground" />
+                      <button className="p-1 rounded hover:bg-default transition-colors" aria-label="Actions">
+                        <EllipsisIcon className="size-4 text-muted" />
                       </button>
                     </PopoverTrigger>
                     <PopoverContent align="end" className="w-32 p-1">
                       <div className="flex flex-col gap-0.5">
                         <button
-                          className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-muted transition-colors"
+                          className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-default transition-colors"
                           onClick={() => onView(s)}
                         >
                           View
                         </button>
                         <button
-                          className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-muted transition-colors text-red-600"
+                          className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-default transition-colors text-red-600"
                           onClick={() => setPendingDelete(s)}
                         >
                           Delete

@@ -46,7 +46,7 @@ export function Combobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className={cn('justify-between font-normal', !selected && 'text-muted-foreground', className)}
+          className={cn('justify-between font-normal', !selected && 'text-muted', className)}
         >
           <span className="truncate">{selected ? selected.label : placeholder}</span>
           <ChevronsUpDownIcon className="size-4 shrink-0 opacity-50" />

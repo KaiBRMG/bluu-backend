@@ -179,7 +179,7 @@ export function ResourceFormDialog({
               className="w-full"
             />
             {groupsRequired && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted">
                 You can share with the groups you manage.
               </p>
             )}

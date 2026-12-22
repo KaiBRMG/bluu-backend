@@ -655,7 +655,7 @@ export default function ProfilePage() {
                           >
                             <span>{getFlagEmoji(country.code)}</span>
                             <span>{country.name}</span>
-                            <span className="ml-auto text-xs text-muted-foreground">
+                            <span className="ml-auto text-xs text-muted">
                               {country.dialCode}
                             </span>
                           </CommandItem>

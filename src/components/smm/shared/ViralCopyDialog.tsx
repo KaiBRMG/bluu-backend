@@ -121,7 +121,7 @@ export function ViralCopyDialog({
                 onChange={(e) => setOriginalLink(e.target.value)}
                 placeholder="https://x.com/user/status/1950957999700258876"
               />
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted">
                 This is the original viral post on{' '}
                 <span className="font-semibold">another</span> account — not your own upload,
                 which you’ll add on the next step.

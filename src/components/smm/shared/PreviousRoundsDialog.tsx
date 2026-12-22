@@ -72,7 +72,7 @@ export function PreviousRoundsDialog({
             {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
           </div>
         ) : rounds.length === 0 ? (
-          <div className="py-12 text-center text-sm text-muted-foreground">No previous rounds.</div>
+          <div className="py-12 text-center text-sm text-muted">No previous rounds.</div>
         ) : (
           <div className="space-y-6">
             {rounds.map((r) => (
@@ -97,13 +97,13 @@ function RoundBlock({ data, scope }: { data: PreviousRound; scope: 'me' | 'all' 
         type="button"
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          'flex w-full items-center gap-2 bg-muted/30 px-3 py-2 text-left transition-colors hover:bg-muted/50',
+          'flex w-full items-center gap-2 bg-default/30 px-3 py-2 text-left transition-colors hover:bg-default/50',
           open && 'border-b',
         )}
         aria-expanded={open}
       >
         <ChevronRightIcon
-          className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
+          className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-90')}
         />
         <span className="text-sm font-semibold">
           {formatRoundDate(round.roundDateStart)} – {formatRoundDate(round.roundDateEnd)}
@@ -139,7 +139,7 @@ function MeScopeTable({ submissions, total }: { submissions: PreviousRound['subm
             <TableCell><ApprovalBadge value={s.adminApproval} /></TableCell>
           </TableRow>
         ))}
-        <TableRow className="bg-muted/30 font-semibold">
+        <TableRow className="bg-default/30 font-semibold">
           <TableCell colSpan={2}>Payout</TableCell>
           <TableCell colSpan={3}>{formatMoney(total)}</TableCell>
         </TableRow>
@@ -200,7 +200,7 @@ function AllScopeTable({
                 </TableRow>
               )),
               <TableRow key={`t-${uid}`} className="font-medium">
-                <TableCell colSpan={2} className="text-right text-muted-foreground">Payout</TableCell>
+                <TableCell colSpan={2} className="text-right text-muted">Payout</TableCell>
                 <TableCell colSpan={3}>{formatMoney(totalFor(uid))}</TableCell>
               </TableRow>,
             ] : []),

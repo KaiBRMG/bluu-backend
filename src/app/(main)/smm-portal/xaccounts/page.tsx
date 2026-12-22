@@ -24,7 +24,7 @@ export default function SmmViralAccountsPage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Viral Accounts</h1>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-muted">
               Accounts you may copy viral posts from. Copied posts earn half the bonus.
             </p>
           </div>

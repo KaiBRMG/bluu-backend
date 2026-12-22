@@ -62,7 +62,7 @@ export function DateTimePicker({
       <PopoverTrigger asChild>
         <Button
           variant="outline"
-          className={cn('justify-start text-left font-normal', !value && 'text-muted-foreground', className)}
+          className={cn('justify-start text-left font-normal', !value && 'text-muted', className)}
         >
           <CalendarIcon className="size-4" />
           {value ? format(value, 'PPp') : placeholder}
@@ -71,7 +71,7 @@ export function DateTimePicker({
       <PopoverContent className="w-auto p-0" align="start">
         <Calendar mode="single" selected={value} onSelect={pickDay} />
         <div className="flex items-center gap-2 border-t p-3">
-          <Label htmlFor="post-time" className="text-xs text-muted-foreground">Time</Label>
+          <Label htmlFor="post-time" className="text-xs text-muted">Time</Label>
           <Input
             id="post-time"
             type="time"

@@ -15,7 +15,7 @@ import { useSmmBonus, type CurrentRoundMe } from '@/hooks/useSmmBonus';
 
 /** Long sysComments collapse into a hover card. */
 function SysCommentsCell({ text }: { text: string }) {
-  if (!text) return <span className="text-muted-foreground">—</span>;
+  if (!text) return <span className="text-muted">—</span>;
   const firstLine = text.split('\n')[0];
   const hasMore = text.includes('\n');
   if (!hasMore && firstLine.length <= 24) return <span className="text-sm">{firstLine}</span>;
@@ -66,7 +66,7 @@ export function BonusSection() {
             <Skeleton className="h-4 w-48 mt-1" />
           ) : data?.round ? (
             <>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-sm text-muted">
                 Current Round: {formatRoundDate(data.round.roundDateStart)} – {formatRoundDate(data.round.roundDateEnd)}
               </p>
               <p className="text-sm mt-0.5">
@@ -75,7 +75,7 @@ export function BonusSection() {
               </p>
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">No active bonus round.</p>
+            <p className="text-sm text-muted">No active bonus round.</p>
           )}
         </div>
         <Button variant="outline" size="sm" onClick={() => setPrevOpen(true)}>Show Previous Rounds</Button>
@@ -109,7 +109,7 @@ export function BonusSection() {
           </TableBody>
         </Table>
       ) : (
-        <p className="text-sm text-muted-foreground py-4 text-center">No submissions this round yet.</p>
+        <p className="text-sm text-muted py-4 text-center">No submissions this round yet.</p>
       )}
 
       <PreviousRoundsDialog open={prevOpen} onOpenChange={setPrevOpen} scope="me" />

@@ -120,7 +120,7 @@ export function AddAccountDialog({
               <Input value={accountName} onChange={(e) => handleNameChange(e.target.value)} />
             </div>
           </div>
-          <p className="-mt-1.5 text-xs text-muted-foreground">
+          <p className="-mt-1.5 text-xs text-muted">
             The name is taken from the link — change it if it’s wrong.
           </p>
           <div className="space-y-1.5">

@@ -29,7 +29,7 @@ import type { SmmPostPayload } from '@/hooks/useSmmPosts';
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[110px_1fr] items-baseline gap-2 text-sm">
-      <span className="text-muted-foreground">{label}</span>
+      <span className="text-muted">{label}</span>
       <span className="min-w-0">{children}</span>
     </div>
   );
@@ -208,7 +208,7 @@ export function PostDialog({
                   </p>
                 )}
                 {checkingDuplicate && (
-                  <p className="text-xs text-muted-foreground">Checking the schedule for this post…</p>
+                  <p className="text-xs text-muted">Checking the schedule for this post…</p>
                 )}
               </div>
             </div>
@@ -226,7 +226,7 @@ export function PostDialog({
                   <span className="block font-medium">{post.accountName}</span>
                   {post.postLink
                     ? <LinkWithCopy url={post.postLink} />
-                    : <span className="block text-xs text-muted-foreground">No post link recorded.</span>}
+                    : <span className="block text-xs text-muted">No post link recorded.</span>}
                 </span>
               </Field>
               <Field label="Copied from">
@@ -234,10 +234,10 @@ export function PostDialog({
                   <span className="space-y-0.5 block">
                     <span className="block font-medium">{post.sourceAccName}</span>
                     {post.originalLink && <LinkWithCopy url={post.originalLink} />}
-                    <span className="block text-xs text-muted-foreground">Bonus is halved for copied posts.</span>
+                    <span className="block text-xs text-muted">Bonus is halved for copied posts.</span>
                   </span>
                 ) : (
-                  <span className="text-muted-foreground">Not a copy — no network bonus</span>
+                  <span className="text-muted">Not a copy — no network bonus</span>
                 )}
               </Field>
               <Field label="Posted by">
@@ -262,20 +262,20 @@ export function PostDialog({
                 <PopoverContent align="end" className="w-52 p-1">
                   <div className="flex flex-col gap-0.5">
                     <button
-                      className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-muted transition-colors"
+                      className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-default transition-colors"
                       onClick={() => setEditing(true)}
                     >
                       Edit
                     </button>
                     <button
-                      className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-muted transition-colors text-red-600"
+                      className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-default transition-colors text-red-600"
                       onClick={() => setConfirmDelete(true)}
                     >
                       Delete
                     </button>
                     {onSubmitBonus && (
                       <button
-                        className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-muted transition-colors"
+                        className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-default transition-colors"
                         onClick={() => {
                           onOpenChange(false);
                           onSubmitBonus(post);

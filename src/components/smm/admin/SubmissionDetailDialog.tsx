@@ -18,7 +18,7 @@ import type { SmmSubmission, SmmSubmissionStatus } from '@/types/firestore';
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="space-y-0.5 min-w-0">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
       <div className="text-sm break-words">{children}</div>
     </div>
   );
@@ -87,7 +87,7 @@ export function SubmissionDetailDialog({
           <DialogTitle className="flex items-center gap-2">
             {submission.accountName}
             <ApprovalBadge value={submission.adminApproval} />
-            {submission.isResidual && <span className="text-xs text-muted-foreground">(auto-shared)</span>}
+            {submission.isResidual && <span className="text-xs text-muted">(auto-shared)</span>}
           </DialogTitle>
         </DialogHeader>
 
@@ -99,7 +99,7 @@ export function SubmissionDetailDialog({
           <Field label="Post date">{submission.postDate ? format(new Date(submission.postDate), 'PPp') : '—'}</Field>
           <Field label="Submission date">{submission.submissionDate ? format(new Date(submission.submissionDate), 'PPp') : '—'}</Field>
           <Field label="Uploaded from">
-            {submission.sourceAccName || <span className="text-muted-foreground">Not recorded</span>}
+            {submission.sourceAccName || <span className="text-muted">Not recorded</span>}
           </Field>
           {/* The network is the SOURCE creator's — it is what pays the network bonus. */}
           <Field label="Source network">{submission.network}</Field>

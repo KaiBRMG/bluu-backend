@@ -102,7 +102,7 @@ export function BonusManagementTab() {
             <Select value={round?.id ?? ''} onValueChange={setRoundId}>
               <SelectTrigger
                 size="sm"
-                className="mt-1 border-transparent px-2 text-muted-foreground shadow-none hover:border-input"
+                className="mt-1 border-transparent px-2 text-muted shadow-none hover:border-input"
                 aria-label="Select bonus round"
               >
                 <SelectValue />
@@ -117,7 +117,7 @@ export function BonusManagementTab() {
               </SelectContent>
             </Select>
           ) : (
-            <p className="text-sm text-muted-foreground">No active round yet.</p>
+            <p className="text-sm text-muted">No active round yet.</p>
           )}
         </div>
         <div className="flex gap-2">

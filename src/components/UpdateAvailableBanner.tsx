@@ -512,7 +512,7 @@ export default function UpdateAvailableBanner() {
           {phase === 'downloading' && (
             <div className="space-y-2">
               <Progress value={percent} />
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted">
                 {total > 0
                   ? `${formatMB(transferred)} of ${formatMB(total)} (${Math.round(percent)}%)`
                   : 'Starting download…'}
@@ -573,7 +573,7 @@ export default function UpdateAvailableBanner() {
         <button
           onClick={() => setDismissed(true)}
           aria-label="Dismiss"
-          className="absolute right-4 top-4 text-muted-foreground hover:text-foreground"
+          className="absolute right-4 top-4 text-muted hover:text-foreground"
         >
           <X className="size-4" />
         </button>
@@ -581,7 +581,7 @@ export default function UpdateAvailableBanner() {
       <CardContent>
         {needsRestart ? (
           <div className="space-y-3">
-            <p className="flex items-start gap-2 text-xs text-muted-foreground">
+            <p className="flex items-start gap-2 text-xs text-muted">
               <RefreshCw className="mt-0.5 size-4 shrink-0" />
               {restartLine}
             </p>

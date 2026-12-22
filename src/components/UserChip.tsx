@@ -12,7 +12,7 @@ import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
  * - empty name renders <DeletedUser /> (user doc no longer exists)
  */
 export function UserChip({ name, photoURL }: { name: string; photoURL: string | null }) {
-  if (name === 'No One') return <span className="text-muted-foreground text-sm">No One</span>;
+  if (name === 'No One') return <span className="text-muted text-sm">No One</span>;
   if (!name) return <span className="text-sm"><DeletedUser /></span>;
   return (
     <Button variant="outline" className="rounded-full p-0! pe-3! h-8 gap-0 text-sm font-normal">

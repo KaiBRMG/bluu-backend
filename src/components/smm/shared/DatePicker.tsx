@@ -32,7 +32,7 @@ export function DatePicker({
       <PopoverTrigger asChild>
         <Button
           variant="outline"
-          className={cn('justify-start text-left font-normal', !value && 'text-muted-foreground', className)}
+          className={cn('justify-start text-left font-normal', !value && 'text-muted', className)}
         >
           <CalendarIcon className="size-4" />
           {value ? format(value, 'PPP') : placeholder}

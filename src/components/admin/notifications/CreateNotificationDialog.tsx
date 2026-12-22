@@ -245,9 +245,9 @@ export default function CreateNotificationDialog({
                                 toggleRecipient({ id: group.id, type: 'group', label: group.name })
                               }
                             >
-                              <Layers className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
+                              <Layers className="mr-2 h-3.5 w-3.5 text-muted" />
                               <span className="flex-1">{group.name}</span>
-                              <span className="text-xs text-muted-foreground mr-2">
+                              <span className="text-xs text-muted mr-2">
                                 {group.members.length} member{group.members.length !== 1 ? 's' : ''}
                               </span>
                               <Check
@@ -266,9 +266,9 @@ export default function CreateNotificationDialog({
                                 toggleRecipient({ id: ALL_CREATORS_ID, type: 'allCreators', label: 'All Creators' })
                               }
                             >
-                              <Layers className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
+                              <Layers className="mr-2 h-3.5 w-3.5 text-muted" />
                               <span className="flex-1">All Creators</span>
-                              <span className="text-xs text-muted-foreground mr-2">
+                              <span className="text-xs text-muted mr-2">
                                 {creators.length} creator{creators.length !== 1 ? 's' : ''} · Telegram only
                               </span>
                               <Check
@@ -297,9 +297,9 @@ export default function CreateNotificationDialog({
                               })
                             }
                           >
-                            <Users className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
+                            <Users className="mr-2 h-3.5 w-3.5 text-muted" />
                             <span className="flex-1">{user.displayName}</span>
-                            <span className="text-xs text-muted-foreground mr-2">
+                            <span className="text-xs text-muted mr-2">
                               {user.workEmail}
                             </span>
                             <Check
@@ -328,7 +328,7 @@ export default function CreateNotificationDialog({
                                   })
                                 }
                               >
-                                <SendHorizontal className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
+                                <SendHorizontal className="mr-2 h-3.5 w-3.5 text-muted" />
                                 <span className="flex-1">{creator.stageName}</span>
                                 <Check
                                   className={cn(
@@ -409,7 +409,7 @@ export default function CreateNotificationDialog({
                       'flex-1 py-1.5 text-xs font-medium transition-colors',
                       actionUrlMode === mode
                         ? 'bg-primary text-primary-foreground'
-                        : 'bg-transparent text-muted-foreground hover:bg-accent'
+                        : 'bg-transparent text-muted hover:bg-default'
                     )}
                   >
                     {mode === 'none' && 'None'}
@@ -428,9 +428,9 @@ export default function CreateNotificationDialog({
                     {INTERNAL_PAGES.map(page => (
                       <SelectItem key={page.pageId} value={page.href!}>
                         <span className="flex items-center gap-2">
-                          <Link className="h-3.5 w-3.5 text-muted-foreground" />
+                          <Link className="h-3.5 w-3.5 text-muted" />
                           {page.title}
-                          <span className="text-xs text-muted-foreground">{page.href}</span>
+                          <span className="text-xs text-muted">{page.href}</span>
                         </span>
                       </SelectItem>
                     ))}
@@ -441,7 +441,7 @@ export default function CreateNotificationDialog({
               {actionUrlMode === 'external' && (
                 <div className="space-y-1.5">
                   <div className="relative">
-                    <ExternalLink className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                    <ExternalLink className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted" />
                     <Input
                       className="pl-8"
                       placeholder="https://example.com"
@@ -456,7 +456,7 @@ export default function CreateNotificationDialog({
                       {' '}<span className="font-mono">example.com/page</span>.
                     </p>
                   ) : (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs text-muted">
                       Opens in the user&rsquo;s browser
                       {externalPreview && externalPreview !== externalUrl.trim() && (
                         <>
@@ -483,7 +483,7 @@ export default function CreateNotificationDialog({
                       'flex flex-col items-center gap-1.5 rounded-lg border p-3 text-sm transition-colors',
                       type === t.value
                         ? `border-transparent ring-2 ${t.ring}`
-                        : 'border-border hover:bg-accent'
+                        : 'border-border hover:bg-default'
                     )}
                   >
                     <span className={cn('h-3 w-3 rounded-full', t.color)} />
@@ -498,7 +498,7 @@ export default function CreateNotificationDialog({
               <label className="text-sm font-medium">Delivery</label>
               <label
                 htmlFor="send-telegram"
-                className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-accent"
+                className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-default"
               >
                 <Checkbox
                   id="send-telegram"
@@ -508,17 +508,17 @@ export default function CreateNotificationDialog({
                 />
                 <span className="space-y-0.5">
                   <span className="flex items-center gap-1.5 text-sm font-medium">
-                    <SendHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
+                    <SendHorizontal className="h-3.5 w-3.5 text-muted" />
                     Also send as a Telegram alert
                   </span>
-                  <span className="block text-xs text-muted-foreground">
+                  <span className="block text-xs text-muted">
                     The in-app notification is sent either way. Only reaches a recipient
                     who has linked their Telegram account.
                   </span>
                 </span>
               </label>
               {hasCreatorRecipients && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-muted">
                   Creator recipients have no in-app notification tray, so they always
                   receive this over Telegram — regardless of the checkbox above.
                 </p>

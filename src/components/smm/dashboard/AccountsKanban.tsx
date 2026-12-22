@@ -29,7 +29,7 @@ export function AccountsKanban({
 
   if (accounts.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed py-10 text-center text-sm text-muted-foreground">
+      <div className="rounded-xl border border-dashed py-10 text-center text-sm text-muted">
         No accounts assigned to you yet.
       </div>
     );
@@ -44,7 +44,7 @@ export function AccountsKanban({
           tabIndex={0}
           onClick={() => onCardClick(account)}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onCardClick(account); } }}
-          className="group cursor-pointer rounded-xl border bg-card p-3 transition-colors hover:border-primary/50 hover:bg-accent/40"
+          className="group cursor-pointer rounded-xl border bg-card p-3 transition-colors hover:border-primary/50 hover:bg-default/40"
         >
           <div className="flex items-start justify-between gap-2">
             <button
@@ -69,7 +69,7 @@ export function AccountsKanban({
           )}
 
           {account.comments && (
-            <p className="mt-2 text-xs text-muted-foreground break-words whitespace-pre-wrap">{account.comments}</p>
+            <p className="mt-2 text-xs text-muted break-words whitespace-pre-wrap">{account.comments}</p>
           )}
         </div>
       ))}

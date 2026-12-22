@@ -470,7 +470,7 @@ export default function AppSettingsForm() {
                     variant="ghost"
                     size="icon"
                     onClick={() => handleRemoveAdditional(index)}
-                    className="flex-shrink-0 size-8 text-muted-foreground hover:text-destructive"
+                    className="flex-shrink-0 size-8 text-muted hover:text-destructive"
                   >
                     <XIcon className="size-3.5" />
                   </Button>
@@ -483,7 +483,7 @@ export default function AppSettingsForm() {
                 type="button"
                 variant="outline"
                 onClick={handleAddAdditionalSlot}
-                className="justify-start gap-1.5 border-dashed text-muted-foreground"
+                className="justify-start gap-1.5 border-dashed text-muted"
               >
                 <PlusIcon className="size-3" />
                 Add timezone ({additionalTimezones.length}/2)

@@ -33,7 +33,7 @@ const UNASSIGNED = '__unassigned__';
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1 min-w-0">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
       <div className="text-sm break-words">{children}</div>
     </div>
   );
@@ -154,7 +154,7 @@ export function AccountDialog({
             {editing ? (
               <Input value={form.driveLink ?? ''} onChange={(e) => patch({ driveLink: e.target.value })} />
             ) : (
-              account.driveLink ? <LinkWithCopy url={account.driveLink} /> : <span className="text-muted-foreground">—</span>
+              account.driveLink ? <LinkWithCopy url={account.driveLink} /> : <span className="text-muted">—</span>
             )}
           </Field>
           <Field label="Type">
@@ -167,7 +167,7 @@ export function AccountDialog({
                 className="w-full"
               />
             ) : (
-              account.type.length > 0 ? <TypeBadges type={account.type} /> : <span className="text-muted-foreground">—</span>
+              account.type.length > 0 ? <TypeBadges type={account.type} /> : <span className="text-muted">—</span>
             )}
           </Field>
           <Field label="Network">
@@ -212,7 +212,7 @@ export function AccountDialog({
             ) : (
               account.assigned
                 ? <UserChip name={assignedName} photoURL={account.assignedPhotoURL ?? null} />
-                : <span className="text-muted-foreground text-sm">No One</span>
+                : <span className="text-muted text-sm">No One</span>
             )}
           </Field>
           {editing && (
@@ -252,11 +252,11 @@ export function AccountDialog({
             ) : (
               account.comments
                 ? <span className="whitespace-pre-wrap">{account.comments}</span>
-                : <span className="text-muted-foreground">—</span>
+                : <span className="text-muted">—</span>
             )}
           </Field>
           <Field label="Last updated">
-            <span className="text-muted-foreground">
+            <span className="text-muted">
               {account.lastUpdatedTime ? format(new Date(account.lastUpdatedTime), 'PPp') : '—'}
               {mode === 'edit' && account.lastUpdatedByName ? ` · by ${account.lastUpdatedByName}` : ''}
             </span>
@@ -279,7 +279,7 @@ export function AccountDialog({
             ) : account.information ? (
               <p className="text-sm whitespace-pre-wrap break-words">{account.information}</p>
             ) : (
-              <p className="text-sm text-muted-foreground py-6 text-center">No information added yet.</p>
+              <p className="text-sm text-muted py-6 text-center">No information added yet.</p>
             )}
           </TabsContent>
           <TabsContent value="content" className="mt-3">

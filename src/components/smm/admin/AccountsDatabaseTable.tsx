@@ -96,7 +96,7 @@ function AccountRow({
         <EditableTextCell
           value={account.accountLink}
           onSave={(accountLink) => onUpdate(account.id, { accountLink })}
-          className="text-muted-foreground"
+          className="text-muted"
         />
       </TableCell>
       <TableCell>
@@ -124,7 +124,7 @@ function AccountRow({
             </SelectContent>
           </Select>
         ) : (
-          <span className="pl-3 text-sm text-muted-foreground">—</span>
+          <span className="pl-3 text-sm text-muted">—</span>
         )}
       </TableCell>
       <TableCell>
@@ -137,7 +137,7 @@ function AccountRow({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={UNASSIGNED}>
-              <span className="text-muted-foreground">Unassigned</span>
+              <span className="text-muted">Unassigned</span>
             </SelectItem>
             {users.map((u) => <SelectItem key={u.uid} value={u.uid}>{u.displayName}</SelectItem>)}
           </SelectContent>
@@ -162,20 +162,20 @@ function AccountRow({
       <TableCell className="text-right">
         <Popover>
           <PopoverTrigger asChild>
-            <button className="p-1 rounded hover:bg-muted transition-colors" aria-label="Actions">
-              <EllipsisIcon className="size-4 text-muted-foreground" />
+            <button className="p-1 rounded hover:bg-default transition-colors" aria-label="Actions">
+              <EllipsisIcon className="size-4 text-muted" />
             </button>
           </PopoverTrigger>
           <PopoverContent align="end" className="w-36 p-1">
             <div className="flex flex-col gap-0.5">
               <button
-                className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-muted transition-colors"
+                className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-default transition-colors"
                 onClick={() => onEdit(account)}
               >
                 Edit
               </button>
               <button
-                className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-muted transition-colors text-red-600"
+                className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-default transition-colors text-red-600"
                 onClick={() => onDelete(account)}
               >
                 Delete
@@ -264,23 +264,23 @@ function NetworkGroup({
 
   return (
     <>
-      <TableRow className="bg-muted/30 hover:bg-muted/30">
+      <TableRow className="bg-default/30 hover:bg-default/30">
         <TableCell colSpan={COLS} className="p-0">
           <button
             type="button"
             onClick={() => setManualOpen((o) => !o)}
             disabled={searchActive}
-            className="flex w-full items-center gap-2 px-2 py-2 text-left transition-colors hover:bg-muted/50 disabled:hover:bg-transparent"
+            className="flex w-full items-center gap-2 px-2 py-2 text-left transition-colors hover:bg-default/50 disabled:hover:bg-transparent"
             aria-expanded={open}
           >
             <ChevronRightIcon
-              className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
+              className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-90')}
             />
             <NetworkBadge network={network} />
             {state.loading && !state.loaded ? (
-              <Loader2Icon className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+              <Loader2Icon className="size-3.5 shrink-0 animate-spin text-muted" />
             ) : state.loaded ? (
-              <span className="text-xs text-muted-foreground">
+              <span className="text-xs text-muted">
                 {searchActive
                   ? `${filtered.length} of ${state.accounts.length}`
                   : `${state.accounts.length} account${state.accounts.length === 1 ? '' : 's'}`}
@@ -304,7 +304,7 @@ function NetworkGroup({
           zero matches never opens (see `open` above), so it never needs this. */}
       {open && state.loaded && filtered.length === 0 && (
         <TableRow className="hover:bg-transparent">
-          <TableCell colSpan={COLS} className="py-6 text-center text-sm text-muted-foreground">
+          <TableCell colSpan={COLS} className="py-6 text-center text-sm text-muted">
             No accounts in this group.
           </TableCell>
         </TableRow>

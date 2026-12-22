@@ -59,7 +59,7 @@ export function EarningsTable({
   onUpdate: (uid: string, amount: number) => Promise<void>;
 }) {
   if (totals.length === 0) {
-    return <div className="py-8 text-center text-sm text-muted-foreground">No earnings yet.</div>;
+    return <div className="py-8 text-center text-sm text-muted">No earnings yet.</div>;
   }
 
   return (

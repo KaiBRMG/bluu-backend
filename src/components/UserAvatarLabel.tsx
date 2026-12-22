@@ -23,7 +23,7 @@ export function UserAvatarLabel({
   className?: string;
   size?: 'sm' | 'md';
 }) {
-  if (name === 'No One') return <span className="text-muted-foreground text-sm">No One</span>;
+  if (name === 'No One') return <span className="text-muted text-sm">No One</span>;
   if (!name) return <span className="text-sm"><DeletedUser /></span>;
   const avatarSize = size === 'md' ? 'size-7' : 'size-5';
   const fallbackSize = size === 'md' ? 'text-xs' : 'text-[9px]';

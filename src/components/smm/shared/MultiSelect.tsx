@@ -44,7 +44,7 @@ export function MultiSelect({
           className={cn('justify-between font-normal min-h-9 h-auto', className)}
         >
           {value.length === 0 ? (
-            <span className="text-muted-foreground">{placeholder}</span>
+            <span className="text-muted">{placeholder}</span>
           ) : (
             <span className="flex flex-wrap gap-1 min-w-0">
               {value.map((v) => (

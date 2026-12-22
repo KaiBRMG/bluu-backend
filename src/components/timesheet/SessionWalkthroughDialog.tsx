@@ -381,7 +381,7 @@ export default function SessionWalkthroughDialog({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
           {visibleRows.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
+            <p className="py-8 text-center text-sm text-muted">
               {model.hasLog
                 ? 'No state changes were recorded — only routine markers, which are hidden.'
                 : session.isManual
