@@ -1,7 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CircleAlert, Library, Plus, SearchX } from 'lucide-react';
 import { Button, Skeleton } from '@heroui/react';
 import { PageActions } from '@/components/frame/PageTitleContext';
@@ -10,6 +9,7 @@ import { useResources } from '@/hooks/useResources';
 import { usePinnedResources } from '@/hooks/usePinnedResources';
 import { useBasicUsers } from '@/hooks/useBasicUsers';
 import { getReadableGroups } from '@/lib/resourceAccess';
+import { readUrlParams, writeUrlParams } from '@/lib/urlParams';
 import { GROUP_DISPLAY_NAMES } from '@/types/firestore';
 import { ResourceFilterBar, type Facet, type StatusFilter } from './components/ResourceFilterBar';
 import { ResourceIndex } from './components/ResourceIndex';
@@ -53,14 +53,16 @@ function matches(
   return haystack.includes(f.q);
 }
 
+// One collator for every comparison — `localeCompare` with options builds a new
+// one per call. Same locale and options, so the same order.
+const byName = new Intl.Collator(undefined, { sensitivity: 'base' });
+
 /** Pinned first, then A–Z. See `ResourceIndex` for why this ordering. */
 function compareForIndex(a: ResourceDocument, b: ResourceDocument, pinnedSet: Set<string>) {
   const ap = pinnedSet.has(a.id) ? 0 : 1;
   const bp = pinnedSet.has(b.id) ? 0 : 1;
   if (ap !== bp) return ap - bp;
-  return (a.name || 'Untitled').localeCompare(b.name || 'Untitled', undefined, {
-    sensitivity: 'base',
-  });
+  return byName.compare(a.name || 'Untitled', b.name || 'Untitled');
 }
 
 function IndexSkeleton() {
@@ -92,7 +94,7 @@ function IndexSkeleton() {
  * per facet, each item carrying its count — above the A–Z resource index.
  * See `ResourceFilterBar` and `ResourceIndex`.
  */
-function ResourcesIndexPage() {
+export default function ResourcesPage() {
   const {
     documents, types, loading, error, refresh,
     canManage, writableGroups, canEdit, actor,
@@ -103,15 +105,13 @@ function ResourcesIndexPage() {
   const { users, groups } = useBasicUsers(canManage);
 
   // Search and filters live in the URL (REDESIGN.md §4.7), so a reload, Back
-  // or a shared link returns the same view. Read once on mount; written back
-  // with `history.replaceState`, which needs no server round trip.
-  const searchParams = useSearchParams();
-  const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
+  // or a shared link returns the same view (`lib/urlParams.ts`).
+  const [query, setQuery] = useState(() => readUrlParams().get('q') ?? '');
   // Empty = every type / group. Non-empty = an explicit selection.
-  const [activeTypes, setActiveTypes] = useState<string[]>(() => searchParams.getAll('type'));
-  const [activeGroups, setActiveGroups] = useState<string[]>(() => searchParams.getAll('group'));
+  const [activeTypes, setActiveTypes] = useState<string[]>(() => readUrlParams().getAll('type'));
+  const [activeGroups, setActiveGroups] = useState<string[]>(() => readUrlParams().getAll('group'));
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(() => {
-    const s = searchParams.get('status');
+    const s = readUrlParams().get('status');
     return s === 'Active' || s === 'Unlisted' ? s : 'all';
   });
 
@@ -121,9 +121,7 @@ function ResourcesIndexPage() {
     for (const t of activeTypes) params.append('type', t);
     for (const g of activeGroups) params.append('group', g);
     if (statusFilter !== 'all') params.set('status', statusFilter);
-    const qs = params.toString();
-    if (qs === window.location.search.replace(/^\?/, '')) return;
-    window.history.replaceState(null, '', qs ? `?${qs}` : window.location.pathname);
+    writeUrlParams(params);
   }, [query, activeTypes, activeGroups, statusFilter]);
   // Lazy load: render this many rows, growing as the user scrolls to the bottom.
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -228,7 +226,7 @@ function ResourcesIndexPage() {
     [filtered, pinnedSet]
   );
 
-  const visible = sorted.slice(0, visibleCount);
+  const visible = useMemo(() => sorted.slice(0, visibleCount), [sorted, visibleCount]);
   const hasMore = visibleCount < sorted.length;
 
   // Any filter change restarts the lazy-load window at the first page.
@@ -236,10 +234,6 @@ function ResourcesIndexPage() {
 
   const setTypes = (values: string[]) => { setActiveTypes(values); resetPaging(); };
   const setGroups = (values: string[]) => { setActiveGroups(values); resetPaging(); };
-
-  const activeFilterCount =
-    activeTypes.length + activeGroups.length + (statusFilter === 'all' ? 0 : 1);
-  const anyFilter = activeFilterCount > 0 || filters.q.length > 0;
 
   const clearAll = () => {
     setQuery('');
@@ -287,12 +281,10 @@ function ResourcesIndexPage() {
           groupFacets={groupFacets}
           activeGroups={activeGroups}
           onGroupsChange={setGroups}
-          showStatus={canManage}
           statusFacets={statusFacets}
           status={statusFilter}
           onStatusChange={v => { setStatusFilter(v); resetPaging(); }}
           resultCount={loading ? null : sorted.length}
-          anyFilter={anyFilter}
           onClearAll={clearAll}
         />
 
@@ -379,14 +371,5 @@ function ResourcesIndexPage() {
         </>
       )}
     </>
-  );
-}
-
-export default function ResourcesPage() {
-  // `useSearchParams` needs a Suspense boundary to keep the route prerenderable.
-  return (
-    <Suspense fallback={null}>
-      <ResourcesIndexPage />
-    </Suspense>
   );
 }

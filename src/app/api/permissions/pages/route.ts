@@ -19,10 +19,10 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
  * Firestore reads (fallback):  1 (user doc) + 1 (page-permissions collection)
  *
  * **Cacheability (rule 9i): `private, max-age=60`, keyed on the caller.**
- * `AppLayout` used to mount per page rather than in the layout, so `usePermissions`
- * re-fetches this on *every* navigation — one origin round trip per click, for
- * a payload that almost never changes. A short browser cache collapses that
- * burst without introducing any staleness the client does not already accept:
+ * The app frame fetches this when it mounts (v2.0 Phase 1 put the frame in the
+ * layout; the per-page `AppLayout` before it re-fetched on *every* navigation),
+ * plus `usePermissions`' groups-change fallback. A short browser cache absorbs
+ * the repeats without introducing any staleness the client does not already accept:
  * `permissionsCache.ts` already serves this same payload out of localStorage
  * for **4 hours**, and a real permission change does not arrive here at all —
  * it is pushed down the `users/{uid}` snapshot as `permittedPageIds`, which

@@ -7,8 +7,8 @@
  * name once its data has loaded with `usePageTitle({ record })`; until then the
  * route list's generic name stands in.
  *
- * `PageActions` is the slot for a page's buttons. No page uses it yet — pages
- * keep their own buttons until each is redesigned (REDESIGN.md §4.8).
+ * `PageActions` is the slot for a page's buttons (Resources' "New resource"). A
+ * page not yet redesigned keeps its own buttons until its phase (REDESIGN.md §4.8).
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';

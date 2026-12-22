@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ChevronsUpDown, LogOut, RefreshCw, Settings } from 'lucide-react';
 import { Dropdown, Label, Separator } from '@heroui/react';
 import { auth } from '@/firebase-config';
 import { clearPermissionsCache } from '@/lib/permissionsCache';
 import { useTimerStatus } from '@/contexts/TimeTrackingContext';
+import { useAppVersion } from '@/hooks/useAppVersion';
 import CheckForUpdateDialog from '@/components/CheckForUpdateDialog';
 import { UserAvatar } from '@/components/people/UserAvatar';
 
@@ -31,15 +32,9 @@ export function UserMenu({
 }) {
   const { clockOutAndFlush } = useTimerStatus();
   // Desktop-only: the version comes from the Electron shell, so it stays empty in a browser.
-  const [appVersion, setAppVersion] = useState<string | null>(null);
+  const { version: appVersion } = useAppVersion();
   // Mounted lazily — the dialog runs a network check on open.
   const [updateOpen, setUpdateOpen] = useState(false);
-
-  useEffect(() => {
-    window.electronAPI?.app?.getVersion?.()
-      .then(v => setAppVersion(v))
-      .catch(() => setAppVersion(null));
-  }, []);
 
   const signOut = async () => {
     try {

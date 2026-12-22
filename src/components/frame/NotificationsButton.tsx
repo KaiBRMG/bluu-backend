@@ -3,9 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Bell, CheckCheck, Trash2 } from 'lucide-react';
+import { isToday, isYesterday } from 'date-fns';
 import { Button, Popover, Skeleton, toast } from '@heroui/react';
+// A notification is a list row, not a HeroUI button: `.button` centres its
+// content, never wraps and scales on press, which would clip a long title and
+// the two-line message. React Aria's Button is the same control, unstyled.
+import { Button as RowButton } from 'react-aria-components';
 import { useNotifications } from '@/hooks/useNotifications';
-import { useAuth } from '@/components/AuthProvider';
+import { useAuthFetch } from '@/hooks/useAuthFetch';
 import type { NotificationDocument, NotificationType, Timestamp } from '@/types/firestore';
 import { notificationTypeDot } from '@/lib/notificationTypeBadge';
 import { navigateToNotificationAction } from '@/lib/notificationNavigation';
@@ -28,19 +33,12 @@ function relativeTime(ts: Timestamp | undefined, now: number): string {
   return `${Math.floor(diffHr / 24)}d ago`;
 }
 
-function sameDay(a: Date, b: Date): boolean {
-  return a.getDate() === b.getDate() && a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear();
-}
-
 function groupNotifications(notifications: NotificationDocument[]) {
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-  const today = new Date();
   const groups = { today: [] as NotificationDocument[], yesterday: [] as NotificationDocument[], earlier: [] as NotificationDocument[] };
   for (const n of notifications) {
     const d = n.createdAt?.toDate();
-    if (d && sameDay(d, today)) groups.today.push(n);
-    else if (d && sameDay(d, yesterday)) groups.yesterday.push(n);
+    if (d && isToday(d)) groups.today.push(n);
+    else if (d && isYesterday(d)) groups.yesterday.push(n);
     else groups.earlier.push(n);
   }
   return groups;
@@ -72,10 +70,9 @@ function Row({
 }) {
   const unread = !notification.read;
   return (
-    <Button
-      variant="ghost"
+    <RowButton
       onPress={() => onOpen(notification.id, notification.actionUrl)}
-      className={`h-auto w-full items-start justify-start gap-2.5 rounded-none border-b border-separator px-4 py-3 text-left font-normal ${unread ? 'bg-fill' : ''}`}
+      className={`flex w-full items-start gap-2.5 border-b border-separator px-4 py-3 text-left outline-none transition-colors hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${unread ? 'bg-fill' : ''}`}
     >
       <TypeMark type={notification.type} unread={unread} />
       <span className="min-w-0 flex-1">
@@ -86,11 +83,11 @@ function Row({
           </span>
           <span className="shrink-0 text-[11px] tabular-nums text-muted">{relativeTime(notification.createdAt, now)}</span>
         </span>
-        <span className="mt-0.5 line-clamp-2 block text-xs text-muted" title={notification.message}>
+        <span className="mt-0.5 line-clamp-2 text-xs text-muted" title={notification.message}>
           {notification.message}
         </span>
       </span>
-    </Button>
+    </RowButton>
   );
 }
 
@@ -112,10 +109,10 @@ function LoadingRows() {
 
 export default function NotificationsButton() {
   const { notifications, unreadCount, loading } = useNotifications();
-  const { user } = useAuth();
+  const authFetch = useAuthFetch();
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
-  const [busy, setBusy] = useState<'all' | 'dismiss' | null>(null);
+  const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [strikeKey, setStrikeKey] = useState(0);
 
@@ -140,16 +137,7 @@ export default function NotificationsButton() {
     return () => clearInterval(id);
   }, [isOpen]);
 
-  async function post(url: string, body: unknown) {
-    const idToken = await user?.getIdToken();
-    if (!idToken) throw new Error('Not signed in');
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) throw new Error(`Request failed: ${res.status}`);
-  }
+  const post = (url: string, body: unknown) => authFetch(url, { method: 'POST', body: JSON.stringify(body) });
 
   async function open(notificationId: string, actionUrl?: string | null) {
     try {
@@ -167,7 +155,7 @@ export default function NotificationsButton() {
   async function markAll() {
     if (busy || unreadCount === 0) return;
     const count = unreadCount;
-    setBusy('all');
+    setBusy(true);
     try {
       await post('/api/notifications/mark-read', { all: true });
       toast.success(count === 1 ? 'Marked 1 notification as read.' : `Marked ${count} notifications as read.`);
@@ -175,14 +163,14 @@ export default function NotificationsButton() {
       console.error('[Notifications] mark-all-read error:', err);
       toast.danger("Couldn't mark everything as read.");
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
 
   async function dismissRead() {
     if (busy) return;
     const count = notifications.filter(n => n.read && !n.announcement).length;
-    setBusy('dismiss');
+    setBusy(true);
     try {
       await post('/api/notifications/dismiss', {});
       toast.success(count === 1 ? 'Cleared 1 read notification.' : `Cleared ${count} read notifications.`);
@@ -190,7 +178,7 @@ export default function NotificationsButton() {
       console.error('[Notifications] dismiss error:', err);
       toast.danger("Couldn't clear those notifications.");
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
 
@@ -236,7 +224,7 @@ export default function NotificationsButton() {
             <Popover.Heading className="text-sm font-semibold">Notifications</Popover.Heading>
             <div className="flex items-center gap-1">
               {unreadCount > 0 ? (
-                <Button size="sm" variant="ghost" onPress={markAll} isDisabled={busy !== null}>
+                <Button size="sm" variant="ghost" onPress={markAll} isDisabled={busy}>
                   <CheckCheck className="size-4" aria-hidden />
                   Mark all read
                 </Button>
@@ -246,7 +234,7 @@ export default function NotificationsButton() {
                 size="sm"
                 variant="ghost"
                 onPress={dismissRead}
-                isDisabled={busy !== null || !hasRead}
+                isDisabled={busy || !hasRead}
                 aria-label="Clear read notifications"
               >
                 <Trash2 className="size-4" aria-hidden />

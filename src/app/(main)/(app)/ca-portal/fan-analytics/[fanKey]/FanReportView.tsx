@@ -82,14 +82,10 @@ export function FanReportView({ fanKey }: { fanKey: string }) {
 
       {(loading && !report) || movedTo ? (
         <FanReportSkeleton bare />
+      ) : notFound ? (
+        <p className="text-sm text-zinc-400">There is no fan with this id among the creators you can see.</p>
       ) : error && !report ? (
-        error.toLowerCase().includes('not found') ? (
-          <div className="space-y-1">
-            <p className="text-sm text-zinc-400">There is no fan with this id among the creators you can see.</p>
-          </div>
-        ) : (
-          <LoadError error={error} onRetry={() => void reload(true)} />
-        )
+        <LoadError error={error} onRetry={() => void reload(true)} />
       ) : report ? (
         <ReportBody report={report} onChanged={() => void reload(true)} />
       ) : null}

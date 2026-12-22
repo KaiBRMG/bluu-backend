@@ -10,7 +10,7 @@ import { useUserData } from '@/hooks/useUserData';
 import { useTimeTrackingContext } from '@/contexts/TimeTrackingContext';
 import { clearPermissionsCache } from '@/lib/permissionsCache';
 import { auth } from '@/firebase-config';
-import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
+import { avatarSeed, getAvatarColor, getInitials } from '@/lib/utils/avatar';
 import { cn } from '@/lib/utils';
 import { getOnboardingFlow, type OnboardingPath, type OnboardingStep } from '../steps';
 import { clearOnboardingStep, saveOnboardingStep } from '../resume';
@@ -45,16 +45,14 @@ export function useFullName(): string {
 }
 
 /**
- * The string every avatar in the app is derived from. Must stay byte-identical
- * to `AppFrame`'s `userData.name`, because `getAvatarColor` **hashes** it:
- * seeding from the full name instead of `displayName` changes the initials
- * ("SP" vs "S") *and* the colour, so the same person would visibly change
- * appearance crossing from onboarding into the app.
+ * The string every avatar of the signed-in person is derived from — the same
+ * `avatarSeed` the app frame uses, so the person looks the same crossing from
+ * onboarding into the app (see `lib/utils/avatar.ts`).
  */
 export function useAvatarSeed(): string {
   const { userData } = useUserData();
   const { user } = useAuth();
-  return userData?.displayName || user?.displayName || 'User';
+  return avatarSeed(userData, user);
 }
 
 /**
@@ -86,8 +84,8 @@ export function UserAvatar({
   }
 
   return (
-    // Colour is set on the root too, matching UserMenu — it shows through while
-    // a photo is still decoding.
+    // Colour is set on the root too, so it shows through while a photo is
+    // still decoding.
     <Avatar
       size={size}
       className={className}

@@ -8,10 +8,7 @@ import { Button, Kbd, ListBox, Modal, SearchField } from '@heroui/react';
 // wiring — focus stays in the search field while the arrow keys move through
 // the list — is React Aria's, which HeroUI's SearchField and ListBox are built on.
 import { Autocomplete, useFilter } from 'react-aria-components';
-import { usePermissions } from '@/hooks/usePermissions';
-import { useUserData } from '@/hooks/useUserData';
-import { isFreelancer } from '@/lib/userAccess';
-import { GO_TO_ROUTES, canOpenRoute, resolveRoute, type RouteEntry } from '@/lib/routes';
+import { GO_TO_ROUTES, canOpenRoute, resolveRoute, type RouteAccess, type RouteEntry } from '@/lib/routes';
 import { PageIcon } from '@/components/PageIcon';
 import { useOpenRoute } from './useOpenRoute';
 
@@ -34,12 +31,9 @@ function readRecent(): string[] {
  * recent pages first. It works from permissions already in memory: **no API call
  * and no Firestore read**, and it finds pages only (REDESIGN.md §4.2, D13).
  */
-export default function GoTo() {
+export default function GoTo({ access }: { access: RouteAccess }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [recent, setRecent] = useState<string[]>([]);
   const pathname = usePathname();
-  const { userData } = useUserData();
-  const { accessiblePages } = usePermissions();
   const openRoute = useOpenRoute();
   const { contains } = useFilter({ sensitivity: 'base' });
 
@@ -62,30 +56,27 @@ export default function GoTo() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Re-read the recent list each time the dialog opens, however it was opened
+  // (the button or Cmd/Ctrl+K) — adjusted during render, not in an effect.
+  const [recent, setRecent] = useState<string[]>([]);
+  const [readOnOpen, setReadOnOpen] = useState(false);
+  if (isOpen !== readOnOpen) {
+    setReadOnOpen(isOpen);
+    if (isOpen) setRecent(readRecent());
+  }
+
   const items = useMemo(() => {
-    const freelancer = isFreelancer(userData);
-    const permittedPageIds = accessiblePages.map(p => p.pageId);
-    const openable = GO_TO_ROUTES.filter(e => canOpenRoute(e, { permittedPageIds, freelancer }));
     const rank = (e: RouteEntry) => {
       const i = recent.indexOf(e.id);
       return i === -1 ? Number.MAX_SAFE_INTEGER : i;
     };
-    // Stable sort: recent first, then the sidebar's own order.
-    return openable
-      .map((e, i) => ({ e, i }))
-      .sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i)
-      .map(x => x.e);
-    // `recent` is re-read each time the dialog opens (below).
-  }, [accessiblePages, userData, recent]);
-
-  const onOpenChange = (open: boolean) => {
-    if (open) setRecent(readRecent());
-    setIsOpen(open);
-  };
+    // Recent first, then the sidebar's own order (`sort` is stable).
+    return GO_TO_ROUTES.filter(e => canOpenRoute(e, access)).sort((a, b) => rank(a) - rank(b));
+  }, [recent, access]);
 
   return (
-    <Modal isOpen={isOpen} onOpenChange={onOpenChange}>
-      <Button variant="secondary" size="sm" className="shrink-0 gap-2" aria-label="Go to a page" onPress={() => onOpenChange(true)}>
+    <Modal isOpen={isOpen} onOpenChange={setIsOpen}>
+      <Button variant="secondary" size="sm" className="shrink-0 gap-2" aria-label="Go to a page">
         <Search className="size-4" aria-hidden />
         <span className="hidden min-[1100px]:inline">Go to</span>
         <Kbd className="hidden min-[1100px]:inline-flex" variant="light">

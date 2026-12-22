@@ -2,12 +2,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SURFACE } from "@/lib/surfaces";
 import { cn } from "@/lib/utils";
 
-/** Shaped to the page: title, the ring + side panel, the tab strip and rows. */
+/** Shaped to the page: the description, the ring + side panel, the tab strip and rows (the title is in the header). */
 export default function TimeTrackingLoading() {
   return (
     <div className="w-full max-w-5xl">
-      <Skeleton className="h-8 w-44" />
-      <Skeleton className="mt-2 h-4 w-56" />
+      <Skeleton className="h-4 w-56" />
       <div className={cn("mt-8 flex items-center gap-10 rounded-xl p-8", SURFACE)}>
         <Skeleton className="size-[300px] shrink-0 rounded-full" />
         <div className="flex-1 space-y-6">

@@ -18,10 +18,9 @@ import { getAppInfo, getCachedAppInfo } from '@/lib/appVersion';
  * required" for every user during the tick before the answer lands. Gate on
  * `status === 'resolved'` before rendering a refusal.
  *
- * `AppLayout` is (was) mounted per-page and remounted on every navigation (see the
- * app-shell note in CLAUDE.md), which is why the memoisation matters: without
- * it this would be an IPC call per click for a value that cannot change without
- * the app restarting.
+ * The memoisation matters because many components ask — the frame's user menu,
+ * `useOpenRoute` on each click, version-gated pages — for a value that cannot
+ * change without the app restarting; without it each would be an IPC call.
  */
 export type AppVersionStatus = 'checking' | 'resolved';
 

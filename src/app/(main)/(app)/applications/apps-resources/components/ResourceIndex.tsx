@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { AlertDialog, Avatar, Button, Chip, Dropdown, Label, Tooltip, toast } from '@heroui/react';
 import { cn } from '@/lib/utils';
+import { copyText } from '@/lib/copyText';
 import { isUnlisted } from '@/lib/resourceAccess';
 import type { ResourceDocument } from '@/types/resource';
 
@@ -48,19 +49,20 @@ function hostOf(url: string): string | null {
   }
 }
 
+// One formatter for every row — `toLocaleDateString` with options builds a new
+// one per call. Same locale and options, so the same text.
+const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
 function formatDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  return dateFormat.format(d);
 }
 
+/** Through the main process first, so it lands even when the window is not focused. */
 async function copyUrl(url: string) {
-  try {
-    await navigator.clipboard.writeText(url);
-    toast.success('Link copied');
-  } catch {
-    toast.danger('Could not copy link');
-  }
+  if (await copyText(url)) toast.success('Link copied');
+  else toast.danger('Could not copy link');
 }
 
 /**

@@ -57,8 +57,11 @@ export interface RouteEntry {
   pattern?: PagePattern;
   /** Refused, with the "shell too old" state, on an older Electron shell. */
   minShellVersion?: string;
-  /** Opens its own Electron window rather than navigating (GoLogin, until step 9). */
-  opensWindow?: boolean;
+  /**
+   * Opens its own Electron window rather than navigating (GoLogin, until step 9):
+   * the window's key, as `main.js` names it in `openSatellite`.
+   */
+  opensWindow?: string;
   /** Kept routable and grantable, but listed in neither the sidebar nor Go to. */
   hidden?: boolean;
   /** Listed in Go to but not as a sidebar destination (Settings: reached from the user menu). */
@@ -122,8 +125,8 @@ const PATTERNS: Record<string, PagePattern> = {
 };
 
 /**
- * Minimum shell versions (final-redesign.md F7). The single source: the
- * sidebar's `SATELLITE_PAGES` / `MIN_VERSION_PAGES` read them from here.
+ * Minimum shell versions (final-redesign.md F7). The single source:
+ * `useOpenRoute` refuses below them, and the pages re-check their own floor.
  */
 const MIN_SHELL_VERSION: Record<string, string> = {
   // Needs main-process code no earlier build has (Orbita downloader, session lease).
@@ -132,8 +135,15 @@ const MIN_SHELL_VERSION: Record<string, string> = {
   'apps-snipping-tool': SNIPPING_TOOL_MIN_APP_VERSION,
 };
 
-/** Pages that open their own Electron window instead of navigating (until step 9), and that window's route. */
-const OPENS_WINDOW: Record<string, string> = { 'apps-gologin': '/gologin' };
+/**
+ * Pages that open their own Electron window instead of navigating (until step 9):
+ * the route that window loads, and the key `main.js` gives it. The single source —
+ * `useOpenRoute` branches on `entry.opensWindow`, so a window page needs only this
+ * line here (plus its prefix in `main.js`'s `SATELLITE_PREFIXES`).
+ */
+const OPENS_WINDOW: Record<string, { path: string; key: string }> = {
+  'apps-gologin': { path: '/gologin', key: 'gologin' },
+};
 
 /**
  * Hidden from the sidebar and Go to (Q-10). The PAGES entry and its Sharing
@@ -189,7 +199,7 @@ function universalId(href: string): string {
 
 function pageEntry(page: PageDef): RouteEntry | null {
   // GoLogin has no href in PAGES; it matches the route its window loads.
-  const match = page.href ?? OPENS_WINDOW[page.pageId];
+  const match = page.href ?? OPENS_WINDOW[page.pageId]?.path;
   // Never throw at module load: the sidebar imports this, so a bad PAGES entry
   // would take down the chrome for everyone. Skip it; the test suite fails on it.
   if (!match) {
@@ -207,7 +217,7 @@ function pageEntry(page: PageDef): RouteEntry | null {
   if (page.href) entry.href = page.href;
   if (PATTERNS[page.pageId]) entry.pattern = PATTERNS[page.pageId];
   if (MIN_SHELL_VERSION[page.pageId]) entry.minShellVersion = MIN_SHELL_VERSION[page.pageId];
-  if (OPENS_WINDOW[page.pageId]) entry.opensWindow = true;
+  if (OPENS_WINDOW[page.pageId]) entry.opensWindow = OPENS_WINDOW[page.pageId].key;
   if (HIDDEN.has(page.pageId)) entry.hidden = true;
   return entry;
 }
@@ -315,11 +325,14 @@ export function getRoute(id: string): RouteEntry | undefined {
   return ROUTES.find(e => e.id === id);
 }
 
-/** May this person open this entry? Mirrors today's sidebar and guard rules. */
-export function canOpenRoute(
-  entry: RouteEntry,
-  access: { permittedPageIds: readonly string[]; freelancer: boolean },
-): boolean {
+/** What `canOpenRoute` needs to know about the person. */
+export interface RouteAccess {
+  permittedPageIds: readonly string[];
+  freelancer: boolean;
+}
+
+/** May this person open this entry? The one rule behind the sidebar and Go to. */
+export function canOpenRoute(entry: RouteEntry, access: RouteAccess): boolean {
   const p = entry.permission;
   if (p.kind === 'always') return true;
   if (p.kind === 'universal') return !(p.employeesOnly && access.freelancer);

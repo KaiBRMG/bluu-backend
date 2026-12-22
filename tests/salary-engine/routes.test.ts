@@ -103,7 +103,7 @@ describe('resolveRoute', () => {
 
 describe('gates and visibility', () => {
   it('carries both shell-version gates (F7)', () => {
-    expect(getRoute('apps-gologin')).toMatchObject({ minShellVersion: '0.12.0', opensWindow: true });
+    expect(getRoute('apps-gologin')).toMatchObject({ minShellVersion: '0.12.0', opensWindow: 'gologin', match: '/gologin' });
     expect(getRoute('apps-snipping-tool')!.minShellVersion).toBe(SNIPPING_TOOL_MIN_APP_VERSION);
   });
 

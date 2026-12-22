@@ -1,4 +1,4 @@
-import { anchorSeconds, formatClock } from '@/components/frame/headerTimerMath';
+import { anchorSeconds, formatHms } from '@/components/frame/headerTimerMath';
 
 const A = (over: Partial<Parameters<typeof anchorSeconds>[0]>) => ({
   state: 'working' as const, mode: 'count-up' as const, baseSeconds: 100, anchorMs: 1_000_000, ...over,
@@ -22,10 +22,10 @@ describe('anchorSeconds', () => {
   });
 });
 
-describe('formatClock', () => {
+describe('formatHms', () => {
   it('pads hours, minutes and seconds', () => {
-    expect(formatClock(0)).toBe('00:00:00');
-    expect(formatClock(3661)).toBe('01:01:01');
-    expect(formatClock(100 * 3600)).toBe('100:00:00');
+    expect(formatHms(0)).toBe('00:00:00');
+    expect(formatHms(3661)).toBe('01:01:01');
+    expect(formatHms(100 * 3600)).toBe('100:00:00');
   });
 });

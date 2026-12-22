@@ -4,9 +4,8 @@ import { cn } from '@/lib/utils';
 import { ACTION_BLUE } from '@/lib/actionBlue';
 
 /**
- * The facet-rail primitive — a count-bearing row — used by Tasks' people rail.
- * Resources used it too until v2.0 Phase 2 moved that page to a HeroUI filter
- * bar. Shadcn-era: replaced when Tasks is redesigned in Phase 3.
+ * The facet-rail primitive — a count-bearing row — for Tasks' people rail.
+ * Shadcn-era: replaced when Tasks is redesigned in its v2.0 phase.
  */
 
 export interface Facet {

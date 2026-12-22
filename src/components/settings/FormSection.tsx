@@ -1,15 +1,19 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Button } from '@heroui/react';
+import { Button, Skeleton } from '@heroui/react';
 
 /**
- * The Form pattern's two parts (REDESIGN.md §4.4: sections → fields → save,
- * with unsaved changes shown), shared by the two Settings tabs.
+ * The Form pattern's parts (REDESIGN.md §4.4: sections → fields → save, with
+ * unsaved changes shown), shared by the two Settings tabs: the section, its
+ * loading skeleton and the save bar. The draft behind them is `useServerDraft`.
  *
  * Kept beside the forms rather than in `components/` until a second page needs
  * them: shared compositions are extracted at a phase's simplify pass (§3.8).
  */
+
+/** Heading and explanation on the left, fields on the right — shared with the skeleton. */
+const COLUMNS = 'grid gap-x-10 gap-y-4 lg:grid-cols-[15rem_minmax(0,1fr)]';
 
 /** A titled group of fields: heading and explanation on the left, fields on the right. */
 export function FormSection({
@@ -22,13 +26,38 @@ export function FormSection({
   children: ReactNode;
 }) {
   return (
-    <section className="grid gap-x-10 gap-y-4 border-t border-separator py-8 first:border-t-0 first:pt-0 lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <section className={`${COLUMNS} border-t border-separator py-8 first:border-t-0 first:pt-0`}>
       <div className="flex flex-col gap-1">
         <h2 className="text-sm font-medium text-foreground">{title}</h2>
         {description && <div className="text-sm text-muted">{description}</div>}
       </div>
       <div className="flex min-w-0 max-w-xl flex-col gap-5">{children}</div>
     </section>
+  );
+}
+
+/**
+ * A sectioned form while its data loads: three placeholder sections on the same
+ * columns as `FormSection`. Each entry of `rows` is one placeholder in a
+ * section's field column — a `field` (an input) or a `line` (a switch row).
+ */
+export function FormSkeleton({ rows = ['field', 'field'] }: { rows?: Array<'field' | 'line'> }) {
+  return (
+    <div className="flex flex-col gap-8" aria-busy="true">
+      {Array.from({ length: 3 }).map((_, i) => (
+        <div key={i} className={COLUMNS}>
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-4 w-28 rounded-md" />
+            <Skeleton className="h-3 w-40 rounded-md" />
+          </div>
+          <div className="flex max-w-xl flex-col gap-4">
+            {rows.map((row, j) => (
+              <Skeleton key={j} className={row === 'field' ? 'h-10 w-full rounded-xl' : 'h-6 w-full rounded-md'} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 

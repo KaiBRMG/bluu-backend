@@ -45,6 +45,7 @@ export function TimezoneNotice() {
       </span>
       <Link
         href="/applications/settings"
+        prefetch={false}
         className="rounded-sm font-medium text-foreground underline underline-offset-2 transition-colors duration-[120ms] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
       >
         Set it in Settings

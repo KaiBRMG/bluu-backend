@@ -1,9 +1,8 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { ChevronRight } from 'lucide-react';
 import { Breadcrumbs } from '@heroui/react';
-import { ROUTES, resolveRoute } from '@/lib/routes';
+import { getRoute, resolveRoute, type RouteAccess } from '@/lib/routes';
 import GoTo from './GoTo';
 import HeaderTimer from './HeaderTimer';
 import NotificationsButton from './NotificationsButton';
@@ -23,12 +22,12 @@ import { usePageTitleState } from './PageTitleContext';
  *
  * It never shows back, reload or a version: those belong to the native embed bar.
  */
-export default function PageHeader() {
+export default function PageHeader({ access }: { access: RouteAccess }) {
   const pathname = usePathname();
   const { record, headingRef, setActionsTarget } = usePageTitleState();
 
   const entry = resolveRoute(pathname);
-  const parent = entry?.parentId ? ROUTES.find(r => r.id === entry.parentId) : undefined;
+  const parent = entry?.parentId ? getRoute(entry.parentId) : undefined;
   const title = record ?? entry?.shortName ?? '';
 
   const h1 = (
@@ -39,24 +38,22 @@ export default function PageHeader() {
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b border-separator px-6">
-      <div className="flex min-w-0 shrink items-center gap-2">
+      <div className="flex min-w-0 shrink items-center">
         {parent ? (
-          <>
-            <Breadcrumbs className="shrink-0">
-              {parent.href ? (
-                <Breadcrumbs.Item href={parent.href}>{parent.shortName}</Breadcrumbs.Item>
-              ) : (
-                <Breadcrumbs.Item>{parent.shortName}</Breadcrumbs.Item>
-              )}
-            </Breadcrumbs>
-            <ChevronRight className="size-3.5 shrink-0 text-muted" aria-hidden />
-          </>
-        ) : null}
-        {h1}
+          // The record is the trail's last item, so React Aria treats IT as the
+          // current page and the parent stays a link (with HeroUI's separator).
+          // A function child is rendered as-is, not wrapped in a link.
+          <Breadcrumbs className="min-w-0">
+            <Breadcrumbs.Item href={parent.href}>{parent.shortName}</Breadcrumbs.Item>
+            <Breadcrumbs.Item className="min-w-0 shrink">{() => h1}</Breadcrumbs.Item>
+          </Breadcrumbs>
+        ) : (
+          h1
+        )}
       </div>
       <div ref={setActionsTarget} className="flex min-w-0 flex-1 items-center gap-2" />
       <div className="flex shrink-0 items-center gap-2">
-        <GoTo />
+        <GoTo access={access} />
         <HeaderTimer />
         <NotificationsButton />
       </div>

@@ -22,7 +22,6 @@ export function OptionMultiSelect({
   emptyText = 'No results.',
   description,
   isRequired,
-  isInvalid,
 }: {
   label: string;
   options: MultiOption[];
@@ -32,7 +31,6 @@ export function OptionMultiSelect({
   emptyText?: string;
   description?: string;
   isRequired?: boolean;
-  isInvalid?: boolean;
 }) {
   const labelFor = (v: string) => options.find(o => o.value === v)?.label ?? v;
 
@@ -44,7 +42,6 @@ export function OptionMultiSelect({
         value={value}
         onChange={keys => onChange(Array.isArray(keys) ? keys.map(String) : [])}
         isRequired={isRequired}
-        isInvalid={isInvalid}
         validationBehavior="aria"
       >
         <Label>{label}</Label>

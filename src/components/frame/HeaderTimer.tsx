@@ -6,7 +6,7 @@ import { ArrowUpRight } from 'lucide-react';
 import { useUserData } from '@/hooks/useUserData';
 import { useTimerStatus } from '@/contexts/TimeTrackingContext';
 import { STATE_CONFIG } from '@/lib/stateColors';
-import { anchorSeconds, formatClock } from './headerTimerMath';
+import { anchorSeconds, formatHms } from './headerTimerMath';
 
 /**
  * The shift timer: state icon, state word and time, so state is never colour
@@ -26,25 +26,27 @@ export default function HeaderTimer() {
   const { anchor } = useTimerStatus();
   const clockRef = useRef<HTMLSpanElement>(null);
 
+  const visible = !!userData?.permittedPageIds?.includes('time-tracking');
   const ticking = !!anchor && anchor.mode !== 'frozen';
   // Layout effect: the first write lands before paint, so the clock is never
   // empty. The span has no React children on purpose — this is its only writer.
+  // `visible` is a dependency because the span only mounts once the user doc has
+  // arrived, which can be after the anchor (a frozen clock would stay blank).
   useLayoutEffect(() => {
-    if (!anchor) return;
+    if (!anchor || !visible) return;
     const write = () => {
-      if (clockRef.current) clockRef.current.textContent = formatClock(anchorSeconds(anchor, Date.now()));
+      if (clockRef.current) clockRef.current.textContent = formatHms(anchorSeconds(anchor, Date.now()));
     };
     write();
     if (!ticking) return;
     const id = setInterval(write, 1000);
     return () => clearInterval(id);
-  }, [anchor, ticking]);
+  }, [anchor, ticking, visible]);
 
-  if (!userData?.permittedPageIds?.includes('time-tracking')) return null;
+  if (!visible) return null;
 
   const config = STATE_CONFIG[anchor ? anchor.state : 'clocked-out'];
   const { Icon } = config;
-  const isBreak = anchor?.state === 'on-break';
 
   return (
     <Link
@@ -58,7 +60,6 @@ export default function HeaderTimer() {
       {anchor ? (
         <span ref={clockRef} className="font-mono tabular-nums text-muted" aria-hidden />
       ) : null}
-      {anchor ? <span className="sr-only">{isBreak ? 'break time remaining' : 'time on the clock'}</span> : null}
       <ArrowUpRight className="size-3.5 shrink-0 text-muted" aria-hidden />
     </Link>
   );

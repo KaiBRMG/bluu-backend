@@ -1,20 +1,21 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { ArrowUpRight, PanelLeftClose } from 'lucide-react';
 import { Button, Disclosure, Separator, Tooltip } from '@heroui/react';
-// A sidebar row is a navigation item, not a text link: HeroUI's `Link` underlines
-// on hover. React Aria's Link is what it wraps, and — unlike a plain `next/link`
-// anchor — it takes part in the Tooltip's focus wiring. Navigation goes through
-// the app's RouterProvider (HeroProviders), which arms NavigationWatchdog and
-// never prefetches, so rule 9i holds by construction.
-import { Link as NavLink } from 'react-aria-components';
-import type { ResolvedAccess } from '@/types/firestore';
+// A sidebar row is a navigation item, not a text link or a HeroUI button: HeroUI's
+// `Link` underlines on hover, and its `Button` centres, never wraps and scales on
+// press. React Aria's Link and Button are what those wrap, unstyled — and, unlike
+// a plain `next/link` anchor or `<button>`, they take part in the Tooltip's focus
+// wiring. Navigation goes through the app's RouterProvider (HeroProviders), which
+// arms NavigationWatchdog and never prefetches, so rule 9i holds by construction.
+import { Button as RowButton, Link as NavLink } from 'react-aria-components';
 import { TEAMSPACES } from '@/lib/definitions';
-import { SIDEBAR_ROUTES, canOpenRoute, resolveRoute, type RouteEntry } from '@/lib/routes';
+import { SIDEBAR_ROUTES, canOpenRoute, resolveRoute, type RouteAccess, type RouteEntry } from '@/lib/routes';
+import { isTypingTarget } from '@/lib/unsavedTyping';
 import { PageIcon } from '@/components/PageIcon';
 import { UserMenu } from './UserMenu';
 import { useOpenRoute } from './useOpenRoute';
@@ -22,20 +23,15 @@ import { useOpenRoute } from './useOpenRoute';
 const OPEN_KEY = 'sidebar_teamspace_open';
 const COLLAPSED_KEY = 'sidebar_collapsed';
 
-/** Cmd/Ctrl+B must not hijack bold inside a text field or rich-text editor. */
-function isEditable(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
-}
-
 /**
- * One destination. The same markup renders a link and a button (a satellite or a
- * version-gated page) so they cannot drift apart. When the rail is collapsed the
- * FULL name goes in a tooltip — "Admin", "Dashboard" and "Custom Requests" each
- * exist in two portals with the same icon, so the icon alone cannot tell them
- * apart. Tooltip delay comes from `--tooltip-delay` (500ms).
+ * One destination. The same markup and classes render a link and a button (a
+ * satellite or a version-gated page) so they cannot drift apart. When the rail
+ * is collapsed the FULL name goes in a tooltip — "Admin", "Dashboard" and
+ * "Custom Requests" each exist in two portals with the same icon, so the icon
+ * alone cannot tell them apart. Tooltip delay comes from `--tooltip-delay`
+ * (500ms). Memoised: a navigation changes `active` on two rows, not thirty.
  */
-function NavItem({
+const NavItem = memo(function NavItem({
   entry,
   active,
   collapsed,
@@ -70,9 +66,9 @@ function NavItem({
         {inner}
       </NavLink>
     ) : (
-      <Button variant="ghost" className={`${className} font-normal`} onPress={() => onOpen(entry)}>
+      <RowButton className={className} onPress={() => onOpen(entry)}>
         {inner}
-      </Button>
+      </RowButton>
     );
 
   if (!collapsed) return control;
@@ -84,32 +80,23 @@ function NavItem({
       <Tooltip.Content placement="right">{entry.fullName}</Tooltip.Content>
     </Tooltip>
   );
-}
+});
 
 export default function AppSidebar({
-  accessiblePages,
-  freelancer,
+  access,
   user,
-  collapsed,
-  onToggle,
 }: {
-  accessiblePages: ResolvedAccess[];
-  freelancer: boolean;
+  access: RouteAccess;
   user: { name: string; groupName: string; photoURL?: string | null };
-  collapsed: boolean;
-  onToggle: () => void;
 }) {
   const pathname = usePathname();
   const openRoute = useOpenRoute();
+  const { collapsed, toggle } = useSidebarCollapsed();
 
-  // The destinations this person may see, grouped as the sidebar shows them.
-  // Page routes are matched against the permission-resolved pages (exactly what
-  // the old sidebar did); universal pages and Home need no grant.
+  // The destinations this person may see, grouped as the sidebar shows them —
+  // by the same rule as Go to (`canOpenRoute`).
   const { top, groups } = useMemo(() => {
-    const granted = new Set(accessiblePages.filter(p => !p.parentPageId).map(p => p.pageId));
-    const visible = SIDEBAR_ROUTES.filter(e =>
-      e.permission.kind === 'page' ? granted.has(e.permission.pageId) : canOpenRoute(e, { permittedPageIds: [], freelancer }),
-    );
+    const visible = SIDEBAR_ROUTES.filter(e => canOpenRoute(e, access));
     return {
       top: visible.filter(e => !e.teamspaceId),
       groups: [...TEAMSPACES]
@@ -117,7 +104,7 @@ export default function AppSidebar({
         .map(ts => ({ ts, items: visible.filter(e => e.teamspaceId === ts.id) }))
         .filter(g => g.items.length > 0),
     };
-  }, [accessiblePages, freelancer]);
+  }, [access]);
 
   // Keep the raw persisted map: teamspaces resolve asynchronously, so deriving
   // from the list at first mount would drop every stored preference. Absence
@@ -144,7 +131,7 @@ export default function AppSidebar({
     >
       <div className={`flex h-12 shrink-0 items-center ${collapsed ? 'justify-center' : 'justify-between pl-4 pr-2'}`}>
         {collapsed ? (
-          <Button isIconOnly variant="ghost" size="sm" aria-label="Expand sidebar" onPress={onToggle}>
+          <Button isIconOnly variant="ghost" size="sm" aria-label="Expand sidebar" onPress={toggle}>
             <Image src="/logo/bluu_uu.svg" alt="Bluu" width={20} height={20} priority style={{ height: '1.25rem', width: 'auto' }} />
           </Button>
         ) : (
@@ -152,7 +139,7 @@ export default function AppSidebar({
             <Link href="/" prefetch={false} aria-label="Bluu, Home">
               <Image src="/logo/bluu_long.svg" alt="Bluu" width={120} height={28} priority style={{ height: '1.75rem', width: 'auto' }} />
             </Link>
-            <Button isIconOnly variant="ghost" size="sm" aria-label="Collapse sidebar" onPress={onToggle}>
+            <Button isIconOnly variant="ghost" size="sm" aria-label="Collapse sidebar" onPress={toggle}>
               <PanelLeftClose className="size-4" aria-hidden />
             </Button>
           </>
@@ -221,7 +208,7 @@ export default function AppSidebar({
 }
 
 /** Persisted collapsed state plus the Cmd/Ctrl+B shortcut. */
-export function useSidebarCollapsed() {
+function useSidebarCollapsed() {
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(COLLAPSED_KEY) === '1'; } catch { return false; }
   });
@@ -235,7 +222,7 @@ export function useSidebarCollapsed() {
   );
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b' && !isEditable(e.target)) {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b' && !isTypingTarget(e.target)) {
         e.preventDefault();
         toggle();
       }

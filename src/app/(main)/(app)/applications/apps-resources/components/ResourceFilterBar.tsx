@@ -5,6 +5,7 @@ import { ChevronDown } from 'lucide-react';
 import {
   Button, Chip, Dropdown, Kbd, Label, SearchField, Tag, TagGroup, type Selection,
 } from '@heroui/react';
+import { isTypingTarget } from '@/lib/unsavedTyping';
 
 /** A filter value with the number of rows choosing it would produce. */
 export interface Facet {
@@ -14,12 +15,6 @@ export interface Facet {
 }
 
 export type StatusFilter = 'all' | 'Active' | 'Unlisted';
-
-/** Is focus somewhere typing goes? Then `/` is a character, not a shortcut. */
-function isTypingTarget(el: EventTarget | null): boolean {
-  if (!(el instanceof HTMLElement)) return false;
-  return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
-}
 
 function toKeys(selection: Selection, all: Facet[]): string[] {
   return selection === 'all' ? all.map(f => f.value) : Array.from(selection, String);
@@ -88,12 +83,10 @@ export function ResourceFilterBar({
   groupFacets,
   activeGroups,
   onGroupsChange,
-  showStatus,
   statusFacets,
   status,
   onStatusChange,
   resultCount,
-  anyFilter,
   onClearAll,
 }: {
   query: string;
@@ -105,14 +98,12 @@ export function ResourceFilterBar({
   groupFacets: Facet[];
   activeGroups: string[];
   onGroupsChange: (values: string[]) => void;
-  /** Managers only: readers are never sent a non-Active resource. */
-  showStatus: boolean;
+  /** Managers only — empty for a reader, who is never sent a non-Active resource. */
   statusFacets: Facet[];
   status: StatusFilter;
   onStatusChange: (value: StatusFilter) => void;
   /** Null while loading, so the count does not flash 0. */
   resultCount: number | null;
-  anyFilter: boolean;
   onClearAll: () => void;
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
@@ -171,7 +162,7 @@ export function ResourceFilterBar({
         {groupFacets.length > 1 && (
           <FacetMenu label="Shared with" facets={groupFacets} selected={activeGroups} onChange={onGroupsChange} />
         )}
-        {showStatus && (
+        {statusFacets.length > 0 && (
           <Dropdown>
             <Button variant={status !== 'all' ? 'secondary' : 'tertiary'} className="shrink-0 gap-1.5">
               {status === 'all' ? 'Status' : status}
@@ -201,7 +192,7 @@ export function ResourceFilterBar({
         )}
       </div>
 
-      {anyFilter && (
+      {(activeTags.length > 0 || query.trim() !== '') && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
           {resultCount !== null && (
             <span className="tabular-nums" aria-live="polite">

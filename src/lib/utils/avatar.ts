@@ -17,6 +17,19 @@ export function getAvatarColor(name: string): string {
   return AVATAR_COLORS[hashString(name) % AVATAR_COLORS.length];
 }
 
+/**
+ * The string the signed-in person's own avatar is seeded from — one definition,
+ * so the frame and onboarding cannot drift. `getAvatarColor` HASHES it: seeding
+ * from anything else (the full name, say) changes both the initials and the
+ * colour, and the same person would visibly change crossing screens (rule 7).
+ */
+export function avatarSeed(
+  userData: { displayName?: string | null } | null | undefined,
+  authUser: { displayName?: string | null } | null | undefined,
+): string {
+  return userData?.displayName || authUser?.displayName || 'User';
+}
+
 export function getInitials(name: string): string {
   if (!name?.trim()) return '?';
   return name.split(' ').map((p) => p[0]).filter(Boolean).join('').toUpperCase().slice(0, 2) || '?';

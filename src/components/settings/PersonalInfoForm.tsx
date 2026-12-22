@@ -1,18 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { parseDate } from '@internationalized/date';
 import { FileTrigger } from 'react-aria-components';
 import {
   Button, Calendar, ComboBox, DateField, DatePicker, Description, FieldError, Input,
-  Label, ListBox, Radio, RadioGroup, Skeleton, TextArea, TextField, toast,
+  Label, ListBox, Radio, RadioGroup, TextArea, TextField, toast,
 } from '@heroui/react';
 import { useUserData } from '@/hooks/useUserData';
 import { useAuth } from '@/components/AuthProvider';
 import { countryCodes, getFlagEmoji } from '@/lib/countryData';
 import { validatePersonalInfoForm, PersonalInfoFormData } from '@/lib/validation';
 import { UserAvatar } from '@/components/people/UserAvatar';
-import { FormSection, SaveBar } from './FormSection';
+import { FormSection, FormSkeleton, SaveBar } from './FormSection';
+import { useServerDraft } from './useServerDraft';
 
 const initialFormState: PersonalInfoFormData = {
   displayName: '',
@@ -56,6 +57,52 @@ function toCalendarDate(value: string) {
   }
 }
 
+/**
+ * The dial-code picker, searchable by country. A dial code can belong to several
+ * countries (+1); the flag shown is the first match. The list is keyed by ISO
+ * code, not dial code. Memoised: React Aria builds all of its ~230 rows even
+ * while it is closed, so it should not rebuild on every keystroke in the form.
+ */
+const CountryCodePicker = memo(function CountryCodePicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (dialCode: string) => void;
+}) {
+  const selectedKey = useMemo(() => countryCodes.find(c => c.dialCode === value)?.code ?? null, [value]);
+  return (
+    <ComboBox
+      fullWidth
+      selectedKey={selectedKey}
+      onSelectionChange={key => {
+        const country = countryCodes.find(c => c.code === key);
+        if (country) onChange(country.dialCode);
+      }}
+    >
+      <Label>Country code</Label>
+      <ComboBox.InputGroup>
+        <Input placeholder="Search country" />
+        <ComboBox.Trigger />
+      </ComboBox.InputGroup>
+      <ComboBox.Popover className="min-w-64">
+        <ListBox items={countryCodes}>
+          {country => (
+            <ListBox.Item
+              id={country.code}
+              textValue={`${getFlagEmoji(country.code)} ${country.dialCode} ${country.name}`}
+            >
+              <span aria-hidden>{getFlagEmoji(country.code)}</span>
+              <span className="truncate">{country.name}</span>
+              <span className="ml-auto text-xs tabular-nums text-muted">{country.dialCode}</span>
+            </ListBox.Item>
+          )}
+        </ListBox>
+      </ComboBox.Popover>
+    </ComboBox>
+  );
+});
+
 /** The form's view of the user doc. */
 function toFormData(userData: NonNullable<ReturnType<typeof useUserData>['userData']>): PersonalInfoFormData {
   return {
@@ -84,33 +131,20 @@ function toFormData(userData: NonNullable<ReturnType<typeof useUserData>['userDa
 export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps = {}) {
   const { userData, loading } = useUserData();
   const { user } = useAuth();
-  const [formData, setFormData] = useState<PersonalInfoFormData>(initialFormState);
-  const [original, setOriginal] = useState<PersonalInfoFormData | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [isRemovingPhoto, setIsRemovingPhoto] = useState(false);
 
-  // Load the form from the user doc — and reload it only when *these fields*
-  // change on the server. The snapshot object itself changes every ten minutes
-  // (presence writes `lastActiveAt`), and keying on it used to wipe whatever
-  // the user was halfway through typing. Adjusted during render, not in an
-  // effect, so there is no frame showing the stale values.
+  // The form follows the user doc by content, never by snapshot identity (see `useServerDraft`).
   const serverData = useMemo(() => (userData ? toFormData(userData) : null), [userData]);
-  const serverKey = serverData ? JSON.stringify(serverData) : null;
-  const [syncedKey, setSyncedKey] = useState<string | null>(null);
-  if (serverKey !== syncedKey) {
-    setSyncedKey(serverKey);
-    if (serverData) {
-      setFormData(serverData);
-      setOriginal(serverData);
-    }
-  }
-
-  const hasChanges = useMemo(
-    () => !!original && JSON.stringify(formData) !== JSON.stringify(original),
-    [formData, original]
-  );
+  const {
+    draft: formData,
+    setDraft: setFormData,
+    dirty: hasChanges,
+    reset,
+    markSaved,
+  } = useServerDraft(serverData, initialFormState);
 
   // Tell the page, which guards leaving the tab with unsaved changes.
   useEffect(() => {
@@ -137,14 +171,18 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
       ...prev,
       address: { ...prev.address, [field]: value },
     }));
-    clearError(`address${field.charAt(0).toUpperCase()}${field.slice(1)}`);
   };
 
+  // Stable, so the memoised country picker is not rebuilt on every keystroke.
+  // (Validation never flags the dial code, so there is no error to clear.)
+  const handleCountryCode = useCallback(
+    (dialCode: string) => setFormData(prev => ({ ...prev, countryCode: dialCode })),
+    [setFormData],
+  );
+
   const handleCancel = () => {
-    if (original) {
-      setFormData(original);
-      setErrors({});
-    }
+    reset();
+    setErrors({});
   };
 
   const handleSave = async () => {
@@ -203,7 +241,7 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
       // opened this form had no timezone at all and read every time in the app
       // in UTC. `/api/user/timezone` detects it from the IP instead — see
       // `TimezoneReporter`.
-      setOriginal({ ...formData });
+      markSaved({ ...formData });
       toast.success('Changes saved');
     } catch (error) {
       console.error('Save error:', error);
@@ -305,32 +343,9 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
     }
   };
 
-  // A dial code can belong to several countries (+1); the flag shown is the
-  // first match, as before. The list is keyed by ISO code, not dial code.
-  const selectedCountryKey = useMemo(
-    () => countryCodes.find(c => c.dialCode === formData.countryCode)?.code ?? null,
-    [formData.countryCode]
-  );
   const dobValue = useMemo(() => toCalendarDate(formData.DOB), [formData.DOB]);
 
-  if (loading) {
-    return (
-      <div className="flex flex-col gap-8" aria-busy="true">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="grid gap-x-10 gap-y-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-4 w-28 rounded-md" />
-              <Skeleton className="h-3 w-40 rounded-md" />
-            </div>
-            <div className="flex max-w-xl flex-col gap-4">
-              <Skeleton className="h-10 w-full rounded-xl" />
-              <Skeleton className="h-10 w-full rounded-xl" />
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  }
+  if (loading) return <FormSkeleton />;
 
   const photoName = userData?.displayName || formData.displayName;
   const photoBusy = isUploadingPhoto || isRemovingPhoto;
@@ -356,17 +371,10 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
     </TextField>
   );
 
-  const addressField = (key: AddressField, label: string, errorKey?: string) => (
-    <TextField
-      fullWidth
-      value={formData.address[key]}
-      onChange={v => handleAddressChange(key, v)}
-      isInvalid={!!(errorKey && errors[errorKey])}
-      validationBehavior="aria"
-    >
+  const addressField = (key: AddressField, label: string) => (
+    <TextField fullWidth value={formData.address[key]} onChange={v => handleAddressChange(key, v)}>
       <Label>{label}</Label>
       <Input />
-      {errorKey && <FieldError>{errors[errorKey]}</FieldError>}
     </TextField>
   );
 
@@ -404,34 +412,7 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
 
       <FormSection title="Contact" description="Where we can reach you, and who to call in an emergency.">
         <div className="grid grid-cols-[11rem_minmax(0,1fr)] items-start gap-3">
-          <ComboBox
-            fullWidth
-            selectedKey={selectedCountryKey}
-            onSelectionChange={key => {
-              const country = countryCodes.find(c => c.code === key);
-              if (country) handleInputChange('countryCode', country.dialCode);
-            }}
-          >
-            <Label>Country code</Label>
-            <ComboBox.InputGroup>
-              <Input placeholder="Search country" />
-              <ComboBox.Trigger />
-            </ComboBox.InputGroup>
-            <ComboBox.Popover className="min-w-64">
-              <ListBox items={countryCodes}>
-                {country => (
-                  <ListBox.Item
-                    id={country.code}
-                    textValue={`${getFlagEmoji(country.code)} ${country.dialCode} ${country.name}`}
-                  >
-                    <span aria-hidden>{getFlagEmoji(country.code)}</span>
-                    <span className="truncate">{country.name}</span>
-                    <span className="ml-auto text-xs tabular-nums text-muted">{country.dialCode}</span>
-                  </ListBox.Item>
-                )}
-              </ListBox>
-            </ComboBox.Popover>
-          </ComboBox>
+          <CountryCodePicker value={formData.countryCode} onChange={handleCountryCode} />
           {field('phoneNumber', 'Phone number', { type: 'tel', placeholder: 'Enter phone number' })}
         </div>
         {field('emergencyContactName', 'Emergency contact name')}
@@ -466,7 +447,6 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
           className="max-w-56"
           value={dobValue}
           onChange={date => handleInputChange('DOB', date ? date.toString() : '')}
-          isInvalid={!!errors.DOB}
         >
           <Label>Date of birth</Label>
           <DateField.Group>
@@ -479,7 +459,6 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
               </DatePicker.Trigger>
             </DateField.Suffix>
           </DateField.Group>
-          <FieldError>{errors.DOB}</FieldError>
           <DatePicker.Popover>
             <Calendar aria-label="Date of birth">
               <Calendar.Header>
@@ -502,10 +481,10 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
 
         {addressField('street', 'Street address')}
         <div className="grid gap-3 sm:grid-cols-2">
-          {addressField('city', 'City', 'addressCity')}
+          {addressField('city', 'City')}
           {addressField('state', 'State / province')}
           {addressField('zipCode', 'Zip / postal code')}
-          {addressField('country', 'Country', 'addressCountry')}
+          {addressField('country', 'Country')}
         </div>
       </FormSection>
 

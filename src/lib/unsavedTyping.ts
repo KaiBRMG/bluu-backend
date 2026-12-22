@@ -18,3 +18,13 @@ export function hasUnsavedTyping(): boolean {
   }
   return false;
 }
+
+/**
+ * Is this event's target a place where typing goes — a field or a rich-text
+ * editor? A single-key or Cmd/Ctrl shortcut (`/` to search, Cmd/Ctrl+B to fold
+ * the sidebar) must leave those keys to the field.
+ */
+export function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}

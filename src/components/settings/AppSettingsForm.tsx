@@ -1,16 +1,19 @@
 "use client";
 
-import { useState, useEffect, useMemo, type ReactNode } from 'react';
+import { memo, useCallback, useState, useEffect, useMemo, type ReactNode } from 'react';
 import { Plus, X } from 'lucide-react';
 import {
-  Button, ComboBox, Description, Input, Label, ListBox, Skeleton, Switch, toast,
+  Button, ComboBox, Description, Input, Label, ListBox, Switch, toast,
 } from '@heroui/react';
 import { useUserData } from '@/hooks/useUserData';
 import { useAuth } from '@/components/AuthProvider';
+import { useAuthFetch } from '@/hooks/useAuthFetch';
+import { getAppInfo } from '@/lib/appVersion';
 import { getTimezoneList, getOffsetForTimezone, TimezoneOption } from '@/lib/timezoneData';
 import { markScreenshotBugFixed } from "@/lib/markScreenshotBugFixed";
 import { safeTimezone } from '@/lib/utils/timezone';
-import { FormSection, SaveBar } from './FormSection';
+import { FormSection, FormSkeleton, SaveBar } from './FormSection';
+import { useServerDraft } from './useServerDraft';
 
 /** Everything the Save button commits. */
 interface SavedSettings {
@@ -39,8 +42,12 @@ function getDefaultAdditional(primaryTz: string): string[] {
   );
 }
 
-/** A searchable timezone picker. The list is ~400 zones, filtered as you type. */
-function TimezoneComboBox({
+/**
+ * A searchable timezone picker. The list is ~400 zones, filtered as you type.
+ * Memoised: React Aria builds the whole list even while it is closed, so it
+ * should not rebuild every time a switch elsewhere in the form flips.
+ */
+const TimezoneComboBox = memo(function TimezoneComboBox({
   label,
   items,
   value,
@@ -77,7 +84,7 @@ function TimezoneComboBox({
       </ComboBox.Popover>
     </ComboBox>
   );
-}
+});
 
 /**
  * A switch laid out as a settings row: the label on the left and the control on
@@ -134,6 +141,7 @@ function ActionRow({
 export default function AppSettingsForm() {
   const { userData, loading } = useUserData();
   const { user } = useAuth();
+  const authFetch = useAuthFetch();
 
   // Telegram. Read straight off the live user snapshot, so pressing Start in
   // Telegram flips this row to "Connected" without a refresh — the webhook
@@ -142,13 +150,7 @@ export default function AppSettingsForm() {
   const telegramUsername = userData?.telegram?.username ?? null;
   const [telegramBusy, setTelegramBusy] = useState(false);
 
-  /**
-   * What the server holds, in the form's terms. The form loads from this and
-   * reloads only when its *content* changes: the snapshot object changes every
-   * ten minutes (presence), and `notificationPreferences` / `additionalTimezones`
-   * arrive as fresh objects each time, so keying on them used to throw away
-   * switches the user had flipped but not saved.
-   */
+  /** What the server holds, in the form's terms (the draft follows it by content — `useServerDraft`). */
   const server = useMemo<SavedSettings>(() => {
     const prefs = userData?.notificationPreferences;
     return {
@@ -168,21 +170,9 @@ export default function AppSettingsForm() {
       timerWidgetEnabled: userData?.timerWidgetEnabled !== false,
     };
   }, [userData]);
-  const serverKey = JSON.stringify(server);
-
-  const [original, setOriginal] = useState<SavedSettings>(server);
-  const [draft, setDraft] = useState<SavedSettings>(server);
-  const [syncedKey, setSyncedKey] = useState(serverKey);
-  // Adjusted during render rather than in an effect, so no frame shows stale values.
-  if (serverKey !== syncedKey) {
-    setSyncedKey(serverKey);
-    setOriginal(server);
-    setDraft(server);
-  }
+  const { draft, setDraft, dirty: hasChanges, reset, markSaved } = useServerDraft(server);
   const set = <K extends keyof SavedSettings>(key: K, value: SavedSettings[K]) =>
     setDraft(prev => ({ ...prev, [key]: value }));
-
-  const hasChanges = useMemo(() => JSON.stringify(draft) !== JSON.stringify(original), [draft, original]);
   const { timezone: selectedTimezone, additionalTimezones } = draft;
 
   // The slot just added, so its picker takes focus.
@@ -199,9 +189,7 @@ export default function AppSettingsForm() {
   // field is darwin-only. Feature-detected — no-op in a browser.
   useEffect(() => {
     let cancelled = false;
-    window.electronAPI?.app?.getPlatform?.()
-      .then(p => { if (!cancelled) setIsMac(p === 'darwin'); })
-      .catch(() => {});
+    void getAppInfo().then(info => { if (!cancelled) setIsMac(info.platform === 'darwin'); });
     return () => { cancelled = true; };
   }, []);
 
@@ -211,7 +199,7 @@ export default function AppSettingsForm() {
   // the address was what produced the zone.
   const isAutoDetected = userData?.timezoneSource !== 'manual';
 
-  const handleSelect = (tz: string) => {
+  const handleSelect = useCallback((tz: string) => {
     // Remove any additional timezone that shares the same offset as the new primary
     const newPrimaryOffset = tzOffsetMinutes(tz);
     setDraft(prev => ({
@@ -221,7 +209,16 @@ export default function AppSettingsForm() {
         addlTz => addlTz === '' || tzOffsetMinutes(addlTz) !== newPrimaryOffset
       ),
     }));
-  };
+  }, [setDraft]);
+
+  // Each extra clock offers only the zones not already chosen, plus its own.
+  const slotOptions = useMemo(
+    () => additionalTimezones.map((_, index) => {
+      const taken = new Set([selectedTimezone, ...additionalTimezones.filter((_, i) => i !== index)]);
+      return timezoneList.filter(t => !taken.has(t.value));
+    }),
+    [additionalTimezones, selectedTimezone, timezoneList],
+  );
 
   const handleAddAdditionalSlot = () => {
     if (additionalTimezones.length < 2) {
@@ -239,7 +236,7 @@ export default function AppSettingsForm() {
     set('additionalTimezones', additionalTimezones.filter((_, i) => i !== index));
   };
 
-  const handleCancel = () => setDraft(original);
+  const handleCancel = reset;
 
   /**
    * Mint a one-time link and open Telegram. The link is fetched at click time
@@ -254,13 +251,7 @@ export default function AppSettingsForm() {
     if (!user) return;
     setTelegramBusy(true);
     try {
-      const idToken = await user.getIdToken();
-      const res = await fetch('/api/user/telegram-link', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${idToken}` },
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const { url } = (await res.json()) as { url?: string };
+      const { url } = (await authFetch('/api/user/telegram-link', { method: 'POST' })) as { url?: string };
       if (!url) throw new Error('No link returned');
       // `setWindowOpenHandler` in the shell turns this into `shell.openExternal`,
       // so it lands in the user's Telegram app rather than in the Electron window.
@@ -278,12 +269,7 @@ export default function AppSettingsForm() {
     if (!user) return;
     setTelegramBusy(true);
     try {
-      const idToken = await user.getIdToken();
-      const res = await fetch('/api/user/telegram-link', {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${idToken}` },
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await authFetch('/api/user/telegram-link', { method: 'DELETE' });
       toast.success('Telegram disconnected. You will no longer receive alerts there.');
     } catch (error: unknown) {
       console.error('[AppSettingsForm] telegram disconnect failed:', error);
@@ -360,9 +346,7 @@ export default function AppSettingsForm() {
         throw new Error(data.error || 'Failed to update');
       }
 
-      const saved = { ...draft, additionalTimezones: additionalTimezones.filter(Boolean) };
-      setOriginal(saved);
-      setDraft(saved);
+      markSaved({ ...draft, additionalTimezones: additionalTimezones.filter(Boolean) });
       toast.success('Changes saved');
     } catch (error) {
       console.error('Save error:', error);
@@ -372,24 +356,7 @@ export default function AppSettingsForm() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex flex-col gap-8" aria-busy="true">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="grid gap-x-10 gap-y-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-4 w-28 rounded-md" />
-              <Skeleton className="h-3 w-40 rounded-md" />
-            </div>
-            <div className="flex max-w-xl flex-col gap-4">
-              <Skeleton className="h-10 w-full rounded-xl" />
-              <Skeleton className="h-6 w-full rounded-md" />
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  }
+  if (loading) return <FormSkeleton rows={['field', 'line']} />;
 
   return (
     <div className="flex flex-col">
@@ -420,32 +387,27 @@ export default function AppSettingsForm() {
         title="Additional clocks"
         description="Select up to 2 extra time zones to display on your home screen clock widget."
       >
-        {additionalTimezones.map((tz, index) => {
-          // Only zones not already chosen, plus this slot's own.
-          const taken = new Set([selectedTimezone, ...additionalTimezones.filter((_, i) => i !== index)]);
-          const options = timezoneList.filter(t => !taken.has(t.value));
-          return (
-            <div key={index} className="flex items-center gap-2">
-              <div className="min-w-0 flex-1">
-                <TimezoneComboBox
-                  label={`Additional clock ${index + 1}`}
-                  items={options}
-                  value={tz}
-                  onChange={v => handleSelectAdditional(index, v)}
-                  autoFocus={focusSlot === index}
-                />
-              </div>
-              <Button
-                variant="ghost"
-                isIconOnly
-                aria-label={`Remove additional clock ${index + 1}`}
-                onPress={() => handleRemoveAdditional(index)}
-              >
-                <X className="size-4" />
-              </Button>
+        {additionalTimezones.map((tz, index) => (
+          <div key={index} className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <TimezoneComboBox
+                label={`Additional clock ${index + 1}`}
+                items={slotOptions[index]}
+                value={tz}
+                onChange={v => handleSelectAdditional(index, v)}
+                autoFocus={focusSlot === index}
+              />
             </div>
-          );
-        })}
+            <Button
+              variant="ghost"
+              isIconOnly
+              aria-label={`Remove additional clock ${index + 1}`}
+              onPress={() => handleRemoveAdditional(index)}
+            >
+              <X className="size-4" />
+            </Button>
+          </div>
+        ))}
 
         {additionalTimezones.length < 2 && (
           <Button variant="outline" className="self-start" onPress={handleAddAdditionalSlot}>
@@ -518,11 +480,7 @@ export default function AppSettingsForm() {
           <div className="border-t border-separator pt-5">
             <ActionRow
               label="Reset screenshot permissions"
-              description={
-                <>
-                  If screenshots keep failing, or macOS keeps asking for screen recording access even though it is already switched on, clear the app&apos;s saved permission here. You will be asked to grant it once more, and it will stick from then on. Requires app version 0.8.2 and later. This takes effect straight away.
-                </>
-              }
+              description="If screenshots keep failing, or macOS keeps asking for screen recording access even though it is already switched on, clear the app's saved permission here. You will be asked to grant it once more, and it will stick from then on. Requires app version 0.8.2 and later. This takes effect straight away."
               action={
                 <Button
                   variant="secondary"

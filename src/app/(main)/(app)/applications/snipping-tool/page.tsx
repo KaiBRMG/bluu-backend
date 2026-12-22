@@ -460,22 +460,19 @@ export default function SnippingToolPage() {
     versionStatus === 'resolved' && meetsMinVersion(version, SNIP_MIC_MIN_APP_VERSION);
 
   if (versionStatus === 'checking') {
-    // Shaped to the page it becomes — heading, description lines, then the
-    // grid — so resolving the version swaps content in rather than reflowing
-    // the whole page around a lone bar.
+    // Shaped to the page it becomes — description lines, then the grid (the
+    // title is in the header) — so resolving the version swaps content in
+    // rather than reflowing the whole page around a lone bar.
     return (
-      <>
-        <div className="max-w-6xl">
-          <Skeleton className="h-8 w-48 rounded-md" />
-          <Skeleton className="mt-2 h-4 w-80 rounded-md" />
-          <Skeleton className="mt-1.5 h-4 w-64 rounded-md" />
-          <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-[13.5rem] rounded-xl" />
-            ))}
-          </div>
+      <div className="max-w-6xl">
+        <Skeleton className="h-4 w-80 rounded-md" />
+        <Skeleton className="mt-1.5 h-4 w-64 rounded-md" />
+        <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-[13.5rem] rounded-xl" />
+          ))}
         </div>
-      </>
+      </div>
     );
   }
 

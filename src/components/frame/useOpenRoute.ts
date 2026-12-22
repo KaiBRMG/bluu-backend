@@ -10,20 +10,15 @@ import { watchNavigation } from '@/components/NavigationWatchdog';
 import type { RouteEntry } from '@/lib/routes';
 
 /**
- * Pages that open their own Electron window instead of navigating. `main.js`
- * re-checks the page permission server-side (against `accessPath` for that
- * prefix) before it creates the window. `match` doubles as the in-window
- * fallback: if the IPC is absent, or an older shell rejects the path because
- * its `SATELLITE_PREFIXES` predates the entry, the surface still works inside
- * the main window while the fleet updates.
- */
-const SATELLITE_KEYS: Record<string, string> = { 'apps-gologin': 'gologin' };
-
-/**
  * The one way to "go to" a route-list entry, shared by the sidebar and *Go to*.
  * Carries the three rules that used to live in the old sidebar:
- *  - a satellite (GoLogin) opens its own window, refused outright below its
- *    minimum shell version — it needs main-process code no earlier build has;
+ *  - a satellite (`entry.opensWindow`, GoLogin) opens its own window, refused
+ *    outright below its minimum shell version — it needs main-process code no
+ *    earlier build has. `main.js` re-checks the page permission server-side
+ *    (against `accessPath` for that prefix) before it creates the window, and
+ *    `match` doubles as the in-window fallback: if the IPC is absent, or an older
+ *    shell rejects the path because its `SATELLITE_PREFIXES` predates the entry,
+ *    the surface still works inside the main window while the fleet updates;
  *  - a navigable page with a minimum shell version (Snipping Tool) refuses with
  *    a toast on the click. This is not the enforcement — the page re-checks the
  *    floor and renders its own "update required" state — it only stops people
@@ -43,10 +38,10 @@ export function useOpenRoute() {
         router.push(to);
       };
 
-      const satelliteKey = SATELLITE_KEYS[entry.id];
+      const satelliteKey = entry.opensWindow;
       if (satelliteKey) {
         if (entry.minShellVersion) {
-          const version = await window.electronAPI?.app?.getVersion?.().catch(() => null);
+          const version = await readAppVersion().catch(() => null);
           if (!meetsMinVersion(version, entry.minShellVersion)) {
             toast.danger('Access denied');
             return;

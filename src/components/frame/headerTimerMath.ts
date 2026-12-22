@@ -17,7 +17,8 @@ export function anchorSeconds(anchor: TimerAnchor, nowMs: number): number {
     : Math.max(0, Math.floor(anchor.baseSeconds) - delta);
 }
 
-export function formatClock(totalSeconds: number): string {
+/** `HH:MM:SS` for a whole number of seconds. */
+export function formatHms(totalSeconds: number): string {
   const h = Math.floor(totalSeconds / 3600);
   const m = Math.floor((totalSeconds % 3600) / 60);
   const s = totalSeconds % 60;

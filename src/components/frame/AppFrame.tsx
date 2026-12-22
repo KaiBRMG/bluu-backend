@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Toast } from '@heroui/react';
 import { useBootPhase } from '@/contexts/BootLoaderContext';
@@ -9,8 +9,10 @@ import { useUserData } from '@/hooks/useUserData';
 import { usePermissions, getHighestGroupName } from '@/hooks/usePermissions';
 import { universalPagesFor } from '@/lib/definitions';
 import { isFreelancer } from '@/lib/userAccess';
+import { avatarSeed } from '@/lib/utils/avatar';
+import type { RouteAccess } from '@/lib/routes';
 import { TimezoneNotice } from '@/components/TimezoneNotice';
-import AppSidebar, { useSidebarCollapsed } from './AppSidebar';
+import AppSidebar from './AppSidebar';
 import PageHeader from './PageHeader';
 import { PageTitleProvider } from './PageTitleContext';
 
@@ -37,7 +39,6 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   const { teamspaces, accessiblePages, loading: permissionsLoading } = usePermissions();
   const pathname = usePathname();
   const router = useRouter();
-  const { collapsed, toggle } = useSidebarCollapsed();
   const mainRef = useRef<HTMLElement>(null);
 
   // The user doc (groups) and page permissions must resolve before the UI is
@@ -57,11 +58,19 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   useBootPhase('app-data', isDataLoading || !gatesSettled);
 
   const freelancer = isFreelancer(firestoreUserData);
-  const userForMenu = {
-    name: firestoreUserData?.displayName || user?.displayName || 'User',
-    groupName: freelancer ? 'Freelancer' : getHighestGroupName(firestoreUserData?.groups ?? []),
-    photoURL: firestoreUserData?.photoURL || null,
-  };
+  // One access object for the sidebar and Go to, so both list exactly what
+  // `canOpenRoute` allows. Its own permissions instance would double the
+  // `/api/permissions/pages` fetch.
+  const access = useMemo<RouteAccess>(
+    () => ({ permittedPageIds: accessiblePages.map(p => p.pageId), freelancer }),
+    [accessiblePages, freelancer],
+  );
+  // Rebuilt only when a field it shows changes — `users/{uid}` is rewritten by
+  // presence every ten minutes (rule 9i).
+  const name = avatarSeed(firestoreUserData, user);
+  const groupName = freelancer ? 'Freelancer' : getHighestGroupName(firestoreUserData?.groups ?? []);
+  const photoURL = firestoreUserData?.photoURL || null;
+  const userForMenu = useMemo(() => ({ name, groupName, photoURL }), [name, groupName, photoURL]);
 
   // Route protection: redirect if the user navigates to an inaccessible page.
   // Only after we have data (from cache or API).
@@ -91,15 +100,9 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   return (
     <PageTitleProvider>
       <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
-        <AppSidebar
-          accessiblePages={accessiblePages}
-          freelancer={freelancer}
-          user={userForMenu}
-          collapsed={collapsed}
-          onToggle={toggle}
-        />
+        <AppSidebar access={access} user={userForMenu} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <PageHeader />
+          <PageHeader access={access} />
           <main ref={mainRef} className="flex-1 overflow-y-auto p-6">
             {/* App-wide because the consequence is app-wide: without a timezone
                 every time in the product silently renders in UTC. Disappears the
@@ -109,8 +112,8 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
           </main>
         </div>
       </div>
-      {/* HeroUI toasts raised by the frame (version gates, the bell). Pages still
-          use Sonner until Phase 2 unifies them. */}
+      {/* HeroUI toasts — the frame's and every finished page's. A page not yet
+          redesigned raises Sonner's; both run until Phase 10 (REDESIGN.md §3.5). */}
       <Toast.Provider />
     </PageTitleProvider>
   );

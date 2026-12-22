@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function AppLoading() {
   return (
     <div className="flex flex-col gap-4">
-      <Skeleton className="h-8 w-48" />
+      {/* No title bar: the page title is in the frame's header, not the page. */}
       <Skeleton className="h-4 w-64" />
       <div className="mt-4 grid grid-cols-3 gap-4">
         {Array.from({ length: 3 }).map((_, i) => (

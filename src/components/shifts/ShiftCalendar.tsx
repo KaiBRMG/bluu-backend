@@ -411,13 +411,14 @@ export function ShiftCalendar({
 
   /**
    * Every branch below renders through this, so the panel gets one tooltip
-   * policy instead of inheriting the sidebar's.
+   * policy instead of inheriting the page-wide one.
    *
-   * the legacy page providers (`LegacyPageProviders`) set `delayDuration={0}`, which is right for a nav
-   * rail where each item is a deliberate target. It is wrong here: the month
-   * grid packs up to four triggers into a ~90px cell, so a mouse crossing a week
-   * opens a chain of tooltips over the content the agent is reading. 300ms is
-   * a deliberate pause before a tooltip opens, so a passing cursor stays quiet.
+   * The legacy page providers (`LegacyPageProviders`) set `delayDuration={0}`,
+   * kept from the old nav rail, where each item was a deliberate target. It is
+   * wrong here: the month grid packs up to four triggers into a ~90px cell, so a
+   * mouse crossing a week opens a chain of tooltips over the content the agent
+   * is reading. 300ms is a deliberate pause before a tooltip opens, so a passing
+   * cursor stays quiet.
    */
   const withTooltipPolicy = (children: ReactNode) => (
     <TooltipProvider delayDuration={300}>{children}</TooltipProvider>

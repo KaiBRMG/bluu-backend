@@ -1,8 +1,8 @@
 "use client";
 
-import { Suspense, useCallback, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useCallback, useState } from "react";
 import { AlertDialog, Button, Tabs } from "@heroui/react";
+import { readUrlParams, writeUrlParams } from "@/lib/urlParams";
 import PersonalInfoForm from "@/components/settings/PersonalInfoForm";
 import AppSettingsForm from "@/components/settings/AppSettingsForm";
 
@@ -18,26 +18,25 @@ function isSection(v: string | null): v is Section {
  * form with its own save bar.
  *
  * The tab is kept in the URL (`?tab=app-settings`, §4.7) so a reload or a
- * shared link lands on the same tab. It is written with `history.replaceState`,
- * which Next keeps in step with `useSearchParams` without a server round trip.
+ * shared link lands on the same tab (`lib/urlParams.ts`).
  *
  * Leaving Personal information with unsaved changes asks first; the tab only
  * changes once the user confirms.
  */
-function SettingsTabs() {
-  const searchParams = useSearchParams();
-  const fromUrl = searchParams.get('tab');
-  const [activeSection, setActiveSection] = useState<Section>(isSection(fromUrl) ? fromUrl : 'personal-info');
+export default function Settings() {
+  const [activeSection, setActiveSection] = useState<Section>(() => {
+    const fromUrl = readUrlParams().get('tab');
+    return isSection(fromUrl) ? fromUrl : 'personal-info';
+  });
   const [personalInfoHasChanges, setPersonalInfoHasChanges] = useState(false);
   const [pendingSection, setPendingSection] = useState<Section | null>(null);
 
   const goTo = useCallback((section: Section) => {
     setActiveSection(section);
-    const params = new URLSearchParams(window.location.search);
+    const params = readUrlParams();
     if (section === 'personal-info') params.delete('tab');
     else params.set('tab', section);
-    const qs = params.toString();
-    window.history.replaceState(null, '', qs ? `?${qs}` : window.location.pathname);
+    writeUrlParams(params);
   }, []);
 
   const handleTabChange = useCallback((key: React.Key) => {
@@ -116,14 +115,5 @@ function SettingsTabs() {
         </AlertDialog.Backdrop>
       </AlertDialog>
     </>
-  );
-}
-
-export default function Settings() {
-  // `useSearchParams` needs a Suspense boundary to keep the route prerenderable.
-  return (
-    <Suspense fallback={null}>
-      <SettingsTabs />
-    </Suspense>
   );
 }
