@@ -380,6 +380,99 @@ audience and stays as it is until its phase.
 
 ---
 
+## Shift Management — Schedule pattern (mockup AWAITING APPROVAL)
+
+- **Spoke:** time-tracking.md, ca-salary.md. **Purpose:** see who is working, fix
+  what is wrong, and plan who works next. **Main action:** open the person or
+  shift that needs it. **Users:** admins with the page permission.
+- **Shape:** the four views stay as tabs in the URL (`?view=`), and one person
+  opens in a right-hand drawer (`?person=&section=`). Schedule is the first
+  Schedule page: range and filters → grid → gaps in words.
+- **Proposed changes** (everything else moves across as it is):
+  1. **The schedule grid stays a custom component** (registered), built from
+     HeroUI tokens. Each shift is a button, so the grid works by keyboard.
+  2. **One toolbar row:** ‹ week › (date picker) Today · Group · Show
+     unscheduled · Refresh. "New shift" moves to the page header.
+  3. **Gaps are written under the grid** ("Tue: nobody 02:00–09:00"), not only
+     drawn, for the group being shown.
+  4. **Settings becomes a Form:** organisation, group, user and screenshot
+     storage as sections, each saving on its own as now.
+
+```
+ Shift Management                                               [ + New shift ]
+ [ Overview | Schedule | Analytics | Settings ]
+ ‹  Week of 21 Dec ▾  ›  [Today]   [Group: All ▾]  (•) Show unscheduled      [⟳]
+ ┌──────────┬───────┬───────┬───────┬───────┬───────┬───────┬───────┐
+ │ Person   │ Mon 21│ Tue 22│ Wed 23│ Thu 24│ Fri 25│ Sat 26│ Sun 27│
+ │ ◍ Ann    │ 09–17 │ 09–17 │ Leave │ 09–17 │   +   │       │       │
+ │ ◍ Bo     │ 17–01 │   +   │ 17–01 │ 17–01 │ 17–01 │       │       │
+ └──────────┴───────┴───────┴───────┴───────┴───────┴───────┴───────┘
+ Gaps: Tue 01:00–09:00 · Fri 01:00–09:00
+```
+
+### Inventory (what must survive)
+
+| # | Behaviour | Where now |
+|---|---|---|
+| 1 | View, person, section and date live in the query string, written with `replaceState` (no RSC request) | `page.tsx` |
+| 2 | One `active_sessions` listener for the page and the drawer | `page.tsx` |
+| 3 | Overview: state counts, scheduled today, still to start, as-of time, Refresh | `ShiftOverview` |
+| 4 | Needs attention queue, Today timeline with legend, last 7 days, team timesheets; a name opens that person | `overview/*` |
+| 5 | Schedule: week paging and picker, Today, group filter, show unscheduled, Refresh; create, edit (this / future), delete (this / future / series); recurring shifts; creator and sub-account assignment | `AdminShifts`, `ShiftModal`, `CreatorAssignmentField` |
+| 6 | Analytics: range picker, filters, KPIs, charts, coverage heatmap, comparison table | `analytics/*` |
+| 7 | Settings: organisation defaults and timezone, breaks policy, group and person overrides, per-person tracking, screenshot batch delete | `OrganizationSettings`, `SettingsView` |
+| 8 | Person drawer: timeline, screenshots (delete, batch delete), shifts, analytics, leave (allowances), settings | `PersonSheet`, `Person*`, `AdminScreenshots`, `AdminLeave` |
+| 9 | Minute clock only, never a 1 Hz React update | `ShiftOverview` |
+
+---
+
+## Growth Tracking — Report pattern (mockup AWAITING APPROVAL)
+
+- **Spoke:** growth-tracking.md. **Purpose:** see how follower counts are moving
+  and what moved them. **Main action:** open an account. **Users:** everyone
+  with the page permission.
+- **Shape:** one period control for the page → key figures → Signals → accounts
+  as cards → an account opens in a right-hand drawer.
+- **Proposed changes:**
+  1. **Period moves to the top** and drives the figures, Signals and cards.
+  2. **Tracked posts and Manage accounts become tabs** (Overview · Posts ·
+     Accounts) instead of sub-views reached by header buttons, so the way back
+     is always visible.
+  3. **Every figure says its basis and age** ("as read 22 Dec, 00:00").
+  4. Cards stay, one scale per account (accounts differ by two orders of
+     magnitude, so no shared chart).
+
+```
+ Growth Tracking                                              [ Usage ] [ + Add ]
+ [ Overview | Posts 12 | Accounts ]
+ [ 7d | 30d | 90d | All ]                               Read 22 Dec, 00:00
+ ┌ Followers ─────┐ ┌ Change ────────┐ ┌ Accounts ─────┐ ┌ Fastest ──────┐
+ │ 1.2m           │ │ +8,431         │ │ 14 tracked    │ │ @cole +4.2%   │
+ └────────────────┘ └────────────────┘ └───────────────┘ └───────────────┘
+ Signals (threshold ——○——)   @cole +12% on 20 Dec · @mia stopped reading
+ [All] [X] [Facebook] [Category…] [Stopped 1]                    [⌕ Search /]
+ ┌ ★ @cole  X ──────┐ ┌ @mia  Facebook ──┐ ┌ …
+ │ 684,120  +2.1%   │ │ 13,004  −0.3%    │ │
+ │ ╱╲╱‾‾ sparkline  │ │ ‾‾╲_ sparkline   │ │
+ └──────────────────┘ └──────────────────┘ └
+```
+
+### Inventory (what must survive)
+
+| # | Behaviour | Where now |
+|---|---|---|
+| 1 | Page state, not routes: switching views costs no read; heading takes focus on a view change | `page.tsx` |
+| 2 | `?account=` opens that account once, then leaves the URL | `page.tsx` |
+| 3 | Overview shows active accounts only; Accounts lists all, with Stopped | `page.tsx`, `ManageAccountsTab` |
+| 4 | Filter chips (platform, category, stopped), search (cards only), pins, spike threshold with deferred grid | `page.tsx`, `SignalsStrip` |
+| 5 | Stale banner when the whole roster's newest read is old | `page.tsx` |
+| 6 | Account drawer: history, posts, refresh, tracking on/off, category, delete; a post drills in the same drawer | `AccountSheet`, `AccountPanel`, `PostDetailSheet` |
+| 7 | Posts: track by link, sync, stop/resume, delete, full history, spend | `PostsTab`, `PostsTable`, `TrackPostBar` |
+| 8 | Accounts: add, track, track posts, category (create), delete; usage and cost dialog | `ManageAccountsTab`, `UsageDialog` |
+| 9 | **No new way to start an Apify run**; cooldowns and breakers untouched (rule 9d) | services, `UsageDialog` |
+
+---
+
 ## Register of approved custom components (REDESIGN.md §3.6)
 
 Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
