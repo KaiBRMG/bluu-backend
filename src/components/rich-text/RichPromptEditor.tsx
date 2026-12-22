@@ -180,14 +180,28 @@ export function RichPromptEditor({
   // Which toolbar button currently holds the toolbar's single tab stop.
   const [toolbarIndex, setToolbarIndex] = useState(0);
   const [colorsOpen, setColorsOpen] = useState(false);
-  // The picker closes on a press anywhere outside the toolbar.
+  // The picker closes on a press anywhere outside the toolbar, and on Escape.
+  // Escape is caught on `window` in the capture phase, before any host sees it:
+  // a Radix dialog listens on `document` in the capture phase and a React Aria
+  // one on the way down, so either would otherwise close the whole dialog (and
+  // focus usually stays in the text, never in the picker, while choosing).
   useEffect(() => {
     if (!colorsOpen) return;
     const onDown = (e: PointerEvent) => {
       if (!toolbarRef.current?.contains(e.target as Node)) setColorsOpen(false);
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      e.preventDefault();
+      setColorsOpen(false);
+    };
     document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey, { capture: true });
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey, { capture: true });
+    };
   }, [colorsOpen]);
   // The server has no idea what the viewer is typing on, so its snapshot is
   // `false` and hydration matches; the client then reads the real platform.
@@ -461,13 +475,6 @@ export function RichPromptEditor({
         <div
           role="group"
           aria-label="Highlight colours"
-          // Escape closes the picker only, not the dialog around the editor.
-          onKeyDown={e => {
-            if (e.key === 'Escape') {
-              e.stopPropagation();
-              setColorsOpen(false);
-            }
-          }}
           className="absolute left-0 top-full z-10 mt-1 w-52 rounded-xl bg-overlay p-1 shadow-overlay"
         >
           <p className="px-2 py-1.5 text-xs font-medium text-muted">Highlight</p>
