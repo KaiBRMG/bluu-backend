@@ -28,6 +28,7 @@ const LOAD_HANG_MS = 30000; // a load that neither finishes nor fails (a dead so
 const COMMAND_TIMEOUT_MS = 60000;
 const STATE_MAX_CHARS = 256 * 1024;
 const EVENT_QUEUE_MAX = 200;
+const HELD_MAX_CHARS = 64 * 1024 * 1024; // a snip carries its PNG
 
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
@@ -66,6 +67,7 @@ function createBroker({ effects, now = Date.now, setTimer = setTimeout, clearTim
         claimTimer: null,
         commands: new Map(), // id -> { op, args, sent, settle, timer }
         events: [], // power events held while no copy is running
+        held: [], // { channel, payload, size } likewise, for the service's own channels
       });
     }
     return services.get(name);
@@ -89,6 +91,7 @@ function createBroker({ effects, now = Date.now, setTimer = setTimeout, clearTim
       out[s.name] = {
         owner: s.owner,
         phase: s.phase,
+        hold: s.hold,
         since: s.since,
         version: s.version,
         capabilities: s.capabilities,
@@ -181,8 +184,13 @@ function createBroker({ effects, now = Date.now, setTimer = setTimeout, clearTim
     loadHost();
   }
 
-  function armClaimTimer(s) {
+  function clearClaimTimer(s) {
     clearTimer(s.claimTimer);
+    s.claimTimer = null;
+  }
+
+  function armClaimTimer(s) {
+    clearClaimTimer(s);
     s.claimTimer = setTimer(() => {
       s.claimTimer = null;
       s.unclaimed += 1;
@@ -203,8 +211,7 @@ function createBroker({ effects, now = Date.now, setTimer = setTimeout, clearTim
 
   /** The copy is gone (crash, navigation). Its state, hold and queue stay. */
   function unclaim(s) {
-    clearTimer(s.claimTimer);
-    s.claimTimer = null;
+    clearClaimTimer(s);
     s.version = null;
     s.capabilities = [];
     failCommands(s, 'interrupted', { onlySent: true });
@@ -236,6 +243,7 @@ function createBroker({ effects, now = Date.now, setTimer = setTimeout, clearTim
     s.phase = 'idle';
     s.state = null;
     s.events = [];
+    s.held = [];
     effects.onServiceDown(s.name);
     if (wanted().length) pushWanted();
     else stopHost();
@@ -270,9 +278,10 @@ function createBroker({ effects, now = Date.now, setTimer = setTimeout, clearTim
       s.owner = 'host';
       s.hold = false;
       s.resume = null;
-      s.state = null;
       s.failures = [];
-      s.unclaimed = 0;
+      // `unclaimed` is NOT reset: only a claim proves the host works. A host
+      // that cannot restore sign-in gives the service up each time, and the
+      // page asks again, so resetting here would loop forever.
       start(s);
       return { owner: 'host', resume: null };
     }
@@ -300,7 +309,7 @@ function createBroker({ effects, now = Date.now, setTimer = setTimeout, clearTim
   /** The Retry button. */
   function retry(name) {
     const s = services.get(name);
-    if (!s || s.owner !== 'host' || s.phase !== 'stopped' || shutDown) return false;
+    if (s?.phase !== 'stopped' || shutDown) return false;
     s.failures = [];
     s.unclaimed = 0;
     start(s);
@@ -317,11 +326,10 @@ function createBroker({ effects, now = Date.now, setTimer = setTimeout, clearTim
 
   function claim(name, { version, capabilities, generation } = {}) {
     const s = services.get(name);
-    if (!s || s.owner !== 'host' || s.phase !== 'starting') return { ok: false, error: 'not-wanted' };
+    if (s?.phase !== 'starting') return { ok: false, error: 'not-wanted' };
     // A copy the broker has already replaced must not take the new one's place.
     if (generation !== s.generation) return { ok: false, error: 'superseded' };
-    clearTimer(s.claimTimer);
-    s.claimTimer = null;
+    clearClaimTimer(s);
     s.unclaimed = 0;
     s.version = Number.isFinite(version) ? version : null;
     s.capabilities = Array.isArray(capabilities) ? capabilities.filter((c) => typeof c === 'string').slice(0, 32) : [];
@@ -331,13 +339,17 @@ function createBroker({ effects, now = Date.now, setTimer = setTimeout, clearTim
     s.events = [];
     broadcastStatus();
     // After the reply below, which is what lets the service subscribe first.
-    setTimer(() => { if (s.phase === 'running') dispatchCommands(s); }, 0);
+    setTimer(() => {
+      if (s.phase !== 'running') return;
+      for (const { channel, payload } of s.held.splice(0)) effects.toHost(channel, payload);
+      dispatchCommands(s);
+    }, 0);
     return { ok: true, contract: CONTRACT, resume: s.hold ? s.resume : null, events };
   }
 
   function publish(name, state, { hold = false, resume = null } = {}) {
     const s = services.get(name);
-    if (!s || s.owner !== 'host' || s.phase !== 'running') return { ok: false, error: 'not-claimed' };
+    if (s?.phase !== 'running') return { ok: false, error: 'not-claimed' };
     let size;
     try {
       size = JSON.stringify([state, resume]).length;
@@ -377,6 +389,7 @@ function createBroker({ effects, now = Date.now, setTimer = setTimeout, clearTim
       s.resume = null;
       s.state = null;
       s.events = [];
+      s.held = [];
       effects.onServiceDown(s.name);
       // Never having claimed means auth could not be restored in the host at
       // all. Pages will ask again, so bound it or that loops forever.
@@ -469,13 +482,29 @@ function createBroker({ effects, now = Date.now, setTimer = setTimeout, clearTim
     }
   }
 
+  /**
+   * One of a hosted service's own channels. Held while no copy is running, so a
+   * snip taken during a restart is not lost; `queue: false` for what is
+   * worthless late (a sound, a progress tick).
+   */
+  function deliver(name, channel, payload, { queue = true } = {}) {
+    const s = service(name);
+    if (s.phase === 'running' && !s.held.length) {
+      effects.toHost(channel, payload);
+      return;
+    }
+    if (!queue || s.held.length >= EVENT_QUEUE_MAX) return;
+    const size = payloadSize(payload);
+    if (s.held.reduce((total, m) => total + m.size, size) > HELD_MAX_CHARS) return;
+    s.held.push({ channel, payload, size });
+  }
+
   /** The app is quitting or installing: no restarts from here on. */
   function shutdown() {
     if (shutDown) return;
     shutDown = true;
     for (const s of services.values()) {
-      clearTimer(s.claimTimer);
-      s.claimTimer = null;
+      clearClaimTimer(s);
       failCommands(s, 'quitting');
       // A main window recreated after this (macOS Dock) runs its own copy, as
       // before the host existed; it must not be refused as a non-owner.
@@ -510,15 +539,21 @@ function createBroker({ effects, now = Date.now, setTimer = setTimeout, clearTim
     shutdown,
     // main's own questions
     event,
+    deliver,
+    /** Something in the host may need to finish before the app goes. */
+    hasRunning: () => hosted().some((s) => s.phase === 'running'),
     /** The host is the place this service belongs, running or not. */
     isHosted: (name) => services.get(name)?.owner === 'host',
     /** ...and a live copy is there to receive messages now. */
-    isClaimed: (name) => {
-      const s = services.get(name);
-      return !!s && s.owner === 'host' && s.phase === 'running';
-    },
+    isClaimed: (name) => services.get(name)?.phase === 'running',
     isHeld: (name) => !!services.get(name)?.hold,
   };
 }
 
-module.exports = { createBroker, CONTRACT };
+/** Cheap and approximate: only large strings and byte arrays matter. */
+function payloadSize(payload) {
+  if (!payload || typeof payload !== 'object') return 0;
+  return Object.values(payload).reduce((n, v) => n + (typeof v === 'string' ? v.length : v?.byteLength || 0), 0);
+}
+
+module.exports = { createBroker };

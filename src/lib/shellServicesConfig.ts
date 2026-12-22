@@ -26,5 +26,6 @@ export function resolveShellConfigFor(
   user: UpdateAudience | null,
   config: Record<ShellServiceName, UpdateCohort> = SHELL_SERVICES,
 ): ShellConfig {
-  return { services: { tracking: matchesUpdateCohort(config.tracking, user) } };
+  const entries = Object.entries(config).map(([name, cohort]) => [name, matchesUpdateCohort(cohort, user)]);
+  return { services: Object.fromEntries(entries) as ShellConfig['services'] };
 }

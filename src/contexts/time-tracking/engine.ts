@@ -19,7 +19,7 @@ import { idleThresholdSeconds, normalizeIdleInputMode, type IdleInputMode } from
 import { breakBlockAt, breakBlockMessage, nextBreakBlockBoundary, type BreakBlockWindow } from '@/lib/shiftBreakPolicy';
 import { buildTimerWidgetPayload, pushTimerWidgetState, hideTimerWidget } from '@/lib/timerWidget';
 import type { TimeTrackingContextType, TimeTrackingSink, TimerAnchor } from './types';
-import { BREAK_DURATION_SECONDS, computeBreakAllowance } from './clock';
+import { BREAK_DURATION_SECONDS, computeBreakAllowance, sameAnchor } from './clock';
 import { summariseInputWindow, type InputWindowSummary } from '@/lib/inputQuality';
 import { computeFingerprint } from '@/lib/screenFingerprint';
 import { decodeScreens, uploadCapture } from '@/lib/screenshotUpload';
@@ -83,7 +83,7 @@ class TimeoutError extends Error {}
  * Settle within `ms` or reject. Does not cancel the underlying work — it only
  * guarantees the caller moves on, which is what keeps the screenshot chain alive.
  */
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new TimeoutError(`${label} timed out after ${ms}ms`)), ms);
@@ -1727,19 +1727,13 @@ export function useTimeTrackingEngine(
     endBreak,
     clockOutAndFlush,
     isLoading,
-    isHydrating,
+    isHydrating: !enabled || isHydrating,
   }), [
     displayState, sessionId, elapsedSeconds, anchor, breakRemainingSeconds,
     breakUsedSeconds, breakAllowanceSeconds, breakBlock, startTracking, stopTracking,
     pauseTracking, resumeFromPause, startBreak, endBreak, clockOutAndFlush,
-    isLoading, isHydrating,
+    isLoading, isHydrating, enabled,
   ]);
-}
-
-function sameAnchor(a: TimerAnchor | null, b: TimerAnchor | null): boolean {
-  if (a === null || b === null) return a === b;
-  return a.state === b.state && a.mode === b.mode && a.baseSeconds === b.baseSeconds && a.anchorMs === b.anchorMs
-    && a.workedBaseSeconds === b.workedBaseSeconds && a.breakUsedBaseSeconds === b.breakUsedBaseSeconds;
 }
 
 /** The widget payload, as a view's anchor (null when clocked out). */

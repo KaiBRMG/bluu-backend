@@ -4,8 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import type { User } from 'firebase/auth';
 import type { ServicesAPI } from '@/types/electron';
+import { apiRequest } from '@/lib/clientApi';
 import { appendEvent } from '@/lib/localBuffer';
 import { deriveClock } from './clock';
+import { withTimeout } from './engine';
 import { TRACKING_COMMANDS, TRACKING_SERVICE, type TrackingCommand, type TrackingNotice } from './protocol';
 import type { TimeTrackingContextType, TimeTrackingSink } from './types';
 import type { TrackingOwner } from './useTrackingOwner';
@@ -86,24 +88,16 @@ export function useHostedTracking(
     setClosedSessionId(sessionId);
     try {
       await appendEvent(sessionId, { type: 'clock-out', timestamp: frozenAt ?? Date.now() });
-      const idToken = await user.getIdToken();
-      await fetch('/api/time-tracking/clock-out', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
-        body: JSON.stringify({ sessionId }),
-      });
+      await apiRequest('/api/time-tracking/clock-out', { method: 'POST', body: JSON.stringify({ sessionId }) });
     } catch (err) {
       console.error('[TimeTracking] Closing the session from the page failed:', err);
     }
     sink.timesheetChanged(user.uid);
   }, [sessionId, user, frozenAt, sink]);
 
-  const failed = useCallback(() => {
-    toast.error('Time tracking did not respond. Please try again.');
-  }, []);
-
+  const known = state !== null;
   const actions = useMemo(() => {
-    const run = (op: TrackingCommand) => async () => { if (!(await send(op))) failed(); };
+    const run = (op: TrackingCommand) => async () => { if (!(await send(op))) toast.error('Time tracking did not respond. Please try again.'); };
     const all = Object.fromEntries(TRACKING_COMMANDS.map(op => [op, run(op)])) as Record<TrackingCommand, () => Promise<void>>;
     return {
       ...all,
@@ -118,13 +112,13 @@ export function useHostedTracking(
       },
       // Every sign-out awaits this, so it must end, and must not throw.
       clockOutAndFlush: async () => {
-        if (displayState === 'clocked-out' && !stopped && state) return;
-        const patience = new Promise<boolean>(resolve => setTimeout(() => resolve(false), FLUSH_PATIENCE_MS));
-        const done = !stopped && await Promise.race([send('clockOutAndFlush'), patience]);
+        if (displayState === 'clocked-out' && !stopped && known) return;
+        const done = !stopped
+          && await withTimeout(send('clockOutAndFlush'), FLUSH_PATIENCE_MS, 'clockOutAndFlush').catch(() => false);
         if (!done) await closeHere();
       },
     };
-  }, [send, failed, stopped, services, closeHere, sink, displayState, state]);
+  }, [send, stopped, services, closeHere, sink, displayState, known]);
 
   // ── Messages from the host ──
   useEffect(() => {

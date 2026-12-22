@@ -9,8 +9,8 @@
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import * as Sentry from '@sentry/nextjs';
 import { AuthProvider, useAuth } from '@/components/AuthProvider';
-import { NetworkStatusProvider } from '@/contexts/NetworkStatusContext';
 import { UserDataProvider } from '@/hooks/useUserData';
+import { fetchDeploymentId } from '@/lib/deploymentId';
 import { HOST_SERVICES } from '@/lib/services/hostServices';
 import type { BluuHostAPI, WantedService } from '@/types/electron';
 
@@ -22,11 +22,9 @@ export default function HostRunner() {
   if (!host) return null;
   return (
     <AuthProvider>
-      <NetworkStatusProvider>
-        <UserDataProvider>
-          <Services host={host} />
-        </UserDataProvider>
-      </NetworkStatusProvider>
+      <UserDataProvider>
+        <Services host={host} />
+      </UserDataProvider>
     </AuthProvider>
   );
 }
@@ -77,9 +75,8 @@ function useDeploymentReload(host: BluuHostAPI): () => void {
   const check = useCallback(async () => {
     try {
       if (!staleRef.current) {
-        const res = await fetch('/api/deployment', { cache: 'no-store' });
-        const id: unknown = res.ok ? (await res.json()).id : null;
-        if (typeof id !== 'string') return; // "cannot tell" is not "changed"
+        const id = await fetchDeploymentId();
+        if (!id) return;
         bootIdRef.current ??= id;
         staleRef.current = id !== bootIdRef.current;
       }
@@ -95,7 +92,7 @@ function useDeploymentReload(host: BluuHostAPI): () => void {
     return () => clearInterval(id);
   }, [check]);
 
-  return useCallback(() => { void check(); }, [check]);
+  return check;
 }
 
 class ServiceBoundary extends Component<{ name: string; onFailed: () => void; children: ReactNode }, { failed: boolean }> {

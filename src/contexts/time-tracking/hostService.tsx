@@ -74,12 +74,14 @@ function Engine({ host, shim, inbox, uid, onIdle, resumeSessionId }: Claim & {
   // The anchor follows a transition one commit later; publishing the pair
   // mid-way would show a page a clock for a state it is not in.
   const consistent = displayState === 'clocked-out' ? anchor === null : anchor?.state === displayState;
+  const wasHeldRef = useRef(false);
   useEffect(() => {
     if (isHydrating || !consistent) return;
     const state: PublishedTracking = { uid, displayState, sessionId, anchor, breakBlock, isLoading };
     const hold = displayState !== 'clocked-out' || isLoading;
     void host.publish(TRACKING_SERVICE, state, { hold, resume: sessionId ? { sessionId } : null });
-    if (!hold) onIdle();
+    if (wasHeldRef.current && !hold) onIdle();
+    wasHeldRef.current = hold;
   }, [host, uid, displayState, sessionId, anchor, breakBlock, isLoading, isHydrating, consistent, onIdle]);
 
   // Resolves once every state change made before the call has been committed

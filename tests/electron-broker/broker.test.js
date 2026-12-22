@@ -260,3 +260,38 @@ test('shutdown never restarts anything', () => {
   assert.equal(log.loads, 1);
   assert.equal(broker.acquire('tracking', HOST).owner, 'page');
 });
+
+test('a host that can never restore sign-in stops instead of looping', () => {
+  const { broker, log, phase } = setup();
+  for (let i = 0; i < 3; i++) {
+    assert.equal(broker.acquire('tracking', HOST).owner, 'host');
+    broker.hostDidLoad();
+    broker.signedOut(); // before any claim
+  }
+  assert.equal(phase(), 'stopped');
+  const { loads } = log;
+  broker.acquire('tracking', HOST);
+  assert.equal(log.loads, loads);
+  assert.equal(broker.retry('tracking'), true);
+});
+
+test('holds a service\'s own messages through a restart, except those worthless late', () => {
+  const { broker, advance, claim, boot, sent } = setup();
+  broker.acquire('tracking', HOST); boot();
+  broker.deliver('tracking', 'snip:captured', { png: 'a' });
+  assert.equal(sent('snip:captured').length, 1);
+  broker.hostGone();
+  broker.deliver('tracking', 'snip:captured', { png: 'b' });
+  broker.deliver('tracking', 'snip:shutter', {}, { queue: false });
+  broker.deliver('tracking', 'snip:captured', { png: 'x'.repeat(65 * 1024 * 1024) });
+  advance(500); broker.hostDidLoad(); claim(); advance(0);
+  assert.deepEqual(sent('snip:captured').map((p) => p.png), ['a', 'b']);
+  assert.equal(sent('snip:shutter').length, 0);
+});
+
+test('status says when a page-owned service is held', () => {
+  const { broker } = setup();
+  broker.acquire('tracking', PAGE);
+  broker.report('tracking', { hold: true });
+  assert.equal(broker.status().services.tracking.hold, true);
+});

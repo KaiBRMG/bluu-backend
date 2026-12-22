@@ -233,7 +233,9 @@ One hidden window, `/shell/host`, for work that must run exactly once per machin
 - The host reloads itself for a new deployment only while every service is idle.
 - Signing out closes it. A signed-in page asks for a new one.
 
-**Routing.** `serviceWindow(name)` is the host once it has claimed the service, otherwise the main window. Snips, notification clicks, deep links and updater events already go through it, so moving one of those is a **web deploy**.
+**Routing.** `sendToService(name, …)` delivers to the main window, or to the host if the service lives there. While the host restarts, messages are **held** and delivered after the claim, unless `queue: false` (a sound, a progress tick). Snips, notification clicks and deep links already go through it, so moving one of those is a **web deploy**.
+
+**Letting go.** `RELEASE_NATIVE` lists what each service leaves switched on natively (the timer widget, the snip shortcut and tray item, the unread badge); it runs when the service's last copy is gone. **Quit and update-install** ask the main window *and* a running host to flush, and wait for both.
 
 **The window.** Not in `winRecords`, so it is outside satellite limits and app-wide broadcasts: iterate `appWindows()`, never `BrowserWindow.getAllWindows()`. It refuses an ordinary close, because `app.quit()` closes every window and it would go before flushing; only `broker.shutdown()` ends it.
 
@@ -415,7 +417,7 @@ The renderer *is* the product, so a renderer crash must not leave a blank window
 
 ## Clock-out flush on app quit
 
-Time-tracking data integrity depends on the renderer completing its clock-out POST before the process dies. The **window `close` event** is the choke-point (`before-quit` misses the Windows X path because the window is destroyed first). On a close that is *not* a macOS hide: `preventDefault()`, send `app-closing`, then complete the close only when the renderer calls `app.closingFlushed()` **or** a 4s hard timeout elapses. It is asked of **whichever window runs the tracker**, and only that window's ack counts: the page has a listener too, which would ack at once with nothing flushed. Renderer side: the engine's `clockOutAndFlush` runs then calls `closingFlushed()` in a `finally`. See [time-tracking.md](time-tracking.md).
+Time-tracking data integrity depends on the renderer completing its clock-out POST before the process dies. The **window `close` event** is the choke-point (`before-quit` misses the Windows X path because the window is destroyed first). On a close that is *not* a macOS hide: `preventDefault()`, send `app-closing`, then complete the close only when the renderer calls `app.closingFlushed()` **or** a 4s hard timeout elapses. Every window that may hold work is asked (the main window, and the [service host](#the-service-host) when it is running something), and **each must ack for itself**: a page whose tracking runs in the host acks at once with nothing flushed. Renderer side: the engine's `clockOutAndFlush` runs then calls `closingFlushed()` in a `finally`. See [time-tracking.md](time-tracking.md).
 
 So the flush now runs on: the **Windows** X button, and a real quit on either platform (Cmd/Ctrl-Q, app-menu Quit, update restart). On macOS the X button reaches it only via the quit path — which is the point.
 
@@ -629,7 +631,7 @@ The reset repairs the **next** scheduled capture, not the one that just failed. 
 - [ ] **Never close over `mainWindow` in a window-scoped handler.** Resolve the window from `event.sender`, and put per-window state on the `winRecords` record — not in a module-level variable. See [Multi-window](#multi-window-the-main-window-and-its-satellites).
 - [ ] A new satellite **route** is renderer-only (any path under an allowlisted prefix). A new **prefix** needs a native build, because the prefix names the server-side access route that guards it.
 - [ ] Sending to "every window" → iterate `appWindows()`, never `BrowserWindow.getAllWindows()`, which includes the hidden service host.
-- [ ] A channel that belongs to a service goes to `serviceWindow(name)`, never straight to `mainWindow`.
+- [ ] A channel that belongs to a service goes through `sendToService(name, …)`, never straight to `mainWindow`. If it switches something on natively, add it to `RELEASE_NATIVE`.
 - [ ] New satellite window → it inherits crash/offline handling from `attachWindowBehaviour`. Don't hand-roll a second copy.
 - [ ] A notification raised from a satellite must carry `target` (or default to the sender) — routing it to `'main'` drags the operator out of the window they were working in.
 - [ ] Anything that must survive app close → route it through the `close`-event flush (`closingFlushed()`), not `before-quit`.

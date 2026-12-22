@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTimeTrackingContext } from '@/contexts/TimeTrackingContext';
+import { fetchDeploymentId } from '@/lib/deploymentId';
 import { isUpdateInFlight } from '@/lib/updateInFlight';
 import { hasUnsavedTyping } from '@/lib/unsavedTyping';
 import LoadingScreen from '@/components/LoadingScreen';
@@ -251,16 +252,7 @@ export default function DeploymentRefresher() {
 
     checkingRef.current = true;
     try {
-      const res = await fetch('/api/deployment', { cache: 'no-store' });
-      if (!res.ok) return;
-      const data: unknown = await res.json();
-      const id =
-        data && typeof data === 'object' && typeof (data as { id?: unknown }).id === 'string'
-          ? (data as { id: string }).id
-          : null;
-
-      // Null means the host couldn't tell us (local dev). Treated as "don't
-      // know", never as "changed" — otherwise every client reload-loops.
+      const id = await fetchDeploymentId();
       if (!id) return;
       if (bootIdRef.current === null) {
         bootIdRef.current = id;

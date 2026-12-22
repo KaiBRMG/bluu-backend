@@ -220,6 +220,8 @@ export interface ServiceStatus {
   owner: 'page' | 'host' | null;
   /** Host-owned only. `stopped` = it used up its restarts and needs `retry`. */
   phase: 'idle' | 'starting' | 'running' | 'stopped';
+  /** Mid-something (an open shift): it will not be moved, whatever is asked. */
+  hold: boolean;
   /** When `phase` last changed (ms). */
   since: number;
   version: number | null;

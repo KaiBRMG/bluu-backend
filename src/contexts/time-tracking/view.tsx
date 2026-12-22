@@ -68,10 +68,7 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
     resumeSessionId: inPage ? owner.resumeSessionId : null,
   });
   const hosted = useHostedTracking(owner, services, user, IN_PAGE_SINK);
-  // Until the shell answers, "clocked out" is not known to be true.
-  const undecided = owner.where === 'undecided';
-  const inPageValue = useMemo(() => (undecided ? { ...engine, isHydrating: true } : engine), [undecided, engine]);
-  const value = hosted ?? inPageValue;
+  const value = hosted ?? engine;
 
   // The shell never moves tracking to the host while this page is mid-shift.
   // Silent while hydrating: a reload has not ended the session it is resuming.

@@ -132,6 +132,10 @@ function appWindows() {
   return [...winRecords.values()].map(rec => rec.win).filter(win => win && !win.isDestroyed());
 }
 
+function sendToAppWindows(channel, payload) {
+  for (const win of appWindows()) sendTo(win, channel, payload);
+}
+
 // ─── Service host ────────────────────────────────────────────────────
 //
 // One hidden window, `/shell/host`, that runs work which must happen exactly
@@ -157,15 +161,15 @@ function fromTab(event) {
 }
 
 /**
- * Where a service's channels are delivered: the host once it has claimed the
- * service, the main window until then. Every reroute goes through this, so with
- * no claim each channel behaves exactly as it did before the host existed.
+ * Deliver one of a service's channels to wherever it runs. Every reroute goes
+ * through this, so for a service that is not hosted each channel behaves
+ * exactly as it did before the host existed. A hosted one that is restarting
+ * gets it afterwards, unless `queue: false`; the page no longer listens for it.
  */
-function serviceWindow(name) {
-  return broker.isClaimed(name) ? hostWindow : mainWindow;
+function sendToService(name, channel, payload, options) {
+  if (broker.isHosted(name)) broker.deliver(name, channel, payload, options);
+  else sendTo(mainWindow, channel, payload);
 }
-
-const sendToService = (name, channel, payload) => sendTo(serviceWindow(name), channel, payload);
 
 /** Is this sender the one copy of the service allowed to drive native state? */
 function ownsService(event, name) {
@@ -219,6 +223,22 @@ function createHostWindow() {
   });
 }
 
+/**
+ * What a service leaves switched on natively when its last copy is gone. It
+ * cannot clean up after itself, and nobody else would.
+ */
+const RELEASE_NATIVE = {
+  tracking: () => {
+    teardownTimerWidget();
+    setPowerSaveBlocker(false);
+  },
+  snips: () => disableSnips(),
+  notifications: () => {
+    app.setBadgeCount(0);
+    if (process.platform === 'win32' && mainWindow && !mainWindow.isDestroyed()) mainWindow.setOverlayIcon(null, '');
+  },
+};
+
 const broker = createBroker({
   effects: {
     loadHost: () => {
@@ -228,13 +248,8 @@ const broker = createBroker({
     },
     stopHost: destroyHostWindow,
     toHost: (channel, payload) => sendTo(hostWindow, channel, payload),
-    toTabs: (channel, payload) => { for (const win of appWindows()) sendTo(win, channel, payload); },
-    onServiceDown: (name) => {
-      if (name !== 'tracking') return;
-      // Nobody is left to correct either of these.
-      teardownTimerWidget();
-      setPowerSaveBlocker(false);
-    },
+    toTabs: sendToAppWindows,
+    onServiceDown: (name) => RELEASE_NATIVE[name]?.(),
   },
 });
 
@@ -269,7 +284,7 @@ handleHost('host:request-reload', () => broker.requestReload());
 /** `active`: one message for the person. `all`: an effect each window repeats. */
 handleHost('host:notice', (name, payload, audience) => {
   const notice = { service: name, payload };
-  if (audience === 'all') for (const win of appWindows()) sendTo(win, 'services:notice', notice);
+  if (audience === 'all') sendToAppWindows('services:notice', notice);
   else sendTo(mainWindow, 'services:notice', notice);
 });
 /** Ask the app to open one of its own pages (a notification or deep link). */
@@ -283,26 +298,35 @@ handleHost('host:open-path', (raw) => {
 
 // ── Waiting for a flush ─────────────────────────────────────────────
 //
-// Quit and update-install both ask the tracker to clock out and wait for its
-// ack. The ack must come from the window that was asked: once the host owns
-// tracking, the page still has a listener that acks at once with nothing
-// flushed, and taking that one would kill the host mid-request.
-const pendingAcks = new Map(); // ack channel -> { sender, done }
+// Quit and update-install both ask for unfinished work to be closed (an open
+// shift, above all) and wait. EVERY window that may hold some is asked, and each
+// must ack for itself: a page whose tracking runs in the host has nothing open
+// and acks at once, which must not end the wait for the host. A host that is
+// mid-restart is not asked; its log is on disk and is committed at the next
+// launch, as after any crash.
+const pendingFlushes = new Map(); // ack channel -> { waiting: Set<webContents>, done }
 
-function waitForAck(win, channel, timeoutMs, done) {
-  const finish = () => {
+function requestFlush(askChannel, ackChannel, timeoutMs, onDone) {
+  const windows = [mainWindow, broker.hasRunning() ? hostWindow : null]
+    .filter(win => win && !win.isDestroyed() && !win.webContents.isDestroyed());
+  if (!windows.length) {
+    onDone();
+    return;
+  }
+  const done = () => {
     clearTimeout(timer);
-    if (pendingAcks.get(channel)?.done === finish) pendingAcks.delete(channel);
-    done();
+    pendingFlushes.delete(ackChannel);
+    onDone();
   };
-  const timer = setTimeout(finish, timeoutMs);
-  pendingAcks.set(channel, { sender: win.webContents, done: finish });
+  const timer = setTimeout(done, timeoutMs);
+  pendingFlushes.set(ackChannel, { waiting: new Set(windows.map(win => win.webContents)), done });
+  for (const win of windows) sendTo(win, askChannel);
 }
 
 for (const channel of ['app:closing-flushed', 'updater:ready-to-install']) {
   ipcMain.on(channel, (event) => {
-    const pending = pendingAcks.get(channel);
-    if (pending && pending.sender === event.sender) pending.done();
+    const flush = pendingFlushes.get(channel);
+    if (flush?.waiting.delete(event.sender) && !flush.waiting.size) flush.done();
   });
 }
 
@@ -2063,7 +2087,7 @@ ipcMain.on('snip:region', async (event, commit) => {
       // lagging rather than as confirmation that the shot was taken. Main has
       // no audio output of its own, so the app window plays it; see
       // `src/lib/snipSounds.ts`.
-      sendToService('snips', 'snip:shutter', {});
+      sendToService('snips', 'snip:shutter', {}, { queue: false });
       const shotSize = shot.getSize();
       // CSS pixels on the surface → device pixels in the capture. Derived from
       // the capture's ACTUAL size rather than from `scaleFactor`, because
@@ -2595,7 +2619,7 @@ async function startSnipRecording({ display, rect, audio }) {
   // recording's soundtrack. Everything between here and the first encoded frame
   // — window creation, `getDisplayMedia`, the canvas loop spinning up — is
   // several hundred milliseconds of head start.
-  sendToService('snips', 'snip:rec-started', {});
+  sendToService('snips', 'snip:rec-started', {}, { queue: false });
 
   // Refuse up front on a disk with no room, while nothing has been captured
   // and the user loses nothing. `statfs` is advisory: if it is unavailable the
@@ -3330,7 +3354,7 @@ ipcMain.handle('snip:uploadRecording', async (event, options = {}) => {
   const result = options.resumable === false
     ? await putSmallFile(options.uploadUrl, 'video/webm', fs.readFileSync(paths.video))
     : await uploadRecordingResumable(options.uploadUrl, paths.video, totalBytes, (sent, total) => {
-        sendToService('snips', 'snip:upload-progress', { token, sent, total });
+        sendToService('snips', 'snip:upload-progress', { token, sent, total }, { queue: false });
       });
 
   if (!result.success) {
@@ -3395,7 +3419,8 @@ ipcMain.handle('snip:listPendingRecordings', (event) => {
  * dialog, and the destination is whatever the user picked.
  */
 ipcMain.handle('snip:savePendingRecording', async (event, token) => {
-  if (!ownsService(event, 'snips')) return { success: false };
+  // The page's own button, wherever snips run: it opens a native dialog.
+  if (!fromTab(event)) return { success: false };
   const entry = snipQueue.get(token);
   if (!entry) return { success: false, error: 'That recording is no longer available' };
 
@@ -3464,6 +3489,30 @@ ipcMain.handle('snip:audio-prefs', (event, prefs) => {
   // Firestore and nothing waits on it.
   return { ok: true };
 });
+
+/**
+ * Everything the Snipping Tool switched on, off: the window or service that
+ * would take a capture is gone. A live recording stops too; a control bar with
+ * nothing behind it could never upload.
+ *
+ * **The queue does NOT go.** Emptying it was exactly backwards: a user quitting
+ * is the likeliest moment for an upload to be cut short, and those recordings
+ * are what the queue protects. They stay on disk and are offered again.
+ */
+function disableSnips() {
+  destroySnipTray();
+  teardownSnip();
+  clearSnipRecording();
+  snipConfig = {
+    enabled: false,
+    trayIconEnabled: true,
+    shortcutEnabled: true,
+    shortcut: null,
+    systemAudioEnabled: false,
+    supportsRecording: false,
+  };
+  applySnipShortcut();
+}
 
 /**
  * The renderer's push: "this user holds the page, and these are their settings."
@@ -3581,8 +3630,8 @@ ipcMain.handle('notifications:show', async (event, options = {}) => {
   // The window that comes forward on a click, and the one told about it. They
   // differ only once the host runs notifications: it then decides what a click
   // on a main-window banner opens.
-  const tell = (channel, payload) => (
-    targetWin === mainWindow ? sendToService('notifications', channel, payload) : sendTo(targetWin, channel, payload)
+  const tell = (channel, payload, options) => (
+    targetWin === mainWindow ? sendToService('notifications', channel, payload, options) : sendTo(targetWin, channel, payload)
   );
 
   if (Notification.isSupported()) {
@@ -3627,7 +3676,7 @@ ipcMain.handle('notifications:show', async (event, options = {}) => {
     notif.show();
   }
 
-  if (playSound) tell('notifications:play-sound');
+  if (playSound) tell('notifications:play-sound', undefined, { queue: false });
 
   return { success: true };
 });
@@ -4775,9 +4824,7 @@ function gologinSnapshot(profileId) {
 
 function broadcastGoLoginSession(profileId) {
   const payload = gologinSnapshot(profileId);
-  for (const win of appWindows()) {
-    win.webContents.send('gologin:session-changed', payload);
-  }
+  sendToAppWindows('gologin:session-changed', payload);
 }
 
 function setGoLoginStatus(profileId, patch) {
@@ -4919,9 +4966,7 @@ function broadcastOrbita(force = false) {
   if (!force && now - orbitaLastBroadcastMs < GOLOGIN_ORBITA_PROGRESS_MS) return;
   orbitaLastBroadcastMs = now;
   const payload = { ...orbitaState };
-  for (const win of appWindows()) {
-    win.webContents.send('gologin:orbita-changed', payload);
-  }
+  sendToAppWindows('gologin:orbita-changed', payload);
 }
 
 function setOrbitaPhase(phase, patch = {}) {
@@ -5529,12 +5574,7 @@ function createWindow() {
       return;
     }
 
-    // Whoever runs the tracker is who has a session to close. While a host is
-    // restarting that falls to the page, which has nothing open and acks at
-    // once: the log is on disk and is committed at the next launch, as after
-    // any crash.
-    const flusher = serviceWindow('tracking');
-    const wc = flusher && !flusher.isDestroyed() ? flusher.webContents : null;
+    const wc = mainWindow.webContents;
     if (!wc || wc.isDestroyed()) return;
 
     e.preventDefault();
@@ -5550,8 +5590,7 @@ function createWindow() {
       // has to be re-issued here or the app would linger with no windows.
       if (isQuitting) app.quit();
     };
-    waitForAck(flusher, 'app:closing-flushed', QUIT_FLUSH_TIMEOUT_MS, finish);
-    wc.send('app-closing');
+    requestFlush('app-closing', 'app:closing-flushed', QUIT_FLUSH_TIMEOUT_MS, finish);
   });
 
   // Satellites are satellites of this window. They are not Electron child windows
@@ -5568,26 +5607,7 @@ function createWindow() {
     // Same reasoning for the snip tray — and the global shortcut has to go with
     // it, or the accelerator stays held by a process with no window to deliver a
     // capture to.
-    destroySnipTray();
-    teardownSnip();
-    // A live recording outliving the window that would upload it is a control
-    // bar floating over a desktop with nothing behind it, so that stops.
-    //
-    // **The queue does NOT.** It used to be emptied here, which was exactly
-    // backwards: a user quitting the app is the single most likely moment for
-    // an upload to be cut short, and deleting the queue at that point would
-    // destroy the recordings this whole mechanism exists to protect. They stay
-    // on disk and are offered again at next launch.
-    clearSnipRecording();
-    snipConfig = {
-      enabled: false,
-      trayIconEnabled: true,
-      shortcutEnabled: true,
-      shortcut: null,
-      systemAudioEnabled: false,
-      supportsRecording: false,
-    };
-    applySnipShortcut();
+    disableSnips();
     mainWindow = null;
   });
 
@@ -5649,7 +5669,7 @@ let pendingUpdate = null;
 function sendToRenderer(channel, payload) {
   sendTo(mainWindow, channel, payload);
   // The host decides whether a prompt is due; the page still draws it.
-  if (channel !== 'updater:before-install' && broker.isClaimed('prompts')) sendTo(hostWindow, channel, payload);
+  if (broker.isClaimed('prompts')) sendTo(hostWindow, channel, payload);
 }
 
 // Quit into the installer exactly once, whether the renderer flushed in time or
@@ -5691,15 +5711,7 @@ function registerAutoUpdater() {
   autoUpdater.on('update-downloaded', () => {
     // Give the renderer a bounded window to flush the open session, then
     // install regardless so a wedged renderer can't strand the update.
-    const flusher = serviceWindow('tracking');
-    if (!flusher || flusher.isDestroyed()) {
-      installUpdate();
-      return;
-    }
-    waitForAck(flusher, 'updater:ready-to-install', INSTALL_FLUSH_TIMEOUT_MS, installUpdate);
-    // The page always hears it too: its banner shows the restart.
-    sendToRenderer('updater:before-install');
-    if (flusher !== mainWindow) sendTo(flusher, 'updater:before-install');
+    requestFlush('updater:before-install', 'updater:ready-to-install', INSTALL_FLUSH_TIMEOUT_MS, installUpdate);
   });
 
   autoUpdater.on('error', (err) => {

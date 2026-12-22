@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import type { ServicesAPI, ServiceStatus } from '@/types/electron';
 import type { ShellConfig } from '@/lib/shellServicesConfig';
+import { apiRequest } from '@/lib/clientApi';
+import { sameAnchor } from './clock';
 import { TRACKING_SERVICE, resumeSessionIdOf, type PublishedTracking } from './protocol';
 
 const CONFIG_TIMEOUT_MS = 5_000;
@@ -18,11 +20,10 @@ const UNDECIDED: TrackingOwner = { where: 'undecided' };
 const IN_PAGE: TrackingOwner = { where: 'page', resumeSessionId: null };
 
 /** The rollout switch; `fallback` when it cannot be read in time. */
-async function hostPreferred(user: User, fallback: boolean): Promise<boolean> {
+async function hostPreferred(fallback: boolean): Promise<boolean> {
   try {
     const signal = AbortSignal.timeout(CONFIG_TIMEOUT_MS);
-    const idToken = await user.getIdToken();
-    const res = await fetch('/api/shell/config', { cache: 'no-store', signal, headers: { Authorization: `Bearer ${idToken}` } });
+    const res = await apiRequest('/api/shell/config', { cache: 'no-store', signal });
     if (!res.ok) return fallback;
     return ((await res.json()) as ShellConfig).services.tracking === true;
   } catch {
@@ -64,8 +65,9 @@ export function useTrackingOwner(services: ServicesAPI | undefined, user: User |
         const current = status.services[TRACKING_SERVICE];
         const held = accept(raw);
         // Mid-shift the answer is already known, so do not wait on the network.
-        const midShift = current?.owner === 'host' && !!held && held.displayState !== 'clocked-out';
-        const preferHost = midShift || await hostPreferred(user, current?.owner === 'host');
+        const hosted = current?.owner === 'host';
+        const midShift = hosted ? !!held && held.displayState !== 'clocked-out' : !!current?.hold;
+        const preferHost = midShift ? hosted : await hostPreferred(hosted);
         if (cancelled) return;
         const answer = await services.acquire(TRACKING_SERVICE, { preferHost });
         if (answer.owner !== 'host') {
@@ -90,7 +92,14 @@ export function useTrackingOwner(services: ServicesAPI | undefined, user: User |
       services.onState(({ service, state }) => {
         if (service !== TRACKING_SERVICE) return;
         const next = accept(state);
-        if (next) update(prev => (prev.where === 'host' ? { ...prev, state: next } : prev));
+        if (!next) return;
+        update(prev => {
+          if (prev.where !== 'host') return prev;
+          // Every message is a fresh copy. Keep the anchor's identity unless it
+          // changed: the app frame re-renders on it (useTimerStatus).
+          const anchor = prev.state?.anchor ?? null;
+          return { ...prev, state: sameAnchor(anchor, next.anchor) ? { ...next, anchor } : next };
+        });
       }),
       services.onStatus(all => {
         const status = all.services[TRACKING_SERVICE];

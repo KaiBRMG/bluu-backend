@@ -47,3 +47,9 @@ export function deriveClock(state: TimerDisplayState, anchor: TimerAnchor | null
     breakAllowanceSeconds: computeBreakAllowance(elapsedSeconds),
   };
 }
+
+export function sameAnchor(a: TimerAnchor | null, b: TimerAnchor | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.state === b.state && a.mode === b.mode && a.baseSeconds === b.baseSeconds && a.anchorMs === b.anchorMs
+    && a.workedBaseSeconds === b.workedBaseSeconds && a.breakUsedBaseSeconds === b.breakUsedBaseSeconds;
+}
