@@ -48,7 +48,7 @@ await batch.commit();
 
 ## RULE 3 — Following an `actionUrl` goes through `navigateToNotificationAction`
 
-`src/lib/notificationNavigation.ts` is the only place a notification's `actionUrl` is acted on. All three surfaces call it — the tray (`NotificationsButton`), the home-page widget (`(main)/page.tsx`), and the OS toast's `notification:navigate` IPC (`useNotifications`):
+`src/lib/notificationNavigation.ts` is the only place a notification's `actionUrl` is acted on. All three surfaces call it — the tray (`NotificationsButton`), Home's notifications card (`components/home/NotificationsCard.tsx`), and the OS toast's `notification:navigate` IPC (`useNotifications`):
 
 ```ts
 import { navigateToNotificationAction } from '@/lib/notificationNavigation';

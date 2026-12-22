@@ -1,22 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { Info } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Button, Card, Chip, Link, Skeleton, Tooltip } from '@heroui/react';
+import { CircleAlert, CircleStop, Info } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
 import { usePinnedGrowthAccounts } from '@/hooks/usePinnedGrowthAccounts';
 import { useBootPhase } from '@/contexts/BootLoaderContext';
-import { STATUS_HEX } from '@/lib/campaignTracking';
 import {
-  STOPPED_SUMMARY, deltaFor, formatCompact, formatCount, rangeStart, readProblemOf, sparklineFor,
+  STOPPED_SUMMARY, deltaFor, formatCompact, formatCount, formatDelta, rangeStart, readProblemOf, sparklineFor,
 } from '@/lib/growth/metrics';
 import type { PinnedGrowthAccount } from '@/types/firestore';
-import { AccountAvatar, DeltaValue, PlatformIcon, ReadProblemBadge } from './growthUi';
+import { UserAvatar } from '@/components/people/UserAvatar';
+import { cn } from '@/lib/utils';
+import { PlatformIcon } from './growthUi';
 import { Sparkline } from './Sparkline';
 
 const GROWTH_HREF = '/smm-portal/growth-tracking';
@@ -112,53 +109,30 @@ export function GrowthHomeWidget() {
   const pendingRows = loading ? pinned.length - rows.length : 0;
 
   return (
-    <Card className="gap-3 py-4">
-      <CardHeader className="px-4">
-        <CardDescription className="flex items-center gap-2">
-          Growth Tracking
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label="About this widget"
-                // 24px target (WCAG 2.5.8) that still sits in a 16px slot beside
-                // the label: the negative margin gives back what the size adds.
-                className="-m-1 inline-flex size-6 items-center justify-center rounded-full text-zinc-400 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
-                <Info className="size-3.5" aria-hidden />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="max-w-[16rem]">
-              Star up to {max} accounts on Growth Tracking to follow them here. Figures are the
-              change over the last 30 days.
-            </TooltipContent>
-          </Tooltip>
-          {rows.length > 0 && (
-            <span className="ml-auto text-[11px] font-normal text-zinc-400">30 days</span>
-          )}
-        </CardDescription>
-      </CardHeader>
+    <Card>
+      <Card.Header className="flex-row items-center gap-2">
+        <Card.Title>Growth Tracking</Card.Title>
+        <Tooltip>
+          <Button isIconOnly size="sm" variant="ghost" aria-label="About this widget" className="-my-1 size-6 min-w-6 text-muted">
+            <Info className="size-3.5" aria-hidden />
+          </Button>
+          <Tooltip.Content placement="top" className="max-w-[16rem]">
+            Star up to {max} accounts on Growth Tracking to follow them here. Figures are the
+            change over the last 30 days.
+          </Tooltip.Content>
+        </Tooltip>
+        {rows.length > 0 && <span className="ml-auto text-xs text-muted">30 days</span>}
+      </Card.Header>
 
-      <CardContent className="px-4">
+      <Card.Content>
         {error && rows.length === 0 ? (
-          <p className="text-sm text-zinc-400">
+          <p role="alert" className="text-sm text-muted">
             Could not load your pinned accounts.{' '}
-            <Button variant="link" size="xs" className="h-auto p-0 text-zinc-300" onClick={retry}>
-              Try again
-            </Button>
+            <Link onPress={retry} className="text-sm">Try again</Link>
           </p>
         ) : !loading && rows.length === 0 ? (
-          // One quiet line, with the way in (DESIGN.md § Loading & Empty).
-          <p className="text-sm text-zinc-400">
-            Nothing pinned yet. Star an account on{' '}
-            <Link
-              href={GROWTH_HREF}
-              prefetch={false}
-              className="text-zinc-300 underline underline-offset-2 transition-colors hover:text-white"
-            >
-              Growth Tracking
-            </Link>{' '}
-            to follow it here.
+          <p className="text-sm text-muted">
+            Nothing pinned yet. Star an account on <Link href={GROWTH_HREF}>Growth Tracking</Link> to follow it here.
           </p>
         ) : (
           <ul className="flex flex-col gap-1.5">
@@ -168,8 +142,7 @@ export function GrowthHomeWidget() {
               </li>
             ))}
             {Array.from({ length: pendingRows }).map((_, i) => (
-              // The height of a real row (10px padding × 2, the 28px identity
-              // line, an 8px gap, the 24px line), so nothing jumps on arrival.
+              // The height of a real row, so nothing jumps on arrival.
               <li key={`pending-${i}`} aria-hidden>
                 <Skeleton className="h-20 w-full rounded-lg" />
               </li>
@@ -178,18 +151,16 @@ export function GrowthHomeWidget() {
                 rows above are still true, so they stay; the missing one is said
                 rather than silently absent. */}
             {error && (
-              <li className="text-[11px] text-zinc-400">
+              <li role="alert" className="text-xs text-muted">
                 {pinned.length - rows.length === 1
                   ? 'One pinned account could not be loaded.'
                   : `${pinned.length - rows.length} pinned accounts could not be loaded.`}{' '}
-                <Button variant="link" size="xs" className="h-auto p-0 text-[11px] text-zinc-300" onClick={retry}>
-                  Try again
-                </Button>
+                <Link onPress={retry} className="text-xs">Try again</Link>
               </li>
             )}
           </ul>
         )}
-      </CardContent>
+      </Card.Content>
     </Card>
   );
 }
@@ -205,48 +176,47 @@ function PinnedRow({
 }) {
   const rising = delta.change !== null && delta.change > 0;
   const falling = delta.change !== null && delta.change < 0;
+  const problem = account.isActive ? readProblemOf(account) : null;
 
   return (
     <Link
       href={`${GROWTH_HREF}?account=${encodeURIComponent(account.id)}`}
-      prefetch={false}
-      title={delta.last === null ? undefined : `@${account.handle} · ${formatCount(delta.last)} followers`}
-      // One sentence, not the row's text run together: read as-is it would
-      // include the Stopped badge's whole explanation on every row.
+      // One sentence, not the row's text run together.
       aria-label={rowLabel(account, delta)}
-      // The list-item step of the overlay recipe (DESIGN.md §4) — 0.04 resting
-      // on the card, 0.055 hover, 0.08 pressed, as the compact dispute rows do —
-      // and the house focus ring from `--ring`, inset so the rounding cannot
-      // clip it (DESIGN.md § Interaction).
-      className="flex flex-col gap-2 rounded-lg bg-white/[0.04] px-3 py-2.5
-        transition-colors duration-[120ms] ease-out
-        hover:bg-white/[0.055] active:bg-white/[0.08]
-        focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50"
+      className="flex flex-col gap-2 rounded-lg bg-fill px-3 py-2.5 text-foreground no-underline outline-none transition-colors hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
     >
       <span className="flex items-center gap-2.5">
-        <AccountAvatar account={account} className="size-7 rounded-[7px]" />
+        {/* Seeded from the handle, the only name an account has (growth-tracking.md). */}
+        <UserAvatar name={account.handle || 'Account'} photoURL={account.profilePictureUrl} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5">
             <PlatformIcon platform={account.platform} className="size-3" />
-            <span className="truncate text-sm font-medium text-white">{account.handle}</span>
+            <span className="truncate text-sm font-medium">{account.handle}</span>
           </span>
           {/* The state line: said only when there is something to say. */}
-          {account.isActive
-            ? <ReadProblemBadge item={account} subject="account" className="w-fit" />
-            : <span className="text-[11px] text-zinc-400">Not tracked</span>}
+          {!account.isActive ? (
+            <span className="text-xs text-muted">Not tracked</span>
+          ) : problem ? (
+            <Chip size="sm" color="danger" variant="soft" className="w-fit">
+              {problem === 'stopped' ? <CircleStop className="size-3" aria-hidden /> : <CircleAlert className="size-3" aria-hidden />}
+              <Chip.Label>{problem === 'stopped' ? 'Stopped' : 'Read failed'}</Chip.Label>
+            </Chip>
+          ) : null}
         </span>
         <span className="flex shrink-0 flex-col items-end">
-          <span className="text-base font-semibold leading-tight tabular-nums text-white">
+          <span className="text-base font-semibold leading-tight tabular-nums">
             {delta.last === null ? '—' : formatCompact(delta.last)}
           </span>
-          <DeltaValue delta={delta} showPercent={false} className="text-[11px] font-medium" />
+          <span className={cn('text-xs font-medium tabular-nums', rising ? 'text-success' : falling ? 'text-danger' : 'text-muted')}>
+            {delta.change === null ? '—' : formatDelta(delta.change)}
+          </span>
         </span>
       </span>
       <Sparkline
         points={points}
         width={480}
         height={24}
-        stroke={rising ? STATUS_HEX.green : falling ? STATUS_HEX.red : undefined}
+        stroke={rising ? 'var(--success)' : falling ? 'var(--danger)' : undefined}
         className="w-full"
       />
     </Link>

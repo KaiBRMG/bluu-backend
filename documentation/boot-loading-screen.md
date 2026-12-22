@@ -1,6 +1,6 @@
 # Boot Loading Screen
 
-> A single persistent full-screen loader covers the app until a flicker-free first paint is ready. Getting this wrong reintroduces the original bugs: a flash of the "Unassigned" group card / empty sidebar, or home-page widget skeletons during boot.
+> A single persistent full-screen loader covers the app until a flicker-free first paint is ready. Getting this wrong reintroduces the original bugs: a flash of the "not in a group" notice / empty sidebar, or home-page widget skeletons during boot.
 
 ## Dependencies / Interacting Files
 
@@ -11,7 +11,7 @@
 | `src/app/(main)/layout.tsx` | Mounts `BootLoaderProvider` **above** `AuthWrapper` |
 | `src/components/AuthWrapper.tsx` | Reports phase `'auth'` |
 | `src/components/frame/AppFrame.tsx` | Reports phase `'app-data'` |
-| `src/app/(main)/(app)/page.tsx` | Home widgets report `'home-*'` phases |
+| `src/app/(main)/(app)/page.tsx`, `src/components/home/` | Home's cards report `'home-*'` phases (`ShiftCard`, `NotificationsCard`, `PinnedResourcesCard`; tasks and growth from their own widgets) |
 
 ---
 

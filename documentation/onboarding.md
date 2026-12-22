@@ -308,7 +308,7 @@ Terminal confirmation: "Your information has been received!" `Go to my workspace
 | Group assigned (normal) | "You're all set up and your workspace is ready." | *Details submitted* (green) · *Team assigned* (green, names the group) |
 | Still `unassigned` | The original "an admin will review you" copy | *Details submitted* (green) · *Admin review* (orange, in progress) |
 
-**This is the only place the waiting message lives** — the home-page group widget deliberately does not repeat it (it just shows the group name on an orange pending tint, which likewise only appears when unassigned). The "Admin review" row notes that managers have been notified, which is true in exactly this case: `adminNewUserAlert` fires on the first login of a user with no group. The orange dot carries the app's only looping animation.
+**This is the only place the full waiting message lives.** Home states the fact in one warning line ("You are not in a group yet", v2.0 — the old orange group card is gone and the group name is in the user menu), shown only while the user is unassigned and only once their doc has loaded. The "Admin review" row notes that managers have been notified, which is true in exactly this case: `adminNewUserAlert` fires on the first login of a user with no group. The orange dot carries the app's only looping animation.
 
 **Do not add a "Workspace access — pending" row.** The user can reach their workspace immediately; group assignment only affects what's *in* it. Listing access as pending would state something false and imply a block that does not exist.
 

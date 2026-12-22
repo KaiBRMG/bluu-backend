@@ -66,7 +66,7 @@ reassign / blocksClockOut yes          no                 —
 
 ## Home widget
 
-`TasksHomeWidget` (`src/components/tasks/`) sits in the home page's middle column under Time Tracking, for every user. It shows **your own** outstanding once-off tasks (soonest due first, overdue leading, capped at five with "+N more") and the recurring tasks that are **on today** as greyscale chips — always the viewer's own, even for an admin, whose `useTasks` also carries everyone's. The one action is a check-off button that sets the task **Done** (optimistic, with an Undo toast); the row is otherwise a link to the Tasks page. It gates boot with `useBootPhase('home-tasks')` (rule 8).
+`TasksHomeWidget` (`src/components/tasks/`) sits in Home's main column under the shift card, for every user. It shows **your own** outstanding once-off tasks (soonest due first, overdue leading, capped at five with "+N more") and the recurring tasks that are **on today** as neutral chips — always the viewer's own, even for an admin, whose `useTasks` also carries everyone's. The one action is a check-off button that sets the task **Done** (optimistic, with an Undo toast); the row is otherwise a link to the Tasks page. It gates boot with `useBootPhase('home-tasks')` (rule 8).
 
 ## Opening a task
 

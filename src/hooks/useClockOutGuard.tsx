@@ -1,22 +1,10 @@
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
-import Link from 'next/link';
 import { ListTodo, Repeat } from 'lucide-react';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import { Button } from '@/components/ui/button';
+import { AlertDialog, Button, Link } from '@heroui/react';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
 import { useTimeTrackingContext } from '@/contexts/TimeTrackingContext';
-import { ACTION_BLUE_DEEP } from '@/lib/actionBlue';
 import { formatDue } from '@/lib/taskAccess';
 import type { BlockingTask } from '@/types/task';
 
@@ -77,61 +65,49 @@ export function useClockOutGuard() {
 
   const count = blocking.length;
   const dialog = (
-    <AlertDialog open={open} onOpenChange={setOpen}>
-      <AlertDialogContent
-        // Radix focuses Cancel by default; the default here is Go to Tasks.
-        onOpenAutoFocus={e => {
-          e.preventDefault();
-          document.getElementById('clock-out-guard-go')?.focus();
-        }}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            Before you clock out
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            Your admin asked for {count === 1 ? 'this' : `these ${count} tasks`} to be dealt with first.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-
-        <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto" aria-label="Outstanding tasks">
-          {blocking.map(t => (
-            <li
-              key={t.id}
-              className="flex items-center gap-2.5 rounded-lg bg-white/[0.04] px-3 py-2 text-sm"
-            >
-              {t.kind === 'role' ? (
-                <Repeat className="size-4 shrink-0 text-zinc-400" aria-label="Recurring" />
-              ) : (
-                <ListTodo className="size-4 shrink-0 text-zinc-400" aria-label="Once-off" />
-              )}
-              <span className="min-w-0 flex-1 truncate font-medium text-white">{t.title}</span>
-              <span className="shrink-0 text-xs text-zinc-400">
-                {t.dueDate ? `Due ${formatDue(t.dueDate)} · ` : ''}
-                {t.kind === 'role' ? 'Recurring' : t.status}
-              </span>
-            </li>
-          ))}
-        </ul>
-
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <Button variant="outline" onClick={clockOutAnyway} className="text-red-400 hover:text-red-300">
-            Clock Out Anyway
-          </Button>
-          {/* A real link, so NavigationWatchdog's own click listener arms itself —
-              no manual watchNavigation call, and no borrowed telemetry label. */}
-          <AlertDialogAction
-            asChild
-            className="text-white hover:brightness-110"
-            style={{ backgroundColor: ACTION_BLUE_DEEP }}
-          >
-            <Link id="clock-out-guard-go" href={TASKS_HREF} prefetch={false}>
-              Go to Tasks
-            </Link>
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
+    <AlertDialog>
+      <AlertDialog.Backdrop isOpen={open} onOpenChange={setOpen}>
+        <AlertDialog.Container size="sm">
+          <AlertDialog.Dialog>
+            <AlertDialog.Header>
+              <AlertDialog.Icon status="warning" />
+              <AlertDialog.Heading>Before you clock out</AlertDialog.Heading>
+            </AlertDialog.Header>
+            <AlertDialog.Body className="flex flex-col gap-3">
+              <p>Your admin asked for {count === 1 ? 'this' : `these ${count} tasks`} to be dealt with first.</p>
+              <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto" aria-label="Outstanding tasks">
+                {blocking.map(t => (
+                  <li key={t.id} className="flex items-center gap-2.5 rounded-lg bg-fill px-3 py-2 text-sm">
+                    {t.kind === 'role' ? (
+                      <Repeat className="size-4 shrink-0 text-muted" aria-label="Recurring" />
+                    ) : (
+                      <ListTodo className="size-4 shrink-0 text-muted" aria-label="Once-off" />
+                    )}
+                    <span className="min-w-0 flex-1 truncate font-medium text-foreground">{t.title}</span>
+                    <span className="shrink-0 text-xs text-muted">
+                      {t.dueDate ? `Due ${formatDue(t.dueDate)} · ` : ''}
+                      {t.kind === 'role' ? 'Recurring' : t.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </AlertDialog.Body>
+            <AlertDialog.Footer>
+              <Button variant="tertiary" onPress={() => setOpen(false)}>
+                Cancel
+              </Button>
+              <Button variant="danger-soft" onPress={clockOutAnyway}>
+                Clock Out Anyway
+              </Button>
+              {/* The default action, so it takes focus. A HeroUI Link navigates
+                  through RouterProvider, which arms NavigationWatchdog. */}
+              <Link autoFocus href={TASKS_HREF} className="button button--md button--primary no-underline">
+                Go to Tasks
+              </Link>
+            </AlertDialog.Footer>
+          </AlertDialog.Dialog>
+        </AlertDialog.Container>
+      </AlertDialog.Backdrop>
     </AlertDialog>
   );
 

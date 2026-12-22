@@ -18,6 +18,14 @@ const FINISHED = [
   "components/people/**",
   "components/states/**",
   "components/creators/CreatorChip.tsx",
+  // Phase 3: Home (Today) and the parts only it uses, plus the Clock Out
+  // button and its guard (Home and Time Tracking share them).
+  "app/(main)/(app)/page.tsx",
+  "components/home/**",
+  "components/tasks/TasksHomeWidget.tsx",
+  "components/growth/GrowthHomeWidget.tsx",
+  "components/ClockOutButton.tsx",
+  "hooks/useClockOutGuard.tsx",
 ];
 
 const PALETTE =

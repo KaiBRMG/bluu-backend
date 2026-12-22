@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronsUpDown, LogOut, RefreshCw, Settings } from 'lucide-react';
+import { ChevronsUpDown, LogOut, MessageSquare, RefreshCw, Settings } from 'lucide-react';
 import { Dropdown, Label, Separator } from '@heroui/react';
 import { auth } from '@/firebase-config';
 import { clearPermissionsCache } from '@/lib/permissionsCache';
@@ -10,8 +10,12 @@ import { useAppVersion } from '@/hooks/useAppVersion';
 import CheckForUpdateDialog from '@/components/CheckForUpdateDialog';
 import { UserAvatar } from '@/components/people/UserAvatar';
 
+/** The feedback form the old Home "Welcome" card linked to (REDESIGN.md §4.4). */
+const FEEDBACK_URL = 'https://forms.gle/wdxoEFSH7GxXo8Wg8';
+
 /**
- * The user menu at the foot of the sidebar: Settings, Check for Update, sign-out.
+ * The user menu at the foot of the sidebar: Settings, Check for Update, Give
+ * feedback (moved here from the old Home Welcome card), sign-out.
  * Sign-out clocks out and flushes first (the same soft clock-out as app close),
  * so the session never stays open server-side. The group name lives here now
  * rather than on a Home card (REDESIGN.md §4.4).
@@ -82,6 +86,8 @@ export function UserMenu({
           <Dropdown.Menu
             onAction={key => {
               if (key === 'update') setUpdateOpen(true);
+              // Opens in the system browser (the shell's window-open handler).
+              else if (key === 'feedback') window.open(FEEDBACK_URL, '_blank', 'noopener,noreferrer');
               else if (key === 'signout') void signOut();
             }}
           >
@@ -94,6 +100,10 @@ export function UserMenu({
             <Dropdown.Item id="update" textValue="Check for Update">
               <RefreshCw className="size-4 shrink-0 text-muted" aria-hidden />
               <Label>Check for Update</Label>
+            </Dropdown.Item>
+            <Dropdown.Item id="feedback" textValue="Give feedback">
+              <MessageSquare className="size-4 shrink-0 text-muted" aria-hidden />
+              <Label>Give feedback</Label>
             </Dropdown.Item>
             <Dropdown.Item id="signout" textValue="Sign out" variant="danger">
               <LogOut className="size-4 shrink-0 text-danger" aria-hidden />
