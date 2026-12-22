@@ -35,30 +35,48 @@ function openDB(): Promise<IDBDatabase> {
   });
 }
 
-function idbGet<T>(db: IDBDatabase, key: string): Promise<T | undefined> {
+/** Promise over one IDB request. */
+function req<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readonly');
-    const req = tx.objectStore(STORE_NAME).get(key);
-    req.onsuccess = () => resolve(req.result as T | undefined);
-    req.onerror = () => reject(req.error);
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
   });
 }
 
-function idbSet(db: IDBDatabase, key: string, value: unknown): Promise<void> {
+/**
+ * Run `fn` inside ONE transaction on the store, resolving once it COMMITS.
+ *
+ * Every read-modify-write in this file goes through here (final-redesign.md
+ * H18). Before, each read and each write opened its own transaction, so a
+ * write could overwrite an event another caller appended in between — for
+ * example a heartbeat's `markBufferFlushed` landing over a just-appended
+ * `idle`. IndexedDB serialises overlapping `readwrite` transactions on a store
+ * across connections and windows, so a single transaction is atomic against
+ * every other writer, including a second engine during the v2.0 rollout.
+ *
+ * RULE: `fn` may await only IDB requests made on `store` (via `req`). Awaiting
+ * anything else (network, timers, other DB connections) lets the transaction
+ * auto-commit mid-function and the next request throws
+ * `TransactionInactiveError`.
+ */
+function withTx<T>(
+  db: IDBDatabase,
+  mode: IDBTransactionMode,
+  fn: (store: IDBObjectStore) => Promise<T>,
+): Promise<T> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).put(value, key);
-    tx.oncomplete = () => resolve();
+    const tx = db.transaction(STORE_NAME, mode);
+    let result: T;
+    tx.oncomplete = () => resolve(result);
     tx.onerror = () => reject(tx.error);
-  });
-}
-
-function idbDelete(db: IDBDatabase, key: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).delete(key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+    fn(tx.objectStore(STORE_NAME)).then(
+      r => { result = r; },
+      err => {
+        try { tx.abort(); } catch { /* already finished */ }
+        reject(err);
+      },
+    );
   });
 }
 
@@ -68,12 +86,12 @@ function bufferKey(sessionId: string): string {
 
 // ─── Session index helpers ────────────────────────────────────────────
 
-async function getSessionIndex(db: IDBDatabase): Promise<SessionIndexEntry[]> {
-  return (await idbGet<SessionIndexEntry[]>(db, SESSION_INDEX_KEY)) ?? [];
+async function getSessionIndex(store: IDBObjectStore): Promise<SessionIndexEntry[]> {
+  return ((await req(store.get(SESSION_INDEX_KEY))) as SessionIndexEntry[] | undefined) ?? [];
 }
 
-async function saveSessionIndex(db: IDBDatabase, index: SessionIndexEntry[]): Promise<void> {
-  await idbSet(db, SESSION_INDEX_KEY, index);
+async function getBufferIn(store: IDBObjectStore, sessionId: string): Promise<LocalSessionBuffer | undefined> {
+  return (await req(store.get(bufferKey(sessionId)))) as LocalSessionBuffer | undefined;
 }
 
 /**
@@ -110,15 +128,15 @@ export async function initBuffer(sessionId: string, userId: string, startTime: n
     startTime,
     events: [{ type: 'clock-in', timestamp: startTime }],
   };
-  const index = await getSessionIndex(db);
-  // Remove any stale entry for this sessionId (crash recovery re-init)
-  const filtered = index.filter(e => e.sessionId !== sessionId);
-  filtered.push({ sessionId, startTime, flushed: false });
-  await Promise.all([
-    idbSet(db, bufferKey(sessionId), buffer),
-    idbSet(db, LAST_SESSION_KEY, sessionId),
-    saveSessionIndex(db, filtered),
-  ]);
+  await withTx(db, 'readwrite', async store => {
+    const index = await getSessionIndex(store);
+    // Remove any stale entry for this sessionId (crash recovery re-init)
+    const filtered = index.filter(e => e.sessionId !== sessionId);
+    filtered.push({ sessionId, startTime, flushed: false });
+    store.put(buffer, bufferKey(sessionId));
+    store.put(sessionId, LAST_SESSION_KEY);
+    store.put(filtered, SESSION_INDEX_KEY);
+  });
 }
 
 /**
@@ -128,26 +146,23 @@ export async function initBuffer(sessionId: string, userId: string, startTime: n
  */
 export async function appendEvent(sessionId: string, event: SessionEvent): Promise<void> {
   const db = await openDB();
-  const key = bufferKey(sessionId);
-  const buffer = await idbGet<LocalSessionBuffer>(db, key);
-  if (!buffer) return;
-  buffer.events.push(event);
+  await withTx(db, 'readwrite', async store => {
+    const buffer = await getBufferIn(store, sessionId);
+    if (!buffer) return;
+    buffer.events.push(event);
 
-  if (event.type === 'clock-out') {
-    // Update index with end time
-    const index = await getSessionIndex(db);
-    const entry = index.find(e => e.sessionId === sessionId);
-    if (entry) {
-      entry.endTime = event.timestamp;
-      await Promise.all([
-        idbSet(db, key, buffer),
-        saveSessionIndex(db, index),
-      ]);
-      return;
+    if (event.type === 'clock-out') {
+      // Update index with end time
+      const index = await getSessionIndex(store);
+      const entry = index.find(e => e.sessionId === sessionId);
+      if (entry) {
+        entry.endTime = event.timestamp;
+        store.put(index, SESSION_INDEX_KEY);
+      }
     }
-  }
 
-  await idbSet(db, key, buffer);
+    store.put(buffer, bufferKey(sessionId));
+  });
 }
 
 /**
@@ -155,7 +170,7 @@ export async function appendEvent(sessionId: string, event: SessionEvent): Promi
  */
 export async function getBuffer(sessionId: string): Promise<LocalSessionBuffer | null> {
   const db = await openDB();
-  return (await idbGet<LocalSessionBuffer>(db, bufferKey(sessionId))) ?? null;
+  return (await withTx(db, 'readonly', store => getBufferIn(store, sessionId))) ?? null;
 }
 
 /**
@@ -163,7 +178,8 @@ export async function getBuffer(sessionId: string): Promise<LocalSessionBuffer |
  */
 export async function getLastSessionId(): Promise<string | null> {
   const db = await openDB();
-  return (await idbGet<string>(db, LAST_SESSION_KEY)) ?? null;
+  const id = await withTx(db, 'readonly', store => req(store.get(LAST_SESSION_KEY)));
+  return (id as string | undefined) ?? null;
 }
 
 /**
@@ -171,19 +187,18 @@ export async function getLastSessionId(): Promise<string | null> {
  */
 export async function markBufferFlushed(sessionId: string): Promise<void> {
   const db = await openDB();
-  const key = bufferKey(sessionId);
-  const buffer = await idbGet<LocalSessionBuffer>(db, key);
-  if (!buffer) return;
-  buffer.lastFlushed = Date.now();
+  await withTx(db, 'readwrite', async store => {
+    const buffer = await getBufferIn(store, sessionId);
+    if (!buffer) return;
+    buffer.lastFlushed = Date.now();
 
-  const index = await getSessionIndex(db);
-  const entry = index.find(e => e.sessionId === sessionId);
-  if (entry) entry.flushed = true;
+    const index = await getSessionIndex(store);
+    const entry = index.find(e => e.sessionId === sessionId);
+    if (entry) entry.flushed = true;
 
-  await Promise.all([
-    idbSet(db, key, buffer),
-    saveSessionIndex(db, index),
-  ]);
+    store.put(buffer, bufferKey(sessionId));
+    store.put(index, SESSION_INDEX_KEY);
+  });
 }
 
 /**
@@ -194,29 +209,27 @@ export async function markBufferFlushed(sessionId: string): Promise<void> {
  */
 export async function clearBuffer(sessionId: string): Promise<void> {
   const db = await openDB();
+  await withTx(db, 'readwrite', async store => {
+    // Clear the "last session" pointer so we don't attempt to resume this session
+    const lastId = (await req(store.get(LAST_SESSION_KEY))) as string | undefined;
+    if (lastId === sessionId) store.delete(LAST_SESSION_KEY);
 
-  // Clear the "last session" pointer so we don't attempt to resume this session
-  const lastId = await idbGet<string>(db, LAST_SESSION_KEY);
-  if (lastId === sessionId) {
-    await idbDelete(db, LAST_SESSION_KEY);
-  }
+    // Mark flushed in index + record endTime so retention policy can clean it up tomorrow
+    const index = await getSessionIndex(store);
+    const entry = index.find(e => e.sessionId === sessionId);
+    if (entry) {
+      entry.flushed = true;
+      if (!entry.endTime) entry.endTime = Date.now();
+      store.put(index, SESSION_INDEX_KEY);
+    }
 
-  // Mark flushed in index + record endTime so retention policy can clean it up tomorrow
-  const index = await getSessionIndex(db);
-  const entry = index.find(e => e.sessionId === sessionId);
-  if (entry) {
-    entry.flushed = true;
-    if (!entry.endTime) entry.endTime = Date.now();
-    await saveSessionIndex(db, index);
-  }
-
-  // Also stamp lastFlushed on the buffer itself (keeps it consistent with markBufferFlushed)
-  const key = bufferKey(sessionId);
-  const buffer = await idbGet<LocalSessionBuffer>(db, key);
-  if (buffer) {
-    buffer.lastFlushed = Date.now();
-    await idbSet(db, key, buffer);
-  }
+    // Also stamp lastFlushed on the buffer itself (keeps it consistent with markBufferFlushed)
+    const buffer = await getBufferIn(store, sessionId);
+    if (buffer) {
+      buffer.lastFlushed = Date.now();
+      store.put(buffer, bufferKey(sessionId));
+    }
+  });
 }
 
 /**
@@ -229,18 +242,19 @@ export async function clearBuffer(sessionId: string): Promise<void> {
  */
 export async function getTodaySessions(timezone: string): Promise<LocalSessionBuffer[]> {
   const db = await openDB();
-  const index = await getSessionIndex(db);
   const todayStr = todayStringInTZ(timezone);
-
-  const results: LocalSessionBuffer[] = [];
-  for (const entry of index) {
-    const entryDateStr = dateStringInTZ(entry.startTime, timezone);
-    if (entryDateStr === todayStr) {
-      const buf = await idbGet<LocalSessionBuffer>(db, bufferKey(entry.sessionId));
-      if (buf) results.push(buf);
+  return withTx(db, 'readonly', async store => {
+    const index = await getSessionIndex(store);
+    const results: LocalSessionBuffer[] = [];
+    for (const entry of index) {
+      const entryDateStr = dateStringInTZ(entry.startTime, timezone);
+      if (entryDateStr === todayStr) {
+        const buf = await getBufferIn(store, entry.sessionId);
+        if (buf) results.push(buf);
+      }
     }
-  }
-  return results;
+    return results;
+  });
 }
 
 /**
@@ -252,27 +266,29 @@ export async function getTodaySessions(timezone: string): Promise<LocalSessionBu
  */
 export async function pruneOldSessions(timezone: string): Promise<void> {
   const db = await openDB();
-  const index = await getSessionIndex(db);
   const todayStr = todayStringInTZ(timezone);
+  await withTx(db, 'readwrite', async store => {
+    const index = await getSessionIndex(store);
 
-  const toKeep: SessionIndexEntry[] = [];
-  const toDelete: string[] = [];
+    const toKeep: SessionIndexEntry[] = [];
+    const toDelete: string[] = [];
 
-  for (const entry of index) {
-    // Determine the day of the session: use endTime if known, else startTime
-    const sessionDayMs = entry.endTime ?? entry.startTime;
-    const sessionDayStr = dateStringInTZ(sessionDayMs, timezone);
-    const isPastDay = sessionDayStr < todayStr;
+    for (const entry of index) {
+      // Determine the day of the session: use endTime if known, else startTime
+      const sessionDayMs = entry.endTime ?? entry.startTime;
+      const sessionDayStr = dateStringInTZ(sessionDayMs, timezone);
+      const isPastDay = sessionDayStr < todayStr;
 
-    if (entry.flushed && isPastDay) {
-      toDelete.push(entry.sessionId);
-    } else {
-      toKeep.push(entry);
+      if (entry.flushed && isPastDay) {
+        toDelete.push(entry.sessionId);
+      } else {
+        toKeep.push(entry);
+      }
     }
-  }
 
-  if (toDelete.length === 0) return;
+    if (toDelete.length === 0) return;
 
-  await saveSessionIndex(db, toKeep);
-  await Promise.all(toDelete.map(sid => idbDelete(db, bufferKey(sid))));
+    store.put(toKeep, SESSION_INDEX_KEY);
+    for (const sid of toDelete) store.delete(bufferKey(sid));
+  });
 }
