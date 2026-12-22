@@ -7,9 +7,8 @@ function escapeRegExp(value: string): string {
 }
 
 /**
- * Marks the searched terms inside a string. Uses a white-overlay wash rather
- * than a colour: a search hit is not a status, so under the Semantic-Only Rule
- * it does not get a hue.
+ * Marks the searched terms inside a string. Uses the neutral fill rather
+ * than a colour: a search hit is not a status, so it does not get a hue.
  */
 export function Highlight({ text, terms }: { text: string; terms: string[] }) {
   const parts = useMemo(() => {
@@ -32,7 +31,7 @@ export function Highlight({ text, terms }: { text: string; terms: string[] }) {
       {parts.map((part, i) => (
         <Fragment key={i}>
           {part.hit ? (
-            <mark className="rounded-[3px] bg-white/[0.14] px-0.5 text-white">{part.text}</mark>
+            <mark className="rounded-[3px] bg-default px-0.5 text-foreground">{part.text}</mark>
           ) : (
             part.text
           )}

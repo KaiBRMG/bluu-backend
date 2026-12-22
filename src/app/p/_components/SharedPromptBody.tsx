@@ -7,7 +7,7 @@ import { Check, Copy } from 'lucide-react';
  * The prompt text, plus the one thing a recipient actually came to do.
  *
  * `dangerouslySetInnerHTML` is safe here for the same reason it is safe in the
- * detail card: `sanitizePromptHtml` runs on the server at write AND again on
+ * drawer: `sanitizePromptHtml` runs on the server at write AND again on
  * read, and the dialect strips every attribute except one — a `<mark>`'s
  * highlight class, which is not copied from the input but re-emitted from the
  * five literals in `promptHtml.ts`. There is no `href`, `style`, `src` or `on*`

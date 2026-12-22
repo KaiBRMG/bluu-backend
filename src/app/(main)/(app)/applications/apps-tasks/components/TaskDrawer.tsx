@@ -285,6 +285,9 @@ export function TaskDrawer({
                   wrapper adds no box between the dialog and its parts. */}
               <div
                 className="contents"
+                // No drag-to-dismiss: a dismiss refused by the discard guard
+                // leaves the drawer where it was dragged.
+                onPointerDown={e => e.stopPropagation()}
                 onKeyDown={e => {
                   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
                     e.preventDefault();

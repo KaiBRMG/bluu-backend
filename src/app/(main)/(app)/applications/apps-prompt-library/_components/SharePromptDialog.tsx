@@ -1,44 +1,32 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Check, ChevronsUpDown, Copy, Globe, Users, X } from 'lucide-react';
-import { toast } from 'sonner';
+import {
+  Alert,
+  Button,
+  Chip,
+  ComboBox,
+  Input,
+  Label,
+  ListBox,
+  Modal,
+  Select,
+  Separator,
+  Skeleton,
+  Switch,
+  Tag,
+  TagGroup,
+  toast,
+  type Key,
+} from '@heroui/react';
+import { Check, Copy, Globe, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { SURFACE } from '@/lib/surfaces';
-import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
 import { promptShareUrl } from '@/lib/promptShareUrl';
 import { copyText } from '@/lib/copyText';
 import { grantedRole } from '@/lib/promptAccess';
 import { useAuth } from '@/components/AuthProvider';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Switch } from '@/components/ui/switch';
-import { useBasicUsers, type BasicUser } from '@/hooks/useBasicUsers';
+import { UserAvatar } from '@/components/people/UserAvatar';
+import { useBasicUsers } from '@/hooks/useBasicUsers';
 import { usePromptLibrary, type AccessChangeInput } from '@/contexts/PromptLibraryContext';
 import {
   EMPTY_ACCESS,
@@ -51,54 +39,65 @@ import { relativeTime } from '../_lib/format';
 
 const key = (t: Target) => `${t.kind}:${t.id}`;
 
-const ROLE_LABEL: Record<PromptRole, string> = { view: 'Can view', edit: 'Can edit' };
-
-/** The two grantable roles, in one place so no menu retypes the labels. */
-function RoleItems() {
-  return (
-    <>
-      {(['view', 'edit'] as const).map(r => (
-        <SelectItem key={r} value={r}>
-          {ROLE_LABEL[r]}
-        </SelectItem>
-      ))}
-    </>
-  );
+function parseKey(value: string): Target {
+  const at = value.indexOf(':');
+  return { kind: value.slice(0, at) as Target['kind'], id: value.slice(at + 1) };
 }
+
+const ROLE_LABEL: Record<PromptRole, string> = { view: 'Can view', edit: 'Can edit' };
 
 // Groups that never appear in the picker: admins already own every prompt, and
 // "unassigned" is a holding state, not a team.
 const HIDDEN_GROUPS = new Set(['admin', 'unassigned']);
 
-const selectTriggerClass =
-  'h-8 w-[8.5rem] border-zinc-700 bg-zinc-800 text-xs text-white focus-visible:border-zinc-500';
-
-type AvatarUser = Pick<BasicUser, 'displayName' | 'photoURL'>;
-
-function PersonAvatar({ user, className }: { user: AvatarUser; className?: string }) {
-  // Seeded from displayName so one person is one colour everywhere (DESIGN.md).
-  const seed = user.displayName || 'User';
+function GroupTile() {
   return (
-    <Avatar className={cn('size-8', className)} style={{ background: getAvatarColor(seed) }}>
-      {user.photoURL && <AvatarImage src={user.photoURL} alt="" />}
-      <AvatarFallback style={{ background: getAvatarColor(seed), color: '#fff' }}>
-        {getInitials(seed)}
-      </AvatarFallback>
-    </Avatar>
+    <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-default">
+      <Users className="size-4 text-default-foreground" />
+    </span>
   );
 }
 
-function GroupTile({ className }: { className?: string }) {
+/** A role menu; with `onRemove` it also offers taking the grant away. */
+function RoleSelect({
+  label,
+  value,
+  onChange,
+  removable,
+}: {
+  label: string;
+  value: PromptRole;
+  onChange: (next: PromptRole | 'remove') => void;
+  removable?: boolean;
+}) {
   return (
-    <span
-      aria-hidden
-      className={cn(
-        'flex size-8 shrink-0 items-center justify-center rounded-full bg-white/[0.08]',
-        className
-      )}
+    <Select
+      aria-label={label}
+      className="w-36 shrink-0"
+      value={value}
+      onChange={next => next && onChange(next as PromptRole | 'remove')}
     >
-      <Users className="size-4 text-zinc-300" />
-    </span>
+      <Select.Trigger>
+        <Select.Value />
+        <Select.Indicator />
+      </Select.Trigger>
+      <Select.Popover>
+        <ListBox>
+          {(['view', 'edit'] as const).map(r => (
+            <ListBox.Item key={r} id={r} textValue={ROLE_LABEL[r]}>
+              {ROLE_LABEL[r]}
+              <ListBox.ItemIndicator />
+            </ListBox.Item>
+          ))}
+          {removable && <Separator />}
+          {removable && (
+            <ListBox.Item id="remove" textValue="Remove access" variant="danger">
+              Remove access
+            </ListBox.Item>
+          )}
+        </ListBox>
+      </Select.Popover>
+    </Select>
   );
 }
 
@@ -112,7 +111,7 @@ export function AccessCount({ prompt }: { prompt: PromptDocument }) {
     Object.keys(prompt.access?.users ?? {}).length + Object.keys(prompt.access?.groups ?? {}).length;
   if (total === 0) return null;
   return (
-    <span className="flex items-center gap-1 text-[11px] tabular-nums text-zinc-400">
+    <span className="flex items-center gap-1 text-xs tabular-nums text-muted">
       <Users className="size-3" aria-hidden />
       {total}
       <span className="sr-only"> with access</span>
@@ -148,7 +147,7 @@ export function SharePromptDialog({
 
   const [staged, setStaged] = useState<Target[]>([]);
   const [newRole, setNewRole] = useState<PromptRole>('view');
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [search, setSearch] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ message: string; run: () => void } | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
@@ -183,8 +182,6 @@ export function SharePromptDialog({
     [access.users, usersById]
   );
 
-  const stagedKeys = useMemo(() => new Set(staged.map(key)), [staged]);
-
   const offerGroups = useMemo(
     () => groups.filter(g => !HIDDEN_GROUPS.has(g.id) && !access.groups[g.id]),
     [groups, access.groups]
@@ -197,10 +194,11 @@ export function SharePromptDialog({
     [users, access.users, myUid]
   );
 
-  const toggleStaged = (t: Target) =>
-    setStaged(prev =>
-      stagedKeys.has(key(t)) ? prev.filter(p => key(p) !== key(t)) : [...prev, t]
-    );
+  const needle = search.trim().toLowerCase();
+  const matchingGroups = needle ? offerGroups.filter(g => g.name.toLowerCase().includes(needle)) : offerGroups;
+  const matchingUsers = needle
+    ? offerUsers.filter(u => `${u.displayName} ${u.workEmail}`.toLowerCase().includes(needle))
+    : offerUsers;
 
   /** Runs one change; closes everything if the caller lost edit access by it. */
   const apply = async (change: AccessChangeInput, rowKey: string | null) => {
@@ -217,17 +215,24 @@ export function SharePromptDialog({
       }
       return true;
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not update sharing');
+      toast.danger(err instanceof Error ? err.message : 'Could not update sharing');
       return false;
     } finally {
       setBusy(null);
     }
   };
 
-  const undoable = (message: string, undo: AccessChangeInput) =>
-    toast.success(message, {
-      action: { label: 'Undo', onClick: () => void apply(undo, null) },
+  const undoable = (message: string, undo: AccessChangeInput) => {
+    const id = toast.success(message, {
+      actionProps: {
+        children: 'Undo',
+        onPress: () => {
+          toast.close(id);
+          void apply(undo, null);
+        },
+      },
     });
+  };
 
   const addStaged = async () => {
     if (staged.length === 0) return;
@@ -292,7 +297,10 @@ export function SharePromptDialog({
     }
   };
 
+  // Busy controls ignore input rather than being disabled: a focused control
+  // that goes disabled drops focus, and Escape with it.
   const togglePublic = async (on: boolean) => {
+    if (linkBusy) return;
     setLinkBusy(true);
     try {
       if (on) {
@@ -303,7 +311,7 @@ export function SharePromptDialog({
         toast.success('Public link off', { description: 'The old link no longer works.' });
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not change the public link');
+      toast.danger(err instanceof Error ? err.message : 'Could not change the public link');
     } finally {
       setLinkBusy(false);
     }
@@ -315,7 +323,7 @@ export function SharePromptDialog({
       setLinkCopied(true);
       setTimeout(() => setLinkCopied(false), 1600);
     } else {
-      toast.error('Could not copy the link');
+      toast.danger('Could not copy the link');
     }
   };
 
@@ -324,11 +332,11 @@ export function SharePromptDialog({
       ? (groupsById.get(t.id)?.name ?? t.id)
       : (usersById.get(t.id)?.displayName ?? t.id);
 
-  const rowShell = 'flex items-center gap-3 rounded-lg px-2 py-2';
+  const rowShell = 'flex items-center gap-3 py-2';
 
   return (
-    <Dialog
-      open={open}
+    <Modal.Backdrop
+      isOpen={open}
       onOpenChange={next => {
         if (!next) {
           setStaged([]);
@@ -337,277 +345,227 @@ export function SharePromptDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="max-h-[90vh] gap-5 overflow-y-auto sm:max-w-lg">
-        <DialogHeader className="text-left">
-          <DialogTitle className="truncate pr-6">Share “{prompt.title}”</DialogTitle>
-          <DialogDescription>
-            People you add can open this prompt. Changes save as you make them.
-          </DialogDescription>
-        </DialogHeader>
-
-        {/* ── Add people or groups ─────────────────────────────────────── */}
-        <section aria-label="Add people or groups" className="flex flex-col gap-2">
-          <div className="flex items-center gap-2">
-            <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  role="combobox"
-                  aria-expanded={pickerOpen}
-                  className="h-9 min-w-0 flex-1 justify-between border-zinc-700 bg-zinc-800 font-normal text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+      <Modal.Container size="md" scroll="inside">
+        <Modal.Dialog>
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading className="truncate pr-8">Share “{prompt.title}”</Modal.Heading>
+            <p className="text-sm text-muted">People you add can open this prompt. Changes save as you make them.</p>
+          </Modal.Header>
+          <Modal.Body className="flex flex-col gap-5 p-1">
+            {/* ── Add people or groups ─────────────────────────────────── */}
+            <section aria-label="Add people or groups" className="flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <ComboBox
+                  aria-label="Add people or groups"
+                  className="min-w-0 flex-1"
+                  allowsEmptyCollection
+                  menuTrigger="focus"
+                  selectionMode="multiple"
+                  value={staged.map(key)}
+                  onChange={keys => {
+                    setStaged((keys as Key[]).map(k => parseKey(String(k))));
+                    setSearch('');
+                  }}
+                  inputValue={search}
+                  onInputChange={setSearch}
                 >
-                  <span className="truncate">Add people or groups</span>
-                  <ChevronsUpDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
-                <Command>
-                  <CommandInput placeholder="Search people and groups…" />
-                  <CommandList>
+                  <ComboBox.InputGroup>
+                    <Input placeholder="Add people or groups" />
+                    <ComboBox.Trigger />
+                  </ComboBox.InputGroup>
+                  <ComboBox.Popover>
                     {loading ? (
-                      <div className="flex flex-col gap-2 p-3">
-                        <Skeleton className="h-6 w-full" />
-                        <Skeleton className="h-6 w-4/5" />
-                        <Skeleton className="h-6 w-3/5" />
+                      <div className="flex flex-col gap-2 p-3" aria-label="Loading people">
+                        <Skeleton className="h-6 rounded" />
+                        <Skeleton className="h-6 w-4/5 rounded" />
+                        <Skeleton className="h-6 w-3/5 rounded" />
                       </div>
-                    ) : error ? (
-                      <p className="p-3 text-sm text-zinc-400">
-                        Couldn’t load people.{' '}
-                        <button
-                          type="button"
-                          onClick={() => refetch()}
-                          className="text-zinc-200 underline underline-offset-2 hover:text-white"
-                        >
-                          Try again
-                        </button>
-                      </p>
                     ) : (
-                      <>
-                        <CommandEmpty>No one matches.</CommandEmpty>
-                        {offerGroups.length > 0 && (
-                          <CommandGroup heading="Groups">
-                            {offerGroups.map(g => {
-                              const t: Target = { kind: 'group', id: g.id };
-                              return (
-                                <CommandItem
-                                  key={g.id}
-                                  value={`group ${g.name}`}
-                                  onSelect={() => toggleStaged(t)}
-                                >
-                                  <GroupTile className="size-6" />
-                                  <span className="truncate">{g.name}</span>
-                                  {stagedKeys.has(key(t)) && (
-                                    <Check className="ml-auto size-4" aria-hidden />
-                                  )}
-                                </CommandItem>
-                              );
-                            })}
-                          </CommandGroup>
-                        )}
-                        {offerUsers.length > 0 && (
-                          <CommandGroup heading="People">
-                            {offerUsers.map(u => {
-                              const t: Target = { kind: 'user', id: u.uid };
-                              return (
-                                <CommandItem
-                                  key={u.uid}
-                                  value={`person ${u.displayName} ${u.workEmail}`}
-                                  onSelect={() => toggleStaged(t)}
-                                >
-                                  <PersonAvatar user={u} className="size-6 text-[10px]" />
-                                  <span className="truncate">{u.displayName}</span>
-                                  {stagedKeys.has(key(t)) && (
-                                    <Check className="ml-auto size-4" aria-hidden />
-                                  )}
-                                </CommandItem>
-                              );
-                            })}
-                          </CommandGroup>
-                        )}
-                      </>
+                      <ListBox
+                        selectionMode="multiple"
+                        renderEmptyState={() => <p className="p-3 text-sm text-muted">No one matches.</p>}
+                      >
+                        {/* One flat list, groups first: sections crash React
+                            Aria's multi-select filtering. */}
+                        {matchingGroups.map(g => (
+                          <ListBox.Item key={g.id} id={key({ kind: 'group', id: g.id })} textValue={g.name}>
+                            <GroupTile />
+                            <span className="flex min-w-0 flex-col">
+                              <Label>{g.name}</Label>
+                              <span className="text-xs text-muted">Group</span>
+                            </span>
+                            <ListBox.ItemIndicator />
+                          </ListBox.Item>
+                        ))}
+                        {matchingUsers.map(u => (
+                          <ListBox.Item key={u.uid} id={key({ kind: 'user', id: u.uid })} textValue={u.displayName}>
+                            <UserAvatar name={u.displayName} photoURL={u.photoURL} />
+                            <Label>{u.displayName}</Label>
+                            <ListBox.ItemIndicator />
+                          </ListBox.Item>
+                        ))}
+                      </ListBox>
                     )}
-                  </CommandList>
-                </Command>
-              </PopoverContent>
-            </Popover>
+                  </ComboBox.Popover>
+                </ComboBox>
+                <RoleSelect
+                  label="Access for the people you add"
+                  value={newRole}
+                  onChange={v => v !== 'remove' && setNewRole(v)}
+                />
+                <Button variant="primary" onPress={addStaged} isDisabled={staged.length === 0} isPending={busy === 'add'}>
+                  {busy === 'add' ? 'Adding…' : 'Add'}
+                </Button>
+              </div>
 
-            <Select value={newRole} onValueChange={v => setNewRole(v as PromptRole)}>
-              <SelectTrigger
-                aria-label="Access for the people you add"
-                className={selectTriggerClass}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <RoleItems />
-              </SelectContent>
-            </Select>
+              {error && (
+                <div role="alert" className="flex items-center gap-2 text-sm text-danger">
+                  Couldn’t load people.
+                  <Button variant="tertiary" size="sm" onPress={() => refetch()}>
+                    Try again
+                  </Button>
+                </div>
+              )}
 
-            <Button
-              className="h-9"
-              onClick={addStaged}
-              disabled={staged.length === 0 || busy === 'add'}
-            >
-              {busy === 'add' ? 'Adding…' : 'Add'}
-            </Button>
-          </div>
-
-          {staged.length > 0 && (
-            <ul className="flex flex-wrap gap-1.5" aria-label="Waiting to be added">
-              {staged.map(t => (
-                <li
-                  key={key(t)}
-                  className="flex items-center gap-1 rounded-full bg-white/[0.08] py-0.5 pl-2.5 pr-1 text-xs text-zinc-200"
+              {staged.length > 0 && (
+                <TagGroup
+                  aria-label="Waiting to be added"
+                  onRemove={keys => setStaged(prev => prev.filter(t => !keys.has(key(t))))}
                 >
-                  {stagedLabel(t)}
-                  <button
-                    type="button"
-                    onClick={() => toggleStaged(t)}
-                    aria-label={`Don’t add ${stagedLabel(t)}`}
-                    className="rounded-full p-0.5 text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                  >
-                    <X className="size-3" aria-hidden />
-                  </button>
+                  <TagGroup.List className="flex flex-wrap gap-1.5">
+                    {staged.map(t => (
+                      <Tag key={key(t)} id={key(t)} textValue={stagedLabel(t)}>
+                        {stagedLabel(t)}
+                      </Tag>
+                    ))}
+                  </TagGroup.List>
+                </TagGroup>
+              )}
+            </section>
+
+            {/* ── Who has access ───────────────────────────────────────── */}
+            <section aria-label="People with access" className="flex flex-col">
+              <ul className="flex flex-col divide-y divide-separator">
+                {/* The organisation owns every prompt. Locked on purpose: it is
+                    not a grant, and nothing here can remove it. */}
+                <li className={rowShell}>
+                  <GroupTile />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">Bluu Rock admins</p>
+                    <p className="text-xs text-muted">Own every prompt</p>
+                  </div>
+                  <span className="pr-2 text-xs text-muted">Owner</span>
                 </li>
-              ))}
-            </ul>
-          )}
-        </section>
 
-        {/* ── Who has access ───────────────────────────────────────────── */}
-        <section aria-label="People with access" className="flex flex-col">
-          <ul className="flex flex-col">
-            {/* The organisation owns every prompt. Locked on purpose: it is not
-                a grant, and nothing here can remove it. */}
-            <li className={rowShell}>
-              <GroupTile />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-white">Bluu Rock admins</p>
-                <p className="text-xs text-zinc-400">Own every prompt</p>
-              </div>
-              <span className="pr-2 text-xs text-zinc-400">Owner</span>
-            </li>
+                {groupRows.map(row => {
+                  const t: Target = { kind: 'group', id: row.id };
+                  return (
+                    <GrantRow
+                      key={key(t)}
+                      avatar={<GroupTile />}
+                      name={row.name}
+                      grant={row.grant}
+                      addedBy={usersById.get(row.grant.grantedBy)?.displayName}
+                      busy={busy === key(t)}
+                      onChange={next => changeRole(t, row.grant, next, row.name)}
+                      className={rowShell}
+                    />
+                  );
+                })}
 
-            {groupRows.map(row => {
-              const t: Target = { kind: 'group', id: row.id };
-              return (
-                <GrantRow
-                  key={key(t)}
-                  avatar={<GroupTile />}
-                  name={row.name}
-                  grant={row.grant}
-                  addedBy={usersById.get(row.grant.grantedBy)?.displayName}
-                  busy={busy === key(t)}
-                  onChange={next => changeRole(t, row.grant, next, row.name)}
-                  className={rowShell}
-                />
-              );
-            })}
+                {userRows.map(row => {
+                  const t: Target = { kind: 'user', id: row.id };
+                  return (
+                    <GrantRow
+                      key={key(t)}
+                      avatar={<UserAvatar name={row.user?.displayName ?? ''} photoURL={row.user?.photoURL} />}
+                      name={row.id === myUid ? `${row.name} (you)` : row.name}
+                      tag={row.gone ? 'Deactivated' : undefined}
+                      grant={row.grant}
+                      addedBy={usersById.get(row.grant.grantedBy)?.displayName}
+                      removeOnly={row.gone}
+                      busy={busy === key(t)}
+                      onChange={next => changeRole(t, row.grant, next, row.name)}
+                      className={rowShell}
+                    />
+                  );
+                })}
+              </ul>
 
-            {userRows.map(row => {
-              const t: Target = { kind: 'user', id: row.id };
-              return (
-                <GrantRow
-                  key={key(t)}
-                  avatar={
-                    <PersonAvatar user={row.user ?? { displayName: '', photoURL: undefined }} />
-                  }
-                  name={row.id === myUid ? `${row.name} (you)` : row.name}
-                  tag={row.gone ? 'Deactivated' : undefined}
-                  grant={row.grant}
-                  addedBy={usersById.get(row.grant.grantedBy)?.displayName}
-                  removeOnly={row.gone}
-                  busy={busy === key(t)}
-                  onChange={next => changeRole(t, row.grant, next, row.name)}
-                  className={rowShell}
-                />
-              );
-            })}
-          </ul>
+              {groupRows.length + userRows.length === 0 && (
+                <p className="pt-1 text-sm text-muted">Not shared with anyone else yet. Add people or groups above.</p>
+              )}
+            </section>
 
-          {groupRows.length + userRows.length === 0 && (
-            <p className="px-2 pt-1 text-sm text-zinc-400">
-              Not shared with anyone else yet. Add people or groups above.
-            </p>
-          )}
-        </section>
-
-        {confirm && (
-          <div
-            role="alertdialog"
-            aria-label="Confirm"
-            className={cn(
-              'flex flex-wrap items-center justify-between gap-3 rounded-lg px-3 py-2.5',
-              SURFACE
+            {confirm && (
+              <Alert status="danger" role="alertdialog" aria-label="Confirm">
+                <Alert.Indicator />
+                <Alert.Content>
+                  <Alert.Title>{confirm.message}</Alert.Title>
+                  <div className="mt-2 flex gap-2">
+                    <Button variant="tertiary" size="sm" autoFocus onPress={() => setConfirm(null)}>
+                      Keep access
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onPress={() => {
+                        const run = confirm.run;
+                        setConfirm(null);
+                        run();
+                      }}
+                    >
+                      Continue
+                    </Button>
+                  </div>
+                </Alert.Content>
+              </Alert>
             )}
-          >
-            <p className="text-sm text-zinc-200">{confirm.message}</p>
-            <div className="flex gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setConfirm(null)}>
-                Keep access
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => {
-                  const run = confirm.run;
-                  setConfirm(null);
-                  run();
-                }}
-              >
-                Continue
-              </Button>
-            </div>
-          </div>
-        )}
 
-        {/* ── Public link: the existing /p/[shareId] page, one row of the model ── */}
-        <section
-          aria-label="Public link"
-          className="flex flex-col gap-3 border-t border-white/[0.07] pt-4"
-        >
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex min-w-0 gap-3">
-              <Globe className="mt-0.5 size-4 shrink-0 text-zinc-400" aria-hidden />
-              <div className="min-w-0">
-                <label htmlFor="prompt-public-link" className="text-sm font-medium text-white">
-                  Anyone with the link can view
-                </label>
-                <p className="text-xs text-zinc-400">
-                  Opens in any browser without signing in. No names or edit history are included.
-                </p>
-              </div>
-            </div>
-            <Switch
-              id="prompt-public-link"
-              checked={Boolean(prompt.shareId)}
-              onCheckedChange={togglePublic}
-              disabled={linkBusy}
-            />
-          </div>
+            {/* ── Public link: the existing /p/[shareId] page ──────────── */}
+            <section aria-label="Public link" className="flex flex-col gap-3 border-t border-separator pt-4">
+              <Switch isSelected={Boolean(prompt.shareId)} onChange={togglePublic}>
+                <Switch.Content className="w-full items-start justify-between gap-4">
+                  <span className="flex min-w-0 gap-3">
+                    <Globe className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium">Anyone with the link can view</span>
+                      <span className="block text-xs text-muted">
+                        Opens in any browser without signing in. No names or edit history are included.
+                      </span>
+                    </span>
+                  </span>
+                  <Switch.Control>
+                    <Switch.Thumb />
+                  </Switch.Control>
+                </Switch.Content>
+              </Switch>
 
-          {prompt.shareId && (
-            <div className="flex items-center gap-2">
-              <input
-                readOnly
-                aria-label="Public link"
-                value={promptShareUrl(prompt.shareId)}
-                onFocus={e => e.currentTarget.select()}
-                className="h-8 min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 text-xs text-zinc-300 focus:border-zinc-500 focus:outline-none"
-              />
-              <Button variant="outline" size="sm" className="h-8" onClick={copyLink}>
-                {linkCopied ? (
-                  <Check className="size-3.5 text-green-400" aria-hidden />
-                ) : (
-                  <Copy className="size-3.5" aria-hidden />
-                )}
-                {linkCopied ? 'Copied' : 'Copy'}
-              </Button>
-            </div>
-          )}
-        </section>
-      </DialogContent>
-    </Dialog>
+              {prompt.shareId && (
+                <div className="flex items-center gap-2">
+                  <Input
+                    readOnly
+                    aria-label="Public link"
+                    className="min-w-0 flex-1"
+                    value={promptShareUrl(prompt.shareId)}
+                    onFocus={e => e.currentTarget.select()}
+                  />
+                  <Button variant="secondary" onPress={copyLink}>
+                    {linkCopied ? (
+                      <Check className="size-4 text-success" aria-hidden />
+                    ) : (
+                      <Copy className="size-4" aria-hidden />
+                    )}
+                    {linkCopied ? 'Copied' : 'Copy'}
+                  </Button>
+                </div>
+              )}
+            </section>
+          </Modal.Body>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
 
@@ -634,48 +592,28 @@ function GrantRow({
   className?: string;
 }) {
   return (
-    <li className={cn(className, tag && 'opacity-80')}>
+    <li className={cn(className)}>
       {avatar}
       <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2 truncate text-sm font-medium text-white">
+        <p className="flex items-center gap-2 text-sm font-medium">
           <span className="truncate">{name}</span>
-          {tag && (
-            <span className="rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[11px] font-medium text-zinc-300">
-              {tag}
-            </span>
-          )}
+          {tag && <Chip size="sm">{tag}</Chip>}
         </p>
-        <p className="truncate text-xs text-zinc-400">
+        <p className="truncate text-xs text-muted">
           {addedBy ? `Added by ${addedBy}` : 'Added'} · {relativeTime(grant.grantedAt)}
         </p>
       </div>
       {removeOnly ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-8 text-xs"
-          disabled={busy}
-          onClick={() => onChange('remove')}
-        >
+        <Button variant="ghost" size="sm" isPending={busy} onPress={() => onChange('remove')}>
           Remove
         </Button>
       ) : (
-        <Select
+        <RoleSelect
+          label={`Access for ${name}`}
           value={grant.role}
-          onValueChange={v => onChange(v as PromptRole | 'remove')}
-          disabled={busy}
-        >
-          <SelectTrigger aria-label={`Access for ${name}`} className={selectTriggerClass}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <RoleItems />
-            <SelectSeparator />
-            <SelectItem value="remove" className="text-red-400 focus:text-red-400">
-              Remove access
-            </SelectItem>
-          </SelectContent>
-        </Select>
+          onChange={next => !busy && onChange(next)}
+          removable
+        />
       )}
     </li>
   );

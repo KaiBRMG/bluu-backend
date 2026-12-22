@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { isValidModelId } from '@/types/promptLibrary';
 import { LlmPromptsFallback } from '../_components/LlmPromptsFallback';
-import { LlmPromptsView } from '../_components/LlmPromptsView';
+import { LibraryView } from '../_components/LibraryView';
 
 /**
  * The slug is read here, on the server, and passed down — never from
@@ -26,5 +26,5 @@ async function ResolvedLlmPrompts({ params }: { params: Promise<{ llm: string }>
   // malformed segment here; whether the model is registered is decided by the
   // view, which has the list.
   if (!isValidModelId(llm)) notFound();
-  return <LlmPromptsView slug={llm} />;
+  return <LibraryView initialModel={llm} />;
 }

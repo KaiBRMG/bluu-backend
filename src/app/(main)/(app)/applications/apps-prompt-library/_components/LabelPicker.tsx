@@ -1,219 +1,181 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Check, ChevronsUpDown, Plus, X } from 'lucide-react';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command';
+import { useState } from 'react';
+import { ComboBox, Description, FieldError, Input, Label, ListBox, Tag, TagGroup, type Key } from '@heroui/react';
+import { Plus } from 'lucide-react';
 
-function normalise(value: string): string {
+export function normaliseLabel(value: string): string {
   return value.trim().replace(/\s+/g, ' ');
+}
+
+/** The key of the "Create …" row; no label can contain the NUL it starts with. */
+const CREATE = '\u0000create';
+
+/** The options that match what is typed, and whether it is genuinely new. */
+function useLabelDraft(options: string[]) {
+  const [draft, setDraft] = useState('');
+  const typed = normaliseLabel(draft);
+  const lower = typed.toLowerCase();
+  const isNew = typed.length > 0 && !options.some(o => o.toLowerCase() === lower);
+  const matches = lower ? options.filter(o => o.toLowerCase().includes(lower)) : options;
+  return { draft, setDraft, typed, isNew, matches };
+}
+
+function Options({ matches, typed, isNew }: { matches: string[]; typed: string; isNew: boolean }) {
+  return (
+    <>
+      {isNew && (
+        <ListBox.Item id={CREATE} textValue={typed}>
+          <Plus className="size-4" aria-hidden />
+          Create “{typed}”
+        </ListBox.Item>
+      )}
+      {matches.map(option => (
+        <ListBox.Item key={option} id={option} textValue={option}>
+          {option}
+          <ListBox.ItemIndicator />
+        </ListBox.Item>
+      ))}
+    </>
+  );
 }
 
 /**
  * Pick an existing label or coin a new one in the same control. The "create"
- * row only appears once what has been typed is genuinely new, so the common
- * case — reusing a label — never shows a create affordance to click past.
+ * row only appears once what has been typed is genuinely new.
  */
 export function CategoryPicker({
   options,
   value,
   onChange,
   onCreate,
-  id,
-  invalid = false,
-  describedBy,
+  error,
 }: {
   options: string[];
   value: string;
   onChange: (value: string) => void;
   onCreate: (value: string) => Promise<void> | void;
-  id?: string;
-  invalid?: boolean;
-  describedBy?: string;
+  error?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState('');
+  // A just-created value is listed before the taxonomy has caught up.
+  const all = value && !options.includes(value) ? [value, ...options] : options;
+  const { draft, setDraft, typed, isNew, matches } = useLabelDraft(all);
+  const [editing, setEditing] = useState(false);
 
-  const typed = normalise(draft);
-  const isNew = typed.length > 0 && !options.some(o => o.toLowerCase() === typed.toLowerCase());
-
-  const commit = async (label: string) => {
-    const clean = normalise(label);
-    if (!clean) return;
-    if (!options.some(o => o.toLowerCase() === clean.toLowerCase())) await onCreate(clean);
-    onChange(clean);
+  const select = async (key: Key | null) => {
+    setEditing(false);
     setDraft('');
-    setOpen(false);
+    if (key === null) return;
+    if (key !== CREATE) return onChange(String(key));
+    const label = typed;
+    onChange(label);
+    await onCreate(label);
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          id={id}
-          type="button"
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          // No `aria-invalid` — it isn't supported on role="button". The error
-          // reaches assistive tech through `aria-describedby` instead.
-          aria-describedby={describedBy}
-          className={`flex h-9 w-full items-center justify-between rounded-lg border bg-zinc-800 px-3 text-sm transition-colors focus:border-zinc-500 focus:outline-none ${
-            invalid ? 'border-red-500' : 'border-zinc-700'
-          }`}
-        >
-          <span className={value ? 'text-white' : 'text-zinc-400'}>
-            {value || 'Choose or create a category'}
-          </span>
-          <ChevronsUpDown className="size-4 shrink-0 text-zinc-400" aria-hidden />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
-        <Command>
-          <CommandInput
-            placeholder="Search or type a new category…"
-            value={draft}
-            onValueChange={setDraft}
-          />
-          <CommandList>
-            {!isNew && <CommandEmpty>No categories yet — type one to create it.</CommandEmpty>}
-            {isNew && (
-              <CommandGroup>
-                <CommandItem value={`__create__${typed}`} onSelect={() => commit(typed)}>
-                  <Plus className="size-4" aria-hidden />
-                  Create “{typed}”
-                </CommandItem>
-              </CommandGroup>
-            )}
-            {options.length > 0 && (
-              <CommandGroup heading="Categories">
-                {options.map(option => (
-                  <CommandItem key={option} value={option} onSelect={() => commit(option)}>
-                    <Check
-                      className={`size-4 ${option === value ? 'opacity-100' : 'opacity-0'}`}
-                      aria-hidden
-                    />
-                    {option}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+    <ComboBox
+      fullWidth
+      isRequired
+      isInvalid={!!error}
+      validationBehavior="aria"
+      allowsEmptyCollection
+      menuTrigger="focus"
+      value={value || null}
+      onChange={key => void select(key as Key | null)}
+      inputValue={editing ? draft : value}
+      onInputChange={text => {
+        setDraft(text);
+        setEditing(true);
+      }}
+      onOpenChange={open => {
+        if (!open) {
+          setEditing(false);
+          setDraft('');
+        }
+      }}
+    >
+      <Label>Category</Label>
+      <ComboBox.InputGroup>
+        <Input placeholder="Choose or create a category" />
+        <ComboBox.Trigger />
+      </ComboBox.InputGroup>
+      <FieldError>{error}</FieldError>
+      <ComboBox.Popover>
+        <ListBox renderEmptyState={() => <p className="p-3 text-sm text-muted">No categories yet — type one to create it.</p>}>
+          <Options matches={editing ? matches : all} typed={typed} isNew={editing && isNew} />
+        </ListBox>
+      </ComboBox.Popover>
+    </ComboBox>
   );
 }
 
 /**
- * Multi-select sibling of CategoryPicker. Selected tags render as removable
- * chips beneath the control so the current selection is readable without
- * opening the list.
+ * Multi-select sibling of CategoryPicker. Selected tags are removable chips
+ * beneath the control, so the selection is readable without opening the list.
  */
-export function TagPicker({ options, value, onChange, onCreate, id }: {
+export function TagPicker({
+  options,
+  value,
+  onChange,
+  onCreate,
+}: {
   options: string[];
   value: string[];
   onChange: (value: string[]) => void;
   onCreate: (value: string) => Promise<void> | void;
-  id?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState('');
+  const all = [...value.filter(v => !options.includes(v)), ...options];
+  const { draft, setDraft, typed, isNew, matches } = useLabelDraft(all);
 
-  const typed = normalise(draft);
-  const isNew = typed.length > 0 && !options.some(o => o.toLowerCase() === typed.toLowerCase());
-  const selected = useMemo(() => new Set(value.map(v => v.toLowerCase())), [value]);
-
-  const toggle = async (label: string) => {
-    const clean = normalise(label);
-    if (!clean) return;
-    if (!options.some(o => o.toLowerCase() === clean.toLowerCase())) await onCreate(clean);
-
-    onChange(
-      selected.has(clean.toLowerCase())
-        ? value.filter(v => v.toLowerCase() !== clean.toLowerCase())
-        : [...value, clean]
-    );
+  const select = async (keys: Key[]) => {
+    const creating = keys.includes(CREATE);
+    const next = keys.filter(k => k !== CREATE).map(String);
     setDraft('');
+    if (!creating) return onChange(next);
+    const label = typed;
+    onChange([...next, label]);
+    await onCreate(label);
   };
 
   return (
     <div className="flex flex-col gap-2">
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <button
-            id={id}
-            type="button"
-            aria-haspopup="listbox"
-            aria-expanded={open}
-            className="flex h-9 w-full items-center justify-between rounded-lg border border-zinc-700 bg-zinc-800 px-3 text-sm transition-colors focus:border-zinc-500 focus:outline-none"
+      <ComboBox
+        fullWidth
+        allowsEmptyCollection
+        menuTrigger="focus"
+        selectionMode="multiple"
+        value={value}
+        onChange={keys => void select(keys as Key[])}
+        inputValue={draft}
+        onInputChange={setDraft}
+      >
+        <Label>Tags</Label>
+        <ComboBox.InputGroup>
+          <Input placeholder="Choose or create tags" />
+          <ComboBox.Trigger />
+        </ComboBox.InputGroup>
+        <Description>Optional.</Description>
+        <ComboBox.Popover>
+          <ListBox
+            selectionMode="multiple"
+            renderEmptyState={() => <p className="p-3 text-sm text-muted">No tags yet — type one to create it.</p>}
           >
-            <span className={value.length ? 'text-white' : 'text-zinc-400'}>
-              {value.length ? `${value.length} selected` : 'Choose or create tags'}
-            </span>
-            <ChevronsUpDown className="size-4 shrink-0 text-zinc-400" aria-hidden />
-          </button>
-        </PopoverTrigger>
-        <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
-          <Command>
-            <CommandInput
-              placeholder="Search or type a new tag…"
-              value={draft}
-              onValueChange={setDraft}
-            />
-            <CommandList>
-              {!isNew && <CommandEmpty>No tags yet — type one to create it.</CommandEmpty>}
-              {isNew && (
-                <CommandGroup>
-                  <CommandItem value={`__create__${typed}`} onSelect={() => toggle(typed)}>
-                    <Plus className="size-4" aria-hidden />
-                    Create “{typed}”
-                  </CommandItem>
-                </CommandGroup>
-              )}
-              {options.length > 0 && (
-                <CommandGroup heading="Tags">
-                  {options.map(option => (
-                    <CommandItem key={option} value={option} onSelect={() => toggle(option)}>
-                      <Check
-                        className={`size-4 ${selected.has(option.toLowerCase()) ? 'opacity-100' : 'opacity-0'}`}
-                        aria-hidden
-                      />
-                      {option}
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              )}
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
+            <Options matches={matches} typed={typed} isNew={isNew} />
+          </ListBox>
+        </ComboBox.Popover>
+      </ComboBox>
 
       {value.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5">
-          {value.map(tag => (
-            <li key={tag}>
-              <button
-                type="button"
-                onClick={() => onChange(value.filter(v => v !== tag))}
-                className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] py-0.5 pl-2.5 pr-1.5 text-xs text-zinc-300 transition-colors hover:bg-white/[0.1] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
-              >
+        <TagGroup aria-label="Chosen tags" onRemove={keys => onChange(value.filter(v => !keys.has(v)))}>
+          <TagGroup.List className="flex flex-wrap gap-1.5">
+            {value.map(tag => (
+              <Tag key={tag} id={tag} textValue={tag}>
                 {tag}
-                <X className="size-3" aria-hidden />
-                <span className="sr-only">Remove tag</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+              </Tag>
+            ))}
+          </TagGroup.List>
+        </TagGroup>
       )}
     </div>
   );
 }
-
-export { normalise as normaliseLabel };

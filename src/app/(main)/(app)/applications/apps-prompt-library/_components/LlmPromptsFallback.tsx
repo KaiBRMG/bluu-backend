@@ -1,21 +1,20 @@
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton } from '@heroui/react';
 
 /**
- * What a model board shows while the route resolves its params on the server:
- * the board's own card skeletons, inside the frame that `(app)/layout.tsx` keeps
+ * What the library shows while the route resolves its params on the server: the
+ * filter bar and list skeletons, inside the frame that `(app)/layout.tsx` keeps
  * mounted, so the window never blanks.
  */
 export function LlmPromptsFallback() {
   return (
-    <>
-      <div className="space-y-4">
-        <Skeleton className="h-8 w-56 rounded-lg" />
-        <div className="columns-1 [column-gap:0.75rem] sm:columns-2 lg:columns-3">
-          {[0, 1, 2].map(i => (
-            <Skeleton key={i} className="mb-3 h-40 rounded-xl" />
-          ))}
-        </div>
+    <div className="flex max-w-5xl flex-col gap-6">
+      <Skeleton className="h-9 w-full max-w-md rounded-xl" />
+      <Skeleton className="h-4 w-32 rounded" />
+      <div className="flex flex-col gap-2">
+        {[0, 1, 2, 3, 4].map(i => (
+          <Skeleton key={i} className="h-11 rounded-xl" />
+        ))}
       </div>
-    </>
+    </div>
   );
 }

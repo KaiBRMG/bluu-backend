@@ -24,7 +24,7 @@ export function absoluteDate(iso: string): string {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-/** "13 Aug 2026, 14:32" — for the detail card's audit rail. */
+/** "13 Aug 2026, 14:32" — for the drawer's audit rail. */
 export function absoluteDateTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';

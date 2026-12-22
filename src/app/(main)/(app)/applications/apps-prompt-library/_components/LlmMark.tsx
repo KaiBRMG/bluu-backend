@@ -68,7 +68,7 @@ function LlmMonogram({ name, size, className }: {
   return (
     <span
       aria-hidden
-      className={`inline-flex shrink-0 items-center justify-center rounded-[25%] bg-white/[0.08] font-semibold uppercase leading-none text-zinc-300 ${className ?? ''}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-[25%] bg-default font-semibold uppercase leading-none text-default-foreground ${className ?? ''}`}
       style={{ width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.5)) }}
     >
       {/* Spread, not charAt: a name starting with an emoji or any astral
@@ -109,7 +109,7 @@ export function LlmMarks({ llms, size = 16, max = 4, className }: {
       {overflow > 0 && (
         <span
           aria-hidden
-          className="text-[10px] font-medium tabular-nums text-zinc-400"
+          className="text-[10px] font-medium tabular-nums text-muted"
         >
           +{overflow}
         </span>

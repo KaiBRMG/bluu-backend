@@ -125,7 +125,7 @@ async function readError(res: Response, fallback: string): Promise<never> {
  * route subtree.
  *
  * Mounted from the segment layout, so moving between the home screen, an LLM
- * page and a detail card re-uses one fetch rather than issuing three. Mutations
+ * page and a drawer re-uses one fetch rather than issuing three. Mutations
  * patch this state and the sessionStorage mirror in place — a save never
  * triggers a re-read of the collection.
  */
@@ -141,7 +141,7 @@ export function PromptLibraryProvider({ children }: { children: React.ReactNode 
   const [refreshKey, setRefreshKey] = useState(0);
 
   // Version histories are far larger than the head docs and are only needed on
-  // the detail card, so they are fetched on demand and memoised for the session.
+  // the drawer, so they are fetched on demand and memoised for the session.
   const versionCache = useRef(new Map<string, PromptVersion[]>());
 
   const refresh = useCallback(() => {

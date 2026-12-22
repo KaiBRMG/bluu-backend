@@ -44,7 +44,7 @@ export default function DeepLinkRouter() {
 
       // `bluu://prompt?id=<promptId>` — a shared prompt, opened from the public
       // page's "Open in Bluu Backend". The library page reads `?prompt=` and
-      // opens the detail dialog over whichever surface it lands on, which is
+      // opens the drawer over whichever surface it lands on, which is
       // what a click from anywhere inside the app already produces.
       if (route.host === 'prompt') {
         const id = route.params.id ?? route.pathname.replace(/^\//, '');

@@ -1,6 +1,6 @@
 # Prompt Library (`prompt-library` collection)
 
-> `/applications/apps-prompt-library` — a store of LLM prompts **owned by the organisation and shared per person or group**, each targeting one or more models, each with its own version history. Two routes share one fetch; search runs entirely on the client; **the detail card is a dialog, not a page**.
+> `/applications/apps-prompt-library` — a store of LLM prompts **owned by the organisation and shared per person or group**, each targeting one or more models, each with its own version history. Two routes share one fetch; search runs entirely on the client; **a prompt opens in a drawer, not on a page**.
 
 ## Dependencies / Interacting Files
 
@@ -21,7 +21,7 @@
 | `…/_components/SharePromptDialog.tsx` | The Share dialog (people/groups picker, role per grant, public-link switch) + `AccessCount`. Mounted only while open — it carries the staff directory |
 | `src/lib/promptShareUrl.ts` | `promptShareUrl` (public URL) and `promptDeepLink` (`bluu://prompt?id=`) |
 | `src/app/p/[shareId]/` | The **public, unauthenticated** read-only page + its `_components` |
-| `src/components/DeepLinkRouter.tsx` | Turns `bluu://prompt?id=…` into a navigation that opens the detail dialog |
+| `src/components/DeepLinkRouter.tsx` | Turns `bluu://prompt?id=…` into a navigation that opens the prompt drawer |
 | `src/app/api/prompt-library/taxonomy/route.ts` | POST coin labels **and models** · DELETE retire one |
 | `src/contexts/PromptLibraryContext.tsx` | One provider for the whole route subtree; sessionStorage cache, 5 min, key `bluu_prompt_library_v2` |
 | `src/app/(main)/(app)/applications/apps-prompt-library/` | The surfaces + `_components` / `_lib` |
@@ -29,8 +29,8 @@
 
 ## Firestore
 
-- **`prompt-library/{promptId}`** — the head of a prompt. Carries the **current text** alongside its metadata, so the list, the search index and the detail card's default view are all served by one collection read.
-- **`prompt-library/{promptId}/versions/{n}`** (subcollection) — the full text of every version. Document id is the version number as a string. **Lazy** — only read when a detail card opens.
+- **`prompt-library/{promptId}`** — the head of a prompt. Carries the **current text** alongside its metadata, so the list, the search index and the drawer's default view are all served by one collection read.
+- **`prompt-library/{promptId}/versions/{n}`** (subcollection) — the full text of every version. Document id is the version number as a string. **Lazy** — only read when a prompt is opened.
 - **`prompt-library-meta/taxonomy`** — the managed `categories[]` / `tags[]` / **`models[]`** lists.
 - **`prompt-shares/{shareId}`** — the public share-token index, `{ promptId, createdBy }`. See *Sharing a prompt* below.
 - **Rules:** all four deny `read, write` (firestore.rules #23, #24). Every access is Admin-SDK-only through the API routes.
@@ -65,7 +65,7 @@
 - **The page permission is the outer gate** (tier 2, `checkPageAccess`). **Inside it, every `[id]` route is built with `withPromptAuth`**, which reads the head doc *fresh* (not the 60s snapshot, so a revoked editor cannot keep writing for a minute) and resolves the caller's role:
   - **`view`** — read the prompt and its version history, copy text, copy an *existing* public link.
   - **`edit`** — everything else about the prompt: save/overwrite versions, edit metadata, archive/restore, **change who it is shared with**, turn the public link on/off. (Editors manage sharing by decision, not only an owner; every grant records `grantedBy`/`grantedAt`, shown in the Share dialog, as the check on access spreading.)
-  - **admin** — `edit` on everything, whether or not it was shared with them. They see **every** prompt on the board; those that were not shared with them carry `viaAdmin: true`, which draws an *Admin access* mark on the card and chip on the detail view. (There is no "show all" switch: the existing library is admin-only until shared, so admins must always be able to reach it to share it.)
+  - **admin** — `edit` on everything, whether or not it was shared with them. They see **every** prompt in the list; those that were not shared with them carry `viaAdmin: true`, which draws an *admin access* mark on the row and a chip in the drawer. (There is no "show all" switch: the existing library is admin-only until shared, so admins must always be able to reach it to share it.)
   - **none** — the prompt does not exist: **404, never 403**, so ids cannot be probed. A viewer attempting a write gets 403 (they can already see it).
 - User and group grants are unioned, highest wins. **Group grants resolve at read time** — joining a group later grants access. `src/lib/promptAccess.ts` is the one definition.
 - `GET /api/prompt-library` is **filtered per caller** (`getPromptLibraryFor`) and sends `Cache-Control: private, no-store`. The 60s server cache stays global and is filtered after the read. Each prompt carries `myRole`/`viaAdmin`; **a viewer's copy has `access: null`** — who else holds a grant is not theirs to know.
@@ -81,7 +81,7 @@ A prompt targets a **set** of models, not one. The compatibility story is the wh
 - **Reading**: `readLlmTypes` prefers `llmTypes`, and falls back to the singular `llmType` when it is absent. Every document written before this change therefore reads correctly with **no backfill and no migration script**.
 - **Writing**: both fields are written on every create and metadata update — `llmType` is set to `llmTypes[0]`. That is not belt-and-braces, it is [rule 9c](../CLAUDE.md#cross-cutting-rules-do-not-violate): a renderer that has been open for weeks is still running the single-model bundle, and dropping the field would make every new prompt modelless for that user.
 - **An unregistered id is never dropped.** `cleanModelIds` validates the *shape* of an id, not its membership in the managed list, so retiring a model does not orphan the prompts on it.
-- The `[llm]` page filters with `llmTypes.includes(slug)`, so a prompt on three models appears under all three. The home tile counts do the same — a prompt counts once per model.
+- The `[llm]` page filters with `llmTypes.includes(slug)`, so a prompt on three models appears under all three. The Model filter's counts do the same — a prompt counts once per model.
 
 ## Model types are managed data
 
@@ -109,7 +109,7 @@ The body is stored twice, on both the head and every version document:
 | | What | Who uses it |
 |---|---|---|
 | `text` | The plain-text projection. **Canonical.** | Copy to clipboard, the search index, the version diff, every pre-formatting prompt |
-| `textHtml` | The presentation layer, or `null` | The detail card's editor and viewer |
+| `textHtml` | The presentation layer, or `null` | The drawer's editor and viewer |
 
 The dialect is **five marks and two lists** — `b/strong`, `i/em`, `u`, `mark`, `ul/ol/li`, plus the `p/div/br` the browser emits — and **exactly one attribute survives sanitisation**: the `class` on a `<mark>`, carrying the highlight colour. It is never copied from the input — the tag is re-emitted from the allowlist and the class is re-emitted from `HIGHLIGHT_COLORS`, so the only five strings that can ever appear are the ones that file defines. Everything else is stripped wholesale, which is what makes rendering it with `dangerouslySetInnerHTML` safe: there is no `href`, `style`, `src` or `on*` for anything to hide in. `sanitizePromptHtml` runs on the **server at write** and again in the **renderer at read**, from the same isomorphic function, so neither the client nor the database is trusted.
 
@@ -132,14 +132,14 @@ The five highlight colours (yellow, green, blue, purple, pink — defined in `HI
 
 This is why the highlight is not hand-rolled with `Range.surroundContents`. The hard cases are removing a highlight from the *middle* of an existing one, splitting one when half of it is selected, and merging adjacent runs — the browser already gets all three right, and keeps every step on the native undo stack. The one cost is that `styleWithCSS` must be enabled for that single command and turned off immediately after: left on, **bold would start emitting `<span style="font-weight:bold">`**, which the dialect strips, and bold would silently stop saving.
 
-The shortcut is `Ctrl/⌘+Shift+H` (Notion's), and it **toggles** — it applies the last colour used, or removes the highlight when the caret is already inside one. The toolbar control opens a panel of named swatches rather than toggling, because a colour is a choice; its trigger still reports pressed state and shows the colour it would apply as a nib along its bottom edge. The panel renders **inside the toolbar**, not in a portal (v2.0): a portalled popover would sit outside a React Aria modal and be made inert there, and opening it must not move focus out of the editor. It closes on a press outside the toolbar and on Escape. Escape is caught on `window` in the capture phase while the panel is open, because focus stays in the text while choosing and both hosts close on Escape before the editor would see it: a Radix dialog (Prompt Library) listens on `document` in the capture phase, and a React Aria one (the Tasks drawer) on the way down. So Escape closes the panel and never the dialog around it.
+The shortcut is `Ctrl/⌘+Shift+H` (Notion's), and it **toggles** — it applies the last colour used, or removes the highlight when the caret is already inside one. The toolbar control opens a panel of named swatches rather than toggling, because a colour is a choice; its trigger still reports pressed state and shows the colour it would apply as a nib along its bottom edge. The panel renders **inside the toolbar**, not in a portal (v2.0): a portalled popover would sit outside a React Aria modal and be made inert there, and opening it must not move focus out of the editor. It closes on a press outside the toolbar and on Escape. Escape is caught on `window` in the capture phase while the panel is open, because focus stays in the text while choosing and both hosts close on Escape before the editor would see it: a React Aria overlay (the Prompt Library and Tasks drawers) listens on the way down. So Escape closes the panel and never the dialog around it.
 
 The editor (`RichPromptEditor`) is `contentEditable` + `document.execCommand`. Deprecated, and chosen anyway: the four marks are exactly what it already implements correctly against a live selection, and this renderer is Chromium by construction. The consequence is that **the DOM owns the text while you type** — the body is written in once on mount, pushed in imperatively on a version switch, and read out on change. Pastes are forced to plain text.
 
 **Shortcuts:** `Ctrl/⌘+B`, `+I`, `+U`, and `Ctrl/⌘+Shift+8` for the bullet list (the one Docs and Word use). Chromium implements the first three natively inside `contentEditable`, but `onKeyDown` intercepts them anyway so they run through the same path as the toolbar — that is what keeps the buttons' pressed state honest and publishes the draft on the same tick, and it is the only way the list gets a shortcut at all. The digit shortcut is matched on `e.code`, since Shift+8 reports `e.key` as `*`. Each shortcut is in the button's `aria-label`, not only its `title` — a tooltip is unreachable by keyboard, which is exactly the audience.
 
 > **`Ctrl/⌘+B` collides with the sidebar toggle**, which `components/ui/sidebar.tsx` binds on the **window**. That is closed from both ends, and both halves are needed:
-> - the editor calls `stopPropagation()`, which handles the ordinary case but **cannot be relied on alone** — the detail card is a portalled dialog, so the native event does not necessarily bubble through React's root container;
+> - the editor calls `stopPropagation()`, which handles the ordinary case but **cannot be relied on alone** — the drawer is a portalled dialog, so the native event does not necessarily bubble through React's root container;
 > - `sidebar.tsx` carries a **local modification** — it ignores a keystroke whose `event.target.isContentEditable` is true, and any already-`defaultPrevented` event. Plain inputs and textareas are deliberately not excluded, so the sidebar shortcut still works from a search box.
 >
 > That guard is the general fix, so a future rich-text surface inherits it. **`npx shadcn add sidebar --overwrite` would silently delete it** — it is commented in place as a local modification for that reason.
@@ -148,7 +148,7 @@ The editor (`RichPromptEditor`) is `contentEditable` + `document.execCommand`. D
 
 **The toolbar is one tab stop, not five.** It declares `role="toolbar"`, so it owes the interaction that role implies (APG): a **roving tabindex** — only the button at `toolbarIndex` is tabbable, `ArrowLeft`/`ArrowRight` wrap between them, `Home`/`End` jump to the ends, and `onFocus` re-seats the cursor so a click and the keyboard never disagree. Declaring the role without this is worse than omitting it, because a screen reader announces "toolbar, 5 items" and the arrow keys then do nothing. Don't "simplify" it back to five plain toggles.
 
-**The toolbar belongs to the editor but is placed by the caller.** It reads `queryCommandState` off the live selection and acts on this editor's caret, so it cannot be a separate component — but it is portalled into a `toolbarHost` node the caller renders: the detail card puts it in the **version rail**, next to "First version" / "Edited from vN"; `NewPromptDialog` puts it on the Prompt field's own label row. The host is held in `useState` (not a ref) because the editor needs a re-render once the node exists.
+**The toolbar belongs to the editor but is placed by the caller.** It reads `queryCommandState` off the live selection and acts on this editor's caret, so it cannot be a separate component — but it is portalled into a `toolbarHost` node the caller renders: the drawer puts it in the **version rail**, next to "First version" / "Edited from vN"; `NewPromptDialog` puts it on the Prompt field's own label row. The host is held in `useState` (not a ref) because the editor needs a re-render once the node exists.
 
 **The same editor writes version 1.** `NewPromptDialog` uses `RichPromptEditor` too, so a prompt can be written with formatting rather than being created plain and marked up in a second save. It differs only in the props a blank form needs — a shorter `bodyClassName`, an `invalid`/`describedBy` pair for the form's error recovery, and a `placeholder` (a `::before` on `:empty`, since `contentEditable` has none — it is gone for good once Chromium drops a `<br>` in the box, which is why the field is also labelled).
 
@@ -164,22 +164,22 @@ This is what makes the lineage truthful: edit v3 and you get v4 "Edited from v3"
 
 Four things it does differently, each deliberate:
 
-- **The head document is only rewritten when the target IS the head.** Correcting an older version must not resurrect its text as the current one. `lastUpdatedTime`/`By` move either way — the prompt *was* edited, and the board says so.
+- **The head document is only rewritten when the target IS the head.** Correcting an older version must not resurrect its text as the current one. `lastUpdatedTime`/`By` move either way — the prompt *was* edited, and the list says so.
 - **`change` is recomputed against the same `basedOn`** the version already carried, so the stored diff still describes that version's real distance from its parent.
 - **`createdTime`/`createdBy` are untouched.** It is still the same version, first written by whoever wrote it.
 - **A note-only edit counts as a change** (the POST path would 409 it), because that is the entire point of the button.
 
-On the card the two saves sit side by side — *Save to vN* and *Save as vN+1* — with *Save as* **absent, not disabled**, when only the note changed: the server would 409 it, so offering it would be offering a dead end. `Ctrl/⌘+S` follows the same rule; it cuts a version while there is new text to put in one, and otherwise saves the note where it belongs.
+In the drawer the two saves sit side by side — *Save to vN* and *Save as vN+1* — with *Save as* **absent, not disabled**, when only the note changed: the server would 409 it, so offering it would be offering a dead end. `Ctrl/⌘+S` follows the same rule; it cuts a version while there is new text to put in one, and otherwise saves the note where it belongs.
 
 ### The note field opens on the note that is there
 
-The edit-note box is **pre-filled with the stored note of the version being viewed**, and follows the version on a switch or a revert. Overwriting replaces that note rather than merging, so a blank box would make every correction a silent deletion of the previous author's explanation. It is seeded exactly once per card (a `noteSeeded` latch), so a re-run of the history effect cannot refill a note the author has deliberately cleared.
+The edit-note box is **pre-filled with the stored note of the version being viewed**, and follows the version on a switch or a revert. Overwriting replaces that note rather than merging, so a blank box would make every correction a silent deletion of the previous author's explanation. It is seeded exactly once per open (a `noteSeeded` latch), so a re-run of the history effect cannot refill a note the author has deliberately cleared.
 
 ### Edit notes
 
-Every version can carry an `editNote` (≤2,000 chars), written by the author at save time and displayed above the body on the detail card, in the version's own voice.
+Every version can carry an `editNote` (≤2,000 chars), written by the author at save time and displayed above the body on the drawer, in the version's own voice.
 
-The note is **captured in the save bar**, beside the button that consumes it — taking every pixel the Revert/Save buttons do not, because it is prose and prose needs the width. It **only appears once the body is actually dirty** — a permanently visible note box reads as required on a card that is mostly opened to read. It replaced the old one-line change summary (*"Rewrite · +4 words · near the end"*), which was removed on purpose: a word count and a rough position are not what anyone wants to know about an edit. `describeChange` and `changeKindLabel` are **gone** from `promptDiff.ts`; `ChangeStat` is still computed and still stored on every version, so nothing about the stored shape changed.
+The note is **captured in the save bar**, beside the button that consumes it — taking every pixel the Revert/Save buttons do not, because it is prose and prose needs the width. It **only appears once the body is actually dirty** — a permanently visible note box reads as required on a surface mostly opened to read. It replaced the old one-line change summary (*"Rewrite · +4 words · near the end"*), which was removed on purpose: a word count and a rough position are not what anyone wants to know about an edit. `describeChange` and `changeKindLabel` are **gone** from `promptDiff.ts`; `ChangeStat` is still computed and still stored on every version, so nothing about the stored shape changed.
 
 ### The two-tier diff
 
@@ -190,22 +190,26 @@ The note is **captured in the save bar**, beside the button that consumes it —
 
 Comparison is **case-sensitive** — in a prompt, `must` and `MUST` are different instructions. `canRenderDiff` measures the trimmed span, not the prompt length, so a one-word fix inside a 5,000-word prompt still renders inline; only a genuinely large rewrite (>1M LCS cells) falls back to a message. The diff runs on `text`, never on `textHtml`.
 
-## The detail card is a dialog
+## One view, three routes
 
-Opening a prompt no longer navigates. `PromptDetailDialog` renders over whichever surface opened it — the board, the model page, a search result — so the library stays visible behind it.
+`/`, `/[llm]` and the legacy `/[llm]/[id]` all render [`LibraryView`](../src/app/(main)/(app)/applications/apps-prompt-library/_components/LibraryView.tsx); the route only says which model is chosen and which prompt starts open. Choosing a model in the filter updates the URL with `history.replaceState`, never a navigation, which would remount the view and lose search and filters. The chosen model's name is the header title. Route params are still read on the server under Suspense (never `useParams`), and `LlmPromptsFallback` covers that moment.
 
-- **Both dynamic routes read their params on the server**, in an async child under `Suspense`, and pass them to the client view. Never `useParams()` here: the routes are partially prerendered (Cache Components), and a client component in the prerendered shell reads the dynamic-param placeholder (`%%drp:llm:…%%`), which fails `isValidModelId` and 404s. The fallback (`LlmPromptsFallback`) keeps the app shell so the window never blanks.
-- **`/[llm]/[id]` still exists**, purely so links and bookmarks made while it was a page keep working. It renders the model board with `initialPromptId` set, which is what a click from anywhere else produces anyway. A deep link to a deleted prompt shows "Prompt not found" with a reload, rather than closing silently.
-- **Every exit routes through one guard.** The draft lives inside the dialog body, but Escape and the overlay are handled by the `Dialog`, so the body registers a close guard with the wrapper (`registerGuard`). Escape, a click outside, and the Close button therefore all hit the same "discard your unsaved changes?" confirmation — without it, two of the three would drop an unsaved version on the floor.
-- **`switchTo` advances `viewingRef` before pushing the body in.** The editor echoes the new body back synchronously, and that echo becomes the version's "unchanged" baseline; attribute it to the previous version and every subsequent keystroke reads as clean. Don't reorder those lines.
+**The filter bar:** search (`/` focuses it), All · Created by me · Shared with me, Model (ends with *Add a model*), **Public links N** and **Archived N** (the latter only when there are some), and Clear filters.
 
-## The board
+**The list** ([`PromptList`](../src/app/(main)/(app)/applications/apps-prompt-library/_components/PromptList.tsx)) is grouped by category: categories by their most recent update, prompts newest first inside. A row shows title, how it reached you (*can edit* / *view only* / *admin access* / *public*), model marks with a `+n` overflow, version and last update.
 
-Both the home screen's "Recently updated" section and the model page render `PromptKanban`: one column per category, cards showing **title, version, model marks and last-edited**. Columns are ordered by their own most-recent update, and cards within a column by recency — so the board *is* a recently-updated view that happens to be grouped.
+**Public links** is a filter whose count is always shown, zero included: it answers "what have we put on the open internet?" across the whole library the caller can see. Archived prompts are left out even with a token (their links 404). While it is on, each row has **Copy link**, which builds the URL locally and makes no request.
 
-**Masonry, via CSS multi-column — not a grid.** Three columns at `lg`, two at `sm`, one below. A grid lays out in *rows*, so every category in a row starts at the same y and the short ones leave a dead gap beneath them until the next row begins; multi-column flows each category into the shortest column, so nothing is padded out to match a taller neighbour. The trade is reading order — content runs down column one, then down column two — which suits a board ordered by recency, since the most recently touched categories sit top-left. Each category carries `break-inside-avoid`, or a column break through the middle of one would orphan its cards under the next heading.
+## The drawer
 
-**Model marks sit at the trailing edge of a row, never the leading edge.** A prompt can carry any number of models, so the strip's width varies — leading it would give every title a different left edge. `LlmMarks` caps the visible marks and shows a `+n` overflow.
+[`PromptDrawer`](../src/app/(main)/(app)/applications/apps-prompt-library/_components/PromptDrawer.tsx) slides over the library (72rem at most).
+
+- **Every exit routes through one guard.** The draft lives in the drawer's body, so the body registers `registerGuard`; Escape, an outside press and the close button all reach the same "Close without saving?". The drawer is controlled, so refusing is just not changing the open id.
+- **No drag-to-dismiss.** HeroUI starts a drag anywhere outside `Drawer.Body`, and a refused dismiss leaves the drawer where it was dragged, so pointer-down is stopped at a wrapper (the Tasks drawer does the same).
+- **Focus must stay inside.** A focused control that is disabled or unmounted drops focus to `body` and Escape stops working: busy controls ignore input instead of being disabled, and focus returns to the editor after a save or revert.
+- **`viewingRef` is written only by `show()`**, together with `viewing`, and before `setHtml` — the editor's synchronous echo becomes that version's baseline.
+- Cmd/Ctrl+S is ignored while Share, Edit details or a confirm is open.
+- A deep link to a deleted prompt shows "Prompt not found" with a reload.
 
 ## Search
 
@@ -218,13 +222,13 @@ Both the home screen's "Recently updated" section and the model page render `Pro
 - **All of a prompt's models are indexed**, by display name *and* id — a prompt on ChatGPT and Claude answers to either. Model names resolve asynchronously (they are managed data now), so `resolveModel` is part of the index cache stamp alongside `resolveName`.
 - `PromptSearchIndex` memoises tokenisation per prompt; keystrokes re-run scoring only.
 
-Search is always **library-wide**. The `scope` prop only changes presentation: on a model page, a hit belonging to other models is flagged and sorted below the in-scope hits. Selecting a hit opens the detail dialog in place.
+Search is always **library-wide**, and its results replace the list in place. A chosen model only changes presentation: hits from other models sort below, under *In other models*. Selecting a hit opens the drawer.
 
 The input is a **combobox** (`role="combobox"` + `aria-activedescendant`) over a `role="listbox"` of result rows, so the arrow-key cursor is announced rather than being visual-only.
 
 ## Read/write budget
 
-- **One** provider (`PromptLibraryProvider`, mounted in the segment `layout.tsx`) serves the home screen, every model page and every detail card — navigating between them refetches nothing, and opening a prompt is now not even a navigation.
+- **One** provider (`PromptLibraryProvider`, mounted in the segment `layout.tsx`) serves the home screen, every model page and every open prompt — navigating between them refetches nothing, and opening a prompt is now not even a navigation.
 - Client cache: sessionStorage, 5-min TTL, key `bluu_prompt_library_v3`. **The key was bumped** because the shape gained `access`/`myRole`/`viaAdmin` *and the list is now per person* — a stale `_v2` entry would still hold prompts that are no longer theirs. (`_v2` itself replaced a `_v1` that predated `llmTypes`.) Server cache: 60s in-process, busted by every write.
 - Mutations **patch state and the cache in place**; no write is followed by a re-read.
 - Version histories are fetched per prompt on first open and memoised for the session.
@@ -232,9 +236,9 @@ The input is a **combobox** (`role="combobox"` + `aria-activedescendant`) over a
 
 ## Sharing a prompt
 
-> **Copy link** is now **Share**. The detail card's Share button (editors only) opens `SharePromptDialog`: one combobox over people **and** groups, a role (Can view / Can edit, default view), then Add. Every change saves at once with an Undo toast — there is no Save button. The first row, **Bluu Rock admins · Owner**, is locked: it is the organisation's ownership, not a grant. A deactivated grantee shows muted with only *Remove*. Dropping your own access asks first. The public link is a switch in the same dialog and works exactly as below. The board has an **All · Created by me · Shared with me** filter, and cards you did not write carry a small Users mark (a viewer is told their own role, never the grant behind it).
+> **Copy link** is now **Share**. The drawer's Share button (editors only) opens `SharePromptDialog`: one combobox over people **and** groups, a role (Can view / Can edit, default view), then Add. Every change saves at once with an Undo toast — there is no Save button. The first row, **Bluu Rock admins · Owner**, is locked: it is the organisation's ownership, not a grant. A deactivated grantee shows muted with only *Remove*. Dropping your own access asks first. The public link is a switch in the same dialog and works exactly as below. The library has an **All · Created by me · Shared with me** filter, and rows you did not write say how they reached you (a viewer is told their own role, never the grant behind it).
 
-> **Copy link** on the detail card mints a public URL; the recipient gets a read-only page in an ordinary browser, with a button that hands the prompt back to the desktop app.
+> A public link mints a URL; the recipient gets a read-only page in an ordinary browser, with a button that hands the prompt back to the desktop app.
 
 ### The link
 
@@ -263,24 +267,13 @@ Two things about the render are load-bearing:
 - **It must stay uncached.** The project runs with Cache Components, where a segment is uncached unless it opts into `"use cache"` — so a revoke or an archive takes effect on the next request. `export const dynamic` is *rejected outright* under that flag; don't add one, and don't mark the page or `getSharedPrompt` cacheable.
 - **The data read lives inside a `<Suspense>` boundary**, in `SharedPromptContent`, not in the default export. Cache Components fails the build for uncached data read outside one. `params` is awaited in there too, for the same reason.
 
-`dangerouslySetInnerHTML` is safe here for exactly the reason it is safe on the detail card — the dialect strips **every attribute** (see *Rich text* above). Widening that dialect would break this page's safety, not just the app's.
+`dangerouslySetInnerHTML` is safe here for exactly the reason it is safe on the drawer — the dialect strips **every attribute** (see *Rich text* above). Widening that dialect would break this page's safety, not just the app's.
 
 ### Back into the app
 
-The button fires `bluu://prompt?id=<promptId>`. `main.js` does not interpret it — it forwards the parsed parts on `deeplink:route`, and [`DeepLinkRouter`](../src/components/DeepLinkRouter.tsx) (mounted in `(main)/layout.tsx`) turns `host === 'prompt'` into `/applications/apps-prompt-library?prompt=<id>`, which opens the detail dialog over the board. **The library page strips `?prompt=` from the URL once it has opened the dialog** (`history.replaceState`) — left in place, a second click on the same link navigates to an identical URL, nothing refires, and the app comes to the front with nothing on screen. A prompt the caller cannot see opens the *not found* card ("deleted, or it isn't shared with you"). **No Electron build is needed** — nothing under `electron/` changed, so rule 14's two-push dance does not apply.
+The button fires `bluu://prompt?id=<promptId>`. `main.js` does not interpret it — it forwards the parsed parts on `deeplink:route`, and [`DeepLinkRouter`](../src/components/DeepLinkRouter.tsx) (mounted in `(main)/layout.tsx`) turns `host === 'prompt'` into `/applications/apps-prompt-library?prompt=<id>`, which opens the drawer over the library. **The library page strips `?prompt=` from the URL once it has opened the prompt** (`history.replaceState`) — left in place, a second click on the same link navigates to an identical URL, nothing refires, and the app comes to the front with nothing on screen. A prompt the caller cannot see opens the *not found* drawer ("deleted, or it isn't shared with you"). **No Electron build is needed** — nothing under `electron/` changed, so rule 14's two-push dance does not apply.
 
 `DeepLinkRouter` reads `getPendingDeepLink()` on mount *and* subscribes to `onDeepLink`: a link that launches a cold app arrives before React exists. Its `router.push` is imperative, so it arms the watchdog with `watchNavigation` — `NavigationWatchdog`'s own listener only sees anchor clicks.
-
-### The "Public links" section
-
-(Renamed from "Public Prompts".) A **right-hand rail** on the home screen ([`PublicPrompts.tsx`](../src/app/(main)/(app)/applications/apps-prompt-library/_components/PublicPrompts.tsx)) — every prompt **the caller can see** that is currently readable by anyone holding a link (it reads the already-filtered library, so an editor never sees a stranger's public link).
-
-- **The rail is a container query, not a breakpoint** (`@container/library` + `@min-[83rem]`). Whether it fits depends on the width of the content COLUMN, which changes when the sidebar collapses; a `min-[…]` media query measures the window and would get that wrong in both directions. 83rem is the sum it needs — 64rem of board, the 2rem gap, a 17rem rail — and below it the rail drops back underneath the board, which is where it used to live. **The board keeps its full 64rem measure at every width**; the rail only ever occupies space the page was leaving empty.
-- The list is its own container too (`@container/shared`), so the copy button sheds its text label in the rail and keeps it when the list is full-width. Its accessible name is unchanged either way.
-- **A flat list, not the board.** The question it answers is "what have we put on the open internet?"; grouping by category would scatter the answer. Newest-updated first.
-- **Rendered even when empty**, unlike *Recently updated*. An absent section is indistinguishable from one you scrolled past, and a silence is not the same as an explicit "nothing is shared".
-- **Archived prompts are excluded even when they still carry a share token**, because `getSharedPrompt` refuses an archived prompt — its link already 404s, so listing it would report exposure that does not exist. The token stays on the document and comes back if the prompt is restored, which is why archiving is **not** a substitute for turning the public link off.
-- Its Copy-link button **issues no request** — the token is already on the head doc, so the URL is built locally rather than re-POSTing the share route for a share that exists.
 
 ### The button is not gated
 

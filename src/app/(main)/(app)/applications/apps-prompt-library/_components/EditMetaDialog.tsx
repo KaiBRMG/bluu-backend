@@ -1,23 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { toast } from 'sonner';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
+import { Button, Input, Label, FieldError, Modal, TextField, toast } from '@heroui/react';
 import { usePromptLibrary } from '@/contexts/PromptLibraryContext';
 import { type LlmType, type PromptDocument } from '@/types/promptLibrary';
 import { CategoryPicker, TagPicker } from './LabelPicker';
-import { FieldError } from './FieldError';
 import { ModelPicker } from './ModelPicker';
-
-const inputClass =
-  'w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white transition-colors placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none';
+import { focusField } from '../_lib/focusField';
 
 /**
  * Edits everything ABOUT a prompt — never its text. Text changes go through the
@@ -34,19 +23,19 @@ export function EditMetaDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] gap-0 overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Prompt details</DialogTitle>
-          <DialogDescription>
-            Changes here don’t create a version — only edits to the prompt text do.
-          </DialogDescription>
-        </DialogHeader>
-        {/* Mounted only while open, so each open seeds fresh from the prompt
-            rather than needing an effect to re-sync the fields. */}
-        {open && <EditMetaForm prompt={prompt} onOpenChange={onOpenChange} />}
-      </DialogContent>
-    </Dialog>
+    <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange}>
+      <Modal.Container size="md" scroll="inside">
+        <Modal.Dialog>
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading>Prompt details</Modal.Heading>
+            <p className="text-sm text-muted">Changes here don’t create a version — only edits to the prompt text do.</p>
+          </Modal.Header>
+          {/* The overlay unmounts its content when closed, so each open seeds fresh. */}
+          <EditMetaForm prompt={prompt} onOpenChange={onOpenChange} />
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
 
@@ -78,7 +67,7 @@ function EditMetaForm({
 
     const firstInvalid = (['models', 'title', 'category'] as const).find(k => found[k]);
     if (firstInvalid) {
-      document.getElementById(`edit-${firstInvalid}`)?.focus();
+      focusField(`edit-${firstInvalid}`);
       return;
     }
 
@@ -88,94 +77,75 @@ function EditMetaForm({
       toast.success('Prompt updated');
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update the prompt');
+      toast.danger(err instanceof Error ? err.message : 'Failed to update the prompt');
       setSaving(false);
     }
   };
 
   return (
-    <form onSubmit={submit} className="mt-5 flex flex-col gap-4">
-      {/* Focusable only so the focus-first-invalid recovery can reach it — a
-          bare <fieldset> is not, so `.focus()` here used to do nothing. */}
-      <fieldset
-        id="edit-models"
-        tabIndex={-1}
-        aria-describedby={errors.models ? 'edit-models-error' : undefined}
-        className="flex flex-col gap-1.5 focus:outline-none"
-      >
-        <legend className="mb-1.5 text-xs text-zinc-400">
-          Models <span className="text-zinc-400">(pick one or more)</span>
-        </legend>
-        <ModelPicker
-          value={llmTypes}
-          onChange={next => {
-            setLlmTypes(next);
-            if (errors.models) setErrors(prev => ({ ...prev, models: undefined }));
-          }}
-          describedBy={errors.models ? 'edit-models-error' : undefined}
-        />
-        <FieldError id="edit-models-error" message={errors.models} />
-      </fieldset>
+    <form onSubmit={submit} noValidate className="contents">
+      <Modal.Body className="flex flex-col gap-4 p-1">
+        <div id="edit-models" className="flex flex-col gap-1.5">
+          <p className="text-sm font-medium">
+            Models <span className="font-normal text-muted">(pick one or more)</span>
+          </p>
+          <ModelPicker
+            value={llmTypes}
+            onChange={next => {
+              setLlmTypes(next);
+              if (errors.models) setErrors(prev => ({ ...prev, models: undefined }));
+            }}
+            describedBy={errors.models ? 'edit-models-error' : undefined}
+          />
+          {errors.models && <p id="edit-models-error" role="alert" className="text-xs text-danger">{errors.models}</p>}
+        </div>
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor="edit-title" className="text-xs text-zinc-400">
-          Title
-        </label>
-        <input
+        <TextField
           id="edit-title"
+          fullWidth
+          isRequired
+          validationBehavior="aria"
+          isInvalid={!!errors.title}
           value={title}
-          onChange={e => {
-            setTitle(e.target.value);
+          maxLength={160}
+          onChange={value => {
+            setTitle(value);
             if (errors.title) setErrors(prev => ({ ...prev, title: undefined }));
           }}
-          maxLength={160}
-          aria-invalid={errors.title ? true : undefined}
-          aria-describedby={errors.title ? 'edit-title-error' : undefined}
-          className={`${inputClass} ${errors.title ? 'border-red-500' : ''}`}
-        />
-        <FieldError id="edit-title-error" message={errors.title} />
-      </div>
+        >
+          <Label>Title</Label>
+          <Input />
+          <FieldError>{errors.title}</FieldError>
+        </TextField>
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor="edit-category" className="text-xs text-zinc-400">
-          Category
-        </label>
-        <CategoryPicker
-          id="edit-category"
-          options={taxonomy.categories}
-          value={category}
-          onChange={next => {
-            setCategory(next);
-            if (errors.category) setErrors(prev => ({ ...prev, category: undefined }));
-          }}
-          onCreate={label => addLabels({ categories: [label] })}
-          invalid={Boolean(errors.category)}
-          describedBy={errors.category ? 'edit-category-error' : undefined}
-        />
-        <FieldError id="edit-category-error" message={errors.category} />
-      </div>
+        <div id="edit-category">
+          <CategoryPicker
+            options={taxonomy.categories}
+            value={category}
+            onChange={next => {
+              setCategory(next);
+              if (errors.category) setErrors(prev => ({ ...prev, category: undefined }));
+            }}
+            onCreate={label => addLabels({ categories: [label] })}
+            error={errors.category}
+          />
+        </div>
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor="edit-tags" className="text-xs text-zinc-400">
-          Tags
-        </label>
         <TagPicker
-          id="edit-tags"
           options={taxonomy.tags}
           value={tags}
           onChange={setTags}
           onCreate={label => addLabels({ tags: [label] })}
         />
-      </div>
-
-      <div className="mt-1 flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+      </Modal.Body>
+      <Modal.Footer>
+        <Button variant="tertiary" onPress={() => onOpenChange(false)}>
           Cancel
         </Button>
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" variant="primary" isPending={saving}>
           {saving ? 'Saving…' : 'Save details'}
         </Button>
-      </div>
+      </Modal.Footer>
     </form>
   );
 }

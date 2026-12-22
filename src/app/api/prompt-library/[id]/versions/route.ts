@@ -11,7 +11,7 @@ import { withPromptAuth } from '../../_guard';
 
 /**
  * GET /api/prompt-library/[id]/versions
- * Full history, newest first. Only called when a detail card opens. `view`
+ * Full history, newest first. Only called when a prompt is opened. `view`
  * access is enough: reading history is reading the prompt.
  */
 export const GET = withPromptAuth('prompt-library versions GET', 'view', async (_req, { id }) => {

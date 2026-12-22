@@ -1,21 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { toast } from 'sonner';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
+import { Button, FieldError, Input, Label, Modal, TextField, toast } from '@heroui/react';
 import { usePromptLibrary } from '@/contexts/PromptLibraryContext';
 import { toModelId } from '@/types/promptLibrary';
-import { FieldError } from './FieldError';
-
-const inputClass =
-  'w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white transition-colors placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none';
+import { focusField } from '../_lib/focusField';
 
 /**
  * Coins a new model type.
@@ -33,21 +22,18 @@ export function AddModelDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Add a model type</DialogTitle>
-          {/* The mechanics of the icon are deliberately not explained here —
-              adding a model is a one-field job and the description made it read
-              like a two-step one. See prompt-library.md for how icons resolve. */}
-          <DialogDescription className="sr-only">
-            Name a new model type for the prompt library.
-          </DialogDescription>
-        </DialogHeader>
-        {/* Mounted only while open, so each open starts from a clean form. */}
-        {open && <AddModelForm onOpenChange={onOpenChange} />}
-      </DialogContent>
-    </Dialog>
+    <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange}>
+      <Modal.Container size="sm">
+        <Modal.Dialog>
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading>Add a model type</Modal.Heading>
+          </Modal.Header>
+          {/* The overlay unmounts its content when closed, so each open starts clean. */}
+          <AddModelForm onOpenChange={onOpenChange} />
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
 
@@ -65,7 +51,7 @@ function AddModelForm({ onOpenChange }: { onOpenChange: (open: boolean) => void 
 
     if (!name.trim()) {
       setError('Give the model a name.');
-      document.getElementById('model-name')?.focus();
+      focusField('model-name');
       return;
     }
     if (!id) {
@@ -83,42 +69,41 @@ function AddModelForm({ onOpenChange }: { onOpenChange: (open: boolean) => void 
       toast.success(`${name.trim()} added`);
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to add the model');
+      toast.danger(err instanceof Error ? err.message : 'Failed to add the model');
       setSaving(false);
     }
   };
 
   return (
-    <form onSubmit={submit} className="mt-5 flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <label htmlFor="model-name" className="text-xs text-zinc-400">
-          Model name
-        </label>
-        <input
+    <form onSubmit={submit} noValidate className="contents">
+      <Modal.Body className="p-1">
+        <TextField
           id="model-name"
+          fullWidth
+          isRequired
+          autoFocus
+          validationBehavior="aria"
+          isInvalid={!!error}
           value={name}
-          onChange={e => {
-            setName(e.target.value);
+          maxLength={48}
+          onChange={value => {
+            setName(value);
             if (error) setError(undefined);
           }}
-          placeholder="Midjourney"
-          maxLength={48}
-          autoFocus
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? 'model-name-error' : undefined}
-          className={`${inputClass} ${error ? 'border-red-500' : ''}`}
-        />
-        <FieldError id="model-name-error" message={error} />
-      </div>
-
-      <div className="mt-1 flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+        >
+          <Label>Model name</Label>
+          <Input placeholder="Midjourney" />
+          <FieldError>{error}</FieldError>
+        </TextField>
+      </Modal.Body>
+      <Modal.Footer>
+        <Button variant="tertiary" onPress={() => onOpenChange(false)}>
           Cancel
         </Button>
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" variant="primary" isPending={saving}>
           {saving ? 'Adding…' : 'Add model'}
         </Button>
-      </div>
+      </Modal.Footer>
     </form>
   );
 }

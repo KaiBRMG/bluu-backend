@@ -1,26 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { toast } from 'sonner';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
+import { Button, Input, Label, FieldError, Modal, TextField, toast } from '@heroui/react';
 import { usePromptLibrary } from '@/contexts/PromptLibraryContext';
 import { hasRichFormatting, htmlToPlainText } from '@/lib/promptHtml';
 import { type LlmType } from '@/types/promptLibrary';
 import { CategoryPicker, TagPicker } from './LabelPicker';
-import { FieldError } from './FieldError';
 import { ModelPicker } from './ModelPicker';
 import { RichPromptEditor } from '@/components/rich-text/RichPromptEditor';
+import { focusField } from '../_lib/focusField';
 import { wordCount } from '../_lib/format';
-
-const inputClass =
-  'w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white transition-colors placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-none';
 
 export function NewPromptDialog({
   open,
@@ -31,29 +20,23 @@ export function NewPromptDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   defaultLlm?: LlmType;
-  /** Hands the new prompt's id back so the caller can open its detail card. */
+  /** Hands the new prompt's id back so the caller can open it. */
   onCreated?: (id: string) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] gap-0 overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>New prompt</DialogTitle>
-          <DialogDescription>
-            Saved as version 1. Every later edit is kept as its own version.
-          </DialogDescription>
-        </DialogHeader>
-        {/* The form lives inside the dialog content, so closing unmounts it and
-            the next open starts clean — no reset effect to keep in sync. */}
-        {open && (
-          <NewPromptForm
-            onOpenChange={onOpenChange}
-            defaultLlm={defaultLlm}
-            onCreated={onCreated}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange}>
+      <Modal.Container size="lg" scroll="inside">
+        <Modal.Dialog className="sm:max-w-2xl">
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading>New prompt</Modal.Heading>
+            <p className="text-sm text-muted">Saved as version 1. Every later edit is kept as its own version.</p>
+          </Modal.Header>
+          {/* The overlay unmounts its content when closed, so the next open starts clean. */}
+          <NewPromptForm onOpenChange={onOpenChange} defaultLlm={defaultLlm} onCreated={onCreated} />
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
 
@@ -75,7 +58,7 @@ function NewPromptForm({
   const [category, setCategory] = useState('');
   const [tags, setTags] = useState<string[]>([]);
   /**
-   * The body in storage form — the same representation the detail card edits,
+   * The body in storage form — the same representation the drawer edits,
    * so a prompt can be written with formatting from the first version rather
    * than having to be created plain and then marked up in a second save.
    */
@@ -110,9 +93,7 @@ function NewPromptForm({
 
     const firstInvalid = (['models', 'title', 'category', 'text'] as const).find(k => found[k]);
     if (firstInvalid) {
-      document
-        .getElementById(firstInvalid === 'text' ? 'prompt-text' : `prompt-${firstInvalid}`)
-        ?.focus();
+      focusField(`prompt-${firstInvalid}`);
       return;
     }
 
@@ -132,136 +113,105 @@ function NewPromptForm({
       onOpenChange(false);
       onCreated?.(prompt.id);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to create the prompt');
+      toast.danger(err instanceof Error ? err.message : 'Failed to create the prompt');
       setSaving(false);
     }
   };
 
   return (
-    <form onSubmit={submit} className="mt-5 flex flex-col gap-4">
-      {/* `tabIndex={-1}` is what makes the focus-first-invalid recovery work at
-          all: a <fieldset> is not focusable by default, so `.focus()` on it was
-          a silent no-op and the first field in the form was the one field the
-          error recovery could never reach. The description rides the fieldset
-          too, so focusing the group announces WHY it was focused. */}
-      <fieldset
-        id="prompt-models"
-        tabIndex={-1}
-        aria-describedby={errors.models ? 'prompt-models-error' : undefined}
-        className="flex flex-col gap-1.5 focus:outline-none"
-      >
-        <legend className="mb-1.5 text-xs text-zinc-400">
-          Models <span className="text-zinc-400">(pick one or more)</span>
-        </legend>
-        <ModelPicker
-          value={llmTypes}
-          onChange={next => {
-            setLlmTypes(next);
-            if (errors.models) setErrors(prev => ({ ...prev, models: undefined }));
-          }}
-          describedBy={errors.models ? 'prompt-models-error' : undefined}
-        />
-        <FieldError id="prompt-models-error" message={errors.models} />
-      </fieldset>
+    <form onSubmit={submit} noValidate className="contents">
+      <Modal.Body className="flex flex-col gap-4 p-1">
+        <div id="prompt-models" className="flex flex-col gap-1.5">
+          <p className="text-sm font-medium">
+            Models <span className="font-normal text-muted">(pick one or more)</span>
+          </p>
+          <ModelPicker
+            value={llmTypes}
+            onChange={next => {
+              setLlmTypes(next);
+              if (errors.models) setErrors(prev => ({ ...prev, models: undefined }));
+            }}
+            describedBy={errors.models ? 'prompt-models-error' : undefined}
+          />
+          {errors.models && <p id="prompt-models-error" role="alert" className="text-xs text-danger">{errors.models}</p>}
+        </div>
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor="prompt-title" className="text-xs text-zinc-400">
-          Title
-        </label>
-        <input
+        <TextField
           id="prompt-title"
+          fullWidth
+          isRequired
+          validationBehavior="aria"
+          isInvalid={!!errors.title}
           value={title}
-          onChange={e => {
-            setTitle(e.target.value);
+          maxLength={160}
+          onChange={value => {
+            setTitle(value);
             if (errors.title) setErrors(prev => ({ ...prev, title: undefined }));
           }}
-          placeholder="Cinematic product shot"
-          maxLength={160}
-          aria-invalid={errors.title ? true : undefined}
-          aria-describedby={errors.title ? 'prompt-title-error' : undefined}
-          className={`${inputClass} ${errors.title ? 'border-red-500' : ''}`}
-        />
-        <FieldError id="prompt-title-error" message={errors.title} />
-      </div>
+        >
+          <Label>Title</Label>
+          <Input placeholder="Cinematic product shot" />
+          <FieldError>{errors.title}</FieldError>
+        </TextField>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1">
-          <label htmlFor="prompt-category" className="text-xs text-zinc-400">
-            Category
-          </label>
-          <CategoryPicker
-            id="prompt-category"
-            options={taxonomy.categories}
-            value={category}
-            onChange={next => {
-              setCategory(next);
-              if (errors.category) setErrors(prev => ({ ...prev, category: undefined }));
-            }}
-            onCreate={label => addLabels({ categories: [label] })}
-            invalid={Boolean(errors.category)}
-            describedBy={errors.category ? 'prompt-category-error' : undefined}
-          />
-          <FieldError id="prompt-category-error" message={errors.category} />
-        </div>
-        <div className="flex flex-col gap-1">
-          <label htmlFor="prompt-tags" className="text-xs text-zinc-400">
-            Tags <span className="text-zinc-400">(optional)</span>
-          </label>
+        <div className="grid items-start gap-4 sm:grid-cols-2">
+          <div id="prompt-category">
+            <CategoryPicker
+              options={taxonomy.categories}
+              value={category}
+              onChange={next => {
+                setCategory(next);
+                if (errors.category) setErrors(prev => ({ ...prev, category: undefined }));
+              }}
+              onCreate={label => addLabels({ categories: [label] })}
+              error={errors.category}
+            />
+          </div>
           <TagPicker
-            id="prompt-tags"
             options={taxonomy.tags}
             value={tags}
             onChange={setTags}
             onCreate={label => addLabels({ tags: [label] })}
           />
         </div>
-      </div>
 
-      <div className="flex flex-col gap-1">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-          <label htmlFor="prompt-text" className="text-xs text-zinc-400">
-            Prompt
-          </label>
-          <div className="flex items-center gap-3">
-            {/* The editor portals its formatting toolbar in here, so the marks
-                sit on the field's own label row rather than hovering above the
-                text. A state ref, not a plain one: the editor needs a re-render
-                once the node exists. */}
-            <div ref={setToolbarHost} className="flex items-center" />
-            <span className="text-[11px] tabular-nums text-zinc-400">{wordCount(text)} words</span>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+            <label htmlFor="prompt-text" className="text-sm font-medium">
+              Prompt
+            </label>
+            <div className="flex items-center gap-3">
+              {/* The editor portals its formatting toolbar in here. A state ref:
+                  the editor needs a re-render once the node exists. */}
+              <div ref={setToolbarHost} className="flex items-center" />
+              <span className="text-xs tabular-nums text-muted">{wordCount(text)} words</span>
+            </div>
           </div>
+          <RichPromptEditor
+            id="prompt-text"
+            initialHtml=""
+            onChange={html => {
+              setBodyHtml(html);
+              if (errors.text) setErrors(prev => ({ ...prev, text: undefined }));
+            }}
+            ariaLabel="Prompt text"
+            placeholder="Write the prompt exactly as it should be pasted into the model…"
+            toolbarHost={toolbarHost}
+            invalid={Boolean(errors.text)}
+            describedBy={errors.text ? 'prompt-text-error' : undefined}
+            bodyClassName="min-h-56"
+          />
+          {errors.text && <p id="prompt-text-error" role="alert" className="text-xs text-danger">{errors.text}</p>}
         </div>
-        {/* The same editor the detail card uses, so formatting is available at
-            creation and not only on the second save. */}
-        <RichPromptEditor
-          id="prompt-text"
-          initialHtml=""
-          onChange={html => {
-            setBodyHtml(html);
-            if (errors.text) setErrors(prev => ({ ...prev, text: undefined }));
-          }}
-          ariaLabel="Prompt text"
-          placeholder="Write the prompt exactly as it should be pasted into the model…"
-          toolbarHost={toolbarHost}
-          invalid={Boolean(errors.text)}
-          describedBy={errors.text ? 'prompt-text-error' : undefined}
-          // Shorter than the detail card's, because this dialog carries four
-          // other fields above it — and on the same `bg-zinc-800` surface as
-          // every one of them, so the body reads as a field of this form rather
-          // than as a panel that wandered in from the detail card.
-          bodyClassName="min-h-56 border-zinc-700 bg-zinc-800"
-        />
-        <FieldError id="prompt-text-error" message={errors.text} />
-      </div>
-
-      <div className="mt-1 flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+      </Modal.Body>
+      <Modal.Footer>
+        <Button variant="tertiary" onPress={() => onOpenChange(false)}>
           Cancel
         </Button>
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" variant="primary" isPending={saving}>
           {saving ? 'Creating…' : 'Create prompt'}
         </Button>
-      </div>
+      </Modal.Footer>
     </form>
   );
 }

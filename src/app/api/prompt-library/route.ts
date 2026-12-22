@@ -16,7 +16,7 @@ export const PAGE_ID = 'apps-prompt-library';
  * GET /api/prompt-library
  *
  * The library AS THIS CALLER MAY SEE IT, in one response: head docs (each carrying its current text)
- * plus the managed taxonomy. Search, the LLM pages and the detail cards all run
+ * plus the managed taxonomy. Search, the LLM pages and the open prompts all run
  * off this single payload — the versions subcollection is a separate, lazy call.
  */
 export const GET = withAuth(async (_req: NextRequest, token: DecodedIdToken) => {

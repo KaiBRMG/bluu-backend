@@ -26,21 +26,21 @@ export function DiffView({ before, after }: { before: string; after: string }) {
   }
 
   return (
-    <p className="whitespace-pre-wrap p-4 font-mono text-sm leading-relaxed text-zinc-300">
+    <p className="whitespace-pre-wrap p-4 font-mono text-sm leading-relaxed text-foreground">
       {parts.map((part, i) => {
         if (part.op === 'same') return <span key={i}>{part.text}</span>;
         if (part.op === 'added') {
           return (
             <ins
               key={i}
-              className="rounded-[3px] bg-green-500/10 text-green-400 underline decoration-green-400/40 underline-offset-2"
+              className="rounded-[3px] bg-success-soft text-success-soft-foreground underline decoration-success/50 underline-offset-2"
             >
               {part.text}
             </ins>
           );
         }
         return (
-          <del key={i} className="rounded-[3px] bg-red-500/10 text-red-400 line-through decoration-red-400/50">
+          <del key={i} className="rounded-[3px] bg-danger-soft text-danger-soft-foreground line-through decoration-danger/60">
             {part.text}
           </del>
         );
@@ -52,13 +52,13 @@ export function DiffView({ before, after }: { before: string; after: string }) {
 /** Legend for the diff colours — the colours alone are not a label. */
 export function DiffLegend() {
   return (
-    <p className="flex items-center gap-3 text-[11px] text-zinc-400">
+    <p className="flex items-center gap-3 text-[11px] text-muted">
       <span className="flex items-center gap-1.5">
-        <span className="inline-block size-2 rounded-full bg-green-400" aria-hidden />
+        <span className="inline-block size-2 rounded-full bg-success" aria-hidden />
         Added
       </span>
       <span className="flex items-center gap-1.5">
-        <span className="inline-block size-2 rounded-full bg-red-400" aria-hidden />
+        <span className="inline-block size-2 rounded-full bg-danger" aria-hidden />
         Removed
       </span>
     </p>
