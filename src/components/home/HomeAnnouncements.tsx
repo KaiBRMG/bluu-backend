@@ -73,7 +73,7 @@ export function HomeAnnouncements({ announcements }: { announcements: Notificati
           <Alert.Indicator />
           <Alert.Content>
             <Alert.Title>
-              {ann.title}
+              {ann.title}{' '}
               <span className="ml-2 text-xs font-normal text-muted">{formatAnnouncementDate(ann.createdAt)}</span>
             </Alert.Title>
             <Alert.Description>{ann.message}</Alert.Description>

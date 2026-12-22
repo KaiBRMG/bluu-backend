@@ -100,7 +100,7 @@ export function TasksHomeWidget() {
                   return (
                     <li
                       key={t.id}
-                      className="relative flex items-center gap-2 rounded-lg px-1 py-1 transition-colors focus-within:bg-fill-hover hover:bg-fill-hover"
+                      className="relative flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 transition-colors focus-within:bg-fill-hover hover:bg-fill-hover"
                     >
                       {/* Row = one link to the page; only the check button sits above it. */}
                       <Link
@@ -157,7 +157,7 @@ export function TasksHomeWidget() {
                 <span className="mr-1 text-xs text-muted">Recurring today</span>
                 {recurring.slice(0, MAX_RECURRING_CHIPS).map(r => (
                   <Chip key={r.id} size="sm" className="max-w-[10rem]">
-                    <span className="truncate">{r.title}</span>
+                    <Chip.Label className="truncate">{r.title}</Chip.Label>
                   </Chip>
                 ))}
                 {recurring.length > MAX_RECURRING_CHIPS && (

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Card } from '@heroui/react';
 import { useUserData } from '@/hooks/useUserData';
 import { safeTimezone } from '@/lib/utils/timezone';
+import { cn } from '@/lib/utils';
 
 const DEFAULT_ADDITIONAL_TZS = ['Africa/Johannesburg', 'Asia/Manila'];
 
@@ -59,15 +60,15 @@ export function LocalTimeCard() {
       <Card.Content>
         <dl className="flex flex-col gap-2">
           <div className="flex items-baseline gap-2">
-            <dd className="font-mono text-2xl font-semibold tabular-nums">{primaryTz ? formatClockTime(primaryTz) : '--:--'}</dd>
-            <dt className={primaryTz ? 'text-sm text-muted' : 'text-xs text-warning'}>
+            <dt className={cn('order-last', primaryTz ? 'text-sm text-muted' : 'text-xs text-warning')}>
               {primaryTz ? shortTzLabel(primaryTz) : 'Time zone not configured'}
             </dt>
+            <dd className="font-mono text-2xl font-semibold tabular-nums">{primaryTz ? formatClockTime(primaryTz) : '--:--'}</dd>
           </div>
           {effectiveAdditional.map(tz => (
             <div key={tz} className="flex items-baseline gap-2">
+              <dt className="order-last text-sm text-muted">{shortTzLabel(tz)}</dt>
               <dd className="font-mono text-2xl font-semibold tabular-nums">{formatClockTime(tz)}</dd>
-              <dt className="text-sm text-muted">{shortTzLabel(tz)}</dt>
             </div>
           ))}
         </dl>

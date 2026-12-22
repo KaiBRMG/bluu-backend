@@ -39,21 +39,28 @@ function PinnedRow({ doc }: { doc: ResourceDocument }) {
   };
 
   return (
-    <li className="relative flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors focus-within:bg-fill-hover hover:bg-fill-hover">
-      {/* The row opens the resource; only the copy button sits above it. */}
-      <RowButton
-        aria-label={`Open ${name}`}
-        onPress={() => { if (targetUrl) window.open(targetUrl, '_blank', 'noopener,noreferrer'); }}
-        className="absolute inset-0 cursor-pointer rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-focus"
-      />
+    <li className="relative flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors focus-within:bg-fill-hover hover:bg-fill-hover">
+      {/* The row opens the resource; only the copy button sits above it. With
+          no usable link there is nothing to open or copy, so neither is a control. */}
+      {targetUrl && (
+        <RowButton
+          aria-label={`Open ${name}`}
+          onPress={() => window.open(targetUrl, '_blank', 'noopener,noreferrer')}
+          className="absolute inset-0 cursor-pointer rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        />
+      )}
       <PinnedDocIcon icon={doc.icon} />
       <span className="pointer-events-none flex-1 truncate text-sm font-medium">{name}</span>
-      <Tooltip>
-        <Button isIconOnly size="sm" variant="ghost" aria-label={`Copy link to ${name}`} onPress={() => void copyLink()} className="relative text-muted">
-          <LinkIcon className="size-3.5" aria-hidden />
-        </Button>
-        <Tooltip.Content placement="top">Copy link</Tooltip.Content>
-      </Tooltip>
+      {targetUrl ? (
+        <Tooltip>
+          <Button isIconOnly size="sm" variant="ghost" aria-label={`Copy link to ${name}`} onPress={() => void copyLink()} className="relative text-muted">
+            <LinkIcon className="size-3.5" aria-hidden />
+          </Button>
+          <Tooltip.Content placement="top">Copy link</Tooltip.Content>
+        </Tooltip>
+      ) : (
+        <span className="text-xs text-muted">No link</span>
+      )}
     </li>
   );
 }

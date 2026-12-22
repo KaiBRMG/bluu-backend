@@ -32,7 +32,7 @@ anything removed is listed under **Removed, by decision**.
 | 9 | Unread notifications (not announcements); open = mark read, then `navigateToNotificationAction`; no `actionUrl` = not a control | `NotificationsCard` |
 | 10 | Full notification message reachable | Shown in full (was clamped + hover card) |
 | 11 | Local time: primary zone, defaults vs cleared extra zones, same-offset zones dropped, "Time zone not configured", 10 s tick | `LocalTimeCard` |
-| 12 | Pinned resources: pin order, max 10, dropped when no longer shared, hidden for freelancers, `normaliseResourceUrl(url ?? notionPageUrl)`, opens with `noopener`, copy link toast | `PinnedResourcesCard` |
+| 12 | Pinned resources: pin order, max 10, dropped when no longer shared, hidden for freelancers, a pin with no usable link says "No link" instead of being a dead button, `normaliseResourceUrl(url ?? notionPageUrl)`, opens with `noopener`, copy link toast | `PinnedResourcesCard` |
 | 13 | Tasks: own once-off open tasks (due order, max 5, +N more), recurring-today chips, check-off with Undo toast, row opens Tasks | `TasksHomeWidget`, now HeroUI toast |
 | 14 | Growth: only for growth pages, pin order, 30-day window, retry on failure, partial-failure line, row opens the account | `GrowthHomeWidget`, now HeroUI |
 | 15 | Group shown to the user | User menu (since Phase 1) |
@@ -233,7 +233,7 @@ anything removed is listed under **Removed, by decision**.
   prompts, model, More filters) → one list grouped by category, the most
   recently updated category first → a prompt opens in a wide right-hand drawer.
 - **Proposals that need your yes:**
-  1. **The board becomes a grouped list.** REDESIGN.md §3.5 makes a list the
+  1. **The board becomes a grouped list.** REDESIGN.md §3.6 makes a list the
      first choice over a board. One reading order, longer titles, and room for
      the models, version and date in columns. The order stays the same: newest
      category first, newest prompt first inside it.

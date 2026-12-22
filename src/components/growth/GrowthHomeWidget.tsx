@@ -183,7 +183,7 @@ function PinnedRow({
       href={`${GROWTH_HREF}?account=${encodeURIComponent(account.id)}`}
       // One sentence, not the row's text run together.
       aria-label={rowLabel(account, delta)}
-      className="flex flex-col gap-2 rounded-lg bg-fill px-3 py-2.5 text-foreground no-underline outline-none transition-colors hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+      className="flex w-full flex-col items-stretch gap-2 rounded-lg bg-fill px-3 py-2.5 text-foreground no-underline outline-none transition-colors hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
     >
       <span className="flex items-center gap-2.5">
         {/* Seeded from the handle, the only name an account has (growth-tracking.md). */}
