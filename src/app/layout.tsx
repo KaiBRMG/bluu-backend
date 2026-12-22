@@ -14,6 +14,11 @@ const googleSans = Google_Sans({
   display: "swap",
   axes: ["opsz", "GRAD"],
   variable: "--font-google-sans",
+  // next/font has no metric overrides for Google Sans, so it cannot build a
+  // size-adjusted fallback (it warns and skips). Say so, and name the system
+  // stack it falls back to instead.
+  adjustFontFallback: false,
+  fallback: ["-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
 });
 
 export const metadata: Metadata = {
