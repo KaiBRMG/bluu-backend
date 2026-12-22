@@ -16,6 +16,7 @@
  * and every index change to survive.
  */
 
+import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import {
   appendEvent,

@@ -17,10 +17,8 @@ const TimeTrackingContext = createContext<TimeTrackingContextType | null>(null);
 
 /** The window-local effects, applied in this window. Module-level, so stable. */
 const IN_PAGE_SINK: TimeTrackingSink = {
-  notice: ({ kind, title, description }) => {
-    if (kind === 'error') toast.error(title, description ? { description } : undefined);
-    else toast.info(title, description ? { description } : undefined);
-  },
+  notice: ({ kind, title, description }) =>
+    (kind === 'error' ? toast.error : toast.info)(title, description ? { description } : undefined),
   timesheetChanged: uid => invalidateTimesheetCache(uid),
   clockedOut: () => {
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('bluu:clocked-out'));

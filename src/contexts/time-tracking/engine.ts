@@ -1182,8 +1182,14 @@ export function useTimeTrackingEngine(sink: TimeTrackingSink): TimeTrackingConte
         computeBreakAllowance(sessionBaseSecondsRef.current) - breakUsedSecondsRef.current,
       ),
     };
-    pushTimerWidgetState(buildTimerWidgetPayload({ enabled: timerWidgetEnabled, ...inputs }));
-    setAnchor(toAnchor(buildTimerWidgetPayload({ enabled: true, ...inputs })));
+    const payload = buildTimerWidgetPayload({ enabled: true, ...inputs });
+    // Disabled in App Settings → the hidden payload, exactly what
+    // buildTimerWidgetPayload returns for `enabled: false`.
+    pushTimerWidgetState(timerWidgetEnabled ? payload : { visible: false });
+    // Keep the previous object when nothing changed (e.g. a widget-setting
+    // toggle), so context consumers do not re-render for nothing.
+    const next = toAnchor(payload);
+    setAnchor(prev => (sameAnchor(prev, next) ? prev : next));
   }, [timerWidgetEnabled, displayState, entryStartTime, breakStartTime]);
 
   // A widget outliving its provider would tick on forever against a session that
@@ -1685,6 +1691,11 @@ export function useTimeTrackingEngine(sink: TimeTrackingSink): TimeTrackingConte
     pauseTracking, resumeFromPause, startBreak, endBreak, clockOutAndFlush,
     isLoading, isHydrating,
   ]);
+}
+
+function sameAnchor(a: TimerAnchor | null, b: TimerAnchor | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.state === b.state && a.mode === b.mode && a.baseSeconds === b.baseSeconds && a.anchorMs === b.anchorMs;
 }
 
 /** The widget payload, as a view's anchor (null when clocked out). */

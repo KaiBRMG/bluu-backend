@@ -14,6 +14,9 @@ const FINISHED = [
 const PALETTE =
   "(?:^|\\s|:)(?:bg|text|border|ring|fill|stroke|from|via|to|outline|divide|shadow|decoration|placeholder|caret|accent)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|white|black)(?:-\\d{2,3})?(?:\\x2F\\d+)?(?:\\s|$)|#[0-9a-fA-F]{3,8}\\b";
 
+const PALETTE_MESSAGE =
+  "No palette, white/black overlay or hex colours: use theme tokens (bg-surface, text-muted).";
+
 const finishedRules = FINISHED.length
   ? [
       {
@@ -38,11 +41,11 @@ const finishedRules = FINISHED.length
             },
             {
               selector: `JSXAttribute[name.name='className'] Literal[value=/${PALETTE}/]`,
-              message: "No palette, white/black overlay or hex colours: use theme tokens (bg-surface, text-muted).",
+              message: PALETTE_MESSAGE,
             },
             {
               selector: `JSXAttribute[name.name='className'] TemplateElement[value.raw=/${PALETTE}/]`,
-              message: "No palette, white/black overlay or hex colours: use theme tokens (bg-surface, text-muted).",
+              message: PALETTE_MESSAGE,
             },
           ],
         },

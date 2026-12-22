@@ -61,6 +61,8 @@ export interface RouteEntry {
   opensWindow?: boolean;
   /** Kept routable and grantable, but listed in neither the sidebar nor Go to. */
   hidden?: boolean;
+  /** Listed in Go to but not as a sidebar destination (Settings: reached from the user menu). */
+  notInSidebar?: boolean;
   /** A record route's parent entry id; the record takes the parent's permission. */
   parentId?: string;
   /** The teamspace a portal/app page sits in, for the sidebar's groups. */
@@ -120,8 +122,8 @@ const PATTERNS: Record<string, PagePattern> = {
 };
 
 /**
- * Minimum shell versions (final-redesign.md F7). Both used to live in
- * `Sidebar.tsx` (`SATELLITE_PAGES` and `MIN_VERSION_PAGES`).
+ * Minimum shell versions (final-redesign.md F7). The single source: the
+ * sidebar's `SATELLITE_PAGES` / `MIN_VERSION_PAGES` read them from here.
  */
 const MIN_SHELL_VERSION: Record<string, string> = {
   // Needs main-process code no earlier build has (Orbita downloader, session lease).
@@ -130,8 +132,8 @@ const MIN_SHELL_VERSION: Record<string, string> = {
   'apps-snipping-tool': SNIPPING_TOOL_MIN_APP_VERSION,
 };
 
-/** Pages that open their own Electron window instead of navigating (until step 9). */
-const OPENS_WINDOW = new Set(['apps-gologin']);
+/** Pages that open their own Electron window instead of navigating (until step 9), and that window's route. */
+const OPENS_WINDOW: Record<string, string> = { 'apps-gologin': '/gologin' };
 
 /**
  * Hidden from the sidebar and Go to (Q-10). The PAGES entry and its Sharing
@@ -166,10 +168,12 @@ function teamspaceName(id: string): string {
   return TEAMSPACES.find(t => t.id === id)?.name ?? id;
 }
 
+function sameNames(title: string) {
+  return { shortName: title, fullName: title, tabName: title };
+}
+
 function namesFor(teamspaceId: string, title: string) {
-  if (UNPREFIXED_TEAMSPACES.has(teamspaceId)) {
-    return { shortName: title, fullName: title, tabName: title };
-  }
+  if (UNPREFIXED_TEAMSPACES.has(teamspaceId)) return sameNames(title);
   return {
     shortName: title,
     fullName: `${teamspaceName(teamspaceId)} · ${title}`,
@@ -184,10 +188,12 @@ function universalId(href: string): string {
 }
 
 function pageEntry(page: PageDef): RouteEntry {
+  // GoLogin has no href in PAGES; it matches the route its window loads.
+  const match = page.href ?? OPENS_WINDOW[page.pageId];
+  if (!match) throw new Error(`routes: navigable page ${page.pageId} has neither an href nor a window route`);
   const entry: RouteEntry = {
     id: page.pageId,
-    // GoLogin has no href in PAGES; its window loads /gologin.
-    match: page.href ?? (OPENS_WINDOW.has(page.pageId) ? '/gologin' : `#${page.pageId}`),
+    match,
     ...namesFor(page.teamspaceId, page.title),
     permission: { kind: 'page', pageId: page.pageId },
     teamspaceId: page.teamspaceId,
@@ -196,7 +202,7 @@ function pageEntry(page: PageDef): RouteEntry {
   if (page.href) entry.href = page.href;
   if (PATTERNS[page.pageId]) entry.pattern = PATTERNS[page.pageId];
   if (MIN_SHELL_VERSION[page.pageId]) entry.minShellVersion = MIN_SHELL_VERSION[page.pageId];
-  if (OPENS_WINDOW.has(page.pageId)) entry.opensWindow = true;
+  if (OPENS_WINDOW[page.pageId]) entry.opensWindow = true;
   if (HIDDEN.has(page.pageId)) entry.hidden = true;
   return entry;
 }
@@ -207,9 +213,7 @@ function buildRoutes(): RouteEntry[] {
       id: 'home',
       match: '/',
       href: '/',
-      shortName: 'Home',
-      fullName: 'Home',
-      tabName: 'Home',
+      ...sameNames('Home'),
       permission: { kind: 'always' },
       pattern: PATTERNS.home,
     },
@@ -221,9 +225,7 @@ function buildRoutes(): RouteEntry[] {
       id,
       match: u.href,
       href: u.href,
-      shortName: u.title,
-      fullName: u.title,
-      tabName: u.title,
+      ...sameNames(u.title),
       permission: u.employeesOnly ? { kind: 'universal', employeesOnly: true } : { kind: 'universal' },
       pattern: PATTERNS[id],
       icon: u.icon,
@@ -243,29 +245,19 @@ function buildRoutes(): RouteEntry[] {
     id: 'settings',
     match: '/applications/settings',
     href: '/applications/settings',
-    shortName: 'Settings',
-    fullName: 'Settings',
-    tabName: 'Settings',
+    ...sameNames('Settings'),
     permission: { kind: 'always' },
     pattern: PATTERNS.settings,
-    hidden: true, // not a sidebar destination; `goToRoutes` still lists it
+    notInSidebar: true,
   });
 
   for (const r of RECORD_ROUTES) {
     const parent = out.find(e => e.id === r.parentId);
     if (!parent) continue; // the parent page was removed; the test suite catches this
-    const prefix = parent.fullName.includes(' · ')
-      ? parent.fullName.slice(0, parent.fullName.indexOf(' · ') + 3)
-      : '';
-    const tabPrefix = parent.tabName.includes(' · ')
-      ? parent.tabName.slice(0, parent.tabName.indexOf(' · ') + 3)
-      : '';
     const entry: RouteEntry = {
       id: r.id,
       match: r.match,
-      shortName: r.shortName,
-      fullName: `${prefix}${r.shortName}`,
-      tabName: `${tabPrefix}${r.shortName}`,
+      ...namesFor(parent.teamspaceId ?? 'apps', r.shortName),
       permission: parent.permission,
       parentId: parent.id,
       teamspaceId: parent.teamspaceId,
@@ -316,26 +308,23 @@ export function getRoute(id: string): RouteEntry | undefined {
 /** May this person open this entry? Mirrors today's sidebar and guard rules. */
 export function canOpenRoute(
   entry: RouteEntry,
-  access: { permittedPageIds: ReadonlySet<string> | readonly string[]; freelancer: boolean },
+  access: { permittedPageIds: readonly string[]; freelancer: boolean },
 ): boolean {
   const p = entry.permission;
   if (p.kind === 'always') return true;
   if (p.kind === 'universal') return !(p.employeesOnly && access.freelancer);
-  const ids = access.permittedPageIds;
-  return Array.isArray(ids) ? ids.includes(p.pageId) : (ids as ReadonlySet<string>).has(p.pageId);
+  return access.permittedPageIds.includes(p.pageId);
 }
 
 /** Sidebar destinations (excludes hidden, Settings and record routes), in sidebar order. */
-export function sidebarRoutes(): RouteEntry[] {
-  return ROUTES.filter(e => !e.hidden && !e.parentId);
-}
+export const SIDEBAR_ROUTES: readonly RouteEntry[] = ROUTES.filter(
+  e => !e.hidden && !e.notInSidebar && !e.parentId,
+);
 
 /**
  * What *Go to* may list: every entry with somewhere to go (an href, or a window
  * it opens), Settings included, hidden pages and address-less records excluded.
  */
-export function goToRoutes(): RouteEntry[] {
-  return ROUTES.filter(
-    e => (!!e.href || !!e.opensWindow) && (!e.hidden || e.id === 'settings'),
-  );
-}
+export const GO_TO_ROUTES: readonly RouteEntry[] = ROUTES.filter(
+  e => (!!e.href || !!e.opensWindow) && !e.hidden,
+);

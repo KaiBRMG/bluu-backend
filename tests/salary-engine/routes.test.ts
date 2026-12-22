@@ -14,9 +14,9 @@ import {
   ROUTES,
   canOpenRoute,
   getRoute,
-  goToRoutes,
+  GO_TO_ROUTES,
   resolveRoute,
-  sidebarRoutes,
+  SIDEBAR_ROUTES,
 } from '@/lib/routes';
 
 describe('route list integrity', () => {
@@ -109,18 +109,18 @@ describe('gates and visibility', () => {
 
   it('hides Password Manager but keeps it routable (Q-10)', () => {
     expect(getRoute('apps-password-manager')!.hidden).toBe(true);
-    expect(sidebarRoutes().some(r => r.id === 'apps-password-manager')).toBe(false);
-    expect(goToRoutes().some(r => r.id === 'apps-password-manager')).toBe(false);
+    expect(SIDEBAR_ROUTES.some(r => r.id === 'apps-password-manager')).toBe(false);
+    expect(GO_TO_ROUTES.some(r => r.id === 'apps-password-manager')).toBe(false);
     expect(resolveRoute('/applications/password-manager')?.id).toBe('apps-password-manager');
   });
 
   it('lists Settings in Go to but not the sidebar', () => {
-    expect(goToRoutes().some(r => r.id === 'settings')).toBe(true);
-    expect(sidebarRoutes().some(r => r.id === 'settings')).toBe(false);
+    expect(GO_TO_ROUTES.some(r => r.id === 'settings')).toBe(true);
+    expect(SIDEBAR_ROUTES.some(r => r.id === 'settings')).toBe(false);
   });
 
   it('keeps sidebar order: Home, universal pages, then teamspaces', () => {
-    const ids = sidebarRoutes().map(r => r.id);
+    const ids = SIDEBAR_ROUTES.map(r => r.id);
     expect(ids.slice(0, 3)).toEqual(['home', 'resources', 'tasks']);
   });
 });
@@ -144,7 +144,7 @@ describe('canOpenRoute', () => {
 
   it('gates portal pages and their records on the page grant', () => {
     expect(canOpenRoute(dash, { permittedPageIds: ['ca-dashboard'], freelancer: false })).toBe(true);
-    expect(canOpenRoute(salary, { permittedPageIds: new Set(['ca-dashboard']), freelancer: false })).toBe(true);
+    expect(canOpenRoute(salary, { permittedPageIds: ['ca-dashboard'], freelancer: false })).toBe(true);
     expect(canOpenRoute(salary, { permittedPageIds: ['ca-admin'], freelancer: false })).toBe(false);
   });
 });

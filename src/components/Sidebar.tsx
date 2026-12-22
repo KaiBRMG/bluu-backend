@@ -9,7 +9,7 @@ import type { ResolvedAccess } from "@/types/firestore";
 import type { TeamspaceDef, UniversalPageDef } from "@/lib/definitions";
 import { meetsMinVersion } from "@/lib/appVersion";
 import { readAppVersion } from "@/hooks/useAppVersion";
-import { SNIPPING_TOOL_MIN_APP_VERSION } from "@/lib/snips";
+import { getRoute } from "@/lib/routes";
 import {
   Sidebar as SidebarPrimitive,
   SidebarContent,
@@ -56,7 +56,8 @@ const SATELLITE_PAGES: Record<string, { route: string; key: string; minVersion?:
   // earlier build has — the Orbita downloader and the session lock's lease. A
   // pre-0.12.0 shell renders the page fine and then cannot launch anything,
   // which is worse than a clean refusal. See `minVersion` below.
-  "apps-gologin": { route: "/gologin", key: "gologin", minVersion: "0.12.0" },
+  // The route and version floor come from the route list (lib/routes.ts), their one home.
+  "apps-gologin": { route: getRoute("apps-gologin")!.match, key: "gologin", minVersion: getRoute("apps-gologin")!.minShellVersion },
 };
 
 /**
@@ -76,7 +77,7 @@ const MIN_VERSION_PAGES: Record<string, string> = {
   // Capture is entirely main-process work (global shortcut, tray item, selection
   // surfaces, desktopCapturer). A pre-0.13.0 shell renders the library fine and
   // then cannot capture anything.
-  "apps-snipping-tool": SNIPPING_TOOL_MIN_APP_VERSION,
+  "apps-snipping-tool": getRoute("apps-snipping-tool")!.minShellVersion!,
 };
 
 /**
