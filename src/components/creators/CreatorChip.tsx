@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Avatar } from '@heroui/react';
 import { useCreatorMap } from '@/hooks/useCreators';
 import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
 
@@ -44,7 +44,7 @@ import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
  *   not been backfilled yet. Those are cached by the browser for a week
  *   (`Cache-Control: private, max-age=604800, immutable`, safe because the
  *   download URL rotates on re-upload), and a failed load is retried once —
- *   Radix gives up permanently otherwise, which is why an avatar could drop to
+ *   the avatar gives up permanently otherwise, which is why one could drop to
  *   initials and stay there.
  */
 
@@ -140,8 +140,9 @@ export const CreatorAvatar = memo(function CreatorAvatar({
   /**
    * Retry a failed load exactly once.
    *
-   * Radix's `Avatar.Image` preloads through `new window.Image()` and, on any
-   * error, swaps to the fallback for the life of the mount with no retry. One
+   * HeroUI's `Avatar.Image` (like the Radix one before it) preloads the image
+   * and, on any error, swaps to the fallback for the life of that src with no
+   * retry. One
    * transient 5xx from Firebase Storage — entirely likely when thirty requests
    * leave at once — therefore stranded that creator on their initials, visually
    * indistinguishable from having no photo at all.
@@ -160,24 +161,24 @@ export const CreatorAvatar = memo(function CreatorAvatar({
   );
 
   return (
+    // `className` sizes the root; a text size passed with it reaches the
+    // initials through `text-[length:inherit]`, overriding HeroUI's per-size
+    // fallback text so a 16px face can carry 10px initials.
     <Avatar className={cn('shrink-0', className)}>
-      {/* No `loading="lazy"`, deliberately: Radix's Avatar preloads through
-          `new window.Image()` and forwards only `referrerPolicy`/`crossOrigin`,
-          so the attribute would be inert and the comment beside it a lie. On
-          the normal path there is no request to defer anyway — the src is an
-          inlined `data:` URI. */}
-      <AvatarImage
+      {/* No `loading="lazy"`: on the normal path the src is an inlined `data:`
+          URI, so there is no request to defer. */}
+      <Avatar.Image
         src={retriedSrc ?? src ?? undefined}
         alt=""
         decoding="async"
         onLoadingStatusChange={handleStatus}
       />
-      <AvatarFallback
-        className="font-medium text-white"
-        style={{ backgroundColor: getAvatarColor(stageName) }}
+      <Avatar.Fallback
+        className="text-[length:inherit] font-medium"
+        style={{ backgroundColor: getAvatarColor(stageName), color: '#fff' }}
       >
         {getInitials(stageName)}
-      </AvatarFallback>
+      </Avatar.Fallback>
     </Avatar>
   );
 });
@@ -210,12 +211,9 @@ export const CreatorChip = memo(function CreatorChip({
         TEXT_SIZE[size],
         // `ring-offset` against the surface, so the ring reads as a border on
         // the face rather than merging into a neighbouring avatar in a dense row.
-        // `ring-offset-background`, not a literal. `#0A0A0A` was the stock
-        // `:root` canvas, which nothing in this app ever resolves — every screen
-        // runs `<html class="dark">`, where `--background` is `#09090b`. It was
-        // also punching a near-black halo through whatever surface the chip
-        // actually sat on (a calendar cell's overlay, or the today tint).
-        overtime && 'ring-2 ring-orange-400 ring-offset-1 ring-offset-background',
+        // `ring-offset-background`, a token, so the halo matches the canvas.
+        // Orange-as-overtime is the theme's `warning`.
+        overtime && 'ring-2 ring-warning ring-offset-1 ring-offset-background',
       )}
     />
   );
@@ -232,13 +230,13 @@ export const CreatorChip = memo(function CreatorChip({
   return (
     <span
       className={cn(
-        'inline-flex max-w-full items-center gap-1 rounded-full bg-white/[0.08] py-px pl-px pr-2',
+        'inline-flex max-w-full items-center gap-1 rounded-full bg-default py-px pl-px pr-2',
         className,
       )}
       title={stageName}
     >
       {avatar}
-      <span className={cn('truncate text-zinc-300', TEXT_SIZE[size])}>{stageName}</span>
+      <span className={cn('truncate text-foreground', TEXT_SIZE[size])}>{stageName}</span>
     </span>
   );
 });
@@ -274,10 +272,7 @@ export const CreatorChipList = memo(function CreatorChipList({
   const byId = useCreatorMap();
 
   if (creatorIds.length === 0) {
-    // `zinc-400`, not `zinc-500`: DESIGN.md §2 measures Ink Muted at 4.12:1 on
-    // the canvas and states plainly that it is not a text colour on any ground
-    // in this app. This one renders at 11px inside a calendar cell.
-    return emptyLabel ? <span className={cn('text-[11px] text-zinc-400', className)}>{emptyLabel}</span> : null;
+    return emptyLabel ? <span className={cn('text-[11px] text-muted', className)}>{emptyLabel}</span> : null;
   }
 
   // A Set per row, not a `.includes()` per chip. Cheap either way at these
@@ -308,7 +303,7 @@ export const CreatorChipList = memo(function CreatorChipList({
       ))}
       {hidden.length > 0 && (
         <span
-          className={cn('rounded-full bg-white/[0.08] px-1.5 py-px text-zinc-400', TEXT_SIZE[size])}
+          className={cn('rounded-full bg-default px-1.5 py-px text-muted', TEXT_SIZE[size])}
           title={hidden.map(id => (overtime?.has(id) ? `${nameOf(id)} (overtime)` : nameOf(id))).join(', ')}
         >
           +{hidden.length}

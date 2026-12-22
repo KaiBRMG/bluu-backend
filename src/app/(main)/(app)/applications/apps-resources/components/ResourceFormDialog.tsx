@@ -1,16 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
+import { useMemo, useState } from 'react';
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
+  Button, Description, Input, Label, ListBox, Modal, Select, TextField, toast,
+} from '@heroui/react';
 import { OptionMultiSelect, type MultiOption } from './OptionMultiSelect';
 import type { ResourceDocument } from '@/types/resource';
 import type { ResourcePayload } from '@/hooks/useResources';
@@ -39,19 +32,7 @@ function toFormState(r?: ResourceDocument): FormState {
   };
 }
 
-export function ResourceFormDialog({
-  open,
-  onOpenChange,
-  mode,
-  resource,
-  groupOptions,
-  groupsRequired = false,
-  typeOptions,
-  userOptions,
-  onSubmit,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+interface ResourceFormProps {
   mode: 'create' | 'edit';
   resource?: ResourceDocument;
   /** Only the groups the caller may write — the API rejects anything else. */
@@ -64,16 +45,58 @@ export function ResourceFormDialog({
   typeOptions: MultiOption[];
   userOptions: MultiOption[];
   onSubmit: (payload: ResourcePayload) => Promise<void>;
+}
+
+/**
+ * Create or edit one resource — a short task, so a Modal (REDESIGN.md §4.7).
+ * The form state lives in `ResourceForm`, which mounts each time the modal
+ * opens, so it always starts from the resource as it is now.
+ */
+export function ResourceFormDialog({
+  open,
+  onOpenChange,
+  ...formProps
+}: ResourceFormProps & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  return (
+    <Modal>
+      <Modal.Backdrop isOpen={open} onOpenChange={o => { if (!saving) onOpenChange(o); }}>
+        <Modal.Container size="md" scroll="inside">
+          <Modal.Dialog>
+            <ResourceForm
+              {...formProps}
+              saving={saving}
+              setSaving={setSaving}
+              onClose={() => onOpenChange(false)}
+            />
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
+    </Modal>
+  );
+}
+
+function ResourceForm({
+  mode,
+  resource,
+  groupOptions,
+  groupsRequired = false,
+  typeOptions,
+  userOptions,
+  onSubmit,
+  saving,
+  setSaving,
+  onClose,
+}: ResourceFormProps & {
+  saving: boolean;
+  setSaving: (saving: boolean) => void;
+  onClose: () => void;
 }) {
   const initial = useMemo(() => toFormState(resource), [resource]);
   const [form, setForm] = useState<FormState>(initial);
-  const [saving, setSaving] = useState(false);
-
-  // Reset the form whenever the dialog opens (or the target resource changes).
-  useEffect(() => {
-    if (open) setForm(toFormState(resource));
-  }, [open, resource]);
-
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm(prev => ({ ...prev, [key]: value }));
 
@@ -113,109 +136,110 @@ export function ResourceFormDialog({
         users: form.users,
       });
       toast.success(mode === 'create' ? 'Resource created' : 'Resource updated');
-      onOpenChange(false);
+      onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Something went wrong');
+      toast.danger(err instanceof Error ? err.message : 'Something went wrong');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{mode === 'create' ? 'New resource' : 'Edit resource'}</DialogTitle>
-          <DialogDescription>
-            {mode === 'create'
-              ? 'Add a new document to the resources collection.'
-              : 'Update this resource. Leave the URL blank for a page reference.'}
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <Modal.CloseTrigger />
+      <Modal.Header>
+        <Modal.Heading>{mode === 'create' ? 'New resource' : 'Edit resource'}</Modal.Heading>
+        <p className="text-sm text-muted">
+          {mode === 'create'
+            ? 'Add a new document to the resources collection.'
+            : 'Update this resource. Leave the URL blank for a page reference.'}
+        </p>
+      </Modal.Header>
 
-        <div className="space-y-3">
-          <div className="grid grid-cols-[5rem_1fr] gap-3">
-            <div className="space-y-1.5">
-              <Label>Icon</Label>
-              <Input
-                value={form.iconEmoji}
-                onChange={e => set('iconEmoji', e.target.value)}
-                placeholder="📄"
-                className="text-center"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Name *</Label>
-              <Input value={form.name} onChange={e => set('name', e.target.value)} />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>URL</Label>
-            <Input
-              value={form.url}
-              onChange={e => set('url', e.target.value)}
-              placeholder="https://…"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Status</Label>
-            <Select value={form.status} onValueChange={v => set('status', v)}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {STATUS_OPTIONS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Groups {groupsRequired && '*'}</Label>
-            <OptionMultiSelect
-              options={groupOptions}
-              value={form.groups}
-              onChange={v => set('groups', v)}
-              placeholder="Select groups"
-              className="w-full"
-            />
-            {groupsRequired && (
-              <p className="text-xs text-muted">
-                You can share with the groups you manage.
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Types</Label>
-            <OptionMultiSelect
-              options={typeOptions}
-              value={form.types}
-              onChange={v => set('types', v)}
-              placeholder="Select types"
-              className="w-full"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Users</Label>
-            <OptionMultiSelect
-              options={userOptions}
-              value={form.users}
-              onChange={v => set('users', v)}
-              placeholder="Grant access to specific users"
-              emptyText="No users found."
-              className="w-full"
-            />
-          </div>
+      <Modal.Body className="flex flex-col gap-4">
+        <div className="grid grid-cols-[5rem_minmax(0,1fr)] gap-3">
+          <TextField value={form.iconEmoji} onChange={v => set('iconEmoji', v)}>
+            <Label>Icon</Label>
+            <Input placeholder="📄" className="text-center" />
+          </TextField>
+          <TextField
+            fullWidth
+            isRequired
+            value={form.name}
+            onChange={v => set('name', v)}
+            validationBehavior="aria"
+            autoFocus
+          >
+            <Label>Name</Label>
+            <Input />
+          </TextField>
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={handleSave} disabled={!canSave || saving}>
-            {saving ? 'Saving…' : 'Save'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <TextField fullWidth type="url" value={form.url} onChange={v => set('url', v)}>
+          <Label>URL</Label>
+          <Input placeholder="https://…" />
+          <Description>Leave blank for a page reference.</Description>
+        </TextField>
+
+        <Select
+          fullWidth
+          value={form.status}
+          onChange={v => { if (typeof v === 'string') set('status', v); }}
+        >
+          <Label>Status</Label>
+          <Select.Trigger>
+            <Select.Value />
+            <Select.Indicator />
+          </Select.Trigger>
+          <Description>Unlisted resources are hidden from everyone who cannot manage them.</Description>
+          <Select.Popover>
+            <ListBox>
+              {STATUS_OPTIONS.map(s => (
+                <ListBox.Item key={s} id={s} textValue={s}>
+                  {s}
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+              ))}
+            </ListBox>
+          </Select.Popover>
+        </Select>
+
+        <OptionMultiSelect
+          label="Groups"
+          options={groupOptions}
+          value={form.groups}
+          onChange={v => set('groups', v)}
+          placeholder="Search groups"
+          isRequired={groupsRequired}
+          description={groupsRequired ? 'You can share with the groups you manage.' : undefined}
+        />
+
+        <OptionMultiSelect
+          label="Types"
+          options={typeOptions}
+          value={form.types}
+          onChange={v => set('types', v)}
+          placeholder="Search types"
+        />
+
+        <OptionMultiSelect
+          label="Users"
+          options={userOptions}
+          value={form.users}
+          onChange={v => set('users', v)}
+          placeholder="Grant access to specific users"
+          emptyText="No users found."
+        />
+      </Modal.Body>
+
+      <Modal.Footer>
+        <Button variant="tertiary" onPress={onClose} isDisabled={saving}>
+          Cancel
+        </Button>
+        <Button variant="primary" onPress={handleSave} isDisabled={!canSave || saving} isPending={saving}>
+          {saving ? 'Saving…' : 'Save'}
+        </Button>
+      </Modal.Footer>
+    </>
   );
 }

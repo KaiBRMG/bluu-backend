@@ -38,7 +38,7 @@ users/{uid}.permittedPageIds   ── denormalized, read by sidebar + checkPageA
 - **Pages are code-defined** in `src/lib/definitions.ts`, not stored in Firestore.
 - `page-permissions/{pageId}` maps each page → allowed groups/users.
 - Resolved access is **denormalized** onto `users/{uid}.permittedPageIds` for fast sidebar rendering.
-- Client caches permissions in **localStorage** via `permissionsCache.ts` (**4-hour TTL**), and `/api/permissions/pages` adds a 60s `private, max-age` browser cache on top (rule 9i — `AppLayout` re-fetches it on every navigation). Neither is how a permission *change* travels: that is pushed down the `users/{uid}` snapshot as `permittedPageIds` and derived locally, which is why both caches are safe.
+- Client caches permissions in **localStorage** via `permissionsCache.ts` (**4-hour TTL**), and `/api/permissions/pages` adds a 60s `private, max-age` browser cache on top (rule 9i — the frame fetches it when it mounts, which since v2.0 Phase 1 is once per app session; the old per-page `AppLayout` re-fetched it on every navigation). Neither is how a permission *change* travels: that is pushed down the `users/{uid}` snapshot as `permittedPageIds` and derived locally, which is why both caches are safe.
 
 ---
 

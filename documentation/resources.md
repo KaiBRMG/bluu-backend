@@ -19,7 +19,7 @@
 | `src/app/api/resources/[id]/route.ts` | PUT (update) + DELETE |
 | `src/hooks/useResources.ts` | Client cache (sessionStorage, 5 min, key `bluu_resources_v2`) **+ CRUD + the caller's permissions** |
 | `src/hooks/usePinnedResources.ts` | Pinned-resource state (drives the home-page widget) |
-| `src/app/(main)/(app)/applications/apps-resources/` | The page: `FilterRail`, `ResourceIndex`, `ResourceFormDialog`, `OptionMultiSelect` |
+| `src/app/(main)/(app)/applications/apps-resources/` | The page (HeroUI, a v2.0 finished page): `ResourceFilterBar`, `ResourceIndex`, `ResourceFormDialog`, `OptionMultiSelect` |
 
 ## Firestore
 
@@ -85,19 +85,28 @@ On an **update the rule is applied twice** — against the stored groups *and* a
 
 ### Showing `Unlisted` without a Status column
 
-Status is **not a column** — it is a property of a handful of rows, not a dimension of the list, and readers can never see a non-Active row anyway. A manager gets the signal inline on the name instead: **muted text plus an `EyeOff` icon** labelled *"Unlisted — hidden from everyone who cannot manage it"*. The Status **facet** in the filter rail stays (managers only); it is the thing that makes Unlisted rows findable in bulk.
+Status is **not a column** — it is a property of a handful of rows, not a dimension of the list, and readers can never see a non-Active row anyway. A manager gets the signal inline on the name instead: **muted text plus an `EyeOff` icon** labelled *"Unlisted — hidden from everyone who cannot manage it"*. The Status **menu** in the filter bar stays (managers only); it is the thing that makes Unlisted rows findable in bulk.
 
 ---
 
-## The page shape (redesigned 2026-08-26)
+## The page shape (v2.0, 2026-12-22)
 
-The surface was rebuilt as a **faceted index**, replacing a seven-column table under two rows of colour-hashed filter pills. The functionality, the access matrix and every user flow are unchanged; what changed is the shape. Three decisions are load-bearing — treat them as the contract, not as styling:
+The page is the **Index pattern** of REDESIGN.md §4.4, and one of the two v2.0 pilot pages (with Settings): it is built only from `@heroui/react` and is in the `FINISHED` lint list. It replaced the 2026-08-26 faceted index (a 12rem filter rail beside the list); the functionality, the access matrix and every user flow are unchanged. Four decisions are load-bearing — treat them as the contract, not as styling:
 
-1. **`FilterRail` carries counts, and the counts are faceted.** Each facet is counted against every *other* active filter, so the number beside a type is how many rows clicking it produces. Computed in `page.tsx` via `matches(doc, filters, …)` called with one facet cleared. If you add a facet, count it the same way — a count that ignores the other filters is a lie that leads users into empty lists. The rail is a permanent column at `lg` and up (the Electron window always is) and folds into a `Popover` below it.
-2. **`ResourceIndex` sorts pinned-first, then A–Z, with letter section rails.** Not by `lastEditedTime` — this is a link directory, and a known name is found by position. This is also what makes the pin meaningful: pinning **promotes a row into the Pinned section** rather than lighting an icon in a column. Letter rails are suppressed while a search is running (`grouped={false}`), and in that mode the row shows an inline pin mark instead, because the section is not there to carry the state.
-3. **Colour is gone from types.** `typeColors.ts` hashed each free-form type string to one of ten hues — decoration, and a direct violation of DESIGN §2's Semantic-Only Rule. Types are greyscale chips; the rail is the type navigator. **Do not reintroduce a per-type palette.** The only saturated pixels on the page are the Action Blue pin/selection/focus and the Action Blue Deep primary buttons, both inked in-component because shadcn's `--primary` resolves to near-white in this theme.
+1. **One filter bar, and its counts are faceted.** `ResourceFilterBar` puts search, then one menu per facet (Type, Shared with, Status), in one row above the results. Every menu item carries a count computed against every *other* active filter, so the number beside a type is how many rows choosing it produces. Computed in `page.tsx` via `matches(doc, filters, …)` called with one facet cleared. If you add a facet, count it the same way — a count that ignores the other filters is a lie that leads users into empty lists. *Shared with* only appears for someone who reads more than one group; *Status* only for managers. Active filters sit under the bar as removable tags (HeroUI `TagGroup`) beside the match count and *Clear filters*, so whatever is hiding rows is always on screen.
+2. **Search and filters live in the URL** (`?q=`, `?type=` repeated, `?group=` repeated, `?status=`; REDESIGN.md §4.7), so a reload, Back or a shared link returns the same view. They are read once on mount and written back with `history.replaceState`, which Next keeps in step with `useSearchParams` without a server round trip — so typing in search never fetches. **`/` focuses search** from anywhere on the page unless focus is already in a text field.
+3. **`ResourceIndex` sorts pinned-first, then A–Z, with letter sections.** Not by `lastEditedTime` — this is a link directory, and a known name is found by position. This is also what makes the pin meaningful: pinning **promotes a row into the Pinned section** rather than lighting an icon in a column. Letter sections are suppressed while a search is running (`grouped={false}`), and in that mode the row shows an inline pin mark instead, because the section is not there to carry the state.
+4. **Colour carries meaning only.** Types are default `Chip`s — there is no per-type palette (the old `typeColors.ts` hash was decoration); the filter bar is the type navigator. The pin is the theme's `accent`, Unlisted is muted text plus `EyeOff`, and everything else is theme tokens. **Do not reintroduce a per-type palette.**
 
-Row mechanics worth knowing before editing `ResourceIndex`: the whole row is one link (the name and the URL used to be two targets for one destination); the meta line shows the link's **host**, not a truncated URL; and the type chips and the pin/copy/manage cluster **crossfade in the same lane** on `:hover` *and* `:focus-within` — dropping the focus half makes the actions keyboard-unreachable.
+Row mechanics worth knowing before editing `ResourceIndex`:
+- The whole row is one link — a plain anchor with `target="_blank"`, deliberately **not** a HeroUI/React Aria `Link`, so it opens outside the app instead of going through the client router (`RouterProvider`).
+- The meta line shows the link's **host**, not a truncated URL.
+- The type chips and the pin/copy/manage cluster **crossfade in the same lane** on `:hover` *and* `:focus-within` — dropping the focus half makes the actions keyboard-unreachable. The cluster is a **sibling** of the link, not inside it, so pressing an action never opens the resource (React Aria's `onPress` does not bubble like `onClick`).
+- Each action button is its own `Tooltip` trigger. Wrapping it in `Tooltip.Trigger` adds a second focusable element — two tab stops per action.
+
+**States** (REDESIGN.md §4.6), all through the shared `PageEmptyState`: loading is a list-shaped skeleton under the filter bar, which stays in place; a failed load says so with **Retry** (`refresh()` from `useResources`) and is never shown as an empty list; "nothing shared yet" offers *New resource* to managers; "filtered to nothing" offers *Clear filters*.
+
+**Dialogs.** Create and edit are a HeroUI `Modal` (a short task; §4.7). Its form state lives in an inner component that mounts each time the modal opens, so it always starts from the resource as it is now, and the modal cannot be dismissed mid-save. Delete is an `AlertDialog` that names the resource, stays open through the request and closes only on success — a failure leaves the user looking at what they were deleting. *New resource* sits in the page header's action slot (`PageActions`), managers only.
 
 ---
 

@@ -11,7 +11,13 @@ const FINISHED = [
   // The app frame (Phase 1). `LegacyPageProviders` deliberately sits outside it.
   "components/frame/**",
   "app/(main)/(app)/layout.tsx",
-  // e.g. "app/(main)/(app)/applications/settings/**",
+  // The Phase 2 pilot pages and the shared parts they use.
+  "app/(main)/(app)/applications/settings/**",
+  "app/(main)/(app)/applications/apps-resources/**",
+  "components/settings/**",
+  "components/people/**",
+  "components/states/**",
+  "components/creators/CreatorChip.tsx",
 ];
 
 const PALETTE =

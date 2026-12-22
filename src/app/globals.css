@@ -421,8 +421,10 @@ body {
   min-height: 100vh;
 }
 
-/* Search bar styling */
-input[type="search"],
+/* Search bar styling — legacy pages only. Unlayered, so it would beat HeroUI's
+   layered `.search-field__input` and paint a second fill inside the field;
+   HeroUI's SearchField is excluded. Goes in Phase 10 with the last raw search input. */
+input[type="search"]:not(.search-field__input),
 .search-input {
   background: rgba(255, 255, 255, 0.055);
   border: 1px solid transparent;
@@ -432,7 +434,7 @@ input[type="search"],
   border-radius: 4px;
 }
 
-input[type="search"]:focus,
+input[type="search"]:not(.search-field__input):focus,
 .search-input:focus {
   background: rgba(255, 255, 255, 0.08);
   border-color: rgba(255, 255, 255, 0.1);

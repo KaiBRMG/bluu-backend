@@ -214,7 +214,7 @@ The One-Time Notifications tab's recipients dialog only ever reads `notification
 
 ### Recipient resolution
 
-`resolveChatIds(uids)` maps recipient uids onto the chat ids on their user docs, in a single batched `getAll` with a field mask — one read per recipient, no N+1, and only `telegram.chatId` comes back (cross-cutting rule 9). Users who have not linked Telegram simply drop out; **that is the opt-out**, and it is why "Disconnect" in App Settings genuinely stops delivery rather than just hiding a badge.
+`resolveChatIds(uids)` maps recipient uids onto the chat ids on their user docs, in a single batched `getAll` with a field mask — one read per recipient, no N+1, and only `telegram.chatId` comes back (cross-cutting rule 9). Users who have not linked Telegram simply drop out; **that is the opt-out**, and it is why "Disconnect" in App settings genuinely stops delivery rather than just hiding a badge.
 
 There is deliberately **no `TG_BOT_TEST_ID` fallback any more.** It existed while nobody had linked an account, and it sent every Telegram-flagged broadcast to one test chat. Keeping it after real linking would mean a send whose recipients happen to be unlinked lands in that chat instead of nowhere — misdelivery dressed up as success. An unresolvable send returns `skipped`, and the in-app notification still goes out.
 

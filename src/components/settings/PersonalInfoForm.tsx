@@ -1,23 +1,18 @@
 "use client";
 
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { parseDate } from '@internationalized/date';
+import { FileTrigger } from 'react-aria-components';
+import {
+  Button, Calendar, ComboBox, DateField, DatePicker, Description, FieldError, Input,
+  Label, ListBox, Radio, RadioGroup, Skeleton, TextArea, TextField, toast,
+} from '@heroui/react';
 import { useUserData } from '@/hooks/useUserData';
 import { useAuth } from '@/components/AuthProvider';
 import { countryCodes, getFlagEmoji } from '@/lib/countryData';
 import { validatePersonalInfoForm, PersonalInfoFormData } from '@/lib/validation';
-import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-
-import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
-import { Button } from "@/components/ui/button";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Label } from "@/components/ui/label";
-import { Input } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { ChevronDownIcon } from 'lucide-react';
-import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { toast } from 'sonner';
+import { UserAvatar } from '@/components/people/UserAvatar';
+import { FormSection, SaveBar } from './FormSection';
 
 const initialFormState: PersonalInfoFormData = {
   displayName: '',
@@ -43,87 +38,111 @@ const initialFormState: PersonalInfoFormData = {
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+const GENDERS = ['Male', 'Female', 'Other'];
+
+type TopField = Exclude<keyof PersonalInfoFormData, 'address'>;
+type AddressField = keyof PersonalInfoFormData['address'];
 
 interface PersonalInfoFormProps {
   onHasChanges?: (hasChanges: boolean) => void;
+}
+
+/** `YYYY-MM-DD` ↔ a CalendarDate, with no timezone in between: the birthday cron reads the stored string's month and day. */
+function toCalendarDate(value: string) {
+  try {
+    return value ? parseDate(value) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The form's view of the user doc. */
+function toFormData(userData: NonNullable<ReturnType<typeof useUserData>['userData']>): PersonalInfoFormData {
+  return {
+    displayName: userData.displayName || '',
+    personalEmail: userData.contactInfo?.personalEmail || '',
+    countryCode: userData.contactInfo?.countryCode || '+1',
+    phoneNumber: userData.contactInfo?.phoneNumber || '',
+    gender: userData.gender || '',
+    address: {
+      street: userData.address?.street || '',
+      city: userData.address?.city || '',
+      state: userData.address?.state || '',
+      zipCode: userData.address?.zipCode || '',
+      country: userData.address?.country || '',
+    },
+    DOB: userData.DOB ? new Date(userData.DOB.seconds * 1000).toISOString().split('T')[0] : '',
+    emergencyContactName: userData.contactInfo?.emergencyContactName || '',
+    emergencyContactNumber: userData.contactInfo?.emergencyContactNumber || '',
+    emergencyContactEmail: userData.contactInfo?.emergencyContactEmail || '',
+    paymentMethod: userData.paymentMethod || '',
+    paymentInfo: userData.paymentInfo || '',
+    userComments: userData.userComments || '',
+  };
 }
 
 export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps = {}) {
   const { userData, loading } = useUserData();
   const { user } = useAuth();
   const [formData, setFormData] = useState<PersonalInfoFormData>(initialFormState);
-  const originalDataRef = useRef<PersonalInfoFormData | null>(null);
-  const [hasChanges, setHasChanges] = useState(false);
+  const [original, setOriginal] = useState<PersonalInfoFormData | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [countryDropdownOpen, setCountryDropdownOpen] = useState(false);
-  const [dobOpen, setDobOpen] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [isRemovingPhoto, setIsRemovingPhoto] = useState(false);
 
-  // Refs
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  // Load the form from the user doc — and reload it only when *these fields*
+  // change on the server. The snapshot object itself changes every ten minutes
+  // (presence writes `lastActiveAt`), and keying on it used to wipe whatever
+  // the user was halfway through typing. Adjusted during render, not in an
+  // effect, so there is no frame showing the stale values.
+  const serverData = useMemo(() => (userData ? toFormData(userData) : null), [userData]);
+  const serverKey = serverData ? JSON.stringify(serverData) : null;
+  const [syncedKey, setSyncedKey] = useState<string | null>(null);
+  if (serverKey !== syncedKey) {
+    setSyncedKey(serverKey);
+    if (serverData) {
+      setFormData(serverData);
+      setOriginal(serverData);
+    }
+  }
 
-  // Initialize form data when userData loads
+  const hasChanges = useMemo(
+    () => !!original && JSON.stringify(formData) !== JSON.stringify(original),
+    [formData, original]
+  );
+
+  // Tell the page, which guards leaving the tab with unsaved changes.
   useEffect(() => {
-    if (userData) {
-      const initialData: PersonalInfoFormData = {
-        displayName: userData.displayName || '',
-        personalEmail: userData.contactInfo?.personalEmail || '',
-        countryCode: userData.contactInfo?.countryCode || '+1',
-        phoneNumber: userData.contactInfo?.phoneNumber || '',
-        gender: userData.gender || '',
-        address: {
-          street: userData.address?.street || '',
-          city: userData.address?.city || '',
-          state: userData.address?.state || '',
-          zipCode: userData.address?.zipCode || '',
-          country: userData.address?.country || '',
-        },
-        DOB: userData.DOB ? new Date(userData.DOB.seconds * 1000).toISOString().split('T')[0] : '',
-        emergencyContactName: userData.contactInfo?.emergencyContactName || '',
-        emergencyContactNumber: userData.contactInfo?.emergencyContactNumber || '',
-        emergencyContactEmail: userData.contactInfo?.emergencyContactEmail || '',
-        paymentMethod: userData.paymentMethod || '',
-        paymentInfo: userData.paymentInfo || '',
-        userComments: userData.userComments || '',
-      };
-      setFormData(initialData);
-      originalDataRef.current = initialData;
-    }
-  }, [userData]);
+    onHasChanges?.(hasChanges);
+  }, [hasChanges]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Change detection
-  useEffect(() => {
-    if (originalDataRef.current) {
-      const changed = JSON.stringify(formData) !== JSON.stringify(originalDataRef.current);
-      setHasChanges(changed);
-      onHasChanges?.(changed);
-    }
-  }, [formData]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const handleInputChange = (field: string, value: string) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
-    // Clear error when user starts typing
-    if (errors[field]) {
-      setErrors(prev => {
-        const newErrors = { ...prev };
-        delete newErrors[field];
-        return newErrors;
-      });
-    }
+  const clearError = (key: string) => {
+    if (!errors[key]) return;
+    setErrors(prev => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
   };
 
-  const handleAddressChange = (field: string, value: string) => {
+  const handleInputChange = (field: TopField, value: string) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+    // Clear error when user starts typing
+    clearError(field);
+  };
+
+  const handleAddressChange = (field: AddressField, value: string) => {
     setFormData(prev => ({
       ...prev,
       address: { ...prev.address, [field]: value },
     }));
+    clearError(`address${field.charAt(0).toUpperCase()}${field.slice(1)}`);
   };
 
   const handleCancel = () => {
-    if (originalDataRef.current) {
-      setFormData(originalDataRef.current);
+    if (original) {
+      setFormData(original);
       setErrors({});
     }
   };
@@ -133,7 +152,7 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
     const validation = validatePersonalInfoForm(formData);
     if (!validation.isValid) {
       setErrors(validation.errors);
-      toast.error('Please fix the highlighted fields');
+      toast.danger('Please fix the highlighted fields');
       return;
     }
 
@@ -184,88 +203,75 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
       // opened this form had no timezone at all and read every time in the app
       // in UTC. `/api/user/timezone` detects it from the IP instead — see
       // `TimezoneReporter`.
-      originalDataRef.current = { ...formData };
-      setHasChanges(false);
+      setOriginal({ ...formData });
       toast.success('Changes saved');
     } catch (error) {
       console.error('Save error:', error);
-      toast.error(error instanceof Error ? error.message : 'Failed to save changes');
+      toast.danger(error instanceof Error ? error.message : 'Failed to save changes');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handlePhotoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+  const handlePhotoUpload = (files: FileList | null) => {
+    const file = files?.[0];
     if (!file) return;
 
     // Validate file type
     if (!ALLOWED_TYPES.includes(file.type)) {
-      toast.error('Invalid file type. Allowed: JPEG, PNG, GIF, WebP');
+      toast.danger('Invalid file type. Allowed: JPEG, PNG, GIF, WebP');
       return;
     }
 
     // Validate file size
     if (file.size > MAX_FILE_SIZE) {
-      toast.error('File too large. Maximum size is 5MB');
+      toast.danger('File too large. Maximum size is 5MB');
       return;
     }
 
     setIsUploadingPhoto(true);
 
-    try {
-      const idToken = await user?.getIdToken();
-      if (!idToken) throw new Error('Not authenticated');
+    // Convert file to base64. The route takes the image as a JSON field today;
+    // moving it to a signed upload is an API change, out of scope here.
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const idToken = await user?.getIdToken();
+        if (!idToken) throw new Error('Not authenticated');
 
-      // Convert file to base64
-      const reader = new FileReader();
-      reader.onload = async () => {
-        try {
-          const base64Data = reader.result as string;
+        const response = await fetch('/api/user/upload-photo', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            imageData: reader.result as string,
+            contentType: file.type,
+          }),
+        });
 
-          const response = await fetch('/api/user/upload-photo', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${idToken}`,
-            },
-            body: JSON.stringify({
-              imageData: base64Data,
-              contentType: file.type,
-            }),
-          });
+        const data = await response.json();
 
-          const data = await response.json();
-
-          if (!response.ok) {
-            throw new Error(data.error || 'Failed to upload photo');
-          }
-
-          toast.success('Photo updated');
-        } catch (error) {
-          console.error('Upload error:', error);
-          toast.error(error instanceof Error ? error.message : 'Failed to upload photo');
-        } finally {
-          setIsUploadingPhoto(false);
+        if (!response.ok) {
+          throw new Error(data.error || 'Failed to upload photo');
         }
-      };
 
-      reader.onerror = () => {
-        toast.error('Failed to read file');
+        toast.success('Photo updated');
+      } catch (error) {
+        console.error('Upload error:', error);
+        toast.danger(error instanceof Error ? error.message : 'Failed to upload photo');
+      } finally {
         setIsUploadingPhoto(false);
-      };
+      }
+    };
 
-      reader.readAsDataURL(file);
-    } catch (error) {
-      console.error('Upload error:', error);
-      toast.error(error instanceof Error ? error.message : 'Failed to upload photo');
+    reader.onerror = () => {
+      toast.danger('Failed to read file');
       setIsUploadingPhoto(false);
-    }
+    };
 
-    // Reset file input
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
+    reader.readAsDataURL(file);
   };
 
   const handleRemovePhoto = async () => {
@@ -293,362 +299,238 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
       toast.success('Photo removed');
     } catch (error) {
       console.error('Remove photo error:', error);
-      toast.error(error instanceof Error ? error.message : 'Failed to remove photo');
+      toast.danger(error instanceof Error ? error.message : 'Failed to remove photo');
     } finally {
       setIsRemovingPhoto(false);
     }
   };
 
+  // A dial code can belong to several countries (+1); the flag shown is the
+  // first match, as before. The list is keyed by ISO code, not dial code.
+  const selectedCountryKey = useMemo(
+    () => countryCodes.find(c => c.dialCode === formData.countryCode)?.code ?? null,
+    [formData.countryCode]
+  );
+  const dobValue = useMemo(() => toCalendarDate(formData.DOB), [formData.DOB]);
+
   if (loading) {
     return (
-      <div className="flex flex-col gap-6">
-        <div className="flex items-center gap-4">
-          <Skeleton className="size-24 rounded-full" />
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-4 w-20" />
-          </div>
-        </div>
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="flex flex-col gap-2">
-            <Skeleton className="h-3.5 w-32" />
-            <Skeleton className="h-10 w-full rounded-md" />
+      <div className="flex flex-col gap-8" aria-busy="true">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="grid gap-x-10 gap-y-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+            <div className="flex flex-col gap-2">
+              <Skeleton className="h-4 w-28 rounded-md" />
+              <Skeleton className="h-3 w-40 rounded-md" />
+            </div>
+            <div className="flex max-w-xl flex-col gap-4">
+              <Skeleton className="h-10 w-full rounded-xl" />
+              <Skeleton className="h-10 w-full rounded-xl" />
+            </div>
           </div>
         ))}
       </div>
     );
   }
 
+  const photoName = userData?.displayName || formData.displayName;
+  const photoBusy = isUploadingPhoto || isRemovingPhoto;
+
+  /** A plain text field bound to one key of the form. */
+  const field = (
+    key: TopField,
+    label: string,
+    opts: { type?: string; placeholder?: string; description?: string } = {},
+  ) => (
+    <TextField
+      fullWidth
+      value={formData[key]}
+      onChange={v => handleInputChange(key, v)}
+      isInvalid={!!errors[key]}
+      validationBehavior="aria"
+      type={opts.type}
+    >
+      <Label>{label}</Label>
+      <Input placeholder={opts.placeholder} />
+      {opts.description && <Description>{opts.description}</Description>}
+      <FieldError>{errors[key]}</FieldError>
+    </TextField>
+  );
+
+  const addressField = (key: AddressField, label: string, errorKey?: string) => (
+    <TextField
+      fullWidth
+      value={formData.address[key]}
+      onChange={v => handleAddressChange(key, v)}
+      isInvalid={!!(errorKey && errors[errorKey])}
+      validationBehavior="aria"
+    >
+      <Label>{label}</Label>
+      <Input />
+      {errorKey && <FieldError>{errors[errorKey]}</FieldError>}
+    </TextField>
+  );
+
   return (
-    <div className="flex flex-col h-full">
-      {/* Header with action buttons */}
-      <div className="flex items-center justify-end mb-6">
-        <div className="flex gap-3">
-          {hasChanges && (
-            <Button
-              type="button"
-              onClick={handleCancel}
-              variant="outline"
-              disabled={isSubmitting}
+    <div className="flex flex-col">
+      <FormSection title="Profile" description="How you appear to colleagues across the app.">
+        <div className="flex items-center gap-4">
+          <UserAvatar name={photoName} photoURL={userData?.photoURL} className="size-20 text-2xl" />
+          <div className="flex flex-wrap items-center gap-2">
+            <FileTrigger
+              acceptedFileTypes={ALLOWED_TYPES}
+              onSelect={handlePhotoUpload}
             >
-              Cancel
-            </Button>
-          )}
-          <Button
-            type="button"
-            onClick={handleSave}
-            disabled={!hasChanges || isSubmitting}
-          >
-            {isSubmitting ? 'Saving...' : 'Save Changes'}
-          </Button>
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto pr-2">
-        {/* Profile Photo Section */}
-        <div className="mb-8">
-          <label className="form-label block mb-3">Profile Photo</label>
-          <div className="flex items-center gap-4">
-            <Avatar className="size-24 text-2xl" style={{ background: getAvatarColor((userData?.displayName || formData.displayName) || 'User') }}>
-              {userData?.photoURL && <AvatarImage src={userData.photoURL} alt={userData?.displayName || formData.displayName} />}
-              <AvatarFallback className="text-2xl" style={{ background: getAvatarColor((userData?.displayName || formData.displayName) || 'User'), color: '#fff' }}>
-                {getInitials(userData?.displayName || formData.displayName)}
-              </AvatarFallback>
-            </Avatar>
-            <div className="flex flex-col gap-1">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/gif,image/webp"
-                onChange={handlePhotoUpload}
-                className="hidden"
-                id="photo-upload"
-                disabled={isUploadingPhoto || isRemovingPhoto}
-              />
-              <label
-                htmlFor="photo-upload"
-                className={`text-sm transition-colors cursor-pointer w-fit ${
-                  isUploadingPhoto || isRemovingPhoto
-                    ? 'text-muted pointer-events-none'
-                    : 'text-blue-500 hover:text-blue-600'
-                }`}
+              <Button variant="secondary" size="sm" isDisabled={photoBusy} isPending={isUploadingPhoto}>
+                {isUploadingPhoto ? 'Uploading…' : 'Upload photo'}
+              </Button>
+            </FileTrigger>
+            {userData?.photoURL && (
+              <Button
+                variant="danger-soft"
+                size="sm"
+                onPress={handleRemovePhoto}
+                isDisabled={photoBusy}
+                isPending={isRemovingPhoto}
               >
-                {isUploadingPhoto ? 'Uploading...' : 'Upload photo'}
-              </label>
-              {userData?.photoURL && (
-                <Button
-                  type="button"
-                  variant="link"
-                  onClick={handleRemovePhoto}
-                  disabled={isUploadingPhoto || isRemovingPhoto}
-                  className="h-auto p-0 text-sm text-destructive hover:text-destructive/80 w-fit"
-                >
-                  {isRemovingPhoto ? 'Removing...' : 'Remove photo'}
-                </Button>
-              )}
-            </div>
+                {isRemovingPhoto ? 'Removing…' : 'Remove photo'}
+              </Button>
+            )}
+            <p className="w-full text-xs text-muted">JPEG, PNG, GIF or WebP, up to 5 MB. Saves straight away.</p>
           </div>
         </div>
+        {field('displayName', 'Preferred nickname', { placeholder: 'Enter your nickname' })}
+        {field('personalEmail', 'Personal email', { type: 'email', placeholder: 'Enter your personal email' })}
+      </FormSection>
 
-        {/* Preferred Nickname */}
-        <div className="mb-6">
-          <label className="form-label block mb-2">Preferred Nickname</label>
-          <Input
-            type="text"
-            className={`form-input ${errors.displayName ? 'error' : ''}`}
-            value={formData.displayName}
-            onChange={(e) => handleInputChange('displayName', e.target.value)}
-            placeholder="Enter your nickname"
-          />
-          {errors.displayName && <p className="form-error">{errors.displayName}</p>}
-        </div>
-
-        {/* Personal Email */}
-        <div className="mb-6">
-          <label className="form-label block mb-2">Personal Email</label>
-          <Input
-            type="email"
-            className={`form-input ${errors.personalEmail ? 'error' : ''}`}
-            value={formData.personalEmail}
-            onChange={(e) => handleInputChange('personalEmail', e.target.value)}
-            placeholder="Enter your personal email"
-          />
-          {errors.personalEmail && <p className="form-error">{errors.personalEmail}</p>}
-        </div>
-
-        {/* Phone */}
-        <div className="mb-6">
-          <label className="form-label block mb-2">Phone</label>
-          <div className="flex gap-2">
-            {/* Country Code Dropdown */}
-            <Popover open={countryDropdownOpen} onOpenChange={setCountryDropdownOpen}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  className="form-input flex items-center justify-between gap-1 flex-shrink-0"
-                  style={{ cursor: 'pointer', width: '108px' }}
-                >
-                  <span className="truncate text-sm">
-                    {getFlagEmoji(countryCodes.find(c => c.dialCode === formData.countryCode)?.code || 'US')}{' '}
-                    {formData.countryCode}
-                  </span>
-                  <ChevronDownIcon style={{ width: '10px', height: '10px', flexShrink: 0 }} />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent className="w-64 p-0" align="start">
-                <Command>
-                  <CommandInput placeholder="Search country..." />
-                  <CommandList className="max-h-60">
-                    <CommandEmpty>No countries found</CommandEmpty>
-                    <CommandGroup>
-                      {countryCodes.map((country) => (
-                        <CommandItem
-                          key={country.code}
-                          value={`${country.name} ${country.dialCode}`}
-                          onSelect={() => {
-                            handleInputChange('countryCode', country.dialCode);
-                            setCountryDropdownOpen(false);
-                          }}
-                        >
-                          <span>{getFlagEmoji(country.code)}</span>
-                          <span>{country.name}</span>
-                          <span className="ml-auto text-xs text-muted">{country.dialCode}</span>
-                        </CommandItem>
-                      ))}
-                    </CommandGroup>
-                  </CommandList>
-                </Command>
-              </PopoverContent>
-            </Popover>
-            {/* Phone Number */}
-            <Input
-              type="tel"
-              className={`form-input flex-1 ${errors.phoneNumber ? 'error' : ''}`}
-              value={formData.phoneNumber}
-              onChange={(e) => handleInputChange('phoneNumber', e.target.value)}
-              placeholder="Enter phone number"
-            />
-          </div>
-          {errors.phoneNumber && <p className="form-error">{errors.phoneNumber}</p>}
-        </div>
-
-        {/* Gender */}
-        <div className="mb-6">
-          <label className="form-label block mb-2">Gender</label>
-          <RadioGroup
-            value={formData.gender}
-            onValueChange={(value) => handleInputChange('gender', value)}
-            className="flex gap-6"
+      <FormSection title="Contact" description="Where we can reach you, and who to call in an emergency.">
+        <div className="grid grid-cols-[11rem_minmax(0,1fr)] items-start gap-3">
+          <ComboBox
+            fullWidth
+            selectedKey={selectedCountryKey}
+            onSelectionChange={key => {
+              const country = countryCodes.find(c => c.code === key);
+              if (country) handleInputChange('countryCode', country.dialCode);
+            }}
           >
-            {['Male', 'Female', 'Other'].map((option) => (
-              <div key={option} className="flex items-center gap-2">
-                <RadioGroupItem value={option} id={`gender-settings-${option}`} />
-                <Label htmlFor={`gender-settings-${option}`} className="text-sm cursor-pointer">{option}</Label>
-              </div>
+            <Label>Country code</Label>
+            <ComboBox.InputGroup>
+              <Input placeholder="Search country" />
+              <ComboBox.Trigger />
+            </ComboBox.InputGroup>
+            <ComboBox.Popover className="min-w-64">
+              <ListBox items={countryCodes}>
+                {country => (
+                  <ListBox.Item
+                    id={country.code}
+                    textValue={`${getFlagEmoji(country.code)} ${country.dialCode} ${country.name}`}
+                  >
+                    <span aria-hidden>{getFlagEmoji(country.code)}</span>
+                    <span className="truncate">{country.name}</span>
+                    <span className="ml-auto text-xs tabular-nums text-muted">{country.dialCode}</span>
+                  </ListBox.Item>
+                )}
+              </ListBox>
+            </ComboBox.Popover>
+          </ComboBox>
+          {field('phoneNumber', 'Phone number', { type: 'tel', placeholder: 'Enter phone number' })}
+        </div>
+        {field('emergencyContactName', 'Emergency contact name')}
+        <div className="grid gap-3 sm:grid-cols-2">
+          {field('emergencyContactNumber', 'Emergency contact number', { type: 'tel' })}
+          {field('emergencyContactEmail', 'Emergency contact email', { type: 'email' })}
+        </div>
+      </FormSection>
+
+      <FormSection title="About you">
+        <RadioGroup
+          orientation="horizontal"
+          value={formData.gender}
+          onChange={value => handleInputChange('gender', value)}
+        >
+          <Label>Gender</Label>
+          <div className="flex gap-6">
+            {GENDERS.map(option => (
+              <Radio key={option} value={option}>
+                <Radio.Content>
+                  <Radio.Control>
+                    <Radio.Indicator />
+                  </Radio.Control>
+                  {option}
+                </Radio.Content>
+              </Radio>
             ))}
-          </RadioGroup>
-        </div>
-
-        {/* Date of Birth */}
-        <div className="mb-6">
-          <label className="form-label block mb-2">Date of Birth</label>
-          <Popover open={dobOpen} onOpenChange={setDobOpen}>
-            <PopoverTrigger asChild>
-              <button type="button" className="form-input flex items-center justify-between gap-2" style={{ cursor: 'pointer' }}>
-                {formData.DOB || 'Select date'}
-                <ChevronDownIcon style={{ width: '14px', height: '14px', flexShrink: 0 }} />
-              </button>
-            </PopoverTrigger>
-            <PopoverContent className="w-auto overflow-hidden p-0" align="start">
-              <Calendar
-                mode="single"
-                selected={formData.DOB ? new Date(formData.DOB + 'T00:00:00') : undefined}
-                captionLayout="dropdown"
-                onSelect={(date: Date | undefined) => {
-                  handleInputChange('DOB', date ? date.toLocaleDateString('en-CA') : '');
-                  setDobOpen(false);
-                }}
-              />
-            </PopoverContent>
-          </Popover>
-        </div>
-
-        {/* Address Section */}
-        <div className="mb-6">
-          <label className="form-label block mb-2">Address</label>
-          <div className="space-y-3">
-            <Input
-              type="text"
-              className="form-input"
-              value={formData.address.street}
-              onChange={(e) => handleAddressChange('street', e.target.value)}
-              placeholder="Street address"
-            />
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Input
-                  type="text"
-                  className={`form-input ${errors.addressCity ? 'error' : ''}`}
-                  value={formData.address.city}
-                  onChange={(e) => {
-                    handleAddressChange('city', e.target.value);
-                    if (errors.addressCity) {
-                      setErrors(prev => {
-                        const next = { ...prev };
-                        delete next.addressCity;
-                        return next;
-                      });
-                    }
-                  }}
-                  placeholder="City"
-                />
-                {errors.addressCity && <p className="form-error">{errors.addressCity}</p>}
-              </div>
-              <Input
-                type="text"
-                className="form-input"
-                value={formData.address.state}
-                onChange={(e) => handleAddressChange('state', e.target.value)}
-                placeholder="State / Province"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Input
-                type="text"
-                className="form-input"
-                value={formData.address.zipCode}
-                onChange={(e) => handleAddressChange('zipCode', e.target.value)}
-                placeholder="Zip / Postal code"
-              />
-              <div>
-                <Input
-                  type="text"
-                  className={`form-input ${errors.addressCountry ? 'error' : ''}`}
-                  value={formData.address.country}
-                  onChange={(e) => {
-                    handleAddressChange('country', e.target.value);
-                    if (errors.addressCountry) {
-                      setErrors(prev => {
-                        const next = { ...prev };
-                        delete next.addressCountry;
-                        return next;
-                      });
-                    }
-                  }}
-                  placeholder="Country"
-                />
-                {errors.addressCountry && <p className="form-error">{errors.addressCountry}</p>}
-              </div>
-            </div>
           </div>
-        </div>
+        </RadioGroup>
 
-        {/* Emergency Contact Section */}
-        <div className="mb-6">
-          <label className="form-label block mb-2">Emergency Contact</label>
-          <div className="space-y-3">
-            <Input
-              type="text"
-              className="form-input"
-              value={formData.emergencyContactName}
-              onChange={(e) => handleInputChange('emergencyContactName', e.target.value)}
-              placeholder="Emergency contact name"
-            />
-            <Input
-              type="tel"
-              className={`form-input ${errors.emergencyContactNumber ? 'error' : ''}`}
-              value={formData.emergencyContactNumber}
-              onChange={(e) => handleInputChange('emergencyContactNumber', e.target.value)}
-              placeholder="Emergency contact number"
-            />
-            {errors.emergencyContactNumber && <p className="form-error">{errors.emergencyContactNumber}</p>}
-            <Input
-              type="email"
-              className={`form-input ${errors.emergencyContactEmail ? 'error' : ''}`}
-              value={formData.emergencyContactEmail}
-              onChange={(e) => handleInputChange('emergencyContactEmail', e.target.value)}
-              placeholder="Emergency contact email"
-            />
-            {errors.emergencyContactEmail && <p className="form-error">{errors.emergencyContactEmail}</p>}
-          </div>
-        </div>
+        <DatePicker
+          className="max-w-56"
+          value={dobValue}
+          onChange={date => handleInputChange('DOB', date ? date.toString() : '')}
+          isInvalid={!!errors.DOB}
+        >
+          <Label>Date of birth</Label>
+          <DateField.Group>
+            <DateField.Input>
+              {segment => <DateField.Segment segment={segment} />}
+            </DateField.Input>
+            <DateField.Suffix>
+              <DatePicker.Trigger>
+                <DatePicker.TriggerIndicator />
+              </DatePicker.Trigger>
+            </DateField.Suffix>
+          </DateField.Group>
+          <FieldError>{errors.DOB}</FieldError>
+          <DatePicker.Popover>
+            <Calendar aria-label="Date of birth">
+              <Calendar.Header>
+                <Calendar.YearPickerTrigger>
+                  <Calendar.YearPickerTriggerHeading />
+                  <Calendar.YearPickerTriggerIndicator />
+                </Calendar.YearPickerTrigger>
+                <Calendar.NavButton slot="previous" />
+                <Calendar.NavButton slot="next" />
+              </Calendar.Header>
+              <Calendar.Grid>
+                <Calendar.GridHeader>
+                  {day => <Calendar.HeaderCell>{day}</Calendar.HeaderCell>}
+                </Calendar.GridHeader>
+                <Calendar.GridBody>{date => <Calendar.Cell date={date} />}</Calendar.GridBody>
+              </Calendar.Grid>
+            </Calendar>
+          </DatePicker.Popover>
+        </DatePicker>
 
-        {/* Payment Method */}
-        <div className="mb-6">
-          <label className="form-label block mb-2">Payment Method</label>
-          <Input
-            type="text"
-            className="form-input"
-            value={formData.paymentMethod}
-            onChange={(e) => handleInputChange('paymentMethod', e.target.value)}
-            placeholder="e.g., Bank Transfer, PayPal"
-          />
+        {addressField('street', 'Street address')}
+        <div className="grid gap-3 sm:grid-cols-2">
+          {addressField('city', 'City', 'addressCity')}
+          {addressField('state', 'State / province')}
+          {addressField('zipCode', 'Zip / postal code')}
+          {addressField('country', 'Country', 'addressCountry')}
         </div>
+      </FormSection>
 
-        {/* Payment Info */}
-        <div className="mb-6">
-          <label className="form-label block mb-2">Payment Info</label>
-          <Input
-            type="text"
-            className="form-input"
-            value={formData.paymentInfo}
-            onChange={(e) => handleInputChange('paymentInfo', e.target.value)}
-            placeholder="Account details or payment address"
-          />
-        </div>
+      <FormSection title="Payment" description="How you would like to be paid.">
+        {field('paymentMethod', 'Payment method', { placeholder: 'e.g., Bank Transfer, PayPal' })}
+        {field('paymentInfo', 'Payment info', { placeholder: 'Account details or payment address' })}
+      </FormSection>
 
-        {/* User Comments */}
-        <div className="mb-6">
-          <label className="form-label block mb-2">Comments</label>
-          <textarea
-            className="form-input min-h-24 resize-y"
-            value={formData.userComments}
-            onChange={(e) => handleInputChange('userComments', e.target.value)}
-            placeholder="Any additional notes or comments"
-          />
-        </div>
-      </div>
+      <FormSection title="Comments">
+        <TextField
+          fullWidth
+          value={formData.userComments}
+          onChange={v => handleInputChange('userComments', v)}
+        >
+          <Label>Anything else we should know</Label>
+          <TextArea rows={4} placeholder="Any additional notes or comments" />
+        </TextField>
+      </FormSection>
 
+      <SaveBar
+        dirty={hasChanges}
+        saving={isSubmitting}
+        onCancel={handleCancel}
+        onSave={handleSave}
+      />
     </div>
   );
 }

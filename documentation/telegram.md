@@ -207,7 +207,7 @@ Linking is self-service — `POST /api/user/telegram-link` mints a link for **th
 Three surfaces reach it, all duplicating the same mint-and-`window.open` logic rather than sharing a hook:
 - **Onboarding's dedicated Link Telegram section** — `src/app/(main)/onboarding/profile/page.tsx`, part of the "Your details" step. Never blocking, chat agents included (their compulsory dialog follows once onboarding is done): it has its own "Skip for now", independent of the step's required-field gate. Completing this step (linked or skipped) sets `users/{uid}.telegramPromptedAtOnboarding: true` alongside `hasCompletedOnboarding`.
 - **The announcement card** (see below), when armed.
-- **Settings → App Settings → Notifications → Telegram Alerts.** Connect / Disconnect, outside the form's dirty/Save model because connecting is a round trip through another app and disconnecting takes effect immediately.
+- **Settings → App settings → Notifications → Telegram alerts.** Connect / Disconnect, outside the form's dirty/Save model because connecting is a round trip through another app and disconnecting takes effect immediately.
 
 **Disconnecting is the real opt-out.** `resolveChatIds` reads the chat id off `users/{uid}.telegram`, so removing it genuinely stops delivery — which is what the linking message means by "can be disabled in Bluu Backend settings". There is no separate preference flag to keep in sync.
 

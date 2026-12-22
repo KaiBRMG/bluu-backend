@@ -4,17 +4,7 @@ import { useMemo, useState } from 'react';
 import {
   EyeOff, FileText, Globe, Link as LinkIcon, MoreHorizontal, Pin,
 } from 'lucide-react';
-import { toast } from 'sonner';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import { AlertDialog, Avatar, Button, Chip, Dropdown, Label, Tooltip, toast } from '@heroui/react';
 import { cn } from '@/lib/utils';
 import { isUnlisted } from '@/lib/resourceAccess';
 import type { ResourceDocument } from '@/types/resource';
@@ -22,35 +12,24 @@ import type { ResourceDocument } from '@/types/resource';
 /**
  * The resources index.
  *
- * This replaces the seven-column table, and the change is one of kind rather
- * than styling. Resources is a **link directory** — the task is "find the one I
- * need and open it", not "audit a database" — so the surface is built as an
- * index, the way a reference shelf is:
+ * Resources is a **link directory**: the task is "find the one I need and open
+ * it", not "audit a database". So the list is built as an index:
  *
- *  - **Pinned first, then A–Z.** Sorting by Last Edited put a date nobody was
- *    looking for in charge of the order. Alphabetical with letter rails means a
- *    known name can be found by position instead of by reading every row, and it
- *    gives the pin somewhere to *go*: pinning promotes a row into a section at
- *    the top rather than lighting up a star in a column.
- *  - **One row, one target.** The old table linked the name *and* the URL cell,
- *    two hit areas for one destination. The whole row is the link now.
- *  - **The host, not the URL.** A 40-character truncation of a Google Docs link
- *    is noise; `docs.google.com` is the fact a reader actually wants from that
- *    column — where this is going to take me.
- *  - **Actions on hover and on focus.** Pin / copy / manage sit on the row's
- *    right edge, revealed on `:hover` and `:focus-within` (the latter is not
- *    optional — without it they are keyboard-unreachable), so three permanent
- *    icon columns of chrome come back as space for content. A pinned row keeps
- *    its pin visible, because that one is state, not an affordance.
+ *  - **Pinned first, then A–Z, with letter sections.** A known name is found by
+ *    position, and pinning promotes a row into the Pinned section at the top
+ *    instead of lighting an icon in a column.
+ *  - **One row, one target.** The whole row is the link. It is a plain anchor
+ *    with `target="_blank"`, so it opens outside the app rather than going
+ *    through the client router.
+ *  - **The host, not the URL.** `docs.google.com` is the fact a reader wants.
+ *  - **Actions on hover and on focus.** Pin, copy and manage sit on the row's
+ *    right edge, shown on `:hover` *and* `:focus-within` (without the second
+ *    they are keyboard-unreachable). They are siblings of the link, not inside
+ *    it, so pressing one never opens the resource.
  *
- * Colour: none of it is decorative. Types are greyscale chips, the pin is the
- * single Action Blue voice for "selected", and Unlisted keeps the muted-text +
- * `EyeOff` treatment it had (DESIGN §2).
+ * Colour carries meaning only: types are default chips, the pin is the accent,
+ * and Unlisted is muted text plus an `EyeOff` icon.
  */
-
-/** Action Blue / Action Blue Deep, inked in-component — shadcn's `--primary`
- *  resolves to near-white in this theme (DESIGN §2). */
-const ACTION_BLUE = '#3b82f6';
 
 /** Rows whose name starts with anything non-alphabetic collect under this. */
 const OTHER_LETTER = '#';
@@ -80,15 +59,14 @@ async function copyUrl(url: string) {
     await navigator.clipboard.writeText(url);
     toast.success('Link copied');
   } catch {
-    toast.error('Could not copy link');
+    toast.danger('Could not copy link');
   }
 }
 
 /**
  * The leading glyph. An emoji renders as itself; a migrated image icon goes
- * through `Avatar` (never a raw `<img>` — cross-cutting rule 7). With no icon at
- * all the slot still earns its width by carrying the *kind* of the row: a globe
- * for an external link, a page mark for a reference.
+ * through `Avatar` (never a raw `<img>` — rule 7). With no icon the slot still
+ * carries the *kind* of row: a globe for a link, a page for a reference.
  */
 function ResourceGlyph({
   icon,
@@ -104,23 +82,52 @@ function ResourceGlyph({
   }
   if (icon?.type === 'url') {
     return (
-      <Avatar className="size-5 rounded-[4px]">
-        <AvatarImage src={icon.value} alt="" className="object-cover" />
-        <AvatarFallback className="rounded-[4px] bg-white/[0.08] text-[10px] text-zinc-300">
+      <Avatar className="size-5 rounded-md">
+        <Avatar.Image src={icon.value} alt="" className="object-cover" />
+        <Avatar.Fallback className="rounded-md text-[10px]">
           {(name.trim()[0] ?? '?').toUpperCase()}
-        </AvatarFallback>
+        </Avatar.Fallback>
       </Avatar>
     );
   }
   const Icon = isLink ? Globe : FileText;
-  return <Icon className="size-4 text-zinc-500" aria-hidden />;
+  return <Icon className="size-4 text-muted" aria-hidden />;
 }
 
 function MetaDot() {
+  return <span aria-hidden>·</span>;
+}
+
+/** An icon button with a tooltip naming it. */
+function RowAction({
+  label,
+  tooltip,
+  onPress,
+  pressed,
+  children,
+}: {
+  label: string;
+  tooltip: string;
+  onPress: () => void;
+  pressed?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <span aria-hidden className="text-zinc-500">
-      ·
-    </span>
+    // The Button is the trigger itself. Wrapping it in `Tooltip.Trigger` adds a
+    // second focusable element around it — two tab stops for one action.
+    <Tooltip>
+      <Button
+        variant="ghost"
+        size="sm"
+        isIconOnly
+        aria-label={label}
+        aria-pressed={pressed}
+        onPress={onPress}
+      >
+        {children}
+      </Button>
+      <Tooltip.Content placement="top">{tooltip}</Tooltip.Content>
+    </Tooltip>
   );
 }
 
@@ -160,42 +167,27 @@ function ResourceRow({
 
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span
-            className={cn(
-              'truncate font-medium',
-              unlisted ? 'text-zinc-400' : 'text-white',
-            )}
-          >
+          <span className={cn('truncate text-sm font-medium', unlisted ? 'text-muted' : 'text-foreground')}>
             {name}
           </span>
           {/* While a search is running the Pinned section is suppressed, so the
               pin needs to say so on the row itself. Grouped, the section says it. */}
           {showPinMark && pinned && (
-            <Pin
-              className="size-3 shrink-0"
-              style={{ fill: ACTION_BLUE, color: ACTION_BLUE }}
-              aria-label="Pinned"
-            />
+            <Pin className="size-3 shrink-0 fill-current text-accent" aria-label="Pinned" />
           )}
           {unlisted && (
             <EyeOff
-              className="size-3.5 shrink-0 text-zinc-400"
+              className="size-3.5 shrink-0 text-muted"
               aria-label="Unlisted — hidden from everyone who cannot manage it"
             />
           )}
         </span>
-        <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-zinc-400">
-          {host ? (
-            <span className="truncate font-mono">{host}</span>
-          ) : (
-            <span className="truncate">No link</span>
-          )}
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+          {host ? <span className="truncate font-mono">{host}</span> : <span className="truncate">No link</span>}
           {resource.groups.length > 0 && (
             <>
               <MetaDot />
-              <span className="truncate">
-                {resource.groups.map(groupLabel).join(', ')}
-              </span>
+              <span className="truncate">{resource.groups.map(groupLabel).join(', ')}</span>
             </>
           )}
           {date && (
@@ -208,47 +200,33 @@ function ResourceRow({
       </span>
 
       {/* The type chips and the action cluster share the row's right edge and
-          crossfade: chips at rest, actions on hover / focus. Neither moves, and
-          the lane is never dead space. `min-w` holds exactly the cluster's width
-          so a long name on a chip-less row can't run underneath it. */}
+          crossfade: chips at rest, actions on hover / focus. `min-w` holds the
+          cluster's width so a long name on a chip-less row can't run under it. */}
       <span
         className={cn(
-          'ml-auto hidden shrink-0 items-center justify-end gap-1 transition-opacity sm:flex',
+          'ml-auto hidden shrink-0 items-center justify-end gap-1 transition-opacity motion-reduce:transition-none sm:flex',
           'group-hover:opacity-0 group-focus-within:opacity-0',
-          canManage ? 'min-w-[5.75rem]' : 'min-w-[4.25rem]',
+          canManage ? 'min-w-28' : 'min-w-20',
         )}
       >
         {resource.types.map(t => (
-          <span
-            key={t}
-            className="rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[11px] font-medium text-zinc-300"
-          >
+          <Chip key={t} size="sm" variant="soft">
             {t}
-          </span>
+          </Chip>
         ))}
       </span>
     </>
   );
 
   const rowClass = cn(
-    'flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left',
-    'transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset',
+    'flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none',
+    'focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset',
   );
-  const ringStyle = { ['--tw-ring-color' as string]: ACTION_BLUE };
 
-  // Hover → active follows the overlay vocabulary (DESIGN §4) rather than
-  // `brightness-110`, which does nothing to a transparent row.
   return (
-    <li className="group relative rounded-lg transition-colors hover:bg-white/[0.055] focus-within:bg-white/[0.055] active:bg-white/[0.08]">
+    <li className="group relative rounded-xl transition-colors hover:bg-fill-hover focus-within:bg-fill-hover motion-reduce:transition-none">
       {url ? (
-        <a
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          title={url}
-          className={rowClass}
-          style={ringStyle}
-        >
+        <a href={url} target="_blank" rel="noopener noreferrer" title={url} className={rowClass}>
           {body}
         </a>
       ) : (
@@ -258,74 +236,51 @@ function ResourceRow({
       <div
         className={cn(
           'absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5',
-          // Revealed on hover *and* focus-within; the latter is what keeps these
-          // reachable from the keyboard.
-          'opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100',
+          'opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none',
         )}
       >
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7 text-zinc-400 hover:text-white"
-              onClick={() => onTogglePin(resource.id)}
-              aria-label={pinned ? `Unpin ${name}` : `Pin ${name}`}
-              aria-pressed={pinned}
-            >
-              <Pin
-                className="size-3.5"
-                style={pinned ? { fill: ACTION_BLUE, color: ACTION_BLUE } : undefined}
-              />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top">{pinned ? 'Unpin' : 'Pin to home'}</TooltipContent>
-        </Tooltip>
+        <RowAction
+          label={pinned ? `Unpin ${name}` : `Pin ${name}`}
+          tooltip={pinned ? 'Unpin' : 'Pin to home'}
+          pressed={pinned}
+          onPress={() => onTogglePin(resource.id)}
+        >
+          <Pin className={cn('size-4', pinned && 'fill-current text-accent')} />
+        </RowAction>
 
         {url && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-7 text-zinc-400 hover:text-white"
-                onClick={() => copyUrl(url)}
-                aria-label={`Copy link to ${name}`}
-              >
-                <LinkIcon className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top">Copy link</TooltipContent>
-          </Tooltip>
+          <RowAction label={`Copy link to ${name}`} tooltip="Copy link" onPress={() => copyUrl(url)}>
+            <LinkIcon className="size-4" />
+          </RowAction>
         )}
 
-        {/* Rendered as a spacer rather than omitted for a row outside this
-            manager's write scope, so the action lane stays a single column. */}
+        {/* A spacer rather than nothing for a row outside this manager's write
+            scope, so the action lane stays one column wide. */}
         {canManage && (
           editable ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-7 text-zinc-400 hover:text-white"
+            <Dropdown>
+              <Button variant="ghost" size="sm" isIconOnly aria-label={`Options for ${name}`}>
+                <MoreHorizontal className="size-4" />
+              </Button>
+              <Dropdown.Popover placement="bottom end">
+                <Dropdown.Menu
+                  aria-label={`Options for ${name}`}
+                  onAction={key => {
+                    if (key === 'edit') onEdit(resource);
+                    if (key === 'delete') onRequestDelete(resource);
+                  }}
                 >
-                  <MoreHorizontal className="size-3.5" />
-                  <span className="sr-only">Options for {name}</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => onEdit(resource)}>Edit</DropdownMenuItem>
-                <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={() => onRequestDelete(resource)}
-                >
-                  Delete
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  <Dropdown.Item id="edit" textValue="Edit">
+                    <Label>Edit</Label>
+                  </Dropdown.Item>
+                  <Dropdown.Item id="delete" textValue="Delete" variant="danger">
+                    <Label>Delete</Label>
+                  </Dropdown.Item>
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown>
           ) : (
-            <span className="size-7" aria-hidden />
+            <span className="size-8" aria-hidden />
           )
         )}
       </div>
@@ -333,22 +288,12 @@ function ResourceRow({
   );
 }
 
-function SectionHeading({
-  label,
-  count,
-  first,
-}: {
-  label: string;
-  count: number;
-  first: boolean;
-}) {
+function SectionHeading({ label, count, first }: { label: string; count: number; first: boolean }) {
   return (
     <div className={cn('flex items-center gap-3 px-2.5 pb-1', first ? 'pt-0' : 'pt-5')}>
-      <span className="font-mono text-xs font-semibold uppercase text-zinc-400">
-        {label}
-      </span>
-      <span className="h-px flex-1 bg-white/[0.07]" aria-hidden />
-      <span className="text-[11px] tabular-nums text-zinc-400">{count}</span>
+      <h2 className="font-mono text-xs font-semibold uppercase text-muted">{label}</h2>
+      <span className="h-px flex-1 bg-separator" aria-hidden />
+      <span className="text-xs tabular-nums text-muted">{count}</span>
     </div>
   );
 }
@@ -372,7 +317,7 @@ export function ResourceIndex({
 }: {
   /** Already filtered, sorted (pinned first, then A–Z) and windowed. */
   resources: ResourceDocument[];
-  /** False while a search is running — letter rails over three hits are noise. */
+  /** False while a search is running — letter sections over three hits are noise. */
   grouped: boolean;
   groupLabel: (id: string) => string;
   canManage: boolean;
@@ -398,6 +343,8 @@ export function ResourceIndex({
     return out;
   }, [resources, grouped, isPinned]);
 
+  // The dialog stays open through the request and closes only on success, so
+  // a failure leaves the user looking at what they were deleting.
   const confirmDelete = async () => {
     if (!pendingDelete) return;
     setDeleting(true);
@@ -406,7 +353,7 @@ export function ResourceIndex({
       toast.success('Resource deleted');
       setPendingDelete(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete resource');
+      toast.danger(err instanceof Error ? err.message : 'Failed to delete resource');
     } finally {
       setDeleting(false);
     }
@@ -418,11 +365,7 @@ export function ResourceIndex({
         {sections.map((section, i) => (
           <section key={section.key} aria-label={section.label || 'Results'}>
             {section.label && (
-              <SectionHeading
-                label={section.label}
-                count={section.items.length}
-                first={i === 0}
-              />
+              <SectionHeading label={section.label} count={section.items.length} first={i === 0} />
             )}
             <ul className="flex flex-col">
               {section.items.map(r => (
@@ -444,26 +387,32 @@ export function ResourceIndex({
         ))}
       </div>
 
-      <AlertDialog open={!!pendingDelete} onOpenChange={o => !o && setPendingDelete(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete resource?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This permanently removes <span className="font-medium">{pendingDelete?.name}</span> from
-              the resources collection. This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={e => { e.preventDefault(); confirmDelete(); }}
-              disabled={deleting}
-              className="bg-destructive text-white hover:bg-destructive/90"
-            >
-              {deleting ? 'Deleting…' : 'Delete'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
+      <AlertDialog>
+        <AlertDialog.Backdrop
+          isOpen={!!pendingDelete}
+          onOpenChange={o => { if (!o && !deleting) setPendingDelete(null); }}
+        >
+          <AlertDialog.Container size="sm">
+            <AlertDialog.Dialog>
+              <AlertDialog.Header>
+                <AlertDialog.Icon status="danger" />
+                <AlertDialog.Heading>Delete resource?</AlertDialog.Heading>
+              </AlertDialog.Header>
+              <AlertDialog.Body>
+                This permanently removes <span className="font-medium text-foreground">{pendingDelete?.name}</span> from
+                the resources collection. This action cannot be undone.
+              </AlertDialog.Body>
+              <AlertDialog.Footer>
+                <Button variant="tertiary" onPress={() => setPendingDelete(null)} isDisabled={deleting}>
+                  Cancel
+                </Button>
+                <Button variant="danger" onPress={confirmDelete} isDisabled={deleting} isPending={deleting}>
+                  {deleting ? 'Deleting…' : 'Delete'}
+                </Button>
+              </AlertDialog.Footer>
+            </AlertDialog.Dialog>
+          </AlertDialog.Container>
+        </AlertDialog.Backdrop>
       </AlertDialog>
     </>
   );

@@ -4,11 +4,10 @@ import { cn } from '@/lib/utils';
 import { ACTION_BLUE } from '@/lib/actionBlue';
 
 /**
- * The facet-rail primitives — a count-bearing row and a labelled group —
- * shared by the faceted index (Resources) and Tasks' people rail. See DESIGN.md → The faceted
- * index for why the rail is greyscale with one Action Blue voice.
+ * The facet-rail primitive — a count-bearing row — used by Tasks' people rail.
+ * Resources used it too until v2.0 Phase 2 moved that page to a HeroUI filter
+ * bar. Shadcn-era: replaced when Tasks is redesigned in Phase 3.
  */
-
 
 export interface Facet {
   value: string;
@@ -58,22 +57,5 @@ export function FacetButton({
         </span>
       )}
     </button>
-  );
-}
-
-export function FacetSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      {/* Not the sidebar eyebrow — that device is reserved for the nav rail
-          (DESIGN §3). A plain label is the right weight for a facet group. */}
-      <p className="px-2 pb-1.5 text-xs font-medium text-zinc-400">{title}</p>
-      <div className="flex flex-col gap-px">{children}</div>
-    </div>
   );
 }

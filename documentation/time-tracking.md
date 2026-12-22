@@ -435,7 +435,7 @@ It `require`s the same `functions/rollup.js` module as the CF, so backfilled and
 ### Timezone semantics
 
 - **A day is defined in the user's own timezone** (`users/{uid}.timezone` → ledger `timezone` → `UTC`).
-- **`users/{uid}.timezone` is `''` until onboarding fills it in.** `ensureUserExists` seeds an empty string, and only the onboarding profile step (or Settings → App Settings) resolves a real IANA zone. An empty or otherwise invalid zone makes `Intl` throw `RangeError`, so **default it with `|| 'UTC'`, never `?? 'UTC'`** — `''` is not nullish and sails straight through `??`. Both `timezone.ts` and `functions/rollup.js` now funnel every zone through `safeTimezone()` as a backstop, but call sites should still use `||` so the intent is visible. *(This was a live bug: one un-onboarded user with a shift 500'd company-wide, their group, and their own scope in the Analytics tab.)*
+- **`users/{uid}.timezone` is `''` until onboarding fills it in.** `ensureUserExists` seeds an empty string, and only the onboarding profile step (or Settings → App settings) resolves a real IANA zone. An empty or otherwise invalid zone makes `Intl` throw `RangeError`, so **default it with `|| 'UTC'`, never `?? 'UTC'`** — `''` is not nullish and sails straight through `??`. Both `timezone.ts` and `functions/rollup.js` now funnel every zone through `safeTimezone()` as a backstop, but call sites should still use `||` so the intent is visible. *(This was a live bug: one un-onboarded user with a shift 500'd company-wide, their group, and their own scope in the Analytics tab.)*
 - **A session is attributed wholly to the local date of its `startTime`** — no midnight splitting. Matches `AdminTimesheets` and keeps overnight shifts + event logs intact.
 - **The company's "2026-07-14" is the union of every member's local 2026-07-14**, not a single UTC interval. This is what makes daily docs summable across mixed timezones, and it is stated in the UI.
 - DST: a local day is 23h or 25h. On a 25h day `hourBuckets` folds the repeated hour into one bucket — one hour per year per user.
@@ -541,7 +541,7 @@ GET /api/time-tracking/entries
 
 > macOS menu-bar tray title, or a small docked HUD above the Windows system tray. Native mechanics live in [electron.md](electron.md#session-timer-widget-tray-title--docked-hud); what follows is the part that belongs to *this* subsystem.
 
-Per-user toggle in Settings → App Settings (`users/{uid}.timerWidgetEnabled`, **default on** — absent means enabled, so read it `!== false`).
+Per-user toggle in Settings → App settings → Desktop app → Timer widget (`users/{uid}.timerWidgetEnabled`, **default on** — absent means enabled, so read it `!== false`).
 
 **RULE — the widget receives an anchor, never an elapsed value.** The push is `{ mode, baseSeconds, anchorMs }`; the shell re-derives the displayed number every second using the same arithmetic the 1s tick in §2 runs. This is what makes the widget the *same* clock as the page rather than a copy of it — a per-second string would drift the moment a message is dropped, and would freeze exactly when the renderer's tick freezes (the failure the `visibilitychange`/`focus` self-heal in §3 exists to paper over).
 

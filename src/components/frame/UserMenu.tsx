@@ -7,7 +7,7 @@ import { auth } from '@/firebase-config';
 import { clearPermissionsCache } from '@/lib/permissionsCache';
 import { useTimerStatus } from '@/contexts/TimeTrackingContext';
 import CheckForUpdateDialog from '@/components/CheckForUpdateDialog';
-import { UserAvatar } from './UserAvatar';
+import { UserAvatar } from '@/components/people/UserAvatar';
 
 /**
  * The user menu at the foot of the sidebar: Settings, Check for Update, sign-out.

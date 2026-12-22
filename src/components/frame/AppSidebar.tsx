@@ -77,8 +77,10 @@ function NavItem({
 
   if (!collapsed) return control;
   return (
+    // The link or button is the trigger itself: `Tooltip.Trigger` would wrap
+    // it in a second focusable element, two tab stops per collapsed item.
     <Tooltip>
-      <Tooltip.Trigger className="block w-full">{control}</Tooltip.Trigger>
+      {control}
       <Tooltip.Content placement="right">{entry.fullName}</Tooltip.Content>
     </Tooltip>
   );

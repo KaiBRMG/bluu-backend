@@ -1,17 +1,17 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { Plus, Search, SlidersHorizontal, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { CircleAlert, Library, Plus, SearchX } from 'lucide-react';
+import { Button, Skeleton } from '@heroui/react';
+import { PageActions } from '@/components/frame/PageTitleContext';
+import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { useResources } from '@/hooks/useResources';
 import { usePinnedResources } from '@/hooks/usePinnedResources';
 import { useBasicUsers } from '@/hooks/useBasicUsers';
 import { getReadableGroups } from '@/lib/resourceAccess';
 import { GROUP_DISPLAY_NAMES } from '@/types/firestore';
-import { FilterRail, type Facet } from './components/FilterRail';
+import { ResourceFilterBar, type Facet, type StatusFilter } from './components/ResourceFilterBar';
 import { ResourceIndex } from './components/ResourceIndex';
 import { ResourceFormDialog } from './components/ResourceFormDialog';
 import type { MultiOption } from './components/OptionMultiSelect';
@@ -19,8 +19,6 @@ import type { ResourceDocument } from '@/types/resource';
 
 /** Rows rendered per lazy-load step. */
 const PAGE_SIZE = 24;
-
-type StatusFilter = 'all' | 'Active' | 'Unlisted';
 
 interface FilterState {
   q: string;
@@ -67,15 +65,15 @@ function compareForIndex(a: ResourceDocument, b: ResourceDocument, pinnedSet: Se
 
 function IndexSkeleton() {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1" aria-busy="true" aria-label="Loading resources">
       {Array.from({ length: 8 }).map((_, i) => (
         <div key={i} className="flex items-center gap-3 py-2 pl-2.5">
-          <Skeleton className="size-5 shrink-0 rounded-[4px]" />
+          <Skeleton className="size-5 shrink-0 rounded-md" />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <Skeleton className="h-3.5 w-[38%]" />
-            <Skeleton className="h-2.5 w-[24%]" />
+            <Skeleton className="h-3.5 w-[38%] rounded-md" />
+            <Skeleton className="h-2.5 w-[24%] rounded-md" />
           </div>
-          <Skeleton className="h-5 w-16 rounded-md" />
+          <Skeleton className="h-5 w-16 rounded-full" />
         </div>
       ))}
     </div>
@@ -90,13 +88,13 @@ function IndexSkeleton() {
  * "New" button, the Status facet and the per-row options menu. The server
  * enforces the same matrix, so nothing here is load-bearing for security.
  *
- * The layout is a faceted index: a filter rail carrying counts on the left, the
- * A–Z resource index on the right. See `FilterRail` and `ResourceIndex` for why
- * each replaced what it did.
+ * The Index pattern (REDESIGN.md §4.4): a filter bar — search and one menu
+ * per facet, each item carrying its count — above the A–Z resource index.
+ * See `ResourceFilterBar` and `ResourceIndex`.
  */
-export default function ResourcesPage() {
+function ResourcesIndexPage() {
   const {
-    documents, types, loading, error,
+    documents, types, loading, error, refresh,
     canManage, writableGroups, canEdit, actor,
     createResource, updateResource, deleteResource,
   } = useResources();
@@ -104,11 +102,29 @@ export default function ResourcesPage() {
   // Only managers open the form dialog, and only it needs the user/group lists.
   const { users, groups } = useBasicUsers(canManage);
 
-  const [query, setQuery] = useState('');
+  // Search and filters live in the URL (REDESIGN.md §4.7), so a reload, Back
+  // or a shared link returns the same view. Read once on mount; written back
+  // with `history.replaceState`, which needs no server round trip.
+  const searchParams = useSearchParams();
+  const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
   // Empty = every type / group. Non-empty = an explicit selection.
-  const [activeTypes, setActiveTypes] = useState<string[]>([]);
-  const [activeGroups, setActiveGroups] = useState<string[]>([]);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [activeTypes, setActiveTypes] = useState<string[]>(() => searchParams.getAll('type'));
+  const [activeGroups, setActiveGroups] = useState<string[]>(() => searchParams.getAll('group'));
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(() => {
+    const s = searchParams.get('status');
+    return s === 'Active' || s === 'Unlisted' ? s : 'all';
+  });
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (query) params.set('q', query);
+    for (const t of activeTypes) params.append('type', t);
+    for (const g of activeGroups) params.append('group', g);
+    if (statusFilter !== 'all') params.set('status', statusFilter);
+    const qs = params.toString();
+    if (qs === window.location.search.replace(/^\?/, '')) return;
+    window.history.replaceState(null, '', qs ? `?${qs}` : window.location.pathname);
+  }, [query, activeTypes, activeGroups, statusFilter]);
   // Lazy load: render this many rows, growing as the user scrolls to the bottom.
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [createOpen, setCreateOpen] = useState(false);
@@ -206,14 +222,6 @@ export default function ResourcesPage() {
     ];
   }, [docs, filters, groupLabel, canManage]);
 
-  /** Total behind the "All types" / "All groups" rows: everything else applied. */
-  const railTotal = useMemo(
-    () => docs.filter(d =>
-      matches(d, { ...filters, types: [], groups: [] }, groupLabel, canManage)
-    ).length,
-    [docs, filters, groupLabel, canManage]
-  );
-
   const pinnedSet = useMemo(() => new Set(pinned), [pinned]);
   const sorted = useMemo(
     () => [...filtered].sort((a, b) => compareForIndex(a, b, pinnedSet)),
@@ -226,13 +234,8 @@ export default function ResourcesPage() {
   // Any filter change restarts the lazy-load window at the first page.
   const resetPaging = () => setVisibleCount(PAGE_SIZE);
 
-  const toggleFrom = (setter: React.Dispatch<React.SetStateAction<string[]>>) =>
-    (value: string) => {
-      setter(prev => (prev.includes(value) ? prev.filter(v => v !== value) : [...prev, value]));
-      resetPaging();
-    };
-  const toggleType = toggleFrom(setActiveTypes);
-  const toggleGroup = toggleFrom(setActiveGroups);
+  const setTypes = (values: string[]) => { setActiveTypes(values); resetPaging(); };
+  const setGroups = (values: string[]) => { setActiveGroups(values); resetPaging(); };
 
   const activeFilterCount =
     activeTypes.length + activeGroups.length + (statusFilter === 'all' ? 0 : 1);
@@ -258,165 +261,95 @@ export default function ResourcesPage() {
     observerRef.current.observe(node);
   }, []);
 
-  const rail = (
-    <FilterRail
-      typeFacets={typeFacets}
-      activeTypes={activeTypes}
-      onToggleType={toggleType}
-      onClearTypes={() => { setActiveTypes([]); resetPaging(); }}
-      groupFacets={groupFacets}
-      activeGroups={activeGroups}
-      onToggleGroup={toggleGroup}
-      onClearGroups={() => { setActiveGroups([]); resetPaging(); }}
-      showStatus={canManage}
-      statusFacets={statusFacets}
-      status={statusFilter}
-      onSetStatus={v => { setStatusFilter(v); resetPaging(); }}
-      totalCount={railTotal}
-    />
-  );
-
-  const hasFacets = typeFacets.length > 0 || groupFacets.length > 1 || canManage;
-
   return (
     <>
-      <div className="max-w-6xl">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="text-sm text-zinc-400">
-              {canManage
-                ? 'Documents shared with your team. Resources you manage can be edited here.'
-                : 'Internal documents shared with your team.'}
+      {canManage && (
+        <PageActions>
+          <Button variant="primary" size="sm" onPress={() => setCreateOpen(true)}>
+            <Plus className="size-4" /> New resource
+          </Button>
+        </PageActions>
+      )}
+
+      <div className="flex max-w-5xl flex-col gap-6">
+        <p className="text-sm text-muted">
+          {canManage
+            ? 'Documents shared with your team. Resources you manage can be edited here.'
+            : 'Internal documents shared with your team.'}
+        </p>
+
+        <ResourceFilterBar
+          query={query}
+          onQueryChange={q => { setQuery(q); resetPaging(); }}
+          typeFacets={typeFacets}
+          activeTypes={activeTypes}
+          onTypesChange={setTypes}
+          groupFacets={groupFacets}
+          activeGroups={activeGroups}
+          onGroupsChange={setGroups}
+          showStatus={canManage}
+          statusFacets={statusFacets}
+          status={statusFilter}
+          onStatusChange={v => { setStatusFilter(v); resetPaging(); }}
+          resultCount={loading ? null : sorted.length}
+          anyFilter={anyFilter}
+          onClearAll={clearAll}
+        />
+
+        {loading ? (
+          <IndexSkeleton />
+        ) : error ? (
+          <PageEmptyState
+            tone="danger"
+            icon={CircleAlert}
+            title="Couldn't load resources"
+            description="Check your connection and try again."
+            action={<Button variant="secondary" onPress={refresh}>Retry</Button>}
+          />
+        ) : docs.length === 0 ? (
+          <PageEmptyState
+            icon={Library}
+            title="No resources yet"
+            description={canManage
+              ? 'Documents you share with your team will appear here.'
+              : 'Nothing has been shared with your group yet. Documents shared with you will appear here.'}
+            action={canManage
+              ? <Button variant="primary" onPress={() => setCreateOpen(true)}><Plus className="size-4" /> New resource</Button>
+              : undefined}
+          />
+        ) : sorted.length === 0 ? (
+          <PageEmptyState
+            icon={SearchX}
+            title="Nothing matches these filters"
+            description={`Filters are hiding all ${docs.length} resources.`}
+            action={<Button variant="secondary" onPress={clearAll}>Clear filters</Button>}
+          />
+        ) : (
+          <div className="flex flex-col">
+            <ResourceIndex
+              resources={visible}
+              grouped={filters.q.length === 0}
+              groupLabel={groupLabel}
+              canManage={canManage}
+              canEdit={canEdit}
+              isPinned={isPinned}
+              onTogglePin={togglePin}
+              onEdit={setEditing}
+              onDelete={deleteResource}
+            />
+
+            {/* Lazy-load sentinel. The next page is already in memory, so it
+                arrives in the same frame — no spinner. */}
+            {hasMore && <div ref={sentinelRef} className="h-px" aria-hidden />}
+
+            <p className="pt-3 text-xs tabular-nums text-muted">
+              {hasMore
+                ? `Showing ${visible.length} of ${sorted.length}`
+                : `${sorted.length} ${sorted.length === 1 ? 'resource' : 'resources'}`}
+              {pinned.length > 0 && ` · ${pinned.length} pinned`}
             </p>
           </div>
-          {canManage && (
-            <Button
-              onClick={() => setCreateOpen(true)}
-              className="shrink-0"
-            >
-              <Plus className="size-4" /> New resource
-            </Button>
-          )}
-        </div>
-
-        <div className="mt-8 grid items-start gap-x-10 gap-y-4 lg:grid-cols-[12rem_minmax(0,1fr)]">
-          {/* The rail is a permanent column on wide screens (the Electron window
-              is always one) and folds into a popover below `lg`. */}
-          {hasFacets && !loading && (
-            <div className="hidden lg:block lg:sticky lg:top-4">{rail}</div>
-          )}
-          {loading && (
-            <div className="hidden flex-col gap-2 lg:flex">
-              {Array.from({ length: 7 }).map((_, i) => (
-                <Skeleton key={i} className="h-7 w-full rounded-md" />
-              ))}
-            </div>
-          )}
-
-          <div className="flex min-w-0 flex-col gap-3 lg:col-start-2">
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400"
-                  aria-hidden
-                />
-                <Input
-                  value={query}
-                  onChange={e => { setQuery(e.target.value); resetPaging(); }}
-                  placeholder="Search resources"
-                  aria-label="Search resources by name, link, group, or type"
-                  className="h-10 pl-9 text-sm"
-                />
-              </div>
-
-              {hasFacets && (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" className="h-10 shrink-0 lg:hidden">
-                      <SlidersHorizontal className="size-4" />
-                      Filters
-                      {activeFilterCount > 0 && (
-                        <span className="tabular-nums text-zinc-400">{activeFilterCount}</span>
-                      )}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent
-                    align="end"
-                    className="max-h-[70vh] w-64 overflow-y-auto p-3"
-                  >
-                    {rail}
-                  </PopoverContent>
-                </Popover>
-              )}
-            </div>
-
-            {anyFilter && !loading && (
-              <div className="flex items-center gap-2 text-xs text-zinc-400">
-                <span className="tabular-nums">
-                  {sorted.length} {sorted.length === 1 ? 'match' : 'matches'}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={clearAll}
-                  className="h-6 gap-1 px-1.5 text-zinc-400 hover:text-white"
-                >
-                  <X className="size-3" /> Clear
-                </Button>
-              </div>
-            )}
-
-            {loading ? (
-              <IndexSkeleton />
-            ) : error ? (
-              <p className="py-6 text-sm text-zinc-400">
-                Couldn&apos;t load resources. Please refresh the page.
-              </p>
-            ) : docs.length === 0 ? (
-              <p className="py-6 text-sm text-zinc-400">
-                No resources are shared with your group yet.
-              </p>
-            ) : sorted.length === 0 ? (
-              <p className="py-6 text-sm text-zinc-400">
-                Nothing matches these filters.{' '}
-                <button
-                  type="button"
-                  onClick={clearAll}
-                  className="text-white underline underline-offset-2 hover:no-underline"
-                >
-                  Clear them
-                </button>{' '}
-                to see all {docs.length}.
-              </p>
-            ) : (
-              <>
-                <ResourceIndex
-                  resources={visible}
-                  grouped={filters.q.length === 0}
-                  groupLabel={groupLabel}
-                  canManage={canManage}
-                  canEdit={canEdit}
-                  isPinned={isPinned}
-                  onTogglePin={togglePin}
-                  onEdit={setEditing}
-                  onDelete={deleteResource}
-                />
-
-                {/* Lazy-load sentinel. The next page is already in memory, so it
-                    arrives in the same frame — a spinner here would be theatre
-                    (DESIGN §5: never a spinner mid-layout). */}
-                {hasMore && <div ref={sentinelRef} className="h-px" aria-hidden />}
-
-                <p className="pt-3 text-xs tabular-nums text-zinc-400">
-                  {hasMore
-                    ? `Showing ${visible.length} of ${sorted.length}`
-                    : `${sorted.length} ${sorted.length === 1 ? 'resource' : 'resources'}`}
-                  {pinned.length > 0 && ` · ${pinned.length} pinned`}
-                </p>
-              </>
-            )}
-          </div>
-        </div>
+        )}
       </div>
 
       {canManage && (
@@ -446,5 +379,14 @@ export default function ResourcesPage() {
         </>
       )}
     </>
+  );
+}
+
+export default function ResourcesPage() {
+  // `useSearchParams` needs a Suspense boundary to keep the route prerenderable.
+  return (
+    <Suspense fallback={null}>
+      <ResourcesIndexPage />
+    </Suspense>
   );
 }

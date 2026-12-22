@@ -1,19 +1,27 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useMemo, type ReactNode } from 'react';
+import { Plus, X } from 'lucide-react';
+import {
+  Button, ComboBox, Description, Input, Label, ListBox, Skeleton, Switch, toast,
+} from '@heroui/react';
 import { useUserData } from '@/hooks/useUserData';
 import { useAuth } from '@/components/AuthProvider';
 import { getTimezoneList, getOffsetForTimezone, TimezoneOption } from '@/lib/timezoneData';
-import { Switch } from "@/components/ui/switch";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { CheckIcon, ChevronDownIcon, PlusIcon, XIcon } from "lucide-react";
 import { markScreenshotBugFixed } from "@/lib/markScreenshotBugFixed";
-import { toast } from "sonner";
 import { safeTimezone } from '@/lib/utils/timezone';
+import { FormSection, SaveBar } from './FormSection';
+
+/** Everything the Save button commits. */
+interface SavedSettings {
+  timezone: string;
+  additionalTimezones: string[];
+  desktopEnabled: boolean;
+  soundEnabled: boolean;
+  shiftReminders: boolean;
+  screenshotNotifications: boolean;
+  timerWidgetEnabled: boolean;
+}
 
 const DEFAULT_ADDITIONAL_TZS = ['Africa/Johannesburg', 'Asia/Manila'];
 
@@ -31,21 +39,101 @@ function getDefaultAdditional(primaryTz: string): string[] {
   );
 }
 
+/** A searchable timezone picker. The list is ~400 zones, filtered as you type. */
+function TimezoneComboBox({
+  label,
+  items,
+  value,
+  onChange,
+  autoFocus,
+}: {
+  label: string;
+  items: TimezoneOption[];
+  value: string;
+  onChange: (tz: string) => void;
+  autoFocus?: boolean;
+}) {
+  return (
+    <ComboBox
+      fullWidth
+      selectedKey={value || null}
+      onSelectionChange={key => { if (typeof key === 'string') onChange(key); }}
+      autoFocus={autoFocus}
+    >
+      <Label className="sr-only">{label}</Label>
+      <ComboBox.InputGroup>
+        <Input placeholder="Search timezone or location" />
+        <ComboBox.Trigger />
+      </ComboBox.InputGroup>
+      <ComboBox.Popover>
+        <ListBox items={items} renderEmptyState={() => <p className="p-2 text-sm text-muted">No timezones found</p>}>
+          {tz => (
+            <ListBox.Item id={tz.value} textValue={tz.label}>
+              {tz.label}
+              <ListBox.ItemIndicator />
+            </ListBox.Item>
+          )}
+        </ListBox>
+      </ComboBox.Popover>
+    </ComboBox>
+  );
+}
+
+/**
+ * A switch laid out as a settings row: the label on the left and the control on
+ * the right, the whole row pressable, with the explanation underneath. This is
+ * HeroUI's own anatomy — `Switch.Content` is the clickable label row and the
+ * `Description` is its sibling, announced through `aria-describedby`.
+ */
+function SwitchRow({
+  label,
+  description,
+  isSelected,
+  onChange,
+}: {
+  label: string;
+  description?: ReactNode;
+  isSelected: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <Switch isSelected={isSelected} onChange={onChange} className="w-full">
+      <Switch.Content className="w-full justify-between">
+        {label}
+        <Switch.Control>
+          <Switch.Thumb />
+        </Switch.Control>
+      </Switch.Content>
+      {/* HeroUI indents the description past a leading control; this one trails. */}
+      {description && <Description className="ps-0 pe-16">{description}</Description>}
+    </Switch>
+  );
+}
+
+/** An action that takes effect at once, outside the form's Save. */
+function ActionRow({
+  label,
+  description,
+  action,
+}: {
+  label: string;
+  description: ReactNode;
+  action: ReactNode;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-6">
+      <div className="flex flex-col gap-0.5">
+        <span className="text-sm font-medium text-foreground">{label}</span>
+        <span className="text-sm text-muted">{description}</span>
+      </div>
+      <div className="shrink-0">{action}</div>
+    </div>
+  );
+}
+
 export default function AppSettingsForm() {
   const { userData, loading } = useUserData();
   const { user } = useAuth();
-
-  // Notification preferences
-  const [desktopEnabled, setDesktopEnabled] = useState(true);
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [shiftReminders, setShiftReminders] = useState(true);
-  const [screenshotNotifications, setScreenshotNotifications] = useState(true);
-  const originalNotifPrefsRef = useRef({ desktopEnabled: true, soundEnabled: true, shiftReminders: true, screenshotNotifications: true });
-
-  // Always-visible session timer (macOS menu bar / Windows docked HUD).
-  // Default ON — absent on the user doc means enabled, so it is read with `!== false`.
-  const [timerWidgetEnabled, setTimerWidgetEnabled] = useState(true);
-  const originalTimerWidgetRef = useRef(true);
 
   // Telegram. Read straight off the live user snapshot, so pressing Start in
   // Telegram flips this row to "Connected" without a refresh — the webhook
@@ -54,13 +142,51 @@ export default function AppSettingsForm() {
   const telegramUsername = userData?.telegram?.username ?? null;
   const [telegramBusy, setTelegramBusy] = useState(false);
 
-  const [selectedTimezone, setSelectedTimezone] = useState('');
-  const originalTimezoneRef = useRef<string>('');
-  const [additionalTimezones, setAdditionalTimezones] = useState<string[]>([]);
-  const originalAdditionalTimezonesRef = useRef<string[]>([]);
-  const [hasChanges, setHasChanges] = useState(false);
-  const [primaryOpen, setPrimaryOpen] = useState(false);
-  const [additionalOpen, setAdditionalOpen] = useState<number | null>(null);
+  /**
+   * What the server holds, in the form's terms. The form loads from this and
+   * reloads only when its *content* changes: the snapshot object changes every
+   * ten minutes (presence), and `notificationPreferences` / `additionalTimezones`
+   * arrive as fresh objects each time, so keying on them used to throw away
+   * switches the user had flipped but not saved.
+   */
+  const server = useMemo<SavedSettings>(() => {
+    const prefs = userData?.notificationPreferences;
+    return {
+      timezone: userData?.timezone || '',
+      // undefined = never set → seed with defaults; [] = user explicitly cleared
+      additionalTimezones: userData?.additionalTimezones !== undefined
+        ? userData.additionalTimezones
+        : getDefaultAdditional(userData?.timezone ?? ''),
+      desktopEnabled: prefs?.desktopEnabled !== false,
+      soundEnabled: prefs?.soundEnabled !== false,
+      // No switch for this one any more, but it is still saved with the rest so
+      // a save never overwrites the user's stored value.
+      shiftReminders: prefs?.shiftReminders !== false,
+      screenshotNotifications: prefs?.screenshotNotifications !== false,
+      // Always-visible session timer (macOS menu bar / Windows docked HUD).
+      // Absent = never set = on. Only an explicit false switches it off.
+      timerWidgetEnabled: userData?.timerWidgetEnabled !== false,
+    };
+  }, [userData]);
+  const serverKey = JSON.stringify(server);
+
+  const [original, setOriginal] = useState<SavedSettings>(server);
+  const [draft, setDraft] = useState<SavedSettings>(server);
+  const [syncedKey, setSyncedKey] = useState(serverKey);
+  // Adjusted during render rather than in an effect, so no frame shows stale values.
+  if (serverKey !== syncedKey) {
+    setSyncedKey(serverKey);
+    setOriginal(server);
+    setDraft(server);
+  }
+  const set = <K extends keyof SavedSettings>(key: K, value: SavedSettings[K]) =>
+    setDraft(prev => ({ ...prev, [key]: value }));
+
+  const hasChanges = useMemo(() => JSON.stringify(draft) !== JSON.stringify(original), [draft, original]);
+  const { timezone: selectedTimezone, additionalTimezones } = draft;
+
+  // The slot just added, so its picker takes focus.
+  const [focusSlot, setFocusSlot] = useState<number | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // TEMPORARY (see CLAUDE.md): manual macOS ScreenCapture TCC repair.
@@ -79,118 +205,42 @@ export default function AppSettingsForm() {
     return () => { cancelled = true; };
   }, []);
 
-  // Initialize from userData
-  useEffect(() => {
-    if (userData?.timezone) {
-      setSelectedTimezone(userData.timezone);
-      originalTimezoneRef.current = userData.timezone;
-    }
-  }, [userData?.timezone]);
-
-  // Initialize notification preferences from userData
-  useEffect(() => {
-    const prefs = userData?.notificationPreferences;
-    const desktop     = prefs?.desktopEnabled          !== false;
-    const sound       = prefs?.soundEnabled            !== false;
-    const shifts      = prefs?.shiftReminders          !== false;
-    const screenshots = prefs?.screenshotNotifications !== false;
-    setDesktopEnabled(desktop);
-    setSoundEnabled(sound);
-    setShiftReminders(shifts);
-    setScreenshotNotifications(screenshots);
-    originalNotifPrefsRef.current = { desktopEnabled: desktop, soundEnabled: sound, shiftReminders: shifts, screenshotNotifications: screenshots };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userData?.notificationPreferences]);
-
-  // Absent = never set = on. Only an explicit false switches the widget off.
-  useEffect(() => {
-    const enabled = userData?.timerWidgetEnabled !== false;
-    setTimerWidgetEnabled(enabled);
-    originalTimerWidgetRef.current = enabled;
-  }, [userData?.timerWidgetEnabled]);
-
-  useEffect(() => {
-    // undefined = never set → seed with defaults; [] = user explicitly cleared
-    const saved = userData?.additionalTimezones !== undefined
-      ? userData.additionalTimezones
-      : getDefaultAdditional(userData?.timezone ?? '');
-    setAdditionalTimezones(saved);
-    originalAdditionalTimezonesRef.current = saved;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userData?.additionalTimezones]);
-
-  // Change detection
-  useEffect(() => {
-    const tzChanged = selectedTimezone !== originalTimezoneRef.current;
-    const addlChanged =
-      additionalTimezones.length !== originalAdditionalTimezonesRef.current.length ||
-      additionalTimezones.some((tz, i) => tz !== originalAdditionalTimezonesRef.current[i]);
-    const notifChanged =
-      desktopEnabled          !== originalNotifPrefsRef.current.desktopEnabled          ||
-      soundEnabled            !== originalNotifPrefsRef.current.soundEnabled            ||
-      shiftReminders          !== originalNotifPrefsRef.current.shiftReminders          ||
-      screenshotNotifications !== originalNotifPrefsRef.current.screenshotNotifications;
-    const widgetChanged = timerWidgetEnabled !== originalTimerWidgetRef.current;
-    setHasChanges(tzChanged || addlChanged || notifChanged || widgetChanged);
-  }, [selectedTimezone, additionalTimezones, desktopEnabled, soundEnabled, shiftReminders, screenshotNotifications, timerWidgetEnabled]);
-
   // Detected from the user's IP by `/api/user/timezone` unless they have chosen
   // one here, which is final — see `TimezoneReporter`. The picker is never
   // disabled: it used to be locked until an address was filled in, back when
   // the address was what produced the zone.
   const isAutoDetected = userData?.timezoneSource !== 'manual';
 
-  // Get current selection display
-  const selectedOption: TimezoneOption | undefined = timezoneList.find(tz => tz.value === selectedTimezone);
-
-  const handleSelect = (tz: TimezoneOption) => {
-    setSelectedTimezone(tz.value);
-    setPrimaryOpen(false);
+  const handleSelect = (tz: string) => {
     // Remove any additional timezone that shares the same offset as the new primary
-    const newPrimaryOffset = tzOffsetMinutes(tz.value);
-    setAdditionalTimezones(prev =>
-      prev.filter(addlTz => addlTz === '' || tzOffsetMinutes(addlTz) !== newPrimaryOffset)
-    );
+    const newPrimaryOffset = tzOffsetMinutes(tz);
+    setDraft(prev => ({
+      ...prev,
+      timezone: tz,
+      additionalTimezones: prev.additionalTimezones.filter(
+        addlTz => addlTz === '' || tzOffsetMinutes(addlTz) !== newPrimaryOffset
+      ),
+    }));
   };
-
-  // Additional timezones helpers
-  const availableForAdditional = useMemo(() => {
-    const taken = new Set([selectedTimezone, ...additionalTimezones]);
-    return timezoneList.filter(tz => !taken.has(tz.value));
-  }, [timezoneList, selectedTimezone, additionalTimezones]);
 
   const handleAddAdditionalSlot = () => {
     if (additionalTimezones.length < 2) {
-      setAdditionalTimezones(prev => [...prev, '']);
-      setAdditionalOpen(additionalTimezones.length);
+      setFocusSlot(additionalTimezones.length);
+      set('additionalTimezones', [...additionalTimezones, '']);
     }
   };
 
   const handleSelectAdditional = (index: number, tz: string) => {
-    setAdditionalTimezones(prev => {
-      const next = [...prev];
-      next[index] = tz;
-      return next;
-    });
-    setAdditionalOpen(null);
+    set('additionalTimezones', additionalTimezones.map((v, i) => (i === index ? tz : v)));
   };
 
   const handleRemoveAdditional = (index: number) => {
-    setAdditionalTimezones(prev => prev.filter((_, i) => i !== index));
+    setFocusSlot(null);
+    set('additionalTimezones', additionalTimezones.filter((_, i) => i !== index));
   };
 
-  const handleCancel = () => {
-    setSelectedTimezone(originalTimezoneRef.current);
-    setAdditionalTimezones(originalAdditionalTimezonesRef.current);
-    setDesktopEnabled(originalNotifPrefsRef.current.desktopEnabled);
-    setSoundEnabled(originalNotifPrefsRef.current.soundEnabled);
-    setShiftReminders(originalNotifPrefsRef.current.shiftReminders);
-    setScreenshotNotifications(originalNotifPrefsRef.current.screenshotNotifications);
-    setTimerWidgetEnabled(originalTimerWidgetRef.current);
-  };
+  const handleCancel = () => setDraft(original);
 
-  // TEMPORARY (see CLAUDE.md): wipes the stale macOS Screen Recording (TCC)
-  // record so the next capture re-prompts against the app's signed identity.
   /**
    * Mint a one-time link and open Telegram. The link is fetched at click time
    * rather than held in state because it is single-use and expiring — a stale
@@ -218,7 +268,7 @@ export default function AppSettingsForm() {
       toast.success('Opening Telegram — press Start to finish connecting.');
     } catch (error: unknown) {
       console.error('[AppSettingsForm] telegram connect failed:', error);
-      toast.error('Could not generate your Telegram link. Please try again.');
+      toast.danger('Could not generate your Telegram link. Please try again.');
     } finally {
       setTelegramBusy(false);
     }
@@ -237,16 +287,18 @@ export default function AppSettingsForm() {
       toast.success('Telegram disconnected. You will no longer receive alerts there.');
     } catch (error: unknown) {
       console.error('[AppSettingsForm] telegram disconnect failed:', error);
-      toast.error('Could not disconnect Telegram. Please try again.');
+      toast.danger('Could not disconnect Telegram. Please try again.');
     } finally {
       setTelegramBusy(false);
     }
   };
 
+  // TEMPORARY (see CLAUDE.md): wipes the stale macOS Screen Recording (TCC)
+  // record so the next capture re-prompts against the app's signed identity.
   const handleResetScreenPermissions = async () => {
     const reset = window.electronAPI?.permissions?.resetScreenCapture;
     if (!reset) {
-      toast.error('Your app version does not support this. Please update the app.');
+      toast.danger('Your app version does not support this. Please update the app.');
       return;
     }
 
@@ -262,7 +314,7 @@ export default function AppSettingsForm() {
       toast.success('Your OS permissions have been reset. On the next screenshot, you will be prompted to enable this permission again. Please enable it and then Quit & Reopen.');
     } catch (error) {
       console.error('Screen permission reset error:', error);
-      toast.error('Could not reset OS permissions. Please try again.');
+      toast.danger('Could not reset OS permissions. Please try again.');
     } finally {
       setIsResettingPermissions(false);
     }
@@ -292,8 +344,13 @@ export default function AppSettingsForm() {
           // this field for good. The server refuses any other value.
           timezoneSource: 'manual',
           additionalTimezones: additionalTimezones.filter(Boolean),
-          notificationPreferences: { desktopEnabled, soundEnabled, shiftReminders, screenshotNotifications },
-          timerWidgetEnabled,
+          notificationPreferences: {
+            desktopEnabled: draft.desktopEnabled,
+            soundEnabled: draft.soundEnabled,
+            shiftReminders: draft.shiftReminders,
+            screenshotNotifications: draft.screenshotNotifications,
+          },
+          timerWidgetEnabled: draft.timerWidgetEnabled,
         }),
       });
 
@@ -303,15 +360,13 @@ export default function AppSettingsForm() {
         throw new Error(data.error || 'Failed to update');
       }
 
-      originalTimezoneRef.current = selectedTimezone;
-      originalAdditionalTimezonesRef.current = additionalTimezones.filter(Boolean);
-      originalNotifPrefsRef.current = { desktopEnabled, soundEnabled, shiftReminders, screenshotNotifications };
-      originalTimerWidgetRef.current = timerWidgetEnabled;
-      setHasChanges(false);
+      const saved = { ...draft, additionalTimezones: additionalTimezones.filter(Boolean) };
+      setOriginal(saved);
+      setDraft(saved);
       toast.success('Changes saved');
     } catch (error) {
       console.error('Save error:', error);
-      toast.error(error instanceof Error ? error.message : 'Failed to save changes');
+      toast.danger(error instanceof Error ? error.message : 'Failed to save changes');
     } finally {
       setIsSubmitting(false);
     }
@@ -319,221 +374,95 @@ export default function AppSettingsForm() {
 
   if (loading) {
     return (
-      <div className="flex flex-col gap-6">
-        {Array.from({ length: 2 }).map((_, i) => (
-          <div key={i} className="flex flex-col gap-2">
-            <Skeleton className="h-3.5 w-28" />
-            <Skeleton className="h-3 w-3/4" />
-            <Skeleton className="h-10 w-full rounded-md" />
+      <div className="flex flex-col gap-8" aria-busy="true">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="grid gap-x-10 gap-y-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+            <div className="flex flex-col gap-2">
+              <Skeleton className="h-4 w-28 rounded-md" />
+              <Skeleton className="h-3 w-40 rounded-md" />
+            </div>
+            <div className="flex max-w-xl flex-col gap-4">
+              <Skeleton className="h-10 w-full rounded-xl" />
+              <Skeleton className="h-6 w-full rounded-md" />
+            </div>
           </div>
         ))}
-        <div className="flex flex-col gap-4 pt-2">
-          <Skeleton className="h-3.5 w-24" />
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="flex items-center justify-between">
-              <Skeleton className="h-4 w-40" />
-              <Skeleton className="h-5 w-9 rounded-full" />
-            </div>
-          ))}
-        </div>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex-1 overflow-y-auto pr-2">
-        {/* Timezone Section */}
-        <div className="mb-6">
-          <div className="mb-2">
-            <label className="form-label">Time Zone</label>
-            <p
-              className="text-xs italic mt-1"
-              style={{ color: 'var(--foreground-secondary)' }}
-            >
+    <div className="flex flex-col">
+      <FormSection
+        title="Time zone"
+        description={
+          <div className="flex flex-col gap-2">
+            <p>
               This is the time zone in which your shifts will be displayed. When coordinating with management staff, please keep in mind their respective time zones, which may include SAST (GMT+2), PHT (GMT+8), and UTC (GMT+0).
             </p>
-            <p
-              className="text-xs italic mt-1"
-              style={{ color: 'var(--foreground-secondary)' }}
-            >
+            <p>
               {isAutoDetected
                 ? 'Detected automatically from your location. Choosing one here keeps it fixed, even if you travel.'
                 : 'Set by you, so it stays fixed — automatic detection will not change it.'}
             </p>
           </div>
+        }
+      >
+        <TimezoneComboBox
+          label="Time zone"
+          items={timezoneList}
+          value={selectedTimezone}
+          onChange={handleSelect}
+        />
+      </FormSection>
 
-          {/* Primary Timezone Dropdown */}
-          <div>
-            <Popover open={primaryOpen} onOpenChange={setPrimaryOpen}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  className="form-input w-full flex items-center justify-between gap-2 text-left"
-                  style={{ cursor: 'pointer' }}
-                >
-                  <span
-                    className="truncate"
-                    style={{
-                      color: selectedOption ? 'var(--foreground)' : 'var(--foreground-muted)',
-                    }}
-                  >
-                    {selectedOption
-                      ? `${selectedOption.value.replace(/_/g, ' ')} (UTC${selectedOption.offset})`
-                      : 'Select timezone...'}
-                  </span>
-                  <ChevronDownIcon className="size-3 flex-shrink-0" />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-                <Command>
-                  <CommandInput placeholder="Search timezone or location..." />
-                  <CommandList className="max-h-64">
-                    <CommandEmpty>No timezones found</CommandEmpty>
-                    <CommandGroup>
-                      {timezoneList.map((tz) => (
-                        <CommandItem
-                          key={tz.value}
-                          value={tz.label}
-                          onSelect={() => handleSelect(tz)}
-                        >
-                          <CheckIcon
-                            className="mr-2 size-4"
-                            style={{ opacity: tz.value === selectedTimezone ? 1 : 0 }}
-                          />
-                          {tz.label}
-                        </CommandItem>
-                      ))}
-                    </CommandGroup>
-                  </CommandList>
-                </Command>
-              </PopoverContent>
-            </Popover>
-          </div>
-        </div>
-
-        {/* Additional Timezones Section */}
-        <div className="mb-6">
-          <div className="mb-2">
-            <label className="form-label">Additional Clocks</label>
-            <p className="text-xs italic mt-1" style={{ color: 'var(--foreground-secondary)' }}>
-              Select up to 2 extra time zones to display on your home screen clock widget.
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            {additionalTimezones.map((tz, index) => {
-              const option = timezoneList.find(t => t.value === tz);
-              const isOpen = additionalOpen === index;
-              return (
-                <div key={index} className="flex items-center gap-2">
-                  <Popover open={isOpen} onOpenChange={(open) => setAdditionalOpen(open ? index : null)}>
-                    <PopoverTrigger asChild>
-                      <button
-                        type="button"
-                        className="form-input flex-1 flex items-center justify-between gap-2 text-left"
-                        style={{ cursor: 'pointer' }}
-                      >
-                        <span
-                          className="truncate"
-                          style={{ color: option ? 'var(--foreground)' : 'var(--foreground-muted)' }}
-                        >
-                          {option
-                            ? `${option.value.replace(/_/g, ' ')} (UTC${option.offset})`
-                            : 'Select timezone...'}
-                        </span>
-                        <ChevronDownIcon className="size-3 flex-shrink-0" />
-                      </button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-72 p-0" align="start">
-                      <Command>
-                        <CommandInput placeholder="Search timezone or location..." />
-                        <CommandList className="max-h-64">
-                          <CommandEmpty>No timezones found</CommandEmpty>
-                          <CommandGroup>
-                            {availableForAdditional.map((tzOpt) => (
-                              <CommandItem
-                                key={tzOpt.value}
-                                value={tzOpt.label}
-                                onSelect={() => handleSelectAdditional(index, tzOpt.value)}
-                              >
-                                {tzOpt.label}
-                              </CommandItem>
-                            ))}
-                          </CommandGroup>
-                        </CommandList>
-                      </Command>
-                    </PopoverContent>
-                  </Popover>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleRemoveAdditional(index)}
-                    className="flex-shrink-0 size-8 text-muted hover:text-destructive"
-                  >
-                    <XIcon className="size-3.5" />
-                  </Button>
-                </div>
-              );
-            })}
-
-            {additionalTimezones.length < 2 && (
+      <FormSection
+        title="Additional clocks"
+        description="Select up to 2 extra time zones to display on your home screen clock widget."
+      >
+        {additionalTimezones.map((tz, index) => {
+          // Only zones not already chosen, plus this slot's own.
+          const taken = new Set([selectedTimezone, ...additionalTimezones.filter((_, i) => i !== index)]);
+          const options = timezoneList.filter(t => !taken.has(t.value));
+          return (
+            <div key={index} className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <TimezoneComboBox
+                  label={`Additional clock ${index + 1}`}
+                  items={options}
+                  value={tz}
+                  onChange={v => handleSelectAdditional(index, v)}
+                  autoFocus={focusSlot === index}
+                />
+              </div>
               <Button
-                type="button"
-                variant="outline"
-                onClick={handleAddAdditionalSlot}
-                className="justify-start gap-1.5 border-dashed text-muted"
+                variant="ghost"
+                isIconOnly
+                aria-label={`Remove additional clock ${index + 1}`}
+                onPress={() => handleRemoveAdditional(index)}
               >
-                <PlusIcon className="size-3" />
-                Add timezone ({additionalTimezones.length}/2)
+                <X className="size-4" />
               </Button>
-            )}
-          </div>
-        </div>
-      </div>
+            </div>
+          );
+        })}
 
-      {/* Notifications Section */}
-      <div className="mb-6">
-        <div className="mb-4">
-          <label className="form-label">Notifications</label>
-        </div>
+        {additionalTimezones.length < 2 && (
+          <Button variant="outline" className="self-start" onPress={handleAddAdditionalSlot}>
+            <Plus className="size-4" />
+            Add timezone ({additionalTimezones.length}/2)
+          </Button>
+        )}
+      </FormSection>
 
-        {/* Desktop Notifications */}
-        <div className="flex items-center justify-between gap-4 mb-4">
-          <Label htmlFor="desktop-notif" className="text-sm font-medium cursor-pointer" style={{ color: 'var(--foreground)' }}>
-            Desktop Notifications
-          </Label>
-          <Switch
-            id="desktop-notif"
-            checked={desktopEnabled}
-            onCheckedChange={setDesktopEnabled}
-          />
-        </div>
-
-        {/* Notification Sound */}
-        <div className="flex items-center justify-between gap-4 mb-4">
-          <Label htmlFor="sound-notif" className="text-sm font-medium cursor-pointer" style={{ color: 'var(--foreground)' }}>
-            Notification Sound
-          </Label>
-          <Switch
-            id="sound-notif"
-            checked={soundEnabled}
-            onCheckedChange={setSoundEnabled}
-          />
-        </div>
-
-        {/* Screenshot Notifications */}
-        <div className="flex items-center justify-between gap-4">
-          <Label htmlFor="screenshot-notif" className="text-sm font-medium cursor-pointer" style={{ color: 'var(--foreground)' }}>
-            Screenshot Notifications
-          </Label>
-          <Switch
-            id="screenshot-notif"
-            checked={screenshotNotifications}
-            onCheckedChange={setScreenshotNotifications}
-          />
-        </div>
+      <FormSection title="Notifications">
+        <SwitchRow label="Desktop notifications" isSelected={draft.desktopEnabled} onChange={v => set('desktopEnabled', v)} />
+        <SwitchRow label="Notification sound" isSelected={draft.soundEnabled} onChange={v => set('soundEnabled', v)} />
+        <SwitchRow
+          label="Screenshot notifications"
+          isSelected={draft.screenshotNotifications}
+          onChange={v => set('screenshotNotifications', v)}
+        />
 
         {/* Telegram.
             Deliberately outside the form's dirty/Save model, like the screenshot
@@ -544,103 +473,78 @@ export default function AppSettingsForm() {
             Disconnecting is the real opt-out promised by the linking message —
             `resolveChatIds` reads the chat id off this field, so removing it
             genuinely stops delivery rather than just hiding a badge. */}
-        <div className="mt-4 pt-4" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <label className="form-label">Telegram Alerts</label>
-              <p className="text-xs italic mt-1" style={{ color: 'var(--foreground-secondary)' }}>
+        <div className="border-t border-separator pt-5">
+          <ActionRow
+            label="Telegram alerts"
+            description={
+              <>
                 {telegramUsername
                   ? `Connected as @${telegramUsername}. Important alerts are also sent to you on Telegram.`
                   : telegramLinked
                     ? 'Connected. Important alerts are also sent to you on Telegram.'
                     : 'Get important alerts sent straight to you on Telegram. Connecting opens Telegram — press Start there to finish.'}
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={telegramLinked ? handleTelegramDisconnect : handleTelegramConnect}
-              disabled={telegramBusy}
-              className="flex-shrink-0"
-            >
-              {telegramBusy
-                ? 'Working...'
-                : telegramLinked
-                  ? 'Disconnect'
-                  : 'Connect Telegram'}
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      {/* Always-visible session timer (macOS menu bar / Windows docked HUD) */}
-      <div className="mb-6">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <Label htmlFor="timer-widget" className="form-label cursor-pointer">
-              Timer Widget
-            </Label>
-            <p className="text-xs italic mt-1" style={{ color: 'var(--foreground-secondary)' }}>
-              Keep your live session timer on screen while you work — in the menu bar on macOS, or in a small bar just above the system tray on Windows. It shows your break time remaining while you are on a break, pauses when you go idle, and disappears entirely once you clock out.
-            </p>
-          </div>
-          <Switch
-            id="timer-widget"
-            checked={timerWidgetEnabled}
-            onCheckedChange={setTimerWidgetEnabled}
-            className="flex-shrink-0"
+                {' '}This takes effect straight away.
+              </>
+            }
+            action={
+              <Button
+                variant={telegramLinked ? 'danger-soft' : 'secondary'}
+                onPress={telegramLinked ? handleTelegramDisconnect : handleTelegramConnect}
+                isDisabled={telegramBusy}
+                isPending={telegramBusy}
+              >
+                {telegramBusy
+                  ? 'Working…'
+                  : telegramLinked
+                    ? 'Disconnect'
+                    : 'Connect Telegram'}
+              </Button>
+            }
           />
         </div>
-      </div>
+      </FormSection>
 
-      {/* TEMPORARY (see CLAUDE.md): macOS screen-recording permission repair */}
-      {isMac && (
-        <div className="mb-6">
-          <div className="flex items-start justify-between gap-4">
-            <div className="mb-2">
-              <label className="form-label">Reset Screenshot Permissions</label>
-              <p className="text-xs italic mt-1" style={{ color: 'var(--foreground-secondary)' }}>
-                If screenshots keep failing, or macOS keeps asking for screen recording access even though it is already switched on, clear the app&apos;s saved permission here. You will be asked to grant it once more, and it will stick from then on. Requires app version 0.8.2 and later.
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleResetScreenPermissions}
-              disabled={isResettingPermissions}
-              className="flex-shrink-0"
-            >
-              {isResettingPermissions ? 'Resetting...' : 'Reset OS Permissions'}
-            </Button>
+      <FormSection title="Desktop app">
+        {/* Always-visible session timer (macOS menu bar / Windows docked HUD) */}
+        <SwitchRow
+          label="Timer widget"
+          description="Keep your live session timer on screen while you work — in the menu bar on macOS, or in a small bar just above the system tray on Windows. It shows your break time remaining while you are on a break, pauses when you go idle, and disappears entirely once you clock out."
+          isSelected={draft.timerWidgetEnabled}
+          onChange={v => set('timerWidgetEnabled', v)}
+        />
+
+        {/* TEMPORARY (see CLAUDE.md): macOS screen-recording permission repair */}
+        {isMac && (
+          <div className="border-t border-separator pt-5">
+            <ActionRow
+              label="Reset screenshot permissions"
+              description={
+                <>
+                  If screenshots keep failing, or macOS keeps asking for screen recording access even though it is already switched on, clear the app&apos;s saved permission here. You will be asked to grant it once more, and it will stick from then on. Requires app version 0.8.2 and later. This takes effect straight away.
+                </>
+              }
+              action={
+                <Button
+                  variant="secondary"
+                  onPress={handleResetScreenPermissions}
+                  isDisabled={isResettingPermissions}
+                  isPending={isResettingPermissions}
+                >
+                  {isResettingPermissions ? 'Resetting…' : 'Reset OS permissions'}
+                </Button>
+              }
+            />
           </div>
-        </div>
-      )}
+        )}
+      </FormSection>
 
-      {/* Footer with Save/Cancel */}
-      <div
-        className="flex items-center justify-end pt-4 mt-4"
-        style={{ borderTop: '1px solid var(--border-subtle)' }}
-      >
-        <div className="flex gap-3">
-          {hasChanges && (
-            <Button
-              type="button"
-              onClick={handleCancel}
-              variant="outline"
-              disabled={isSubmitting}
-            >
-              Cancel
-            </Button>
-          )}
-          <Button
-            type="button"
-            onClick={handleSave}
-            disabled={!hasChanges || isSubmitting}
-          >
-            {isSubmitting ? 'Saving...' : 'Save Changes'}
-          </Button>
-        </div>
-      </div>
+      <SaveBar
+        dirty={hasChanges}
+        saving={isSubmitting}
+        canSave={!!selectedTimezone}
+        onCancel={handleCancel}
+        onSave={handleSave}
+      />
     </div>
   );
 }

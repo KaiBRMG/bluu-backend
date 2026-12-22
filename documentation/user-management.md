@@ -74,12 +74,12 @@ A user's timezone drives every time the product renders: shift times, salary day
 
 | Field | Written by | Means |
 |---|---|---|
-| `timezone` / `timezoneOffset` | `POST /api/user/timezone` (auto) or `POST /api/user/update` from App Settings (manual) | The zone every surface renders in. Read through [`useViewerTimezone()`](../src/hooks/useViewerTimezone.ts) / `safeTimezone()` — never raw (rule 9g). |
-| `timezoneSource` | Same two paths — `'auto'` server-side only, `'manual'` only from App Settings | Which of them owns the field. |
+| `timezone` / `timezoneOffset` | `POST /api/user/timezone` (auto) or `POST /api/user/update` from App settings (manual) | The zone every surface renders in. Read through [`useViewerTimezone()`](../src/hooks/useViewerTimezone.ts) / `safeTimezone()` — never raw (rule 9g). |
+| `timezoneSource` | Same two paths — `'auto'` server-side only, `'manual'` only from App settings | Which of them owns the field. |
 | `timezoneDetectedAt` | `POST /api/user/timezone` | When detection last wrote. Diagnostic; nothing queries it. |
 
 - [`TimezoneReporter`](../src/components/TimezoneReporter.tsx) (mounted on the `(main)` layout, outside `LazyProviders`) pings on mount, on focus/`online`, and on a 6-hour interval. The interval is the point: the shell never reloads (rule 9c), so a sign-in hook would reach most of the fleet roughly never — and this is what makes a relocation, or a DST shift in the stored offset label, land within a working day.
-- **RULE — a manual choice is final.** Saving in App Settings stamps `timezoneSource: 'manual'` and detection then refuses to touch the zone, forever. This is the answer to the VPN case, which is detection's known false positive: an `'auto'` zone is one click away from being permanent, whereas what it replaced was UTC for everyone who never went looking.
+- **RULE — a manual choice is final.** Saving in App settings stamps `timezoneSource: 'manual'` and detection then refuses to touch the zone, forever. This is the answer to the VPN case, which is detection's known false positive: an `'auto'` zone is one click away from being permanent, whereas what it replaced was UTC for everyone who never went looking.
 - **RULE — a client may declare a zone *chosen*, never *detected*.** `/api/user/update` 400s any `timezoneSource` other than `'manual'`; `'auto'` is written only by `/api/user/timezone`, from the request's own IP. Accepting it on the update route would let a client clear the manual latch behind the user's back. That route also now rejects a `timezone` or `additionalTimezones` entry that is not a real IANA zone.
 - Detection is **best-effort**: the header is absent off-platform (local `next dev`), where the route falls back to the device's own `Intl` zone sent in the body — client input, so it is validated and only ever consulted when the header is missing. Nothing may assume a user has a timezone; `''` is still a normal state and rule 9g still applies in full.
 
@@ -252,7 +252,7 @@ Internal names live on `users/{uid}` as `displayName` (+ `firstName` / `lastName
 
 ## 4. Profile Pictures
 
-- **RULE:** Always use `src/components/ui/avatar.tsx` (`Avatar`, `AvatarImage`, `AvatarFallback`). **Never** a plain `<img>` for avatars.
+- **RULE:** Render a person through `src/components/people/UserAvatar.tsx` (HeroUI `Avatar`) in finished code; a page not yet redesigned keeps `src/components/ui/avatar.tsx` (`Avatar`, `AvatarImage`, `AvatarFallback`) until its v2.0 phase. **Never** a plain `<img>` for avatars.
 - Creator `photoURL` **and `photoThumb`** are included in `useCreators` and `/api/creators` output. `photoThumb` is a 64px WebP `data:` URI and is what avatars actually render — `photoURL` is the 256px fallback. See [ca-salary.md §11b](ca-salary.md#11b-creator-avatars-format-caching-and-render-cost).
 - `DisputeDocument` carries `creatorPhotoURL`, `createdByPhotoURL`, `assignedToPhotoURL` — all resolved server-side in `/api/disputes/route.ts`.
 
