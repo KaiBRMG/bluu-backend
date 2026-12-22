@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { AuthCard } from '@/components/auth/AuthCard';
 
 /**
  * Server-side redirect into Google's consent screen. Opened in the user's
@@ -34,15 +35,10 @@ export default async function GoogleAuthPage({
 
   if (!clientId) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-black">
-        <div className="text-center">
-          <div className="text-red-500 text-xl mb-4">Configuration Error</div>
-          <div className="text-zinc-400">Google Client ID not configured</div>
-          <div className="text-zinc-500 text-sm mt-4">
-            Please check your environment variables.
-          </div>
-        </div>
-      </div>
+      <AuthCard
+        title="Configuration error"
+        description="The Google client ID is not configured. Check the environment variables."
+      />
     );
   }
 

@@ -2,6 +2,7 @@
 
 import { useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { AuthCard } from '@/components/auth/AuthCard';
 
 function CallbackContent() {
   const searchParams = useSearchParams();
@@ -26,24 +27,16 @@ function CallbackContent() {
   }, [searchParams]);
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-black">
-      <div className="text-center">
-        <div className="text-white text-xl mb-4">Authorization successful!</div>
-        <div className="text-zinc-500 text-sm mt-4">
-          If you're not redirected automatically, you can close this window.
-        </div>
-      </div>
-    </div>
+    <AuthCard
+      title="Signed in"
+      description="Returning you to the Bluu app. If nothing happens, you can close this window."
+    />
   );
 }
 
 export default function CallbackPage() {
   return (
-    <Suspense fallback={
-      <div className="flex items-center justify-center min-h-screen bg-black">
-        <div className="text-white text-xl">Processing...</div>
-      </div>
-    }>
+    <Suspense fallback={<AuthCard title="Signing in…" />}>
       <CallbackContent />
     </Suspense>
   );

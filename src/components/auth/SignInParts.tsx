@@ -1,4 +1,4 @@
-import { AlertCircle } from 'lucide-react';
+import { Alert, Button } from '@heroui/react';
 import type { GoogleSignInError } from '@/hooks/useGoogleSignIn';
 
 /** Google's four-colour "G" — brand artwork, not an icon from our set. */
@@ -16,25 +16,28 @@ export function GoogleMark({ className }: { className?: string }) {
 /** The refusal block shared by every employee sign-in surface. */
 export function SignInErrorNotice({ error }: { error: GoogleSignInError }) {
   return (
-    <div
-      role="alert"
-      className="flex gap-3 rounded-lg border p-3 text-left"
-      style={{
-        borderColor: 'rgba(239,68,68,0.30)',
-        background: 'rgba(239,68,68,0.10)',
-      }}
-    >
-      <AlertCircle className="mt-0.5 size-4 shrink-0" style={{ color: '#ef4444' }} />
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-white">
-          {error.blocked ? 'Login blocked' : 'Sign-in failed'}
-        </p>
-        <p className="mt-0.5 text-sm text-zinc-400">
+    // HeroUI's Alert sets no role; this one appears after a click and must
+    // be announced.
+    <Alert status="danger" role="alert">
+      <Alert.Indicator />
+      <Alert.Content>
+        <Alert.Title>{error.blocked ? 'Login blocked' : 'Sign-in failed'}</Alert.Title>
+        <Alert.Description>
           {error.blocked
             ? 'Your account is not in the system. Please contact your team leader to be added.'
             : error.message}
-        </p>
-      </div>
-    </div>
+        </Alert.Description>
+      </Alert.Content>
+    </Alert>
+  );
+}
+
+/** "Sign in with Google", for the login and the terms-updated screen. */
+export function GoogleSignInButton({ loading, onPress }: { loading: boolean; onPress: () => void }) {
+  return (
+    <Button variant="primary" size="lg" fullWidth isPending={loading} onPress={onPress}>
+      {!loading && <GoogleMark className="size-5" />}
+      {loading ? 'Signing in…' : 'Sign in with Google'}
+    </Button>
   );
 }

@@ -32,6 +32,10 @@ const FINISHED = [
   "lib/taskStatus.ts",
   // Phase 3: Snipping Tool (Index; the grid stays a grid).
   "app/(main)/(app)/applications/snipping-tool/**",
+  // Phase 3: login and the signed-out screens (one AuthCard).
+  "components/Login.tsx",
+  "components/auth/**",
+  "app/(main)/auth/**",
 ];
 
 const PALETTE =

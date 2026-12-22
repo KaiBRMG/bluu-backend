@@ -3,10 +3,11 @@
 import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Link } from '@heroui/react';
 import { useAuth } from '@/components/AuthProvider';
 import { useGoogleSignIn } from '@/hooks/useGoogleSignIn';
-import { GoogleMark, SignInErrorNotice } from '@/components/auth/SignInParts';
+import { AuthCard } from '@/components/auth/AuthCard';
+import { GoogleSignInButton, SignInErrorNotice } from '@/components/auth/SignInParts';
 
 /**
  * Where `TermsUpdateSignOut` lands a user it has signed out because the Terms of
@@ -40,63 +41,17 @@ export default function TermsUpdatedPage() {
   };
 
   return (
-    <main
-      className="flex min-h-screen items-center justify-center bg-background bg-cover bg-center bg-no-repeat px-4 py-10"
-      style={{ backgroundImage: "url('/backgrounds/2_blur.png')" }}
+    <AuthCard
+      title="Our Terms of Use & Privacy Policy have been updated"
+      description="You have been signed out. You weren’t clocked in, so nothing was lost."
     >
-      <div className="w-full max-w-md rounded-xl border border-[#2a2a2a] bg-[#171717] px-8 pb-8 pt-10 sm:px-10">
-        <img
-          src="/logo/HQ2.webp"
-          alt="Bluu Rock"
-          width={1374}
-          height={868}
-          className="mx-auto h-11 w-auto"
-        />
-
-        <h1 className="mt-10 text-balance text-center text-2xl font-semibold leading-tight text-white">
-          Our Terms of Use &amp; Privacy Policy have been updated
-        </h1>
-
-        <p className="mx-auto mt-4 max-w-[34ch] text-pretty text-center text-sm leading-relaxed text-zinc-400">
-          You have been signed out. You weren&rsquo;t clocked in, so nothing was lost.
-        </p>
-
-        <a
-          href="/terms"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mx-auto mt-6 flex w-fit items-center gap-1 rounded-sm text-sm font-medium text-white underline decoration-zinc-600 underline-offset-4 outline-none transition-colors hover:decoration-white focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          Read the updated terms
-          <ArrowUpRight className="size-4" aria-hidden="true" />
-        </a>
-
-        <div className="mt-12">
-          {error && (
-            <div className="mb-4">
-              <SignInErrorNotice error={error} />
-            </div>
-          )}
-
-          <Button size="lg" className="h-11 w-full gap-3 text-sm font-semibold" onClick={handleSignIn} disabled={loading}>
-            {loading ? (
-              <>
-                <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
-                Signing in&hellip;
-              </>
-            ) : (
-              <>
-                <GoogleMark className="size-5" />
-                Sign in with Google
-              </>
-            )}
-          </Button>
-
-          <p className="mt-3 text-center text-xs text-zinc-400">
-            Signing in means you agree to the updated terms.
-          </p>
-        </div>
-      </div>
-    </main>
+      <Link href="/terms" target="_blank" rel="noopener noreferrer" className="mx-auto mb-4 text-sm">
+        Read the updated terms
+        <ArrowUpRight className="size-4" aria-hidden="true" />
+      </Link>
+      {error && <SignInErrorNotice error={error} />}
+      <GoogleSignInButton loading={loading} onPress={handleSignIn} />
+      <p className="text-center text-xs text-muted">Signing in means you agree to the updated terms.</p>
+    </AuthCard>
   );
 }
