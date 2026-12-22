@@ -56,7 +56,6 @@ import { SnipSettingsPopover } from './_components/SnipSettingsPopover';
 function UpdateRequired({ version }: { version: string | null }) {
   return (
     <div className="max-w-xl">
-      <h1 className="mb-2 text-2xl font-bold tracking-tight">Snipping Tool</h1>
       <p className="text-sm text-zinc-400">
         This needs desktop app version{' '}
         <span className="tabular-nums text-zinc-300">{SNIPPING_TOOL_MIN_APP_VERSION}</span> or newer
@@ -493,7 +492,6 @@ export default function SnippingToolPage() {
       <div className="max-w-6xl">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="mb-2 text-2xl font-bold tracking-tight">Snipping Tool</h1>
             <p className="text-sm text-zinc-400">
               {settings.shortcutEnabled ? (
                 <>

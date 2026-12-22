@@ -972,7 +972,6 @@ export default function CreatorManagementPage() {
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="mb-1 text-2xl font-bold tracking-tight">Creator Management</h1>
             <p className="text-sm text-zinc-400">
               Creators&apos; portal accounts, the other accounts they run, and how each one signs in.
             </p>

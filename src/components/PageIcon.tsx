@@ -38,6 +38,10 @@ import {
   ChartColumnBig,
   GraduationCap,
   ListTodo,
+  Headset,
+  Megaphone,
+  Clapperboard,
+  LayoutGrid,
   type LucideIcon,
 } from "lucide-react";
 
@@ -83,6 +87,10 @@ export const ICON_MAP: Record<string, LucideIcon> = {
   ChartColumnBig,
   GraduationCap,
   ListTodo,
+  Headset,
+  Megaphone,
+  Clapperboard,
+  LayoutGrid,
 };
 
 // Brand icons that have no lucide equivalent are served from /Icons as SVGs.

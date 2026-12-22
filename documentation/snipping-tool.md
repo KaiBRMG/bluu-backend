@@ -804,7 +804,7 @@ Capture is **entirely main-process work** — the global shortcut, the tray item
 
 | Where | What it does | Why it is not enough alone |
 |---|---|---|
-| `MIN_VERSION_PAGES` in [`Sidebar.tsx`](../src/components/Sidebar.tsx) | Refuses the click, toasts "needs version 0.13.0 or newer" | The rail is not the only way to reach a route — deep links, the completion notification's `actionUrl`, and typing the URL all bypass it |
+| the version floor on the route-list entry ([`routes.ts`](../src/lib/routes.ts)), enforced on the click by [`useOpenRoute`](../src/components/frame/useOpenRoute.ts) | Refuses the click, toasts "needs version 0.13.0 or newer" | The rail is not the only way to reach a route — deep links, the completion notification's `actionUrl`, and typing the URL all bypass it |
 | The page itself | Renders an "update required" state instead of the library | Nothing stops a user reaching the route; this is the actual gate |
 
 This mirrors GoLogin's `minVersion` in `SATELLITE_PAGES`, but the mechanism differs and the difference matters: GoLogin opens a **satellite window**, so `main.js` also refuses the path outright via `SATELLITE_PREFIXES`. The Snipping Tool is an ordinary in-window route, so there is no main-process refusal to lean on — the renderer is the only thing that can say no.

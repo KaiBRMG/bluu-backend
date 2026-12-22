@@ -56,7 +56,6 @@ export default function FanAnalyticsPage() {
       <div className="max-w-7xl space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">Fan Analytics</h1>
             <p className="mt-1 text-sm text-zinc-400">
               {data?.acquisition ? 'Every creator’s fans.' : 'Fans of the creators you are rostered on this month.'} Spend is gross — what fans paid; net is 80% after OnlyFans&apos; 20%. Updated daily.
             </p>

@@ -46,7 +46,7 @@ export function useFullName(): string {
 
 /**
  * The string every avatar in the app is derived from. Must stay byte-identical
- * to `AppLayout`'s `userData.name`, because `getAvatarColor` **hashes** it:
+ * to `AppFrame`'s `userData.name`, because `getAvatarColor` **hashes** it:
  * seeding from the full name instead of `displayName` changes the initials
  * ("SP" vs "S") *and* the colour, so the same person would visibly change
  * appearance crossing from onboarding into the app.
@@ -86,7 +86,7 @@ export function UserAvatar({
   }
 
   return (
-    // Colour is set on the root too, matching NavUser — it shows through while
+    // Colour is set on the root too, matching UserMenu — it shows through while
     // a photo is still decoding.
     <Avatar
       size={size}
@@ -108,7 +108,7 @@ export function UserAvatar({
 /**
  * Onboarding is the one authenticated surface with no sidebar, so without this
  * a user who signed in with the wrong account would be stuck with no way out.
- * Mirrors `NavUser`'s sign-out exactly — including the clock-out flush, so the
+ * Mirrors `UserMenu`'s sign-out exactly — including the clock-out flush, so the
  * two paths can't drift (see time-tracking.md: leaving without pressing Clock
  * Out otherwise leaves the session open server-side).
  */

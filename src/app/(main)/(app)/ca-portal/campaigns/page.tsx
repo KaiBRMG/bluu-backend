@@ -871,7 +871,6 @@ export default function CACampaignsPage() {
   return (
     <>
       <div className="max-w-7xl">
-        <h1 className="text-2xl font-bold tracking-tight mb-2">Campaigns</h1>
         <p className="text-zinc-400">
           For internal tracking of fan campaigns, such as BF Experience, VIP, etc. 
         </p>

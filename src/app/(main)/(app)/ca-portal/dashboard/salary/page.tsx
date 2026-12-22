@@ -122,7 +122,6 @@ function SalaryPageContent() {
 
       <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight">My Salary</h1>
           <p className="mt-1 text-sm text-zinc-400">
             Commission on your sales plus your hourly pay. Paid on the 1st of each month.
           </p>

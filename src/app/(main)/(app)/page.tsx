@@ -626,9 +626,9 @@ export default function Home() {
   return (
     <>
       <div className="max-w-5xl">
-        <h1 className="text-2xl font-bold tracking-tight mb-2">
+        <h2 className="text-2xl font-bold tracking-tight mb-2">
           Welcome, {firstName}
-        </h1>
+        </h2>
 
         <AnnouncementBanner announcements={announcements} />
 

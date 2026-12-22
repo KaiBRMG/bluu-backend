@@ -18,7 +18,7 @@ import { getAppInfo, getCachedAppInfo } from '@/lib/appVersion';
  * required" for every user during the tick before the answer lands. Gate on
  * `status === 'resolved'` before rendering a refusal.
  *
- * `AppLayout` is mounted per-page and remounts on every navigation (see the
+ * `AppLayout` is (was) mounted per-page and remounted on every navigation (see the
  * app-shell note in CLAUDE.md), which is why the memoisation matters: without
  * it this would be an IPC call per click for a value that cannot change without
  * the app restarting.

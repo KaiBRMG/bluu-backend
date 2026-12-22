@@ -24,6 +24,7 @@ import { daysAgo } from '@/lib/analytics/analyticsFormat';
 import { SALE_KIND_COLORS } from '@/lib/analytics/chartColors';
 import { STATUS_COLORS, TYPE_LABELS, type CRStatus } from '@/lib/campaignTracking';
 import { FAN_NAME_MAX, FAN_NAME_SOURCE_LABEL, FAN_PLATFORM_LABEL, cleanFanName } from '@/lib/fans/fanIdentity';
+import { usePageTitle } from '@/components/frame/PageTitleContext';
 import { formatMonthLabelShort } from '@/lib/salary/salaryDate';
 import type { FanCustomItem, FanReport } from '@/lib/analytics/analyticsTypes';
 
@@ -56,6 +57,14 @@ export function FanReportView({ fanKey }: { fanKey: string }) {
   const movedTo = data && 'movedTo' in data ? data.movedTo : null;
   const report = data && !('movedTo' in data) && data.fanKey === fanKey ? data : null;
 
+  // The fan's name is the page title (the frame's header). Set here, once, from
+  // the page's own state — a child setting it too would be overwritten by this
+  // component's cleanup order.
+  const notFound = !!error && !report && error.toLowerCase().includes('not found');
+  usePageTitle({
+    record: report ? (report.name ?? report.fanId ?? (report.handle ? `@${report.handle}` : report.fanKey)) : notFound ? 'Fan not found' : null,
+  });
+
   // A handle-only fan that has been linked now lives under their id.
   useEffect(() => {
     if (movedTo) router.replace(fanReportHref(movedTo));
@@ -76,7 +85,6 @@ export function FanReportView({ fanKey }: { fanKey: string }) {
       ) : error && !report ? (
         error.toLowerCase().includes('not found') ? (
           <div className="space-y-1">
-            <h1 className="text-2xl font-bold tracking-tight">Fan not found</h1>
             <p className="text-sm text-zinc-400">There is no fan with this id among the creators you can see.</p>
           </div>
         ) : (
@@ -180,7 +188,6 @@ function FanHeader({ report, creators, onChanged }: { report: FanReport; creator
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const identity = report.fanId ?? (report.handle ? `@${report.handle}` : report.fanKey);
 
   const startEdit = () => {
     setDraft(report.name ?? '');
@@ -244,9 +251,6 @@ function FanHeader({ report, creators, onChanged }: { report: FanReport; creator
         </form>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className={cn('text-2xl font-bold tracking-tight', !report.name && 'font-mono text-xl text-zinc-300')}>
-            {report.name ?? identity}
-          </h1>
           <Button size="sm" variant="ghost" onClick={startEdit} className="text-zinc-400 hover:text-white">
             <Pencil className="size-3.5" aria-hidden /> {report.name ? 'Rename' : 'Name this fan'}
           </Button>

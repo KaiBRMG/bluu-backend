@@ -5,9 +5,6 @@ export default function PasswordManagerPage() {
   return (
     <>
       <div className="max-w-5xl">
-        <h1 className="text-2xl font-bold tracking-tight mb-2">
-          Password Manager
-        </h1>
 
         {/* Empty state placeholder */}
         <div className="mt-12">

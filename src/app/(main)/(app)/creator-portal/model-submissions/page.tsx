@@ -84,7 +84,6 @@ export default function ModelSubmissionsAdminPage() {
         {/* ── Header ──────────────────────────────────────────────────── */}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="mb-1 text-2xl font-bold tracking-tight">Model Submissions</h1>
             <p className="text-sm text-zinc-400">
               Applications from the{' '}
               {/* Built from PUBLIC_APP_ORIGIN, never window.location.origin —

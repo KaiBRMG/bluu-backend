@@ -10,7 +10,7 @@
 | `src/contexts/BootLoaderContext.tsx` | `BootLoaderProvider`, `useBootPhase`, `MIN_LOADER_MS`, `booted` latch |
 | `src/app/(main)/layout.tsx` | Mounts `BootLoaderProvider` **above** `AuthWrapper` |
 | `src/components/AuthWrapper.tsx` | Reports phase `'auth'` |
-| `src/components/AppLayout.tsx` | Reports phase `'app-data'` |
+| `src/components/frame/AppFrame.tsx` | Reports phase `'app-data'` |
 | `src/app/(main)/(app)/page.tsx` | Home widgets report `'home-*'` phases |
 
 ---
@@ -28,7 +28,7 @@ Components don't show/hide the loader directly — they **report** their loading
 | Phase key | Reporter | Cleared when |
 |---|---|---|
 | `'auth'` | `AuthWrapper` | Firebase auth resolves (returns `null` meanwhile; provider's loader covers screen) |
-| `'app-data'` | `AppLayout` | `useUserData` + `usePermissions` resolve (user groups + page permissions). Includes a one-commit `gatesSettled` bridge so home widgets mount and register their phases before this clears |
+| `'app-data'` | `AppFrame` | `useUserData` + `usePermissions` resolve (user groups + page permissions). Includes a one-commit `gatesSettled` bridge so home widgets mount and register their phases before this clears |
 | `'home-resources'` | home page widget | its data resolves |
 | `'home-notifications'` | home page widget | its data resolves |
 | `'home-timetracking'` | home page widget | its data resolves |

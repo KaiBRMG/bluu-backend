@@ -1,4 +1,5 @@
-import AppLayout from "@/components/AppLayout";
+import AppFrame from "@/components/frame/AppFrame";
+import { LegacyPageProviders } from "@/components/LegacyPageProviders";
 
 /**
  * The frame, mounted once for every page that has one. A route group, so URLs are
@@ -7,5 +8,9 @@ import AppLayout from "@/components/AppLayout";
  * sidebar, header and their state survive it (final-redesign.md step 2).
  */
 export default function AppGroupLayout({ children }: { children: React.ReactNode }) {
-  return <AppLayout>{children}</AppLayout>;
+  return (
+    <AppFrame>
+      <LegacyPageProviders>{children}</LegacyPageProviders>
+    </AppFrame>
+  );
 }

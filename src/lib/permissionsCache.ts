@@ -3,7 +3,7 @@ import type { TeamspaceDef } from '@/lib/definitions';
 
 // Bumped to v2 with the Admin Portal / Creator Portal rename: a cached payload
 // carries page `href`s and teamspace ids, so a warm v1 cache would keep serving
-// the dead `/admin/*` and `/creators/*` links (and AppLayout's `startsWith(href)`
+// the dead `/admin/*` and `/creators/*` links (and AppFrame's `startsWith(href)`
 // access check would bounce the user off the new routes) for the full TTL.
 // Bump this whenever a teamspace id or a page href changes in definitions.ts.
 const CACHE_KEY = 'bluu_permissions_v2';

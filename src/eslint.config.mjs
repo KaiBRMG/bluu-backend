@@ -8,6 +8,9 @@ import nextTs from "eslint-config-next/typescript";
 // elements, and hard-coded colours (palette classes, white/black overlays, hex)
 // are errors, so they cannot slip back. Starts empty in Phase 0.
 const FINISHED = [
+  // The app frame (Phase 1). `LegacyPageProviders` deliberately sits outside it.
+  "components/frame/**",
+  "app/(main)/(app)/layout.tsx",
   // e.g. "app/(main)/(app)/applications/settings/**",
 ];
 

@@ -101,7 +101,6 @@ export default function CreatorOnboardingPage() {
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="mb-1 text-2xl font-bold tracking-tight">Onboarding</h1>
             <p className="text-sm text-zinc-400">
               Approved applicants’ onboarding forms, and every email to hello@bluurock.com.
             </p>

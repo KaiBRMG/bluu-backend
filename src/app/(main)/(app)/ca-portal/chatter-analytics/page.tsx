@@ -54,7 +54,6 @@ export default function ChatterAnalyticsPage() {
       <div className="max-w-7xl space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">Chatter Analytics</h1>
             <p className="mt-1 text-sm text-zinc-400">
               Every chat agent&apos;s sales, ranked — from the same ledger as the Sales Report. Money is gross — what fans paid;
               net is 80% after OnlyFans&apos; 20%.

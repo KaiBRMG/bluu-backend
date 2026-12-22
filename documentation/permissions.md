@@ -138,7 +138,7 @@ Not being in `PAGES` *is* the mechanism, and it cascades everywhere on its own:
 | `users/{uid}.permittedPageIds` | never contains it |
 | `/admin-portal/sharing` | no row (the route returns `pages: PAGES`) |
 | Sidebar | rendered next to Home from `universalPagesFor(freelancer)`, which drops `employeesOnly` pages (Resources) for a freelancer |
-| `AppLayout` route guard | href is added to `ALWAYS_ACCESSIBLE`, or every user would be bounced to `/` |
+| `AppFrame` route guard ([`components/frame/AppFrame.tsx`](../src/components/frame/AppFrame.tsx)) | href is added to `ALWAYS_ACCESSIBLE`, or every user would be bounced to `/` |
 
 Current members: **Resources** (`/applications/apps-resources`), moved out of the Apps teamspace on 2026-08-26; **Tasks** (`/applications/apps-tasks`), which filters by assignee inside `/api/tasks` — see [tasks.md](tasks.md).
 

@@ -1422,7 +1422,6 @@ export default function CACustomRequestsPage() {
   return (
     <>
       <div className="max-w-7xl">
-        <h1 className="text-2xl font-bold tracking-tight mb-2">Custom Requests</h1>
         <p className="text-zinc-400">
           Create and track custom requests, call schedules, and item requests for creators here. The Account Manager will sign off on all requests before they are sent to the creator.
         </p>

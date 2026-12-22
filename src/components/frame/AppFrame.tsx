@@ -1,0 +1,117 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { Toast } from '@heroui/react';
+import { useBootPhase } from '@/contexts/BootLoaderContext';
+import { useAuth } from '@/components/AuthProvider';
+import { useUserData } from '@/hooks/useUserData';
+import { usePermissions, getHighestGroupName } from '@/hooks/usePermissions';
+import { universalPagesFor } from '@/lib/definitions';
+import { isFreelancer } from '@/lib/userAccess';
+import { TimezoneNotice } from '@/components/TimezoneNotice';
+import AppSidebar, { useSidebarCollapsed } from './AppSidebar';
+import PageHeader from './PageHeader';
+import { PageTitleProvider } from './PageTitleContext';
+
+// Routes that are always accessible (no permission check needed). The universal
+// pages carry no page permission either, so the guard below adds them per person.
+const ALWAYS_ACCESSIBLE = ['/', '/applications/settings'];
+
+/**
+ * The frame, mounted ONCE by `app/(main)/(app)/layout.tsx`. A navigation swaps
+ * only `children`; the sidebar, header and their state survive it.
+ *
+ * Besides drawing, it keeps three jobs the old per-page `AppLayout` had
+ * (final-redesign.md behaviour inventory):
+ *  - the route guard: an inaccessible page redirects to `/` (REDESIGN.md §4.6,
+ *    "No access");
+ *  - the `app-data` boot phase;
+ *  - the app-wide `TimezoneNotice` (rule 9g).
+ * The legacy (shadcn) page providers are wrapped around `children` by the layout,
+ * not here — this file must stay free of shadcn.
+ */
+export default function AppFrame({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  const { userData: firestoreUserData, loading: userDataLoading } = useUserData();
+  const { teamspaces, accessiblePages, loading: permissionsLoading } = usePermissions();
+  const pathname = usePathname();
+  const router = useRouter();
+  const { collapsed, toggle } = useSidebarCollapsed();
+  const mainRef = useRef<HTMLElement>(null);
+
+  // The user doc (groups) and page permissions must resolve before the UI is
+  // meaningful (otherwise the sidebar is empty and Home shows "Unassigned").
+  const isDataLoading = userDataLoading || permissionsLoading;
+
+  // Bridge the data → widgets hand-off: keep the data phase pending for one extra
+  // commit after data resolves, so the home widgets mount and register their own
+  // boot phases before this one clears — preventing a one-frame flash of the UI
+  // before their gates take over.
+  const [gatesSettled, setGatesSettled] = useState(() => !isDataLoading);
+  useEffect(() => {
+    // Deliberately one commit late — that lag IS the bridge described above.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setGatesSettled(!isDataLoading);
+  }, [isDataLoading]);
+  useBootPhase('app-data', isDataLoading || !gatesSettled);
+
+  const freelancer = isFreelancer(firestoreUserData);
+  const userForMenu = {
+    name: firestoreUserData?.displayName || user?.displayName || 'User',
+    groupName: freelancer ? 'Freelancer' : getHighestGroupName(firestoreUserData?.groups ?? []),
+    photoURL: firestoreUserData?.photoURL || null,
+  };
+
+  // Route protection: redirect if the user navigates to an inaccessible page.
+  // Only after we have data (from cache or API).
+  useEffect(() => {
+    if (permissionsLoading) return;
+    // Empty normally means the load failed, so nobody is bounced on it — but a
+    // freelancer with no pages yet is an ordinary state.
+    if (!freelancer && accessiblePages.length === 0 && teamspaces.length === 0) return;
+
+    const open = [...ALWAYS_ACCESSIBLE, ...universalPagesFor(freelancer).map(p => p.href)];
+    if (open.some(r => pathname === r || pathname === r + '/')) return;
+    if (pathname.startsWith('/auth/')) return;
+
+    const hasAccess = accessiblePages.some(p => p.href && pathname.startsWith(p.href));
+    if (!hasAccess) router.replace('/');
+  }, [pathname, accessiblePages, teamspaces, permissionsLoading, freelancer, router]);
+
+  // The sidebar no longer remounts, and neither does <main>, so a new page would
+  // inherit the last one's scroll offset. Start each page at the top.
+  useEffect(() => {
+    mainRef.current?.scrollTo(0, 0);
+  }, [pathname]);
+
+  // The real layout renders underneath the persistent boot loader (provided by
+  // BootLoaderProvider above), so its widgets mount and start fetching while the
+  // loader stays on top until everything — including those widgets — is ready.
+  return (
+    <PageTitleProvider>
+      <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
+        <AppSidebar
+          accessiblePages={accessiblePages}
+          freelancer={freelancer}
+          user={userForMenu}
+          collapsed={collapsed}
+          onToggle={toggle}
+        />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <PageHeader />
+          <main ref={mainRef} className="flex-1 overflow-y-auto p-6">
+            {/* App-wide because the consequence is app-wide: without a timezone
+                every time in the product silently renders in UTC. Disappears the
+                moment one is saved. */}
+            <TimezoneNotice />
+            {children}
+          </main>
+        </div>
+      </div>
+      {/* HeroUI toasts raised by the frame (version gates, the bell). Pages still
+          use Sonner until Phase 2 unifies them. */}
+      <Toast.Provider />
+    </PageTitleProvider>
+  );
+}

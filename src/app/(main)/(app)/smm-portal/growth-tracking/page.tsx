@@ -24,6 +24,7 @@ import { PLATFORM_LABEL, type GrowthPlatform } from '@/lib/growth/platform';
 import type { GrowthCategory } from '@/lib/growth/category';
 import { GrowthCategoriesProvider } from '@/components/growth/GrowthCategoriesProvider';
 import { usePinnedGrowthAccounts } from '@/hooks/usePinnedGrowthAccounts';
+import { usePageHeading } from '@/components/frame/PageTitleContext';
 import type { GrowthAccount } from '@/types/firestore';
 
 /**
@@ -217,12 +218,13 @@ export default function GrowthTrackingPage() {
    * top of the app shell and a screen reader is never told the whole main region
    * was replaced.
    *
-   * Focusing the new view's <h1> fixes both at once, and is why there is no
+   * Focusing the new view's heading fixes both at once, and is why there is no
    * `role="status"` line beside it: moving focus to a heading announces that
    * heading, so a live region saying the same thing would double-speak. The
    * heading takes `tabIndex={-1}` only for as long as it holds focus — left on,
    * it would be a permanent quirk of the DOM for a one-off gesture.
    */
+  const { focus: focusPageHeading } = usePageHeading();
   const mainRef = useRef<HTMLDivElement>(null);
   const isFirstView = useRef(true);
   useEffect(() => {
@@ -230,14 +232,16 @@ export default function GrowthTrackingPage() {
 
     window.scrollTo({ top: 0 });
 
-    const heading = mainRef.current?.querySelector('h1');
-    if (!(heading instanceof HTMLElement)) return;
+    // The overview's heading is the frame's own <h1> (the header); a sub-view
+    // has its own <h2 data-view-title>, which names where focus just went.
+    const heading = mainRef.current?.querySelector('h2[data-view-title]');
+    if (!(heading instanceof HTMLElement)) { focusPageHeading(); return; }
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
     const release = () => heading.removeAttribute('tabindex');
     heading.addEventListener('blur', release, { once: true });
     return () => heading.removeEventListener('blur', release);
-  }, [view]);
+  }, [view, focusPageHeading]);
 
   const accountsById = useMemo(
     () => new Map(accounts.map((a) => [a.id, a])),
@@ -441,7 +445,6 @@ export default function GrowthTrackingPage() {
           <>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h1 className="text-2xl font-bold tracking-tight outline-none">Growth Tracking</h1>
                 <p className="text-sm text-zinc-400">
                   Follower counts for managed Facebook and X pages, read nightly ·{' '}
                   <span className="tabular-nums">{roster.length}</span>{' '}
@@ -708,7 +711,7 @@ function SubView({
         <ArrowLeftIcon className="size-4" aria-hidden />
         Back to overview
       </Button>
-      <h1 className="text-2xl font-bold tracking-tight outline-none">{title}</h1>
+      <h2 data-view-title className="text-2xl font-bold tracking-tight outline-none">{title}</h2>
       {children}
     </div>
   );

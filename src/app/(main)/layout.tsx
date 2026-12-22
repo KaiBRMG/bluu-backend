@@ -41,7 +41,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
           {/* Outside LazyProviders on purpose: it needs no context, and a
               navigation can be clicked (and stall) before the lazily-imported
               providers have finished loading. Mounted on the layout, not in
-              AppLayout, so the timer survives navigations instead of being torn
+              AppFrame, so the timer survives navigations instead of being torn
               down with the page. */}
           <NavigationWatchdog />
           {/* Outside LazyProviders for the same reason as the watchdog: a
@@ -94,7 +94,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
             <InputMonitoringPrompt />
             {/* Inside LazyProviders because it reads clock state — a clock-out
                 is what re-arms a "remind me later". Mounted on the layout, not
-                in AppLayout, so the card persists across navigations instead of
+                in AppFrame, so the card persists across navigations instead of
                 being torn down with the page. Renders nothing unless an entry
                 in announcementConfig.ts is armed for this user. */}
             <AnnouncementCard />

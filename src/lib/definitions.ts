@@ -40,7 +40,7 @@ export interface PageDef {
  * These are deliberately **not** in `PAGES`. That is the whole mechanism — no
  * `page-permissions/{pageId}` doc, no `permittedPageIds` entry, and no row on
  * the Sharing page, so there is nothing for an admin to grant or revoke. The
- * sidebar renders them directly under Home and `AppLayout` exempts their hrefs
+ * sidebar renders them directly under Home and `AppFrame` exempts their hrefs
  * from the route guard (`ALWAYS_ACCESSIBLE`).
  *
  * Adding one is a decision that the page is org-wide. If access should ever be
@@ -72,10 +72,10 @@ export function universalPagesFor(freelancer: boolean): UniversalPageDef[] {
 
 export const TEAMSPACES: TeamspaceDef[] = [
   { id: 'admin-portal', name: 'Admin Portal', icon: 'ShieldUser', order: 0 },
-  { id: 'ca-portal', name: 'CA Portal', icon: 'MessageSquareQuote', order: 1 },
-  { id: 'smm-portal', name: 'SMM Portal', icon: 'MessageSquareQuote', order: 2 },
-  { id: 'creator-portal', name: 'Creator Portal', icon: 'ShieldUser', order: 3 },
-  { id: 'apps', name: 'Apps', icon: 'PanelLeft', order: 4 },
+  { id: 'ca-portal', name: 'CA Portal', icon: 'Headset', order: 1 },
+  { id: 'smm-portal', name: 'SMM Portal', icon: 'Megaphone', order: 2 },
+  { id: 'creator-portal', name: 'Creator Portal', icon: 'Clapperboard', order: 3 },
+  { id: 'apps', name: 'Apps', icon: 'LayoutGrid', order: 4 },
 ];
 
 export const PAGES: PageDef[] = [

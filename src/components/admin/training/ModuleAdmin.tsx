@@ -1,5 +1,6 @@
 'use client';
 
+import { usePageTitle } from '@/components/frame/PageTitleContext';
 import { useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -41,12 +42,14 @@ const TAB_PANEL = 'rounded-xl focus-visible:outline-none focus-visible:ring-2 fo
 
 /**
  * One training module: the switch, the tests that open one at a time, and the
- * roster of everyone on it. Rendered inside the page's `AppLayout` and
+ * roster of everyone on it. Rendered inside the app frame and the page's
  * `<Suspense>` (the route param is read on the server — see the page).
  */
 export default function ModuleAdmin({ moduleId }: { moduleId: TrainingModuleId }) {
   const { timezone } = useViewerTimezone();
   const mod = TRAINING_MODULES[moduleId];
+  // The module's name is the page title (the frame's header).
+  usePageTitle({ record: mod.title });
   const { detail, skewMs, error, preparing, openingAll, refreshing, refetch, refresh, setOn, setAllTestsOpen, check, openTest, closeTest, reopen, endAttempt, addPeople, revoke, retryMirror, loadSubmission } =
     useTrainingModule(moduleId);
 
@@ -77,7 +80,6 @@ export default function ModuleAdmin({ moduleId }: { moduleId: TrainingModuleId }
     return (
       <div className="max-w-6xl">
         {header}
-        <h1 className="mb-6 text-2xl font-bold tracking-tight">{mod.title}</h1>
         <div role="alert" className={cn('rounded-xl p-6', SURFACE)}>
           <p className="text-sm font-medium text-red-400">Couldn&apos;t load this module</p>
           <p className="mt-1 text-sm text-zinc-400">{error}</p>
@@ -139,7 +141,6 @@ export default function ModuleAdmin({ moduleId }: { moduleId: TrainingModuleId }
         {header}
         <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="mb-2 text-2xl font-bold tracking-tight">{mod.title}</h1>
             <p className="text-sm text-zinc-400 tabular-nums">
               {isOn ? 'On — approved candidates can sign in.' : 'Off — nobody can sign in.'} · {live.length}{' '}
               {live.length === 1 ? 'person' : 'people'}

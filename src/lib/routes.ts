@@ -221,6 +221,7 @@ function buildRoutes(): RouteEntry[] {
       ...sameNames('Home'),
       permission: { kind: 'always' },
       pattern: PATTERNS.home,
+      icon: 'House',
     },
   ];
 
@@ -256,6 +257,7 @@ function buildRoutes(): RouteEntry[] {
     ...sameNames('Settings'),
     permission: { kind: 'always' },
     pattern: PATTERNS.settings,
+    icon: 'Settings2',
     notInSidebar: true,
   });
 

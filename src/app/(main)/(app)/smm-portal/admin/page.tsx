@@ -52,7 +52,6 @@ export default function SmmAdminPage() {
           </TabsList>
 
           <TabsContent value="accounts">
-            <h1 className="text-2xl font-bold tracking-tight mb-4">Account Database</h1>
             <AccountDatabaseTab onDirtyChange={setAccountsDirty} saveRef={saveRef} />
           </TabsContent>
 

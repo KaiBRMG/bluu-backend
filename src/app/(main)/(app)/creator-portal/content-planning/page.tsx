@@ -1140,7 +1140,6 @@ export default function ContentPlanningPage() {
   return (
     <>
       <div className="max-w-7xl min-w-0">
-        <h1 className="text-2xl font-bold tracking-tight mb-2">Content Planning</h1>
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <label htmlFor="creator-select" className="text-sm font-medium text-zinc-300 shrink-0">

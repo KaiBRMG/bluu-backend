@@ -159,7 +159,7 @@ Every step renders inside it, so the flow reads as one object: the Bluu wordmark
 Also exports two hooks that must not be confused:
 
 - **`useFullName()`** — `firstName lastName`, falling back to `displayName`. For **display text only**. Use it rather than reading `displayName` directly: `ensureUserExists` sets `displayName` to the **first name only**, so it renders as a partial name.
-- **`useAvatarSeed()`** — `displayName || auth displayName || 'User'`, byte-identical to `AppLayout`'s `userData.name`. **Every avatar seeds from this.** `getAvatarColor` hashes its argument, so seeding from the full name instead produced different initials *and* a different colour, and the user visibly changed avatar crossing from onboarding into the app. See DESIGN.md's *Avatar Seed Rule*.
+- **`useAvatarSeed()`** — `displayName || auth displayName || 'User'`, byte-identical to `AppFrame`'s `userData.name`. **Every avatar seeds from this.** `getAvatarColor` hashes its argument, so seeding from the full name instead produced different initials *and* a different colour, and the user visibly changed avatar crossing from onboarding into the app. See DESIGN.md's *Avatar Seed Rule*.
 
 `UserAvatar` holds a `Skeleton` until the user doc arrives, so no step flashes a `?` avatar or reflows when the name lands.
 

@@ -120,7 +120,6 @@ export default function ShiftManagementPage() {
   return (
     <>
       <div className="max-w-[90rem]">
-        <h1 className="text-2xl font-bold tracking-tight mb-2">Shift Management</h1>
         <p className="text-sm text-zinc-400">
           Who&apos;s working, what needs a look, and everyone&apos;s hours. Click any name for that person&apos;s timesheet,
           screenshots, shifts and settings.

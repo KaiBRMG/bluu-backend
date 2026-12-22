@@ -16,6 +16,7 @@ import { ShiftTimeline } from '@/components/analytics/ShiftTimeline';
 import { DailySalesChart } from '@/components/analytics/SalesBoard';
 import { chatterPeriodOptions, chatterAnalyticsUrl, chatterReportHref } from '@/components/analytics/chatterPeriods';
 import { useAnalytics } from '@/hooks/useAnalytics';
+import { usePageTitle } from '@/components/frame/PageTitleContext';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
 import { formatUsd } from '@/lib/salary/salaryFormat';
 import { formatCount, formatDuration } from '@/lib/analytics/analyticsFormat';
@@ -59,6 +60,8 @@ export function ReportView({ uid }: { uid: string }) {
     [uid, period, range],
   );
   const { data, loading, error, reload } = useAnalytics<ChatterReport>(url);
+  // The agent's name is the page title (the frame's header), once it has loaded.
+  usePageTitle({ record: data ? (data.name ?? 'Agent report') : loading ? null : 'Agent report' });
   // A preset's days are resolved on the server (salary timezone); show the ones it answered with.
   const presetData = period !== 'custom' && data?.period === period ? data : null;
 
@@ -81,7 +84,6 @@ export function ReportView({ uid }: { uid: string }) {
           >
             <ArrowLeft className="size-3.5" aria-hidden /> Chatter Analytics
           </Link>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">{data?.name ?? (loading ? ' ' : 'Agent report')}</h1>
           <p className="mt-1 text-sm text-zinc-400">
             Sales by day, by account and by shift, then the shift-by-shift evidence. Display only — nothing here changes pay.
           </p>

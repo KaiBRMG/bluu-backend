@@ -14,6 +14,7 @@ import { NewPromptDialog } from './NewPromptDialog';
 import { PromptDetailDialog } from './PromptDetailDialog';
 import { PromptKanban } from './PromptKanban';
 import { pluralise } from '../_lib/format';
+import { usePageTitle } from '@/components/frame/PageTitleContext';
 
 /**
  * One model's prompts.
@@ -35,6 +36,8 @@ export function LlmPromptsView({
   const [openPromptId, setOpenPromptId] = useState<string | null>(initialPromptId ?? null);
 
   const llm = modelsById[slug];
+  // The model's name is the page title (the frame's header), once the library has loaded.
+  usePageTitle({ record: llm?.name ?? (loading ? null : slug) });
 
   // The library arrives after the first paint, so a model coined by a teammate
   // is unknown on mount and known a moment later.
@@ -70,7 +73,6 @@ export function LlmPromptsView({
           <div className="flex items-center gap-3">
             <LlmMark llm={slug} size={36} />
             <div>
-              <h1 className="text-2xl font-bold tracking-tight">{llm?.name ?? slug}</h1>
               <p className="text-sm text-zinc-400">
                 {loading ? (
                   'Loading…'

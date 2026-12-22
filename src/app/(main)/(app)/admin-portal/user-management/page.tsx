@@ -288,7 +288,6 @@ export default function UserManagementPage() {
   const header = (
     <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-2xl font-bold tracking-tight">User Management</h1>
         <p className="mt-1 max-w-prose text-sm text-zinc-400">
           Everyone with an account. People must be registered here before they can sign in.
         </p>

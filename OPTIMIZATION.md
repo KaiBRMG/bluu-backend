@@ -108,7 +108,9 @@ Verified unused before removing: `getAllGroups()` has five callers so the **serv
 
 ## Phase 3 — architectural
 
-### Fix 9 · Hoist `AppLayout` into `(main)/layout.tsx` ⭐
+### Fix 9 · Hoist `AppLayout` into `(main)/layout.tsx` ⭐ — ✅ DONE 2026-12-22 (v2.0 Phase 1)
+
+> Shipped as the frame in [`(main)/(app)/layout.tsx`](src/app/(main)/(app)/layout.tsx) (a route group, so `auth/*` and `onboarding/*` get no frame). `AppLayout`, `TopBar`, the old `Sidebar` and `savedScrollTop` are deleted. Not yet re-measured. The text below is the original plan.
 
 **This is the one that matters most, and it was already on the books for a different reason.**
 

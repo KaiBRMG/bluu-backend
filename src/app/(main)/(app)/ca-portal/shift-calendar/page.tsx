@@ -99,7 +99,6 @@ export default function ShiftCalendarPage() {
   return (
     <>
       <div className="max-w-[90rem]">
-        <h1 className="mb-2 text-2xl font-bold tracking-tight">Shift Calendar</h1>
         <p className="text-sm text-zinc-400">
           Who is working each creator, and the hours nobody is. The same shifts as Shift Management, by creator.
           {canEdit && ' Click a cell to add a shift, or a shift to edit it.'}

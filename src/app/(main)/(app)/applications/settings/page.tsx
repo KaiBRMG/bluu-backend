@@ -43,9 +43,6 @@ export default function Settings() {
   return (
     <>
       <div className="max-w-5xl">
-        <h1 className="text-2xl font-bold tracking-tight mb-2">
-          Settings
-        </h1>
         <p className="text-sm text-muted">
           Update your user settings.
         </p>

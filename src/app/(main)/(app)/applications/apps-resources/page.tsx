@@ -283,7 +283,6 @@ export default function ResourcesPage() {
       <div className="max-w-6xl">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight mb-2">Resources</h1>
             <p className="text-sm text-zinc-400">
               {canManage
                 ? 'Documents shared with your team. Resources you manage can be edited here.'

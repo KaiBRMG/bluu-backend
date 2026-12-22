@@ -2264,7 +2264,6 @@ export default function ManagerCustomRequestsPage() {
   return (
     <>
       <div className="max-w-7xl">
-        <h1 className="text-2xl font-bold tracking-tight mb-2">Custom Requests</h1>
 
         <div className="mt-6 flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-3">

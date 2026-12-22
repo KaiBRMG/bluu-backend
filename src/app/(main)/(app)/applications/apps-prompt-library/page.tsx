@@ -154,8 +154,7 @@ function PromptLibraryBoard() {
         2rem gap, and a 17rem rail.
       */}
       <div className="@container/library flex w-full max-w-[83rem] flex-col gap-8">
-        <header className="flex max-w-5xl flex-wrap items-start justify-between gap-3">
-          <h1 className="text-2xl font-bold tracking-tight">Prompt Library</h1>
+        <header className="flex max-w-5xl flex-wrap items-start justify-end gap-3">
           <Button onClick={() => setCreating(true)}>
             <Plus className="size-4" aria-hidden />
             New prompt

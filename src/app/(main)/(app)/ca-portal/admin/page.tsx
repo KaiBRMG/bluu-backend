@@ -165,7 +165,6 @@ export default function CaAdminPage() {
   return (
     <>
       <div className="max-w-7xl">
-        <h1 className="text-2xl font-bold tracking-tight">CA Admin</h1>
         <p className="mt-1 text-sm text-zinc-400">
           Payroll, sales and disputes, coverage and rates for every chat agent.
         </p>

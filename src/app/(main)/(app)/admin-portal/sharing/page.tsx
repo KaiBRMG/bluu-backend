@@ -73,7 +73,6 @@ export default function SharingPage() {
 
   const header = (
     <div className="mb-6">
-      <h1 className="mb-2 text-2xl font-bold tracking-tight">Sharing &amp; Permissions</h1>
       <p className="text-sm text-zinc-400">
         Manage which groups and users can access each page.
       </p>

@@ -10,5 +10,5 @@
  *   ./time-tracking/types.ts   the context shape, TimerAnchor, TimeTrackingSink
  */
 
-export { TimeTrackingProvider, useTimeTrackingContext } from './time-tracking/view';
+export { TimeTrackingProvider, useTimeTrackingContext, useTimerStatus } from './time-tracking/view';
 export type { TimeTrackingContextType, TimerAnchor } from './time-tracking/types';

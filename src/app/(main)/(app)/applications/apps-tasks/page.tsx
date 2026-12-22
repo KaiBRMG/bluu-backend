@@ -210,7 +210,6 @@ export default function TasksPage() {
       <div className="max-w-7xl">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="mb-2 text-2xl font-bold tracking-tight">Tasks</h1>
             <p className="text-sm text-zinc-400">
               {actor.isAdmin
                 ? 'Who is working on what. Assign work and set what is asked at clock-out.'

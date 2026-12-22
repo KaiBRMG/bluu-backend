@@ -417,7 +417,7 @@ Create, edit and delete update the list **in place** from the write's own respon
 
 ### Older installed builds: a hard version floor
 
-**GoLogin requires the desktop app at v0.12.0 or newer, and refuses below it.** `SATELLITE_PAGES["apps-gologin"].minVersion` in [`Sidebar.tsx`](../src/components/Sidebar.tsx) is the gate: clicking the sidebar item on an older build shows a `toast.error("Access denied")` and opens nothing.
+**GoLogin requires the desktop app at v0.12.0 or newer, and refuses below it.** the `minShellVersion` of the `apps-gologin` route-list entry ([`routes.ts`](../src/lib/routes.ts)), enforced by [`useOpenRoute`](../src/components/frame/useOpenRoute.ts) (`SATELLITE_KEYS`) is the gate: clicking the sidebar item on an older build shows a `toast.error("Access denied")` and opens nothing.
 
 This is the one satellite with a floor, and it deliberately has **no** fallback into the main window (the OF Manager, removed 2026-12-21, had one, because its page worked perfectly well without a dedicated window). GoLogin's does not: the Orbita downloader, the progress reporting and the session lock's lease all live in `main.js`, so a pre-0.12.0 shell would render the list and then fail on the first Launch. A clean refusal is better than a surface that looks fine and cannot do the one thing it is for.
 

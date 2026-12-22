@@ -143,7 +143,6 @@ function TimeTrackingContent() {
 
   return (
     <div className="w-full max-w-5xl">
-      <h1 className="text-2xl font-bold tracking-tight">Time Tracking</h1>
       <p className="mt-1 text-sm text-zinc-400">Track your time and attendance</p>
 
       <div className="mt-8">

@@ -2,7 +2,16 @@
 
 // TEMPORARY — see page.tsx. The HeroUI/React Aria half of the overlay test.
 import { useEffect, useState } from 'react';
-import { Button, Dropdown, Input, Label, Modal, Switch, TextField } from '@heroui/react';
+import { Button, Dropdown, Label, ListBox, Modal, SearchField, Switch } from '@heroui/react';
+import { Autocomplete, useFilter } from 'react-aria-components';
+
+// Same composition as components/frame/GoTo.tsx, with static items.
+const PAGES = [
+  { id: 'home', name: 'Home' },
+  { id: 'ca-dash', name: 'CA Portal · Dashboard' },
+  { id: 'smm-dash', name: 'SMM Portal · Dashboard' },
+  { id: 'tasks', name: 'Tasks' },
+];
 
 export function HeroHalf({
   onOpenRadix,
@@ -14,6 +23,8 @@ export function HeroHalf({
   onToggleStackProbe: (on: boolean) => void;
 }) {
   const [goToOpen, setGoToOpen] = useState(false);
+  const [picked, setPicked] = useState('');
+  const { contains } = useFilter({ sensitivity: 'base' });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -34,9 +45,7 @@ export function HeroHalf({
           Open Go to (Cmd/Ctrl+K)
         </Button>
         <Dropdown>
-          <Dropdown.Trigger>
-            <Button variant="secondary">HeroUI dropdown</Button>
-          </Dropdown.Trigger>
+          <Button variant="secondary">HeroUI dropdown</Button>
           <Dropdown.Popover>
             <Dropdown.Menu onAction={key => key === 'radix' && onOpenRadix()}>
               <Dropdown.Item id="radix" textValue="Open Radix dialog">
@@ -62,17 +71,32 @@ export function HeroHalf({
           </Switch.Content>
         </Switch>
       </div>
+      <p data-testid="picked">{picked}</p>
       <Modal.Backdrop isOpen={goToOpen} onOpenChange={setGoToOpen}>
         <Modal.Container>
           <Modal.Dialog>
-            <Modal.Header>
-              <Modal.Heading>Go to</Modal.Heading>
-            </Modal.Header>
-            <Modal.Body>
-              <TextField autoFocus aria-label="Search pages">
-                <Input placeholder="Type to search" />
-              </TextField>
-            </Modal.Body>
+            <Autocomplete filter={contains}>
+              <SearchField autoFocus aria-label="Search pages" className="w-full border-b border-separator p-3">
+                <SearchField.Group>
+                  <SearchField.SearchIcon />
+                  <SearchField.Input placeholder="Go to a page…" />
+                  <SearchField.ClearButton />
+                </SearchField.Group>
+              </SearchField>
+              <ListBox
+                aria-label="Pages"
+                items={PAGES}
+                className="max-h-80 overflow-y-auto p-2"
+                renderEmptyState={() => <p className="px-3 py-6 text-center text-sm text-muted">No page matches that.</p>}
+                onAction={key => { setPicked(String(key)); setGoToOpen(false); }}
+              >
+                {p => (
+                  <ListBox.Item id={p.id} textValue={p.name}>
+                    <span>{p.name}</span>
+                  </ListBox.Item>
+                )}
+              </ListBox>
+            </Autocomplete>
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>

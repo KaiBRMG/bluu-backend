@@ -25,7 +25,6 @@ export default function AdminTrainingPage() {
       <div className="max-w-6xl">
         <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="mb-2 text-2xl font-bold tracking-tight">Training</h1>
             <p className="text-sm text-zinc-400">Switch a module on, open its tests one at a time, and watch how each person is getting on.</p>
           </div>
           <RefreshButton onClick={refresh} refreshing={refreshing} className="shrink-0" />

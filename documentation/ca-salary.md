@@ -473,7 +473,7 @@ Two rules, and both are load-bearing:
 - **Resolve at the source.** Client surfaces read `useViewerTimezone()`; server code calls `safeTimezone(...)`. Never `userData?.timezone ?? 'UTC'` — it looks correct and is not.
 - **Defend at the leaf.** Every formatter that takes a timezone and passes it to `Intl` calls `safeTimezone` itself, so no caller can crash it. Defence in depth, because these helpers are reached from many surfaces.
 
-`useViewerTimezone` also returns `isConfigured`, which drives [`TimezoneNotice`](../src/components/TimezoneNotice.tsx) — mounted app-wide in `AppLayout`, because a user with no timezone reads *every* time in the product in UTC and nothing else would say so.
+`useViewerTimezone` also returns `isConfigured`, which drives [`TimezoneNotice`](../src/components/TimezoneNotice.tsx) — mounted app-wide in `AppFrame`, because a user with no timezone reads *every* time in the product in UTC and nothing else would say so.
 
 ---
 

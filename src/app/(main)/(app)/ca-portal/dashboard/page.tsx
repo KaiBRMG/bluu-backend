@@ -25,7 +25,7 @@ import { useViewerTimezone } from '@/hooks/useViewerTimezone';
  *
  * Only the salary card links onward, and only to a sub-route of this page's own
  * permission. A dashboard card must not link to a page the viewer may not hold
- * — the app frame (`components/AppLayout.tsx`) redirects an inaccessible route to the home page, which is
+ * — the app frame (`components/frame/AppFrame.tsx`) redirects an inaccessible route to the home page, which is
  * exactly what the leave card used to do. The disputes column obeys the same
  * rule the hard way: it has no onward link at all, because everything it could
  * link to is now a dialog on this page.
@@ -89,7 +89,6 @@ export default function CaDashboardPage() {
           just add space between the tick and the cross. */}
       <div className="max-w-[88rem]">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight">{'My Dashboard'}</h1>
           <p className="mt-1 text-sm text-zinc-400">
             See your earnings, your shift schedule, and available overtime shifts here.
           </p>

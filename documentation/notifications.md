@@ -9,7 +9,7 @@
 | `src/lib/notificationContent.ts` | **ONLY** place notification copy (titles, messages, types, actionUrls) lives. Named factory functions returning `NotificationContent`. |
 | `src/lib/middleware/apiHelpers.ts` | `addNotificationToBatch(batch, userId, content)` — writes to Firestore with boilerplate fields |
 | `src/hooks/useNotifications.tsx` | Client-side notification stream |
-| `src/components/NotificationTray.tsx` | UI surface. Its visual + motion contract (the type/read dot, the bell strike, the badge ink) is documented in [DESIGN.md](../DESIGN.md#the-notification-tray) — read it before changing the tray's look. |
+| `src/components/frame/NotificationsButton.tsx` | UI surface: the bell in the page header and its HeroUI Popover (the old `NotificationTray`, rebuilt in v2.0 Phase 1). The type/read dot, the bell strike and the badge keep their behaviour. |
 | `src/hooks/useAdminNotifications.ts` | Admin broadcast/announcement management |
 | `src/lib/automatedNotifications.ts` | **Display-only catalogue** of every *automated* notification (trigger, recipients, source route). Derives its copy by calling the real factories with `{token}` placeholders — it never retypes a title or message. |
 | `src/lib/services/opsAlerts.ts` | `sendOpsAlertOnce` / `clearOpsAlert` + the single-maintainer recipient uid, for operational diagnostics (today: the OnlyMonster sync alert) |
@@ -48,7 +48,7 @@ await batch.commit();
 
 ## RULE 3 — Following an `actionUrl` goes through `navigateToNotificationAction`
 
-`src/lib/notificationNavigation.ts` is the only place a notification's `actionUrl` is acted on. All three surfaces call it — the tray (`NotificationTray`), the home-page widget (`(main)/page.tsx`), and the OS toast's `notification:navigate` IPC (`useNotifications`):
+`src/lib/notificationNavigation.ts` is the only place a notification's `actionUrl` is acted on. All three surfaces call it — the tray (`NotificationsButton`), the home-page widget (`(main)/page.tsx`), and the OS toast's `notification:navigate` IPC (`useNotifications`):
 
 ```ts
 import { navigateToNotificationAction } from '@/lib/notificationNavigation';
