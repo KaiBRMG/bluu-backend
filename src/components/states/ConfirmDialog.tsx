@@ -38,7 +38,7 @@ export function ConfirmDialog({
             <Button variant="tertiary" onPress={onCancel} isDisabled={pending}>
               {cancelLabel}
             </Button>
-            <Button variant="danger" onPress={onConfirm} isDisabled={pending} isPending={pending}>
+            <Button variant="danger" onPress={onConfirm} isPending={pending}>
               {confirmLabel}
             </Button>
           </AlertDialog.Footer>
