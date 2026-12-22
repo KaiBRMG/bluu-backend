@@ -1,7 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
+// HeroUI's toast: the frame mounts its `Toast.Provider` around every page that
+// uses this hook (Home and Resources), so it matches the pages' own toasts.
+import { toast } from '@heroui/react';
 import { useAuth } from '@/components/AuthProvider';
 import { useUserData } from '@/hooks/useUserData';
 
@@ -42,7 +44,7 @@ export function usePinnedResources(): UsePinnedResourcesResult {
       const currentlyPinned = pinned.includes(id);
 
       if (!currentlyPinned && pinned.length >= MAX_PINNED_RESOURCES) {
-        toast.error(
+        toast.danger(
           `You can pin up to ${MAX_PINNED_RESOURCES} resources. Unpin one to add another.`
         );
         return;
@@ -70,7 +72,7 @@ export function usePinnedResources(): UsePinnedResourcesResult {
         if (!res.ok) throw new Error('Request failed');
       } catch {
         setPinned(previous); // revert on failure
-        toast.error('Could not update pinned resources. Please try again.');
+        toast.danger('Could not update pinned resources. Please try again.');
       }
     },
     [pinned, user]

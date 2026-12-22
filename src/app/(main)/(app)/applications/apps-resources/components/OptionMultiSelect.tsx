@@ -1,7 +1,7 @@
 'use client';
 
 import type { Key } from 'react';
-import { ComboBox, Description, Input, Label, ListBox, Tag, TagGroup } from '@heroui/react';
+import { ComboBox, Description, FieldError, Input, Label, ListBox, Tag, TagGroup } from '@heroui/react';
 
 export interface MultiOption {
   value: string;
@@ -22,6 +22,8 @@ export function OptionMultiSelect({
   emptyText = 'No results.',
   description,
   isRequired,
+  errorMessage,
+  labelFor: labelForProp,
 }: {
   label: string;
   options: MultiOption[];
@@ -31,8 +33,16 @@ export function OptionMultiSelect({
   emptyText?: string;
   description?: string;
   isRequired?: boolean;
+  /** Shown, and the field marked invalid, while set. */
+  errorMessage?: string;
+  /**
+   * Names a chosen value that is not on offer — a grant to someone since
+   * archived, say. Defaults to the option's label, then the raw value.
+   */
+  labelFor?: (value: string) => string;
 }) {
-  const labelFor = (v: string) => options.find(o => o.value === v)?.label ?? v;
+  const labelFor = (v: string) =>
+    options.find(o => o.value === v)?.label ?? labelForProp?.(v) ?? v;
 
   return (
     <div className="flex flex-col gap-2">
@@ -42,6 +52,7 @@ export function OptionMultiSelect({
         value={value}
         onChange={keys => onChange(Array.isArray(keys) ? keys.map(String) : [])}
         isRequired={isRequired}
+        isInvalid={!!errorMessage}
         validationBehavior="aria"
       >
         <Label>{label}</Label>
@@ -50,6 +61,7 @@ export function OptionMultiSelect({
           <ComboBox.Trigger />
         </ComboBox.InputGroup>
         {description && <Description>{description}</Description>}
+        <FieldError>{errorMessage}</FieldError>
         <ComboBox.Popover>
           <ListBox
             selectionMode="multiple"

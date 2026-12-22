@@ -7,7 +7,7 @@ import { PageActions } from '@/components/frame/PageTitleContext';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { useResources } from '@/hooks/useResources';
 import { usePinnedResources } from '@/hooks/usePinnedResources';
-import { useBasicUsers } from '@/hooks/useBasicUsers';
+import { useBasicUsers, type BasicUser } from '@/hooks/useBasicUsers';
 import { getReadableGroups } from '@/lib/resourceAccess';
 import { readUrlParams, writeUrlParams } from '@/lib/urlParams';
 import { GROUP_DISPLAY_NAMES } from '@/types/firestore';
@@ -16,6 +16,9 @@ import { ResourceIndex } from './components/ResourceIndex';
 import { ResourceFormDialog } from './components/ResourceFormDialog';
 import type { MultiOption } from './components/OptionMultiSelect';
 import type { ResourceDocument } from '@/types/resource';
+
+const nameOf = (u: BasicUser) =>
+  u.displayName || `${u.firstName} ${u.lastName}`.trim() || u.workEmail;
 
 /** Rows rendered per lazy-load step. */
 const PAGE_SIZE = 24;
@@ -67,7 +70,8 @@ function compareForIndex(a: ResourceDocument, b: ResourceDocument, pinnedSet: Se
 
 function IndexSkeleton() {
   return (
-    <div className="flex flex-col gap-1" aria-busy="true" aria-label="Loading resources">
+    <div className="flex flex-col gap-1" role="status" aria-busy="true">
+      <span className="sr-only">Loading resources</span>
       {Array.from({ length: 8 }).map((_, i) => (
         <div key={i} className="flex items-center gap-3 py-2 pl-2.5">
           <Skeleton className="size-5 shrink-0 rounded-md" />
@@ -147,16 +151,19 @@ export default function ResourcesPage() {
     [types]
   );
 
+  // Archived people are never offered as a new grant (rule 6)…
   const userOptions: MultiOption[] = useMemo(
     () => users
       .filter(u => !u.isArchived)
-      .map(u => ({
-        value: u.uid,
-        label: u.displayName || `${u.firstName} ${u.lastName}`.trim() || u.workEmail,
-      }))
+      .map(u => ({ value: u.uid, label: nameOf(u) }))
       .sort((a, b) => a.label.localeCompare(b.label)),
     [users]
   );
+  // …but a grant someone already holds still shows their name, not a uid.
+  const userLabel = useMemo(() => {
+    const map = new Map(users.map(u => [u.uid, u.isArchived ? `${nameOf(u)} (archived)` : nameOf(u)]));
+    return (uid: string) => map.get(uid) ?? uid;
+  }, [users]);
 
   /**
    * The group facet is only worth showing to someone who reads more than one
@@ -221,6 +228,9 @@ export default function ResourcesPage() {
   }, [docs, filters, groupLabel, canManage]);
 
   const pinnedSet = useMemo(() => new Set(pinned), [pinned]);
+  // Pins can outlive their resource (deleted, or no longer shared with you), so
+  // count only the ones that are still here.
+  const pinnedCount = useMemo(() => docs.filter(d => pinnedSet.has(d.id)).length, [docs, pinnedSet]);
   const sorted = useMemo(
     () => [...filtered].sort((a, b) => compareForIndex(a, b, pinnedSet)),
     [filtered, pinnedSet]
@@ -332,13 +342,16 @@ export default function ResourcesPage() {
 
             {/* Lazy-load sentinel. The next page is already in memory, so it
                 arrives in the same frame — no spinner. */}
-            {hasMore && <div ref={sentinelRef} className="h-px" aria-hidden />}
+            {/* Keyed by the window size so every step observes afresh: if the
+                sentinel is still inside the margin after a step, a reused node
+                would never report another intersection and loading would stop. */}
+            {hasMore && <div key={visibleCount} ref={sentinelRef} className="h-px" aria-hidden />}
 
             <p className="pt-3 text-xs tabular-nums text-muted">
               {hasMore
                 ? `Showing ${visible.length} of ${sorted.length}`
                 : `${sorted.length} ${sorted.length === 1 ? 'resource' : 'resources'}`}
-              {pinned.length > 0 && ` · ${pinned.length} pinned`}
+              {pinnedCount > 0 && ` · ${pinnedCount} pinned`}
             </p>
           </div>
         )}
@@ -354,6 +367,7 @@ export default function ResourcesPage() {
             groupsRequired={!actor.isAdmin}
             typeOptions={typeOptions}
             userOptions={userOptions}
+            userLabel={userLabel}
             onSubmit={createResource}
           />
 
@@ -366,6 +380,7 @@ export default function ResourcesPage() {
             groupsRequired={!actor.isAdmin}
             typeOptions={typeOptions}
             userOptions={userOptions}
+            userLabel={userLabel}
             onSubmit={payload => updateResource(editing!.id, payload)}
           />
         </>

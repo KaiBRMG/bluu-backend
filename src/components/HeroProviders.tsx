@@ -21,10 +21,9 @@
  */
 
 import { I18nProvider, RouterProvider } from '@heroui/react';
+import { APP_LOCALE } from '@/lib/appLocale';
 import { useRouter } from 'next/navigation';
 import { watchNavigation } from '@/components/NavigationWatchdog';
-
-const APP_LOCALE = 'en-GB';
 
 export function HeroProviders({ children }: { children: React.ReactNode }) {
   const router = useRouter();

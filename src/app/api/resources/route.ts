@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { normaliseResourceUrl, RESOURCE_URL_ERROR } from '@/lib/resourceUrl';
 import { withAuth } from '@/lib/middleware/withAuth';
 import { getUserById } from '@/lib/services/userService';
 import { getAllResources, createResource } from '@/lib/services/resourceService';
@@ -56,7 +57,15 @@ export const POST = withAuth(async (req: NextRequest, token: DecodedIdToken) => 
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
-    const doc = await createResource({ ...body, groups });
+    // A link must be a web address: stored as typed, a bare host renders as a
+    // relative href inside the app, and another scheme is not a page (rule 10).
+    let url: string | null = null;
+    if (typeof body.url === 'string' && body.url.trim()) {
+      url = normaliseResourceUrl(body.url);
+      if (!url) return NextResponse.json({ error: RESOURCE_URL_ERROR }, { status: 400 });
+    }
+
+    const doc = await createResource({ ...body, groups, url });
     return NextResponse.json({ document: doc }, { status: 201 });
   } catch (err) {
     console.error('[resources POST]', err);

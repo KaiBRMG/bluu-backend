@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { normaliseResourceUrl, RESOURCE_URL_ERROR } from '@/lib/resourceUrl';
 import { withAuth } from '@/lib/middleware/withAuth';
 import { getUserById } from '@/lib/services/userService';
 import { updateResource, deleteResource } from '@/lib/services/resourceService';
@@ -40,7 +41,18 @@ export const PUT = withAuth(async (
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
 
-    const payload = nextGroups !== undefined ? { ...body, groups: nextGroups } : body;
+    // Same link rule as POST: a web address, or nothing.
+    let url: string | null | undefined;
+    if (typeof body?.url === 'string' && body.url.trim()) {
+      url = normaliseResourceUrl(body.url);
+      if (!url) return NextResponse.json({ error: RESOURCE_URL_ERROR }, { status: 400 });
+    }
+
+    const payload = {
+      ...body,
+      ...(nextGroups !== undefined && { groups: nextGroups }),
+      ...(url !== undefined && { url }),
+    };
     const result = await updateResource(id, payload, existing =>
       canWriteResource(existing, actor)
     );

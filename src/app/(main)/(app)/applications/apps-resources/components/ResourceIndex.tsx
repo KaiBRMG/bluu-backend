@@ -1,13 +1,17 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   EyeOff, FileText, Globe, Link as LinkIcon, MoreHorizontal, Pin,
 } from 'lucide-react';
-import { AlertDialog, Avatar, Button, Chip, Dropdown, Label, Tooltip, toast } from '@heroui/react';
+import {
+  AlertDialog, Avatar, Button, Chip, Dropdown, Label, Tooltip, toast, type ButtonProps,
+} from '@heroui/react';
 import { cn } from '@/lib/utils';
 import { copyText } from '@/lib/copyText';
 import { isUnlisted } from '@/lib/resourceAccess';
+import { normaliseResourceUrl } from '@/lib/resourceUrl';
+import { APP_LOCALE } from '@/lib/appLocale';
 import type { ResourceDocument } from '@/types/resource';
 
 /**
@@ -35,6 +39,12 @@ import type { ResourceDocument } from '@/types/resource';
 /** Rows whose name starts with anything non-alphabetic collect under this. */
 const OTHER_LETTER = '#';
 
+/** Type chips shown on a row before the rest fold into "+N". */
+const MAX_CHIPS = 2;
+
+type PressHandler = NonNullable<ButtonProps['onPress']>;
+type PressEvent = Parameters<PressHandler>[0];
+
 function initialLetter(name: string): string {
   const ch = (name.trim()[0] ?? '').toUpperCase();
   return ch >= 'A' && ch <= 'Z' ? ch : OTHER_LETTER;
@@ -50,8 +60,8 @@ function hostOf(url: string): string | null {
 }
 
 // One formatter for every row — `toLocaleDateString` with options builds a new
-// one per call. Same locale and options, so the same text.
-const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+// one per call. The app's fixed locale, so a date reads the same on every machine.
+const dateFormat = new Intl.DateTimeFormat(APP_LOCALE, { month: 'short', day: 'numeric', year: 'numeric' });
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
@@ -80,7 +90,8 @@ function ResourceGlyph({
   isLink: boolean;
 }) {
   if (icon?.type === 'emoji') {
-    return <span className="text-base leading-none">{icon.value}</span>;
+    // Decorative: the name follows, and a screen reader would read the emoji's name first.
+    return <span className="text-base leading-none" aria-hidden>{icon.value}</span>;
   }
   if (icon?.type === 'url') {
     return (
@@ -106,12 +117,15 @@ function RowAction({
   tooltip,
   onPress,
   pressed,
+  pinFor,
   children,
 }: {
   label: string;
   tooltip: string;
-  onPress: () => void;
+  onPress: PressHandler;
   pressed?: boolean;
+  /** Marks the pin button, so focus can follow its row into another section. */
+  pinFor?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -124,6 +138,7 @@ function RowAction({
         isIconOnly
         aria-label={label}
         aria-pressed={pressed}
+        data-pin-for={pinFor}
         onPress={onPress}
       >
         {children}
@@ -151,11 +166,14 @@ function ResourceRow({
   pinned: boolean;
   /** True only when the Pinned section is not carrying that state (i.e. searching). */
   showPinMark: boolean;
-  onTogglePin: (id: string) => void;
+  onTogglePin: (id: string, e: PressEvent) => void;
   onEdit: (resource: ResourceDocument) => void;
   onRequestDelete: (resource: ResourceDocument) => void;
 }) {
-  const url = resource.url ?? resource.notionPageUrl;
+  // Only a web address becomes a link. The API refuses anything else now, and
+  // this guards rows stored before it did (a bare host gets `https://`, which
+  // is what the form does too) — never a relative href into the app.
+  const url = normaliseResourceUrl(resource.url ?? resource.notionPageUrl ?? '');
   const host = url ? hostOf(url) : null;
   const unlisted = isUnlisted(resource);
   const name = resource.name || 'Untitled';
@@ -164,7 +182,7 @@ function ResourceRow({
   const body = (
     <>
       <span className="flex size-5 shrink-0 items-center justify-center">
-        <ResourceGlyph icon={resource.icon} name={name} isLink={!!resource.url} />
+        <ResourceGlyph icon={resource.icon} name={name} isLink={!!resource.url && !!url} />
       </span>
 
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -175,11 +193,12 @@ function ResourceRow({
           {/* While a search is running the Pinned section is suppressed, so the
               pin needs to say so on the row itself. Grouped, the section says it. */}
           {showPinMark && pinned && (
-            <Pin className="size-3 shrink-0 fill-current text-accent" aria-label="Pinned" />
+            <Pin className="size-3 shrink-0 fill-current text-accent" role="img" aria-label="Pinned" />
           )}
           {unlisted && (
             <EyeOff
               className="size-3.5 shrink-0 text-muted"
+              role="img"
               aria-label="Unlisted — hidden from everyone who cannot manage it"
             />
           )}
@@ -211,12 +230,23 @@ function ResourceRow({
           canManage ? 'min-w-28' : 'min-w-20',
         )}
       >
-        {resource.types.map(t => (
+        {resource.types.slice(0, MAX_CHIPS).map(t => (
           <Chip key={t} size="sm" variant="soft">
             {t}
           </Chip>
         ))}
+        {/* More types would crowd the name out; the rest fold into a count,
+            and a screen reader still hears every one. */}
+        {resource.types.length > MAX_CHIPS && (
+          <>
+            <Chip size="sm" variant="soft" className="tabular-nums" aria-hidden>
+              +{resource.types.length - MAX_CHIPS}
+            </Chip>
+            <span className="sr-only">{resource.types.slice(MAX_CHIPS).join(', ')}</span>
+          </>
+        )}
       </span>
+      {url && <span className="sr-only">(opens in a new window)</span>}
     </>
   );
 
@@ -243,9 +273,10 @@ function ResourceRow({
       >
         <RowAction
           label={pinned ? `Unpin ${name}` : `Pin ${name}`}
-          tooltip={pinned ? 'Unpin' : 'Pin to home'}
+          tooltip={pinned ? 'Unpin' : 'Pin to Home'}
           pressed={pinned}
-          onPress={() => onTogglePin(resource.id)}
+          pinFor={resource.id}
+          onPress={e => onTogglePin(resource.id, e)}
         >
           <Pin className={cn('size-4', pinned && 'fill-current text-accent')} />
         </RowAction>
@@ -332,6 +363,29 @@ export function ResourceIndex({
   const [pendingDelete, setPendingDelete] = useState<ResourceDocument | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  // Pinning moves a row between sections — into Pinned, or back to its letter —
+  // and a row in another section is a new element, so the button that was just
+  // pressed is gone and keyboard focus would drop to the page. Put it back on
+  // the same row's pin. From the keyboard the row is also scrolled into view;
+  // a mouse press keeps the viewport where it is.
+  const listRef = useRef<HTMLDivElement>(null);
+  const refocusPin = useRef<{ id: string; scroll: boolean } | null>(null);
+
+  const togglePin = (id: string, e: PressEvent) => {
+    refocusPin.current = { id, scroll: e.pointerType === 'keyboard' || e.pointerType === 'virtual' };
+    onTogglePin(id);
+  };
+
+  useLayoutEffect(() => {
+    const target = refocusPin.current;
+    if (!target) return;
+    refocusPin.current = null;
+    const button = listRef.current?.querySelector<HTMLElement>(`[data-pin-for="${CSS.escape(target.id)}"]`);
+    if (!button || button === document.activeElement) return;
+    button.focus({ preventScroll: !target.scroll });
+    if (target.scroll) button.scrollIntoView({ block: 'nearest' });
+  });
+
   const sections: IndexSection[] = useMemo(() => {
     if (!grouped) return [{ key: '_all', label: '', items: resources }];
     const out: IndexSection[] = [];
@@ -363,7 +417,7 @@ export function ResourceIndex({
 
   return (
     <>
-      <div className="flex flex-col">
+      <div ref={listRef} className="flex flex-col">
         {sections.map((section, i) => (
           <section key={section.key} aria-label={section.label || 'Results'}>
             {section.label && (
@@ -379,7 +433,7 @@ export function ResourceIndex({
                   editable={canEdit(r)}
                   pinned={isPinned(r.id)}
                   showPinMark={!grouped}
-                  onTogglePin={onTogglePin}
+                  onTogglePin={togglePin}
                   onEdit={onEdit}
                   onRequestDelete={setPendingDelete}
                 />
@@ -401,8 +455,8 @@ export function ResourceIndex({
                 <AlertDialog.Heading>Delete resource?</AlertDialog.Heading>
               </AlertDialog.Header>
               <AlertDialog.Body>
-                This permanently removes <span className="font-medium text-foreground">{pendingDelete?.name}</span> from
-                the resources collection. This action cannot be undone.
+                <span className="font-medium text-foreground">{pendingDelete?.name}</span> will be deleted for
+                everyone it is shared with. This cannot be undone.
               </AlertDialog.Body>
               <AlertDialog.Footer>
                 <Button variant="tertiary" onPress={() => setPendingDelete(null)} isDisabled={deleting}>

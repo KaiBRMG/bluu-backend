@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import {
-  Button, Description, Input, Label, ListBox, Modal, Select, TextField, toast,
+  Button, Description, FieldError, Input, Label, ListBox, Modal, Select, TextField, toast,
 } from '@heroui/react';
+import { normaliseResourceUrl, RESOURCE_URL_ERROR } from '@/lib/resourceUrl';
 import { OptionMultiSelect, type MultiOption } from './OptionMultiSelect';
 import type { ResourceDocument } from '@/types/resource';
 import type { ResourcePayload } from '@/hooks/useResources';
@@ -44,6 +45,8 @@ interface ResourceFormProps {
   groupsRequired?: boolean;
   typeOptions: MultiOption[];
   userOptions: MultiOption[];
+  /** Names a granted user who is no longer offered (archived). */
+  userLabel?: (uid: string) => string;
   onSubmit: (payload: ResourcePayload) => Promise<void>;
 }
 
@@ -86,6 +89,7 @@ function ResourceForm({
   groupsRequired = false,
   typeOptions,
   userOptions,
+  userLabel,
   onSubmit,
   saving,
   setSaving,
@@ -105,16 +109,28 @@ function ResourceForm({
     [form, initial]
   );
 
+  // A blank link is allowed (a page reference); anything else must be a web address.
+  const normalisedUrl = form.url.trim() ? normaliseResourceUrl(form.url) : null;
   const nameValid = form.name.trim().length > 0;
   const groupsValid = !groupsRequired || form.groups.length > 0;
-  // Create: enabled once the required fields exist. Edit: only after a change.
-  const canSave = nameValid && groupsValid && (mode === 'create' ? true : dirty);
+  const urlValid = !form.url.trim() || normalisedUrl !== null;
+
+  // Errors appear once Save has been pressed (the link's also on leaving it),
+  // so Save is never disabled without a reason on screen. Edit still waits for
+  // a change: there is nothing to save until then.
+  const [attempted, setAttempted] = useState(false);
+  const [urlTouched, setUrlTouched] = useState(false);
+  const canSave = mode === 'create' || dirty;
 
   const handleSave = async () => {
     if (!canSave) return;
+    if (!nameValid || !groupsValid || !urlValid) {
+      setAttempted(true);
+      return;
+    }
     setSaving(true);
     try {
-      const url = form.url.trim().length > 0 ? form.url.trim() : null;
+      const url = normalisedUrl;
       const originalIcon = resource?.icon ?? null;
       const icon: ResourceDocument['icon'] = form.iconEmoji.trim()
         ? { type: 'emoji', value: form.iconEmoji.trim() }
@@ -151,8 +167,8 @@ function ResourceForm({
         <Modal.Heading>{mode === 'create' ? 'New resource' : 'Edit resource'}</Modal.Heading>
         <p className="text-sm text-muted">
           {mode === 'create'
-            ? 'Add a new document to the resources collection.'
-            : 'Update this resource. Leave the URL blank for a page reference.'}
+            ? 'Add a document your team can open from here.'
+            : 'Changes apply for everyone it is shared with.'}
         </p>
       </Modal.Header>
 
@@ -167,18 +183,33 @@ function ResourceForm({
             isRequired
             value={form.name}
             onChange={v => set('name', v)}
+            isInvalid={attempted && !nameValid}
             validationBehavior="aria"
             autoFocus
           >
             <Label>Name</Label>
             <Input />
+            <FieldError>Give the resource a name.</FieldError>
           </TextField>
         </div>
 
-        <TextField fullWidth type="url" value={form.url} onChange={v => set('url', v)}>
+        <TextField
+          fullWidth
+          type="url"
+          value={form.url}
+          onChange={v => set('url', v)}
+          onBlur={() => {
+            setUrlTouched(true);
+            // Show the `https://` a bare host will be saved with.
+            if (normalisedUrl && normalisedUrl !== form.url) set('url', normalisedUrl);
+          }}
+          isInvalid={(attempted || urlTouched) && !urlValid}
+          validationBehavior="aria"
+        >
           <Label>URL</Label>
           <Input placeholder="https://…" />
           <Description>Leave blank for a page reference.</Description>
+          <FieldError>{RESOURCE_URL_ERROR}</FieldError>
         </TextField>
 
         <Select
@@ -212,6 +243,7 @@ function ResourceForm({
           placeholder="Search groups"
           isRequired={groupsRequired}
           description={groupsRequired ? 'You can share with the groups you manage.' : undefined}
+          errorMessage={attempted && !groupsValid ? 'Choose at least one group to share it with.' : undefined}
         />
 
         <OptionMultiSelect
@@ -229,6 +261,8 @@ function ResourceForm({
           onChange={v => set('users', v)}
           placeholder="Grant access to specific users"
           emptyText="No users found."
+          description="They can see it even outside its groups, but cannot edit it."
+          labelFor={userLabel}
         />
       </Modal.Body>
 
@@ -236,7 +270,7 @@ function ResourceForm({
         <Button variant="tertiary" onPress={onClose} isDisabled={saving}>
           Cancel
         </Button>
-        <Button variant="primary" onPress={handleSave} isDisabled={!canSave || saving} isPending={saving}>
+        <Button variant="primary" onPress={handleSave} isDisabled={!canSave} isPending={saving}>
           {saving ? 'Saving…' : 'Save'}
         </Button>
       </Modal.Footer>

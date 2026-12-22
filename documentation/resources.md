@@ -32,7 +32,7 @@
 | Field | Type | Notes |
 |---|---|---|
 | `name` | string | |
-| `url` | string \| null | External link; when null the row is a page reference |
+| `url` | string \| null | External link; when null the row is a page reference. **http(s) only** — see *The link rule* below |
 | `isNotionPage` | boolean | True when there is no external `url` |
 | `notionPageUrl` | string | Fallback link for page-reference rows |
 | `groups` | string[] | Group ids (`CA`, `SMM`, …) — **must match** `users.groups`. **Also decides who may edit the row** |
@@ -103,6 +103,18 @@ Row mechanics worth knowing before editing `ResourceIndex`:
 - The meta line shows the link's **host**, not a truncated URL.
 - The type chips and the pin/copy/manage cluster **crossfade in the same lane** on `:hover` *and* `:focus-within` — dropping the focus half makes the actions keyboard-unreachable. The cluster is a **sibling** of the link, not inside it, so pressing an action never opens the resource (React Aria's `onPress` does not bubble like `onClick`).
 - Each action button is its own `Tooltip` trigger. Wrapping it in `Tooltip.Trigger` adds a second focusable element — two tab stops per action.
+- **Pinning keeps focus on the row.** A pin moves the row into another section (a new element), so `ResourceIndex` puts focus back on the same row's pin button (`data-pin-for`): scrolled into view from the keyboard, left in place after a mouse press.
+- At most **two type chips** show; the rest fold into `+N`, and a screen reader still hears every type.
+- The pin toasts (the 10-pin cap, a failed save) come from `usePinnedResources`, which uses **HeroUI** `toast` — Home shares the hook and sits inside the same frame `Toast.Provider`.
+
+### The link rule (`lib/resourceUrl.ts`)
+
+A resource links to a web page: **`http:` / `https:` only**, one client-safe function (`normaliseResourceUrl`) used by the form, the row and the API.
+- A bare host (`docs.google.com/…`) gets `https://` — the form shows it on blur. Stored as typed, it would render as a *relative* href and open a path inside the app.
+- `POST` and `PUT` return **400** for anything else (`mailto:`, `javascript:`, …) rather than nulling it, which would silently turn a link into a page reference.
+- The row renders an anchor only for a link that passes the same check, so a row stored before the rule shows *No link* instead of a broken or unsafe href.
+
+**Form validation.** Save is never disabled without a reason on screen: pressing it with a missing name, a missing group (non-admin managers) or a bad link shows the field's error instead. Edit still waits for a change. A user grant to someone since archived shows their name with *(archived)*; archived people are never offered as a new grant.
 
 **States** (REDESIGN.md §4.6), all through the shared `PageEmptyState`: loading is a list-shaped skeleton under the filter bar, which stays in place; a failed load says so with **Retry** (`refresh()` from `useResources`) and is never shown as an empty list; "nothing shared yet" offers *New resource* to managers; "filtered to nothing" offers *Clear filters*.
 
