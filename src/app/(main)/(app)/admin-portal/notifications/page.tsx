@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Loader } from "@/components/ui/loader";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Spinner, Tabs } from "@heroui/react";
+import { PageActions } from "@/components/frame/PageTitleContext";
+import { LoadError } from "@/components/states/LoadError";
 import { useBasicUsers } from "@/hooks/useBasicUsers";
 import { useCreatorRecipients } from "@/hooks/useCreatorRecipients";
 import { useAdminNotifications } from "@/hooks/useAdminNotifications";
@@ -17,7 +18,7 @@ import type { AdminNotificationBatch } from "@/types/firestore";
 export default function AdminNotificationsPage() {
   const { users, groups, loading: usersLoading } = useBasicUsers();
   const { creators, loading: creatorsLoading } = useCreatorRecipients();
-  const { batches, loading: batchesLoading, refetch, createBatch, deleteBatch } = useAdminNotifications();
+  const { batches, loading: batchesLoading, error: batchesError, refetch, createBatch, deleteBatch } = useAdminNotifications();
   const [selectedBatch, setSelectedBatch] = useState<AdminNotificationBatch | null>(null);
   // Tabs are controlled only so the shell can widen for the Logs ledger: six
   // columns do not fit the reading measure the other two tabs are sized to.
@@ -25,55 +26,67 @@ export default function AdminNotificationsPage() {
 
   return (
     <>
+      <PageActions>
+        {usersLoading || creatorsLoading ? (
+          <Spinner size="sm" aria-label="Loading recipients" />
+        ) : (
+          <CreateNotificationDialog
+            users={users}
+            groups={groups}
+            creators={creators}
+            onCreated={refetch}
+            onCreate={createBatch}
+          />
+        )}
+      </PageActions>
+
       <div className={tab === "logs" ? "max-w-7xl" : "max-w-5xl"}>
-        <div className="flex items-center justify-end mb-6">
+        <Tabs selectedKey={tab} onSelectionChange={key => setTab(String(key))}>
+          <Tabs.ListContainer className="w-fit max-w-full">
+            <Tabs.List aria-label="Notifications">
+              <Tabs.Tab id="sent" className="whitespace-nowrap">
+                One-Time Notifications
+                <Tabs.Indicator />
+              </Tabs.Tab>
+              <Tabs.Tab id="automated" className="gap-1.5 whitespace-nowrap">
+                Automated
+                <span className="text-xs text-muted tabular-nums">
+                  {AUTOMATED_NOTIFICATIONS.length + AUTOMATED_CREATOR_NOTIFICATIONS.length}
+                </span>
+                <Tabs.Indicator />
+              </Tabs.Tab>
+              <Tabs.Tab id="logs">
+                Logs
+                <Tabs.Indicator />
+              </Tabs.Tab>
+            </Tabs.List>
+          </Tabs.ListContainer>
 
-          {usersLoading || creatorsLoading ? (
-            <Loader />
-          ) : (
-            <CreateNotificationDialog
-              users={users}
-              groups={groups}
-              creators={creators}
-              onCreated={refetch}
-              onCreate={createBatch}
-            />
-          )}
-        </div>
+          <Tabs.Panel id="sent" className="pt-4">
+            {batchesError && batches.length === 0 ? (
+              <LoadError message={batchesError} onRetry={refetch} />
+            ) : (
+              <NotificationHistoryList
+                batches={batches}
+                loading={batchesLoading}
+                onSelectBatch={setSelectedBatch}
+              />
+            )}
+          </Tabs.Panel>
 
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            <TabsTrigger value="sent">One-Time Notifications</TabsTrigger>
-            <TabsTrigger value="automated">
-              Automated
-              <span className="text-xs text-zinc-400 tabular-nums">
-                {AUTOMATED_NOTIFICATIONS.length + AUTOMATED_CREATOR_NOTIFICATIONS.length}
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="logs">Logs</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="sent">
-            <NotificationHistoryList
-              batches={batches}
-              loading={batchesLoading}
-              onSelectBatch={setSelectedBatch}
-            />
-          </TabsContent>
-
-          <TabsContent value="automated">
+          <Tabs.Panel id="automated" className="pt-4">
             <AutomatedNotificationsList />
-          </TabsContent>
+          </Tabs.Panel>
 
           {/*
             The delivery log is one row per `notifications` document — what was
             sent, to whom, and whether they opened it — across both the manual
-            and the automated paths. Mounted lazily by `Tabs`, so an admin who
-            never opens it pays nothing.
+            and the automated paths. Only the selected panel is mounted, so an
+            admin who never opens it pays nothing.
           */}
-          <TabsContent value="logs">
+          <Tabs.Panel id="logs" className="pt-4">
             <NotificationLogsList />
-          </TabsContent>
+          </Tabs.Panel>
         </Tabs>
 
         <NotificationRecipientsDialog

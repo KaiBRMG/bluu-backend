@@ -2,27 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import { formatDistanceToNow } from 'date-fns';
-import { ArrowDown, ArrowUp, ChevronsUpDown, RotateCw, Search, X } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Button, ListBox, SearchField, Select, Skeleton, Table, type SortDescriptor } from '@heroui/react';
+import { RotateCw, X } from 'lucide-react';
+import { LoadError } from '@/components/states/LoadError';
 import { DeletedUser } from '@/components/DeletedUser';
 import {
   useNotificationLogs,
@@ -30,7 +12,8 @@ import {
   type NotificationLogRow,
 } from '@/hooks/useNotificationLogs';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
-import { notificationTypeBadge, NOTIFICATION_TYPE_BADGE } from '@/lib/notificationTypeBadge';
+import { NOTIFICATION_TYPE_BADGE } from '@/lib/notificationTypeBadge';
+import { TypeChip } from './TypeChip';
 
 // ─── Derived vocabularies ───────────────────────────────────────────
 //
@@ -43,9 +26,9 @@ type DeliveryStage = 'unopened' | 'opened' | 'dismissed';
 
 const DELIVERY_STAGE: Record<DeliveryStage, { label: string; dot: string; ink: string }> = {
   // Orange waits on a person — nobody has looked at this one yet.
-  unopened: { label: 'Unopened', dot: '#fb923c', ink: 'text-orange-400' },
-  opened: { label: 'Opened', dot: '#4ade80', ink: 'text-green-400' },
-  dismissed: { label: 'Dismissed', dot: '#a1a1aa', ink: 'text-zinc-400' },
+  unopened: { label: 'Unopened', dot: 'bg-warning', ink: 'text-warning' },
+  opened: { label: 'Opened', dot: 'bg-success', ink: 'text-success' },
+  dismissed: { label: 'Dismissed', dot: 'bg-muted', ink: 'text-muted' },
 };
 
 function deliveryStage(row: NotificationLogRow): DeliveryStage {
@@ -69,7 +52,6 @@ const RANGE_LABELS: Record<LogRangeDays, string> = {
 const RANGE_VALUES: LogRangeDays[] = [1, 7, 30, 90, 0];
 
 type SortKey = 'sent' | 'recipient' | 'title' | 'type' | 'status';
-type SortDir = 'asc' | 'desc';
 
 interface Filters {
   query: string;
@@ -87,37 +69,55 @@ const NO_FILTERS: Filters = {
   recipient: 'all',
 };
 
-function SortHeader({
-  column,
-  label,
-  className,
-  sort,
-  onToggle,
-}: {
-  column: SortKey;
+function SortColumn({ id, label, className, isRowHeader }: {
+  id: SortKey;
   label: string;
   className?: string;
-  sort: { key: SortKey; dir: SortDir };
-  onToggle: (key: SortKey) => void;
+  isRowHeader?: boolean;
 }) {
-  const active = sort.key === column;
-  const Icon = !active ? ChevronsUpDown : sort.dir === 'asc' ? ArrowUp : ArrowDown;
   return (
-    <TableHead
+    <Table.Column allowsSorting id={id} className={className} isRowHeader={isRowHeader}>
+      {({ sortDirection }) => (
+        <Table.SortableColumnHeader sortDirection={sortDirection}>{label}</Table.SortableColumnHeader>
+      )}
+    </Table.Column>
+  );
+}
+
+function FilterSelect({ label, value, onChange, options, className }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: { id: string; label: string; count?: number }[];
+  className: string;
+}) {
+  return (
+    <Select
+      aria-label={label}
       className={className}
-      aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+      value={value}
+      onChange={v => { if (typeof v === 'string') onChange(v); }}
     >
-      <button
-        type="button"
-        onClick={() => onToggle(column)}
-        className={`inline-flex items-center gap-1 transition-colors hover:text-white ${
-          active ? 'text-white' : ''
-        }`}
-      >
-        {label}
-        <Icon className={`h-3 w-3 ${active ? 'opacity-100' : 'opacity-40'}`} />
-      </button>
-    </TableHead>
+      <Select.Trigger>
+        <Select.Value className="truncate" />
+        <Select.Indicator />
+      </Select.Trigger>
+      <Select.Popover className="min-w-52">
+        <ListBox className="max-h-72 overflow-y-auto">
+          {options.map(option => (
+            <ListBox.Item key={option.id} id={option.id} textValue={option.label}>
+              <span>
+                {option.label}
+                {option.count !== undefined && (
+                  <span className="ml-1.5 text-muted tabular-nums">{option.count}</span>
+                )}
+              </span>
+              <ListBox.ItemIndicator />
+            </ListBox.Item>
+          ))}
+        </ListBox>
+      </Select.Popover>
+    </Select>
   );
 }
 
@@ -128,7 +128,7 @@ export default function NotificationLogsList() {
   const { timezone } = useViewerTimezone();
 
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: 'sent', dir: 'desc' });
+  const [sort, setSort] = useState<SortDescriptor>({ column: 'sent', direction: 'descending' });
 
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) =>
     setFilters(prev => ({ ...prev, [key]: value }));
@@ -177,14 +177,14 @@ export default function NotificationLogsList() {
   );
 
   const sorted = useMemo(() => {
-    const dir = sort.dir === 'asc' ? 1 : -1;
+    const dir = sort.direction === 'ascending' ? 1 : -1;
     const stageOrder: DeliveryStage[] = ['unopened', 'opened', 'dismissed'];
     // A deleted user sorts last in either direction's natural reading by
     // standing in as the highest codepoint, rather than jumping to the top.
     const name = (r: NotificationLogRow) => r.displayName || '￿';
 
     return [...filtered].sort((a, b) => {
-      switch (sort.key) {
+      switch (sort.column) {
         case 'recipient':
           return dir * name(a).localeCompare(name(b));
         case 'title':
@@ -232,11 +232,10 @@ export default function NotificationLogsList() {
     return counts;
   }, [rowsExcept]);
 
-  function toggleSort(key: SortKey) {
-    setSort(prev =>
-      prev.key === key
-        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
-        : { key, dir: key === 'sent' ? 'desc' : 'asc' },
+  /** A newly chosen column starts ascending, except Sent, which starts newest first. */
+  function changeSort(next: SortDescriptor) {
+    setSort(
+      next.column !== sort.column && next.column === 'sent' ? { ...next, direction: 'descending' } : next,
     );
   }
 
@@ -250,251 +249,198 @@ export default function NotificationLogsList() {
       : 'Unknown';
 
   const controls = (
-    <div className="mt-6 flex flex-wrap items-center gap-2">
-      <div className="relative min-w-[14rem] flex-1">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
-        <Input
-          value={filters.query}
-          onChange={e => set('query', e.target.value)}
-          placeholder="Search title, message or person…"
-          className="h-8 pl-8 text-sm"
-          aria-label="Search the notification log"
-        />
-      </div>
+    <div className="flex flex-wrap items-center gap-2">
+      <SearchField
+        aria-label="Search the notification log"
+        value={filters.query}
+        onChange={v => set('query', v)}
+        className="min-w-44 flex-1"
+      >
+        <SearchField.Group>
+          <SearchField.SearchIcon />
+          <SearchField.Input placeholder="Search title, message or person…" />
+          <SearchField.ClearButton />
+        </SearchField.Group>
+      </SearchField>
 
-      <Select value={filters.type} onValueChange={v => set('type', v)}>
-        <SelectTrigger size="sm" className="w-[9.5rem]" aria-label="Filter by type">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">All types</SelectItem>
-          {Object.entries(NOTIFICATION_TYPE_BADGE).map(([value, meta]) => (
-            <SelectItem key={value} value={value}>
-              {meta.label}
-              <span className="ml-1 tabular-nums text-zinc-400">{typeCounts.get(value) ?? 0}</span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      <Select value={filters.source} onValueChange={v => set('source', v)}>
-        <SelectTrigger size="sm" className="w-[10.5rem]" aria-label="Filter by source">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">All sources</SelectItem>
-          <SelectItem value="automated">
-            Automated
-            <span className="ml-1 tabular-nums text-zinc-400">{sourceCounts.automated}</span>
-          </SelectItem>
-          <SelectItem value="manual">
-            Sent by admin
-            <span className="ml-1 tabular-nums text-zinc-400">{sourceCounts.manual}</span>
-          </SelectItem>
-        </SelectContent>
-      </Select>
-
-      <Select value={filters.status} onValueChange={v => set('status', v)}>
-        <SelectTrigger size="sm" className="w-[9.5rem]" aria-label="Filter by status">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">Any status</SelectItem>
-          {(Object.keys(DELIVERY_STAGE) as DeliveryStage[]).map(stage => (
-            <SelectItem key={stage} value={stage}>
-              {DELIVERY_STAGE[stage].label}
-              <span className="ml-1 tabular-nums text-zinc-400">{statusCounts[stage]}</span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      <Select value={filters.recipient} onValueChange={v => set('recipient', v)}>
-        <SelectTrigger size="sm" className="w-[12rem]" aria-label="Filter by recipient">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent className="max-h-72">
-          <SelectItem value="all">All recipients</SelectItem>
-          {recipientOptions.map(option => (
-            <SelectItem key={option.uid} value={option.uid}>
-              {option.name || 'Deleted User'}
-              <span className="ml-1 tabular-nums text-zinc-400">{option.count}</span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      <Select value={String(days)} onValueChange={v => setDays(Number(v) as LogRangeDays)}>
-        <SelectTrigger size="sm" className="w-[9.5rem]" aria-label="Time range">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {RANGE_VALUES.map(value => (
-            <SelectItem key={value} value={String(value)}>
-              {RANGE_LABELS[value]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <FilterSelect
+        label="Filter by type"
+        className="w-34"
+        value={filters.type}
+        onChange={v => set('type', v)}
+        options={[
+          { id: 'all', label: 'All types' },
+          ...Object.entries(NOTIFICATION_TYPE_BADGE).map(([id, meta]) => ({
+            id, label: meta.label, count: typeCounts.get(id) ?? 0,
+          })),
+        ]}
+      />
+      <FilterSelect
+        label="Filter by source"
+        className="w-36"
+        value={filters.source}
+        onChange={v => set('source', v)}
+        options={[
+          { id: 'all', label: 'All sources' },
+          { id: 'automated', label: 'Automated', count: sourceCounts.automated },
+          { id: 'manual', label: 'Sent by admin', count: sourceCounts.manual },
+        ]}
+      />
+      <FilterSelect
+        label="Filter by status"
+        className="w-34"
+        value={filters.status}
+        onChange={v => set('status', v)}
+        options={[
+          { id: 'all', label: 'Any status' },
+          ...(Object.keys(DELIVERY_STAGE) as DeliveryStage[]).map(id => ({
+            id, label: DELIVERY_STAGE[id].label, count: statusCounts[id],
+          })),
+        ]}
+      />
+      <FilterSelect
+        label="Filter by recipient"
+        className="w-40"
+        value={filters.recipient}
+        onChange={v => set('recipient', v)}
+        options={[
+          { id: 'all', label: 'All recipients' },
+          ...recipientOptions.map(o => ({ id: o.uid, label: o.name || 'Deleted User', count: o.count })),
+        ]}
+      />
+      <FilterSelect
+        label="Time range"
+        className="w-34"
+        value={String(days)}
+        onChange={v => setDays(Number(v) as LogRangeDays)}
+        options={RANGE_VALUES.map(v => ({ id: String(v), label: RANGE_LABELS[v] }))}
+      />
 
       {filtersActive && (
-        <Button variant="ghost" size="sm" onClick={() => setFilters(NO_FILTERS)}>
-          <X className="h-3.5 w-3.5" />
+        <Button variant="ghost" size="sm" onPress={() => setFilters(NO_FILTERS)}>
+          <X className="size-4" />
           Clear filters
         </Button>
       )}
 
       <Button
+        isIconOnly
         variant="ghost"
-        size="icon-sm"
-        onClick={refetch}
-        disabled={loading}
+        size="sm"
+        onPress={refetch}
+        isPending={loading}
         aria-label="Refresh the log"
       >
-        <RotateCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+        <RotateCw className="size-4" />
       </Button>
     </div>
   );
 
+  let body;
   if (loading) {
-    return (
-      <>
-        {controls}
-        <div className="mt-4 space-y-2">
-          {[...Array(8)].map((_, i) => (
-            <Skeleton key={i} className="h-11 w-full rounded-md" />
-          ))}
-        </div>
-      </>
+    body = (
+      <div className="flex flex-col gap-2">
+        {[...Array(8)].map((_, i) => (
+          <Skeleton key={i} className="h-11 w-full rounded-lg" />
+        ))}
+      </div>
     );
-  }
-
-  if (error) {
-    return (
+  } else if (error) {
+    body = <LoadError message={error} onRetry={refetch} />;
+  } else if (rows.length === 0) {
+    body = (
+      <p className="text-sm text-muted">
+        Nothing was sent in this window. Widen the range to look further back.
+      </p>
+    );
+  } else if (sorted.length === 0) {
+    body = (
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="text-sm text-muted">Nothing matches these filters.</p>
+        <Button size="sm" variant="secondary" onPress={() => setFilters(NO_FILTERS)}>
+          Clear them to see all {rows.length}
+        </Button>
+      </div>
+    );
+  } else {
+    body = (
       <>
-        {controls}
-        <div className="mt-6 flex items-center gap-3">
-          <p className="text-sm text-destructive">{error}</p>
-          <Button variant="outline" size="sm" onClick={refetch}>
-            Try again
-          </Button>
+        <Table>
+          <Table.ScrollContainer>
+            <Table.Content
+              aria-label="Notification delivery log"
+              className="table-fixed"
+              sortDescriptor={sort}
+              onSortChange={changeSort}
+            >
+              <Table.Header>
+                <SortColumn id="title" label="Notification" isRowHeader />
+                <SortColumn id="type" label="Type" className="w-28" />
+                <SortColumn id="recipient" label="Recipient" className="w-44" />
+                <Table.Column id="source" className="w-40">Source</Table.Column>
+                <SortColumn id="status" label="Status" className="w-32" />
+                <SortColumn id="sent" label="Sent" className="w-36" />
+              </Table.Header>
+              <Table.Body>
+                {sorted.map(row => {
+                  const stage = DELIVERY_STAGE[deliveryStage(row)];
+                  return (
+                    <Table.Row key={row.id} id={row.id}>
+                      <Table.Cell>
+                        <span className="block truncate font-medium" title={row.title}>{row.title}</span>
+                        <span className="block truncate text-xs text-muted" title={row.message}>
+                          {row.message}
+                        </span>
+                      </Table.Cell>
+                      <Table.Cell><TypeChip type={row.type} /></Table.Cell>
+                      <Table.Cell className="truncate text-muted">
+                        {row.displayName || <DeletedUser />}
+                      </Table.Cell>
+                      <Table.Cell className="truncate text-muted">
+                        {row.batchId ? (row.sentByName ?? 'Sent by an admin') : 'Automated'}
+                      </Table.Cell>
+                      <Table.Cell>
+                        <span className={`inline-flex items-center gap-1.5 ${stage.ink}`}>
+                          <span aria-hidden className={`size-1.5 rounded-full ${stage.dot}`} />
+                          {stage.label}
+                        </span>
+                      </Table.Cell>
+                      <Table.Cell className="text-muted tabular-nums">
+                        <span title={exactTime(row.createdAt)}>
+                          {row.createdAt
+                            ? formatDistanceToNow(new Date(row.createdAt), { addSuffix: true })
+                            : '—'}
+                        </span>
+                      </Table.Cell>
+                    </Table.Row>
+                  );
+                })}
+              </Table.Body>
+            </Table.Content>
+          </Table.ScrollContainer>
+        </Table>
+
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-xs text-muted">
+            Showing <span className="tabular-nums">{sorted.length}</span> of{' '}
+            <span className="tabular-nums">{rows.length}</span> loaded ·{' '}
+            {RANGE_LABELS[days].toLowerCase()} · creators are notified over Telegram and have no
+            in-app record here
+          </p>
+          {nextCursor && (
+            <Button variant="secondary" size="sm" onPress={loadMore} isPending={loadingMore}>
+              {loadingMore ? 'Loading…' : 'Load more'}
+            </Button>
+          )}
         </div>
       </>
     );
   }
 
   return (
-    <>
+    <div className="flex flex-col gap-4">
       {controls}
-
-      {rows.length === 0 ? (
-        <p className="mt-6 text-sm text-zinc-400">
-          Nothing was sent in this window. Widen the range to look further back.
-        </p>
-      ) : sorted.length === 0 ? (
-        <p className="mt-6 text-sm text-zinc-400">
-          Nothing matches these filters.{' '}
-          <button
-            type="button"
-            onClick={() => setFilters(NO_FILTERS)}
-            className="underline underline-offset-2 hover:text-white"
-          >
-            Clear them to see all {rows.length}
-          </button>
-          .
-        </p>
-      ) : (
-        <>
-          <div
-            className="mt-4 overflow-hidden rounded-lg"
-            style={{ border: '1px solid var(--border-subtle)' }}
-          >
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <SortHeader sort={sort} onToggle={toggleSort} column="title" label="Notification" />
-                  <SortHeader sort={sort} onToggle={toggleSort} column="type" label="Type" className="w-28" />
-                  <SortHeader
-                    sort={sort}
-                    onToggle={toggleSort}
-                    column="recipient"
-                    label="Recipient"
-                    className="w-44"
-                  />
-                  <TableHead className="w-40">Source</TableHead>
-                  <SortHeader sort={sort} onToggle={toggleSort} column="status" label="Status" className="w-32" />
-                  <SortHeader sort={sort} onToggle={toggleSort} column="sent" label="Sent" className="w-36" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {sorted.map(row => {
-                  const typeMeta = notificationTypeBadge(row.type);
-                  const stage = DELIVERY_STAGE[deliveryStage(row)];
-                  const sentAt = row.createdAt ? new Date(row.createdAt) : null;
-
-                  return (
-                    <TableRow key={row.id}>
-                      <TableCell className="max-w-0">
-                        <span className="block truncate font-medium" title={row.title}>
-                          {row.title}
-                        </span>
-                        <span className="block truncate text-xs text-zinc-400" title={row.message}>
-                          {row.message}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className={typeMeta.className}>
-                          {typeMeta.label}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-sm text-zinc-400">
-                        {row.displayName || <DeletedUser />}
-                      </TableCell>
-                      <TableCell className="truncate text-sm text-zinc-400">
-                        {row.batchId ? (row.sentByName ?? 'Sent by an admin') : 'Automated'}
-                      </TableCell>
-                      <TableCell>
-                        <span className={`inline-flex items-center gap-1.5 text-sm ${stage.ink}`}>
-                          <span
-                            aria-hidden
-                            className="h-1.5 w-1.5 rounded-full"
-                            style={{ background: stage.dot }}
-                          />
-                          {stage.label}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-sm text-zinc-400">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className="tabular-nums">
-                              {sentAt ? formatDistanceToNow(sentAt, { addSuffix: true }) : '—'}
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent>{exactTime(row.createdAt)}</TooltipContent>
-                        </Tooltip>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
-
-          <div className="mt-3 flex items-center justify-between gap-4">
-            <p className="text-xs text-zinc-400">
-              Showing <span className="tabular-nums">{sorted.length}</span> of{' '}
-              <span className="tabular-nums">{rows.length}</span> loaded ·{' '}
-              {RANGE_LABELS[days].toLowerCase()} · creators are notified over Telegram and have no
-              in-app record here
-            </p>
-            {nextCursor && (
-              <Button variant="outline" size="sm" onClick={loadMore} disabled={loadingMore}>
-                {loadingMore ? 'Loading…' : 'Load more'}
-              </Button>
-            )}
-          </div>
-        </>
-      )}
-    </>
+      {body}
+    </div>
   );
 }

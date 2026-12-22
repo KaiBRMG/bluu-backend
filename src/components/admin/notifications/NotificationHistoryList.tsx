@@ -1,18 +1,10 @@
 'use client';
 
 import { formatDistanceToNow } from 'date-fns';
-import { SendHorizontal } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { notificationTypeBadge } from '@/lib/notificationTypeBadge';
+import { Skeleton, Table } from '@heroui/react';
+import { Bell, SendHorizontal } from 'lucide-react';
+import { PageEmptyState } from '@/components/states/PageEmptyState';
+import { TypeChip } from './TypeChip';
 import type { AdminNotificationBatch } from '@/types/firestore';
 
 interface NotificationHistoryListProps {
@@ -28,89 +20,64 @@ export default function NotificationHistoryList({
 }: NotificationHistoryListProps) {
   if (loading) {
     return (
-      <div className="space-y-2 mt-6">
+      <div className="flex flex-col gap-2">
         {[...Array(4)].map((_, i) => (
-          <Skeleton key={i} className="h-12 w-full rounded-md" />
+          <Skeleton key={i} className="h-12 w-full rounded-lg" />
         ))}
       </div>
     );
   }
 
   if (batches.length === 0) {
-    return (
-      <div
-        className="mt-6 rounded-lg p-8 text-center"
-        style={{
-          background: 'var(--sidebar-background)',
-          border: '1px solid var(--border-subtle)',
-        }}
-      >
-        <p className="text-sm text-muted">No notifications sent yet.</p>
-      </div>
-    );
+    return <PageEmptyState icon={Bell} title="No notifications sent yet." />;
   }
 
   return (
-    <div
-      className="mt-6 rounded-lg overflow-hidden"
-      style={{ border: '1px solid var(--border-subtle)' }}
-    >
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Title</TableHead>
-            <TableHead className="w-28">Type</TableHead>
-            <TableHead className="w-28 text-center">Recipients</TableHead>
-            <TableHead className="w-40">Sent By</TableHead>
-            <TableHead className="w-36">Sent</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {batches.map(batch => {
-            const typeMeta = notificationTypeBadge(batch.type);
-            const sentAt = batch.sentAt ? new Date(batch.sentAt as string) : null;
-
-            return (
-              <TableRow
-                key={batch.id}
-                className="cursor-pointer hover:bg-default/50 transition-colors"
-                onClick={() => onSelectBatch(batch)}
-              >
-                <TableCell className="font-medium">
+    <Table>
+      <Table.ScrollContainer>
+        <Table.Content
+          aria-label="Sent notifications"
+          onRowAction={key => {
+            const batch = batches.find(b => b.id === key);
+            if (batch) onSelectBatch(batch);
+          }}
+        >
+          <Table.Header>
+            <Table.Column isRowHeader>Title</Table.Column>
+            <Table.Column className="w-28">Type</Table.Column>
+            <Table.Column className="w-28 text-center">Recipients</Table.Column>
+            <Table.Column className="w-40">Sent By</Table.Column>
+            <Table.Column className="w-36">Sent</Table.Column>
+          </Table.Header>
+          <Table.Body>
+            {batches.map(batch => (
+              <Table.Row key={batch.id} id={batch.id} className="cursor-pointer">
+                <Table.Cell className="font-medium">
                   <span className="flex items-center gap-2">
                     {batch.title}
                     {batch.sentViaTelegram && (
-                      <span
-                        className="inline-flex items-center gap-1 text-xs font-normal text-muted"
-                        title="Also sent as a Telegram alert"
-                      >
-                        <SendHorizontal className="h-3 w-3" />
+                      <span className="inline-flex items-center gap-1 text-xs font-normal text-muted">
+                        <SendHorizontal className="size-3" aria-hidden />
                         Telegram
                       </span>
                     )}
                   </span>
-                </TableCell>
-                <TableCell>
-                  <Badge variant="outline" className={typeMeta.className}>
-                    {typeMeta.label}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-center text-sm text-muted">
-                  {batch.recipientCount}
-                </TableCell>
-                <TableCell className="text-sm text-muted">
-                  {batch.sentByName}
-                </TableCell>
-                <TableCell className="text-sm text-muted">
-                  {sentAt
-                    ? formatDistanceToNow(sentAt, { addSuffix: true })
+                </Table.Cell>
+                <Table.Cell>
+                  <TypeChip type={batch.type} />
+                </Table.Cell>
+                <Table.Cell className="text-center text-muted tabular-nums">{batch.recipientCount}</Table.Cell>
+                <Table.Cell className="text-muted">{batch.sentByName}</Table.Cell>
+                <Table.Cell className="text-muted">
+                  {batch.sentAt
+                    ? formatDistanceToNow(new Date(batch.sentAt as string), { addSuffix: true })
                     : '—'}
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-    </div>
+                </Table.Cell>
+              </Table.Row>
+            ))}
+          </Table.Body>
+        </Table.Content>
+      </Table.ScrollContainer>
+    </Table>
   );
 }

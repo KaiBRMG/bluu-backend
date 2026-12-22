@@ -1,42 +1,32 @@
 'use client';
 
 import { useState } from 'react';
-import { toast } from 'sonner';
-import { Check, ChevronDown, X, Users, Layers, Link, ExternalLink, SendHorizontal } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Badge } from '@/components/ui/badge';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
-import {
-  Command,
-  CommandInput,
-  CommandList,
-  CommandEmpty,
-  CommandGroup,
-  CommandItem,
-  CommandSeparator,
-} from '@/components/ui/command';
-import {
+  Autocomplete,
+  Button,
+  Checkbox,
+  Description,
+  EmptyState,
+  FieldError,
+  Header,
+  InputGroup,
+  Label,
+  ListBox,
+  Modal,
+  Radio,
+  RadioGroup,
+  SearchField,
   Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { cn } from '@/lib/utils';
+  Tag,
+  TagGroup,
+  TextArea,
+  TextField,
+  Input,
+  toast,
+  useFilter,
+  type Key,
+} from '@heroui/react';
+import { ExternalLink, Layers, Plus, SendHorizontal, Users } from 'lucide-react';
 import { PAGES } from '@/lib/definitions';
 import type { BasicUser } from '@/hooks/useBasicUsers';
 import type { AdminGroup } from '@/hooks/useAdminUsers';
@@ -67,12 +57,22 @@ interface Recipient {
   label: string;
 }
 
-const NOTIFICATION_TYPES: { value: NotificationType; label: string; color: string; ring: string }[] = [
-  { value: 'shift',   label: 'Shift',   color: 'bg-blue-500',   ring: 'ring-blue-500' },
-  { value: 'alert',   label: 'Alert',   color: 'bg-red-500',    ring: 'ring-red-500' },
-  { value: 'success', label: 'Success', color: 'bg-green-500',  ring: 'ring-green-500' },
-  { value: 'action',  label: 'Action',  color: 'bg-amber-500',  ring: 'ring-amber-500' },
+const NOTIFICATION_TYPES: { value: NotificationType; label: string; dot: string }[] = [
+  { value: 'shift', label: 'Shift', dot: 'bg-accent' },
+  { value: 'alert', label: 'Alert', dot: 'bg-danger' },
+  { value: 'success', label: 'Success', dot: 'bg-success' },
+  { value: 'action', label: 'Action', dot: 'bg-warning' },
 ];
+
+const ACTION_MODES: { value: ActionUrlMode; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'internal', label: 'App page' },
+  { value: 'external', label: 'External URL' },
+];
+
+const recipientKey = (r: { type: RecipientType; id: string }) => `${r.type}:${r.id}`;
+
+const RECIPIENT_ICONS = { user: Users, group: Layers, creator: SendHorizontal, allCreators: Layers };
 
 export default function CreateNotificationDialog({
   users,
@@ -82,7 +82,6 @@ export default function CreateNotificationDialog({
   onCreate,
 }: CreateNotificationDialogProps) {
   const [open, setOpen] = useState(false);
-  const [popoverOpen, setPopoverOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const [recipients, setRecipients] = useState<Recipient[]>([]);
@@ -126,21 +125,48 @@ export default function CreateNotificationDialog({
     return null;
   }
 
-  function toggleRecipient(recipient: Recipient) {
+  const { contains } = useFilter({ sensitivity: 'base' });
+
+  const sections: { title: string; options: (Recipient & { detail?: string })[] }[] = [
+    {
+      title: 'Groups',
+      options: [
+        ...groups.map(group => ({
+          id: group.id,
+          type: 'group' as const,
+          label: group.name,
+          detail: `${group.members.length} member${group.members.length !== 1 ? 's' : ''}`,
+        })),
+        ...(creators.length > 0
+          ? [{
+              id: ALL_CREATORS_ID,
+              type: 'allCreators' as const,
+              label: 'All Creators',
+              detail: `${creators.length} creator${creators.length !== 1 ? 's' : ''} · Telegram only`,
+            }]
+          : []),
+      ],
+    },
+    {
+      title: 'Users',
+      options: users
+        .filter(user => !user.isArchived)
+        .map(user => ({ id: user.uid, type: 'user' as const, label: user.displayName, detail: user.workEmail })),
+    },
+    {
+      title: 'Creators (Telegram only)',
+      options: creators.map(creator => ({ id: creator.uid, type: 'creator' as const, label: creator.stageName })),
+    },
+  ].filter(section => section.options.length > 0);
+
+  /** Keeps the order they were picked in, which is the order the tags read in. */
+  function selectRecipients(keys: string[]) {
+    const byKey = new Map(sections.flatMap(s => s.options).map(o => [recipientKey(o), o]));
     setRecipients(prev => {
-      const exists = prev.some(r => r.id === recipient.id && r.type === recipient.type);
-      return exists
-        ? prev.filter(r => !(r.id === recipient.id && r.type === recipient.type))
-        : [...prev, recipient];
+      const held = prev.filter(r => keys.includes(recipientKey(r)));
+      const heldKeys = new Set(held.map(recipientKey));
+      return [...held, ...keys.filter(k => !heldKeys.has(k)).flatMap(k => byKey.get(k) ?? [])];
     });
-  }
-
-  function removeRecipient(id: string, recipientType: RecipientType) {
-    setRecipients(prev => prev.filter(r => !(r.id === id && r.type === recipientType)));
-  }
-
-  function isSelected(id: string, recipientType: RecipientType) {
-    return recipients.some(r => r.id === id && r.type === recipientType);
   }
 
   async function handleSubmit() {
@@ -188,10 +214,15 @@ export default function CreateNotificationDialog({
       setOpen(false);
       onCreated();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to send notification');
+      toast.danger(err instanceof Error ? err.message : 'Failed to send notification');
     } finally {
       setSubmitting(false);
     }
+  }
+
+  function close() {
+    setOpen(false);
+    resetForm();
   }
 
   const canSubmit =
@@ -204,342 +235,233 @@ export default function CreateNotificationDialog({
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>Create new notification</Button>
+      <Button size="sm" variant="primary" onPress={() => setOpen(true)}>
+        <Plus className="size-4" />
+        Create new notification
+      </Button>
 
-      <Dialog open={open} onOpenChange={open => { setOpen(open); if (!open) resetForm(); }}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Create Notification</DialogTitle>
-          </DialogHeader>
+      <Modal>
+        <Modal.Backdrop isOpen={open} onOpenChange={next => { if (!next && !submitting) close(); }}>
+          <Modal.Container size="md" scroll="inside">
+            <Modal.Dialog>
+              <Modal.CloseTrigger />
+              <Modal.Header>
+                <Modal.Heading>Create Notification</Modal.Heading>
+              </Modal.Header>
 
-          <div className="space-y-4 py-2">
-            {/* Recipients */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Recipients</label>
-              <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    role="combobox"
-                    className="w-full justify-between font-normal"
+              <Modal.Body className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
+                  <Autocomplete
+                    fullWidth
+                    selectionMode="multiple"
+                    value={recipients.map(recipientKey)}
+                    onChange={(value: Key | Key[] | null) => selectRecipients((value ?? []) as string[])}
                   >
-                    {recipients.length === 0
-                      ? 'Select recipients…'
-                      : `${recipients.length} selected`}
-                    <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[420px] p-0" align="start">
-                  <Command>
-                    <CommandInput placeholder="Search users, creators or groups…" />
-                    <CommandList>
-                      <CommandEmpty>No results found.</CommandEmpty>
-
-                      {(groups.length > 0 || creators.length > 0) && (
-                        <CommandGroup heading="Groups">
-                          {groups.map(group => (
-                            <CommandItem
-                              key={group.id}
-                              value={`group-${group.id}-${group.name}`}
-                              onSelect={() =>
-                                toggleRecipient({ id: group.id, type: 'group', label: group.name })
-                              }
-                            >
-                              <Layers className="mr-2 h-3.5 w-3.5 text-muted" />
-                              <span className="flex-1">{group.name}</span>
-                              <span className="text-xs text-muted mr-2">
-                                {group.members.length} member{group.members.length !== 1 ? 's' : ''}
-                              </span>
-                              <Check
-                                className={cn(
-                                  'h-4 w-4',
-                                  isSelected(group.id, 'group') ? 'opacity-100' : 'opacity-0'
-                                )}
-                              />
-                            </CommandItem>
+                    <Label>Recipients</Label>
+                    <Autocomplete.Trigger>
+                      <span className="min-w-0 flex-1 truncate text-left text-sm">
+                        {recipients.length === 0 ? 'Select recipients…' : `${recipients.length} selected`}
+                      </span>
+                      <Autocomplete.Indicator />
+                    </Autocomplete.Trigger>
+                    <Autocomplete.Popover>
+                      <Autocomplete.Filter filter={contains}>
+                        <SearchField autoFocus aria-label="Search recipients" name="search" variant="secondary">
+                          <SearchField.Group>
+                            <SearchField.SearchIcon />
+                            <SearchField.Input placeholder="Search users, creators or groups…" />
+                            <SearchField.ClearButton />
+                          </SearchField.Group>
+                        </SearchField>
+                        <ListBox
+                          className="max-h-72 overflow-y-auto"
+                          renderEmptyState={() => <EmptyState>No results found.</EmptyState>}
+                        >
+                          {sections.map(section => (
+                            <ListBox.Section key={section.title}>
+                              <Header>{section.title}</Header>
+                              {section.options.map(option => (
+                                <ListBox.Item
+                                  key={recipientKey(option)}
+                                  id={recipientKey(option)}
+                                  textValue={`${option.label} ${option.detail ?? ''}`}
+                                >
+                                  <span className="flex min-w-0 flex-col">
+                                    <span className="truncate">{option.label}</span>
+                                    {option.detail && (
+                                      <span className="truncate text-xs text-muted">{option.detail}</span>
+                                    )}
+                                  </span>
+                                  <ListBox.ItemIndicator />
+                                </ListBox.Item>
+                              ))}
+                            </ListBox.Section>
                           ))}
-                          {creators.length > 0 && (
-                            <CommandItem
-                              key={ALL_CREATORS_ID}
-                              value={`group-${ALL_CREATORS_ID}-All Creators`}
-                              onSelect={() =>
-                                toggleRecipient({ id: ALL_CREATORS_ID, type: 'allCreators', label: 'All Creators' })
-                              }
-                            >
-                              <Layers className="mr-2 h-3.5 w-3.5 text-muted" />
-                              <span className="flex-1">All Creators</span>
-                              <span className="text-xs text-muted mr-2">
-                                {creators.length} creator{creators.length !== 1 ? 's' : ''} · Telegram only
-                              </span>
-                              <Check
-                                className={cn(
-                                  'h-4 w-4',
-                                  isSelected(ALL_CREATORS_ID, 'allCreators') ? 'opacity-100' : 'opacity-0'
-                                )}
-                              />
-                            </CommandItem>
-                          )}
-                        </CommandGroup>
-                      )}
+                        </ListBox>
+                      </Autocomplete.Filter>
+                    </Autocomplete.Popover>
+                  </Autocomplete>
 
-                      <CommandSeparator />
-
-                      <CommandGroup heading="Users">
-                        {users.filter(user => !user.isArchived).map(user => (
-                          <CommandItem
-                            key={user.uid}
-                            value={`user-${user.uid}-${user.displayName}-${user.workEmail}`}
-                            onSelect={() =>
-                              toggleRecipient({
-                                id: user.uid,
-                                type: 'user',
-                                label: user.displayName,
-                              })
-                            }
-                          >
-                            <Users className="mr-2 h-3.5 w-3.5 text-muted" />
-                            <span className="flex-1">{user.displayName}</span>
-                            <span className="text-xs text-muted mr-2">
-                              {user.workEmail}
-                            </span>
-                            <Check
-                              className={cn(
-                                'h-4 w-4',
-                                isSelected(user.uid, 'user') ? 'opacity-100' : 'opacity-0'
-                              )}
-                            />
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-
-                      {creators.length > 0 && (
-                        <>
-                          <CommandSeparator />
-                          <CommandGroup heading="Creators (Telegram only)">
-                            {creators.map(creator => (
-                              <CommandItem
-                                key={creator.uid}
-                                value={`creator-${creator.uid}-${creator.stageName}`}
-                                onSelect={() =>
-                                  toggleRecipient({
-                                    id: creator.uid,
-                                    type: 'creator',
-                                    label: creator.stageName,
-                                  })
-                                }
-                              >
-                                <SendHorizontal className="mr-2 h-3.5 w-3.5 text-muted" />
-                                <span className="flex-1">{creator.stageName}</span>
-                                <Check
-                                  className={cn(
-                                    'h-4 w-4',
-                                    isSelected(creator.uid, 'creator') ? 'opacity-100' : 'opacity-0'
-                                  )}
-                                />
-                              </CommandItem>
-                            ))}
-                          </CommandGroup>
-                        </>
-                      )}
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
-
-              {/* Selected recipient chips */}
-              {recipients.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {recipients.map(r => (
-                    <Badge
-                      key={`${r.type}-${r.id}`}
-                      variant="secondary"
-                      className="gap-1 pr-1"
+                  {recipients.length > 0 && (
+                    <TagGroup
+                      aria-label="Selected recipients"
+                      size="sm"
+                      onRemove={keys => selectRecipients(recipients.map(recipientKey).filter(k => !keys.has(k)))}
                     >
-                      {r.type === 'group' || r.type === 'allCreators' ? (
-                        <Layers className="h-3 w-3" />
-                      ) : r.type === 'creator' ? (
-                        <SendHorizontal className="h-3 w-3" />
-                      ) : (
-                        <Users className="h-3 w-3" />
-                      )}
-                      {r.label}
-                      <button
-                        onClick={() => removeRecipient(r.id, r.type)}
-                        className="ml-0.5 rounded-full opacity-60 hover:opacity-100"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </Badge>
-                  ))}
+                      <TagGroup.List className="flex flex-wrap gap-1.5">
+                        {recipients.map(r => {
+                          const Icon = RECIPIENT_ICONS[r.type];
+                          return (
+                            <Tag key={recipientKey(r)} id={recipientKey(r)} textValue={r.label}>
+                              <Icon className="size-3" aria-hidden />
+                              {r.label}
+                              <Tag.RemoveButton />
+                            </Tag>
+                          );
+                        })}
+                      </TagGroup.List>
+                    </TagGroup>
+                  )}
                 </div>
-              )}
-            </div>
 
-            {/* Title */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Title</label>
-              <Input
-                placeholder="Notification title"
-                value={title}
-                onChange={e => setTitle(e.target.value)}
-              />
-            </div>
+                <TextField fullWidth value={title} onChange={setTitle}>
+                  <Label>Title</Label>
+                  <Input placeholder="Notification title" />
+                </TextField>
 
-            {/* Message */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Message</label>
-              <Textarea
-                placeholder="Notification message"
-                rows={3}
-                value={message}
-                onChange={e => setMessage(e.target.value)}
-              />
-            </div>
+                <TextField fullWidth value={message} onChange={setMessage}>
+                  <Label>Message</Label>
+                  <TextArea placeholder="Notification message" rows={3} />
+                </TextField>
 
-            {/* Action URL */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">On-click action</label>
-              <div className="flex rounded-md border overflow-hidden">
-                {(['none', 'internal', 'external'] as ActionUrlMode[]).map(mode => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => setActionUrlMode(mode)}
-                    className={cn(
-                      'flex-1 py-1.5 text-xs font-medium transition-colors',
-                      actionUrlMode === mode
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-transparent text-muted hover:bg-default'
-                    )}
+                <div className="flex flex-col gap-2">
+                  <RadioGroup
+                    orientation="horizontal"
+                    value={actionUrlMode}
+                    onChange={v => setActionUrlMode(v as ActionUrlMode)}
                   >
-                    {mode === 'none' && 'None'}
-                    {mode === 'internal' && 'App page'}
-                    {mode === 'external' && 'External URL'}
-                  </button>
-                ))}
-              </div>
-
-              {actionUrlMode === 'internal' && (
-                <Select value={internalPage} onValueChange={setInternalPage}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select a page…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {INTERNAL_PAGES.map(page => (
-                      <SelectItem key={page.pageId} value={page.href!}>
-                        <span className="flex items-center gap-2">
-                          <Link className="h-3.5 w-3.5 text-muted" />
-                          {page.title}
-                          <span className="text-xs text-muted">{page.href}</span>
-                        </span>
-                      </SelectItem>
+                    <Label className="w-full">On-click action</Label>
+                    {ACTION_MODES.map(mode => (
+                      <Radio key={mode.value} value={mode.value}>
+                        <Radio.Content>
+                          <Radio.Control>
+                            <Radio.Indicator />
+                          </Radio.Control>
+                          {mode.label}
+                        </Radio.Content>
+                      </Radio>
                     ))}
-                  </SelectContent>
-                </Select>
-              )}
+                  </RadioGroup>
 
-              {actionUrlMode === 'external' && (
-                <div className="space-y-1.5">
-                  <div className="relative">
-                    <ExternalLink className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted" />
-                    <Input
-                      className="pl-8"
-                      placeholder="https://example.com"
+                  {actionUrlMode === 'internal' && (
+                    <Select
+                      fullWidth
+                      aria-label="Page to open"
+                      placeholder="Select a page…"
+                      value={internalPage || null}
+                      onChange={v => { if (typeof v === 'string') setInternalPage(v); }}
+                    >
+                      <Select.Trigger>
+                        <Select.Value />
+                        <Select.Indicator />
+                      </Select.Trigger>
+                      <Select.Popover>
+                        <ListBox>
+                          {INTERNAL_PAGES.map(page => (
+                            <ListBox.Item key={page.pageId} id={page.href!} textValue={page.title}>
+                              <span className="flex min-w-0 items-center gap-2">
+                                {page.title}
+                                <span className="truncate text-xs text-muted">{page.href}</span>
+                              </span>
+                              <ListBox.ItemIndicator />
+                            </ListBox.Item>
+                          ))}
+                        </ListBox>
+                      </Select.Popover>
+                    </Select>
+                  )}
+
+                  {actionUrlMode === 'external' && (
+                    <TextField
+                      fullWidth
+                      aria-label="External URL"
                       value={externalUrl}
-                      onChange={e => setExternalUrl(e.target.value)}
-                      aria-invalid={externalIsInvalid}
-                    />
-                  </div>
-                  {externalIsInvalid ? (
-                    <p className="text-xs text-destructive">
-                      Not a valid external link. Enter a web address such as
-                      {' '}<span className="font-mono">example.com/page</span>.
-                    </p>
-                  ) : (
-                    <p className="text-xs text-muted">
-                      Opens in the user&rsquo;s browser
-                      {externalPreview && externalPreview !== externalUrl.trim() && (
-                        <>
-                          {' '}as <span className="font-mono">{externalPreview}</span>
-                        </>
+                      onChange={setExternalUrl}
+                      isInvalid={externalIsInvalid}
+                      validationBehavior="aria"
+                    >
+                      <InputGroup>
+                        <InputGroup.Prefix>
+                          <ExternalLink className="size-4 text-muted" aria-hidden />
+                        </InputGroup.Prefix>
+                        <InputGroup.Input placeholder="https://example.com" />
+                      </InputGroup>
+                      {externalIsInvalid ? (
+                        <FieldError>
+                          Not a valid external link. Enter a web address such as example.com/page.
+                        </FieldError>
+                      ) : (
+                        <Description>
+                          Opens in the user&rsquo;s browser
+                          {externalPreview && externalPreview !== externalUrl.trim() && (
+                            <> as <span className="font-mono">{externalPreview}</span></>
+                          )}
+                          .
+                        </Description>
                       )}
-                      .
+                    </TextField>
+                  )}
+                </div>
+
+                <RadioGroup orientation="horizontal" value={type} onChange={v => setType(v as NotificationType)}>
+                  <Label className="w-full">Type</Label>
+                  {NOTIFICATION_TYPES.map(t => (
+                    <Radio key={t.value} value={t.value}>
+                      <Radio.Content>
+                        <Radio.Control>
+                          <Radio.Indicator />
+                        </Radio.Control>
+                        <span className={`size-2.5 rounded-full ${t.dot}`} aria-hidden />
+                        {t.label}
+                      </Radio.Content>
+                    </Radio>
+                  ))}
+                </RadioGroup>
+
+                <div className="flex flex-col gap-2">
+                  <Checkbox variant="secondary" isSelected={sendTelegram} onChange={setSendTelegram}>
+                    <Checkbox.Content>
+                      <Checkbox.Control>
+                        <Checkbox.Indicator />
+                      </Checkbox.Control>
+                      Also send as a Telegram alert
+                    </Checkbox.Content>
+                    <Description>
+                      The in-app notification is sent either way. Only reaches a recipient who has
+                      linked their Telegram account.
+                    </Description>
+                  </Checkbox>
+                  {hasCreatorRecipients && (
+                    <p className="text-xs text-muted">
+                      Creator recipients have no in-app notification tray, so they always receive
+                      this over Telegram — regardless of the checkbox above.
                     </p>
                   )}
                 </div>
-              )}
-            </div>
+              </Modal.Body>
 
-            {/* Type */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Type</label>
-              <div className="grid grid-cols-4 gap-2">
-                {NOTIFICATION_TYPES.map(t => (
-                  <button
-                    key={t.value}
-                    type="button"
-                    onClick={() => setType(t.value)}
-                    className={cn(
-                      'flex flex-col items-center gap-1.5 rounded-lg border p-3 text-sm transition-colors',
-                      type === t.value
-                        ? `border-transparent ring-2 ${t.ring}`
-                        : 'border-border hover:bg-default'
-                    )}
-                  >
-                    <span className={cn('h-3 w-3 rounded-full', t.color)} />
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Telegram */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Delivery</label>
-              <label
-                htmlFor="send-telegram"
-                className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-default"
-              >
-                <Checkbox
-                  id="send-telegram"
-                  checked={sendTelegram}
-                  onCheckedChange={checked => setSendTelegram(checked === true)}
-                  className="mt-0.5"
-                />
-                <span className="space-y-0.5">
-                  <span className="flex items-center gap-1.5 text-sm font-medium">
-                    <SendHorizontal className="h-3.5 w-3.5 text-muted" />
-                    Also send as a Telegram alert
-                  </span>
-                  <span className="block text-xs text-muted">
-                    The in-app notification is sent either way. Only reaches a recipient
-                    who has linked their Telegram account.
-                  </span>
-                </span>
-              </label>
-              {hasCreatorRecipients && (
-                <p className="text-xs text-muted">
-                  Creator recipients have no in-app notification tray, so they always
-                  receive this over Telegram — regardless of the checkbox above.
-                </p>
-              )}
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => { setOpen(false); resetForm(); }}
-              disabled={submitting}
-            >
-              Cancel
-            </Button>
-            <Button onClick={handleSubmit} disabled={!canSubmit || submitting}>
-              {submitting ? 'Sending…' : 'Send notification'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              <Modal.Footer>
+                <Button variant="tertiary" onPress={close} isDisabled={submitting}>
+                  Cancel
+                </Button>
+                <Button variant="primary" onPress={handleSubmit} isDisabled={!canSubmit} isPending={submitting}>
+                  {submitting ? 'Sending…' : 'Send notification'}
+                </Button>
+              </Modal.Footer>
+            </Modal.Dialog>
+          </Modal.Container>
+        </Modal.Backdrop>
+      </Modal>
     </>
   );
 }

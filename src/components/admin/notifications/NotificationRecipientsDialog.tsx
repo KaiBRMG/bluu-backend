@@ -1,39 +1,12 @@
 'use client';
 
 import { useEffect, useState, useRef } from 'react';
-import { Check, X, Trash2 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { Loader } from '@/components/ui/loader';
+import { Button, Modal, Spinner, Table } from '@heroui/react';
+import { Check, Trash2, X } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { DeletedUser } from '@/components/DeletedUser';
-import { notificationTypeBadge } from '@/lib/notificationTypeBadge';
+import { ConfirmDialog } from '@/components/states/ConfirmDialog';
+import { TypeChip } from './TypeChip';
 import type { AdminNotificationBatch } from '@/types/firestore';
 
 interface Recipient {
@@ -61,6 +34,7 @@ export default function NotificationRecipientsDialog({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   // Track which batchId we've already fetched to avoid redundant calls
   const fetchedBatchId = useRef<string | null>(null);
@@ -99,6 +73,7 @@ export default function NotificationRecipientsDialog({
     setError(null);
     setDeleteError(null);
     fetchedBatchId.current = null;
+    setConfirming(false);
     onClose();
   }
 
@@ -121,12 +96,12 @@ export default function NotificationRecipientsDialog({
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : 'Failed to unsend');
       setDeleting(false);
+      setConfirming(false);
     }
   }
 
   const readCount = recipients.filter(r => r.read).length;
   const dismissedCount = recipients.filter(r => r.dismissedByUser).length;
-  const typeMeta = batch ? notificationTypeBadge(batch.type) : null;
 
   // Creators have no in-app tray (telegram.md), so they never appear in
   // `recipients` above — that list is `notifications` docs only. Any gap
@@ -134,125 +109,104 @@ export default function NotificationRecipientsDialog({
   // it went to, notified over Telegram instead.
   const creatorRecipientCount = batch ? Math.max(0, batch.recipientCount - recipients.length) : 0;
 
+  const tick = (on: boolean, yes: string, no: string) =>
+    on ? (
+      <Check className="mx-auto size-4 text-success" aria-label={yes} />
+    ) : (
+      <X className="mx-auto size-4 text-muted" aria-label={no} />
+    );
+
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-lg max-h-[80vh] flex flex-col">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 flex-wrap">
-            {batch?.title}
-            {typeMeta && (
-              <Badge variant="outline" className={typeMeta.className}>
-                {typeMeta.label}
-              </Badge>
-            )}
-          </DialogTitle>
-        </DialogHeader>
+    <Modal>
+      <Modal.Backdrop isOpen={open} onOpenChange={handleOpenChange}>
+        <Modal.Container size="md" scroll="inside">
+          <Modal.Dialog>
+            <Modal.CloseTrigger />
+            <Modal.Header>
+              <Modal.Heading className="flex flex-wrap items-center gap-2">
+                {batch?.title}
+                {batch && <TypeChip type={batch.type} />}
+              </Modal.Heading>
+            </Modal.Header>
 
-        {batch && (
-          <p className="text-sm text-muted border rounded-md p-3 bg-default/30 whitespace-pre-wrap break-words max-h-40 overflow-y-auto">
-            {batch.message}
-          </p>
-        )}
+            <Modal.Body className="flex flex-col gap-3">
+              {batch && (
+                <p className="max-h-40 shrink-0 overflow-y-auto rounded-lg bg-default p-3 text-sm break-words whitespace-pre-wrap text-muted">
+                  {batch.message}
+                </p>
+              )}
 
-        {loading ? (
-          <div className="flex items-center justify-center py-8">
-            <Loader />
-          </div>
-        ) : error ? (
-          <p className="text-sm text-destructive py-4 text-center">{error}</p>
-        ) : (
-          <>
-            {recipients.length > 0 && (
-              <p className="text-xs text-muted">
-                {readCount}/{recipients.length} opened &middot; {dismissedCount} dismissed
-              </p>
-            )}
-            {creatorRecipientCount > 0 && (
-              <p className="text-xs text-muted">
-                +{creatorRecipientCount} creator{creatorRecipientCount !== 1 ? 's' : ''} notified via
-                Telegram — creators have no in-app tray, so they aren&rsquo;t listed below.
-              </p>
-            )}
-
-            <div className="overflow-y-auto flex-1">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>User</TableHead>
-                    <TableHead className="w-20 text-center">Opened</TableHead>
-                    <TableHead className="w-28 text-center">Dismissed</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {recipients.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={3} className="text-center text-muted py-6">
-                        No recipients found.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    recipients.map(r => (
-                      <TableRow key={r.userId}>
-                        <TableCell className="text-sm">{r.displayName || <DeletedUser />}</TableCell>
-                        <TableCell className="text-center">
-                          {r.read ? (
-                            <Check className="h-4 w-4 text-green-500 mx-auto" />
-                          ) : (
-                            <X className="h-4 w-4 text-muted/40 mx-auto" />
-                          )}
-                        </TableCell>
-                        <TableCell className="text-center">
-                          {r.dismissedByUser ? (
-                            <Check className="h-4 w-4 text-green-500 mx-auto" />
-                          ) : (
-                            <X className="h-4 w-4 text-muted/40 mx-auto" />
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))
+              {loading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Spinner aria-label="Loading recipients" />
+                </div>
+              ) : error ? (
+                <p role="alert" className="py-4 text-center text-sm text-danger">{error}</p>
+              ) : (
+                <>
+                  {recipients.length > 0 && (
+                    <p className="text-xs text-muted">
+                      {readCount}/{recipients.length} opened &middot; {dismissedCount} dismissed
+                    </p>
                   )}
-                </TableBody>
-              </Table>
-            </div>
-          </>
-        )}
+                  {creatorRecipientCount > 0 && (
+                    <p className="text-xs text-muted">
+                      +{creatorRecipientCount} creator{creatorRecipientCount !== 1 ? 's' : ''} notified via
+                      Telegram — creators have no in-app tray, so they aren&rsquo;t listed below.
+                    </p>
+                  )}
 
-        {batch && (
-          <DialogFooter className="flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2">
-            {deleteError ? (
-              <p className="text-xs text-destructive">{deleteError}</p>
-            ) : (
-              <span />
-            )}
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="destructive" size="sm" disabled={deleting}>
-                  <Trash2 className="h-4 w-4" />
+                  <Table variant="secondary">
+                    <Table.ScrollContainer>
+                      <Table.Content aria-label="Recipients">
+                        <Table.Header>
+                          <Table.Column isRowHeader>User</Table.Column>
+                          <Table.Column className="w-20 text-center">Opened</Table.Column>
+                          <Table.Column className="w-28 text-center">Dismissed</Table.Column>
+                        </Table.Header>
+                        <Table.Body
+                          renderEmptyState={() => (
+                            <p className="py-6 text-center text-sm text-muted">No recipients found.</p>
+                          )}
+                        >
+                          {recipients.map(r => (
+                            <Table.Row key={r.userId} id={r.userId}>
+                              <Table.Cell>{r.displayName || <DeletedUser />}</Table.Cell>
+                              <Table.Cell>{tick(r.read, 'Opened', 'Not opened')}</Table.Cell>
+                              <Table.Cell>{tick(r.dismissedByUser, 'Dismissed', 'Not dismissed')}</Table.Cell>
+                            </Table.Row>
+                          ))}
+                        </Table.Body>
+                      </Table.Content>
+                    </Table.ScrollContainer>
+                  </Table>
+                </>
+              )}
+            </Modal.Body>
+
+            {batch && (
+              <Modal.Footer className="items-center justify-between">
+                <p role="alert" className="text-xs text-danger">{deleteError}</p>
+                <Button variant="danger" size="sm" onPress={() => setConfirming(true)} isPending={deleting}>
+                  <Trash2 className="size-4" />
                   {deleting ? 'Unsending…' : 'Unsend'}
                 </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Unsend this notification?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This removes &ldquo;{batch.title}&rdquo; from every recipient&rsquo;s
-                    notification tray. This cannot be undone.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={handleUnsend}
-                    className="bg-destructive text-white hover:bg-destructive/90"
-                  >
-                    Unsend
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          </DialogFooter>
-        )}
-      </DialogContent>
-    </Dialog>
+              </Modal.Footer>
+            )}
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
+
+      <ConfirmDialog
+        open={confirming}
+        title="Unsend this notification?"
+        body={`This removes “${batch?.title ?? ''}” from every recipient’s notification tray. This cannot be undone.`}
+        cancelLabel="Cancel"
+        confirmLabel="Unsend"
+        pending={deleting}
+        onCancel={() => setConfirming(false)}
+        onConfirm={handleUnsend}
+      />
+    </Modal>
   );
 }

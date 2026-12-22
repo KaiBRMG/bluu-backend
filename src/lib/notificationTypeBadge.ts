@@ -1,17 +1,20 @@
 import type { NotificationType } from '@/types/firestore';
 
 /**
- * Badge treatment per notification type — shared by every admin notification
+ * Chip treatment per notification type — shared by every admin notification
  * surface (sent history, recipients dialog, automated catalogue) so a type
  * always reads the same colour.
  */
-export const NOTIFICATION_TYPE_BADGE: Record<string, { label: string; className: string }> = {
-  shift:      { label: 'Shift',      className: 'bg-blue-500/15 text-blue-600 border-blue-500/30' },
-  alert:      { label: 'Alert',      className: 'bg-red-500/15 text-red-600 border-red-500/30' },
-  success:    { label: 'Success',    className: 'bg-green-500/15 text-green-600 border-green-500/30' },
-  action:     { label: 'Action',     className: 'bg-amber-500/15 text-amber-600 border-amber-500/30' },
-  system:     { label: 'System',     className: 'bg-default text-muted' },
-  onboarding: { label: 'Onboarding', className: 'bg-default text-muted' },
+export const NOTIFICATION_TYPE_BADGE: Record<
+  string,
+  { label: string; color: 'accent' | 'danger' | 'success' | 'warning' | 'default' }
+> = {
+  shift:      { label: 'Shift',      color: 'accent' },
+  alert:      { label: 'Alert',      color: 'danger' },
+  success:    { label: 'Success',    color: 'success' },
+  action:     { label: 'Action',     color: 'warning' },
+  system:     { label: 'System',     color: 'default' },
+  onboarding: { label: 'Onboarding', color: 'default' },
 };
 
 export function notificationTypeBadge(type: NotificationType | string) {
