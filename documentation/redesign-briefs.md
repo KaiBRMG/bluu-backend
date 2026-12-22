@@ -142,6 +142,210 @@ anything removed is listed under **Removed, by decision**.
 
 ---
 
+## Onboarding — Form pattern, stepped (large page: mockup for approval, NOT built)
+
+- **Spoke:** onboarding.md. **Purpose:** take a newly registered person from
+  first sign-in to a working app: accept the terms, grant the two OS
+  permissions, give their personnel details. **Main action:** the step's
+  Next. **Users:** every new employee once; a freelancer gets one step (name),
+  plus the permission steps if they clock in.
+- **Shape:** the same `AuthCard` backdrop as the login, so signing in and
+  setting up read as one surface. One card: header (logo, Sign out at the
+  right, "Step 2 of 6 · Screen capture" with a HeroUI ProgressBar, replacing
+  the custom dot rail), body, footer (Back, Next). The details step is the
+  wide card with a scrolling body.
+- **Key proposal (needs your yes):** the details step reuses the **approved
+  Settings → Personal information sections** (Profile, Contact, About you,
+  Payment, Comments) instead of its own 899-line copy of the same fields,
+  with onboarding's required-field rules and read-through gate passed in.
+  One set of fields, so Settings and onboarding can no longer drift apart.
+  Telegram stays its own skippable block below the form.
+
+### Mockup
+
+```
+ ┌───────────────────────────── blurred backdrop ─────────────────────────────┐
+ │        ┌─────────────────────────────────────────────────────────┐         │
+ │        │                    bluu (logo)                [Sign out] │         │
+ │        │  Step 2 of 6 · Screen capture          (Avatar) Ann Lee │         │
+ │        │  ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬ │         │
+ │        │                                                         │         │
+ │        │  Allow screen capture                       (heading)   │         │
+ │        │  One line on why.                           (muted)     │         │
+ │        │  ┌ Alert (default) ──────────────────────────────────┐ │         │
+ │        │  │ Only while clocked in · only to check work ·      │ │         │
+ │        │  │ nothing else collected · Terms Part B ↗           │ │         │
+ │        │  └───────────────────────────────────────────────────┘ │         │
+ │        │  [ Prompt screen capture ]   (secondary)               │         │
+ │        │                                                         │         │
+ │        │  Having issues? Skip this step     (small link)         │         │
+ │        │ ─────────────────────────────────────────────────────── │         │
+ │        │  [ Back ]                                    [ Next → ] │         │
+ │        └─────────────────────────────────────────────────────────┘         │
+ └────────────────────────────────────────────────────────────────────────────┘
+
+ Details step (wide card, body scrolls; header and footer pinned):
+ ┌───────────────────────────────────────────────────────────────────────────┐
+ │ bluu                          Step 5 of 6 · Your details      [Sign out]  │
+ │ ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬ │
+ │ Your details                                                              │
+ │ We keep personnel records for payroll, tax and compliance.   (one line)   │
+ │ ┊ Profile      photo · nickname · login email (read-only)                ┊ │
+ │ ┊ Contact      phone · alternative email · emergency contact             ┊ │
+ │ ┊ About you    date of birth · gender · address                          ┊ │
+ │ ┊ Payment      method · details                                          ┊ │
+ │ ┊ Comments                                                               ┊ │
+ │ ┊ Telegram     [ Link Telegram ]  Skip for now                           ┊ │
+ │ ┊   (the same sections as Settings → Personal information)               ┊ │
+ │ ───────────────────────────────────────────────────────────────────────── │
+ │ Scroll to the end to continue (until read through)  [ Back ] [ Submit ] │
+ └───────────────────────────────────────────────────────────────────────────┘
+```
+
+### Inventory (what must survive)
+
+| # | Behaviour | Where now |
+|---|---|---|
+| 1 | Flow from `getOnboardingFlow` (employee six steps; freelancer name, plus tracking steps if they clock in); adding a step is one entry | `steps.ts` |
+| 2 | Resume where it was left (keyed by uid, kept across sign-out) | `resume.ts` |
+| 3 | `AuthWrapper` guard: redirect into the flow until complete; completion flag only after the details are stored | `AuthWrapper`, `profile` |
+| 4 | Sign out on every step, an escape hatch: time-boxed clock-out flush, local state cleared first, full document load | `OnboardingCard` |
+| 5 | Page never scrolls (`fixed inset-0`, `LockPageScroll`, flex card); the details body scrolls inside | `OnboardingCard`, `LockPageScroll` |
+| 6 | Identity: full name for display, avatar seeded from `useAvatarSeed`; skeleton until the doc arrives | `OnboardingCard` |
+| 7 | Terms step: avatar heading, `/terms` opens in the system browser, writes `hasAcceptedTerms` | `welcome` |
+| 8 | Screen step: disclosure true to clause 11; macOS TCC reset at most once per machine, claimed before it runs; real capture then `requestScreenAccess`; prompting unlocks Next, remembered per machine; "Having issues?" skip | `permission/screen`, `resume.ts` |
+| 9 | Notifications step: real silent notification triggers the prompt; prompting unlocks Next | `permission/notifications` |
+| 10 | Details: every Settings field; required set (nickname, phone, DOB, address, emergency name + number); DOB range bound to the picker; login email read-only; alternative email optional | `profile`, `validateOnboardingProfile` |
+| 11 | Read-through gate: Submit locked until scrolled to the end (one-way latch, ignores unlaid-out measurements, Enter re-checked); sr-only reason | `profile` |
+| 12 | Telegram link block, skippable, never gates Submit; `telegramPromptedAtOnboarding` set with completion | `profile` |
+| 13 | Done: two variants (team assigned / still unassigned, "Admin review" in progress); the one celebratory motion, reduced-motion safe | `done` |
+| 14 | Freelancer name step | `name` |
+
+---
+
+## Prompt Library — Index pattern (large page: mockup for approval, NOT built)
+
+- **Spoke:** prompt-library.md. **Purpose:** find a prompt, read or copy it,
+  and improve it without losing what it was. **Main action:** open a prompt;
+  the header's is New prompt. **Users:** everyone with the page permission;
+  viewers read and copy, editors edit and share, admins own every prompt.
+- **Shape:** header action (New prompt) → one filter bar (search, whose
+  prompts, model, More filters) → one list grouped by category, the most
+  recently updated category first → a prompt opens in a wide right-hand drawer.
+- **Proposals that need your yes:**
+  1. **The board becomes a grouped list.** REDESIGN.md §3.5 makes a list the
+     first choice over a board. One reading order, longer titles, and room for
+     the models, version and date in columns. The order stays the same: newest
+     category first, newest prompt first inside it.
+  2. **The model tiles become the Model filter.** The tiles take the top of the
+     page to offer one choice. The filter lists the same models with their
+     marks and counts, and ends with "Add a model". `/[llm]` stays as a URL and
+     opens this same page with that model already chosen, so there is one page
+     instead of two.
+  3. **The Public links rail becomes a filter with its count always shown**,
+     zero included ("Public links 0"), so "what have we put on the internet?"
+     still has an answer without a click. Rows gain Copy link while it is on.
+  4. **The prompt opens in a drawer, not a centred dialog**, like Tasks and
+     Resources: 72rem at most, full height, so the text gets more room.
+  5. **Search results replace the list in place** instead of appearing above
+     it. Same engine, same ranking.
+
+### Mockup
+
+```
+ Prompt Library                                              [ + New prompt ]
+ ┌──────────────────────────────────────────────────────────────────────────┐
+ │ [⌕ Search prompts…            / ]  [All 42|Created by me 9|Shared 33]    │
+ │ [Model: All ▾]  [Public links 3]  [Archived 5]            Clear filters  │
+ └──────────────────────────────────────────────────────────────────────────┘
+
+ Fan replies  12
+ ┌──────────────────────────────────────────────────────────────────────────┐
+ │ Re-engage a quiet fan                    ◍ ◍ +2    v7   2 hours ago      │
+ │ Tip follow-up, warm tone     👥 can edit  ◍        v3   yesterday        │
+ │ Upsell after a custom        🌐 public    ◍ ◍      v12  4 Dec            │
+ └──────────────────────────────────────────────────────────────────────────┘
+ Captions  8
+ ┌──────────────────────────────────────────────────────────────────────────┐
+ │ …                                                                        │
+
+ Searching ("quiet fan"):   6 prompts match · Enter to open
+ ┌──────────────────────────────────────────────────────────────────────────┐
+ │ Re-engage a [quiet fan]   Fan replies    ◍ ◍ +2    v7   2 hours ago      │
+ │   …when a [quiet] [fan] has not replied in a week…    matched in title,  │
+ │                                                       prompt text        │
+ │ ── In other models ──   (only while a Model filter is on)                │
+
+ The drawer (right, up to 72rem):
+ ┌──────────────────────────────────────────────────────────────────────────┐
+ │ Re-engage a quiet fan           [Copy] [Share 👥4] [⋯]              [×] │
+ │ Fan replies · ◍ ChatGPT ◍ Claude · (Public link on)                      │
+ │ #retention #warm   Created 3 Nov by Ann · Updated 2 hours ago by Ben     │
+ │ ──────────────────────────────────────────────────────────────────────── │
+ │ ‹ v7 of 7 ›  Latest · Edited from v6   [B I U …]   312 words [Show changes]│
+ │ ┌ Edit note · v7 ─────────────────────────────────────────────────────┐ │
+ │ │ Softer opening; the old one read as a complaint.                    │ │
+ │ └─────────────────────────────────────────────────────────────────────┘ │
+ │  You are writing to a fan who has gone quiet…                            │
+ │  (the editor; fills the height, scrolls inside)                          │
+ │ ──────────────── only while there is something to save ──────────────── │
+ │ ● Unsaved changes — the prompt text                                      │
+ │ Edit note (optional) [ What changed, and why?        ]  (0/limit)        │
+ │                              [Revert] [Save to v7] [Save as v8]          │
+ └──────────────────────────────────────────────────────────────────────────┘
+```
+
+New prompt, Edit details, Add a model and Share stay as modals. Share opens
+over the drawer.
+
+### Inventory (what must survive)
+
+| # | Behaviour | Where now |
+|---|---|---|
+| 1 | One provider for the whole segment; session cache; mutations patch state in place, no re-read; histories fetched on first open and kept for the session | `PromptLibraryContext`, unchanged |
+| 2 | Whose prompts: All / Created by me / Shared with me, with counts; re-pressing the active one never clears it; an empty one says which filter hid the rest and offers Show all | `page.tsx` |
+| 3 | Models with mark, name and prompt count (a prompt counts under each of its models); add a model (name only, duplicate and empty-id checks) | `LlmTile`, `AddModelDialog` |
+| 4 | `/[llm]` for one model: page title is the model's name; an unregistered model says so and still lists its prompts; New prompt pre-picks the model; prompts and categories counted | `LlmPromptsView` |
+| 5 | Archived prompts hidden until asked for, with their count (today only on a model page) | `LlmPromptsView` |
+| 6 | Route params read on the server under Suspense, never `useParams`; the fallback keeps the frame | `[llm]/page.tsx`, `LlmPromptsFallback` |
+| 7 | `?prompt=` opens the prompt, then is stripped with `replaceState` so the same link works twice; `/[llm]/[id]` still opens it | `usePromptDeepLinkParam`, `[llm]/[id]/page.tsx` |
+| 8 | A prompt that is gone or not shared says so, with Reload and Close | `PromptDetailBody` |
+| 9 | Order: categories by their newest prompt, prompts newest first; "Uncategorised" for none | `PromptKanban` |
+| 10 | Row shows title, version, last edited, model marks trailing with +n; how it reached you (can edit / view only / admin access), said in text as well as by icon | `PromptCard`, `provenance` |
+| 11 | Search: always the whole library, archived excluded; every word must match; quoted phrases; typos forgiven except in the body; people, dates and all models; at most 40, saying so; matches marked, snippet and "matched in"; other models' hits flagged and after | `promptSearch.ts`, `PromptSearch` |
+| 12 | Search keyboard: arrows wrap, Enter opens, Escape clears; combobox and listbox semantics; result count announced from a region that is always mounted | `PromptSearch` |
+| 13 | Public links: every live prompt with a link, shown even at zero; archived ones left out (their links already 404); Copy link makes no request | `PublicPrompts` |
+| 14 | One guard for every way out (Escape, outside press, Close): unsaved edits ask first; the browser warns on unload | `registerGuard`, `PromptDetailBody` |
+| 15 | Versions: older, newer, jump to latest, "Edited from vN" / "First version"; moving with unsaved edits asks first | `goToVersion` |
+| 16 | `switchTo` advances `viewingRef` before pushing the body; the editor's first echo is the baseline | `switchTo`, `handleEditorChange` |
+| 17 | Two saves: a new version, or over the current one; only the save pressed says Saving…; a changed note alone offers only the second; Revert | `handleSave`, `handleSaveCurrent` |
+| 18 | Edit note pre-filled once with that version's note, follows the version, length limit shown | `noteSeeded` |
+| 19 | Cmd/Ctrl+S: a new version if the text changed, otherwise the note; blocked while a dialog covers the editor | key handler |
+| 20 | Show changes against the version it came from: case-sensitive, on plain text, with a legend; unavailable with unsaved edits, with a reachable reason; a very large rewrite falls back to a message | `DiffView`, `promptDiff.ts` |
+| 21 | Plain prompts stay plain: `textHtml` is sent only when a mark is applied | both saves, `NewPromptDialog` |
+| 22 | Unsaved state announced from a region that is always mounted | `PromptDetailBody` |
+| 23 | Copy takes the text on screen, edits included; a viewer gets Copy link only when a public link exists | `copy`, `copyLink` |
+| 24 | Viewers have no edit controls at all; View only, Admin access, Archived and public-link states are on the card's face | `canEdit` |
+| 25 | Edit details (models, title, category, tags) makes no version; Archive and Restore; Delete is admin only and its confirm counts the versions | `EditMetaDialog`, menu |
+| 26 | Create: every problem marked, the first focused, Submit never disabled for a missing field; the created prompt opens | `NewPromptDialog` |
+| 27 | Category and tag pickers choose or create in one control; a model limit per prompt | `LabelPicker`, `ModelPicker` |
+| 28 | Share (editors only): people and groups in one picker, a role for those added, saved at once with Undo; admins' row locked; a deactivated person has Remove only; `admin` and `unassigned` groups never offered | `SharePromptDialog` |
+| 29 | A change that costs you edit access asks first, worked out from direct and group grants; losing it closes the prompt; admins are never asked | `roleAfter`, `onLostAccess` |
+| 30 | Public link switch: made on demand, turning it off kills that link for good; URL from `PUBLIC_APP_ORIGIN`, never the window's origin | `togglePublic`, `promptShareUrl` |
+| 31 | The staff directory is read only when Share opens; the button shows a count, not faces | `AccessCount` |
+
+The public page `/p/[shareId]` is not part of this brief. It has its own
+audience and stays as it is until its phase.
+
+### To fix while building
+
+- `viewingRef.current = viewing` runs during render (the page's one standing
+  lint error).
+- Cmd/Ctrl+S is not blocked while Share is open, so it can save behind it.
+  Inventory row 19 becomes true for Share too.
+
+---
+
 ## Register of approved custom components (REDESIGN.md §3.6)
 
 Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
