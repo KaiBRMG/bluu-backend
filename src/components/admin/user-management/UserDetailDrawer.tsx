@@ -1,32 +1,15 @@
 "use client";
 
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import type { AccessChange, AdminFullUser, AdminGroup, UserLifecycleResult } from '@/hooks/useAdminUsers';
 import UserDetailContent from './UserDetailContent';
 import { endDateInfo, personLabel } from './accessFormat';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
 import { isFreelancer } from '@/lib/userAccess';
-import { cn } from '@/lib/utils';
-import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
-import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import { Chip, Drawer } from '@heroui/react';
+import { UserAvatar } from '@/components/people/UserAvatar';
+import { ConfirmDialog } from '@/components/states/ConfirmDialog';
+import { NO_DRAG } from '@/lib/drawerDrag';
 
 interface UserDetailDrawerProps {
   userId: string | null;
@@ -63,13 +46,13 @@ export default function UserDetailDrawer({
   // remounts it and its change-detection reports `false` straight back up.
 
   /** Close without the guard — for flows that have already committed (archive, delete). */
-  const forceClose = useCallback(() => {
+  const forceClose = () => {
     setIsDirty(false);
     setShowDiscardConfirm(false);
     onClose();
-  }, [onClose]);
+  };
 
-  // Esc, overlay click and the built-in close button all route through here.
+  // Esc, backdrop click and the close button all route through here.
   const handleOpenChange = (open: boolean) => {
     if (open) return;
     if (isDirty) {
@@ -82,101 +65,72 @@ export default function UserDetailDrawer({
   const { timezone } = useViewerTimezone();
   const endInfo = user ? endDateInfo(user, timezone) : null;
   const fullName = user ? personLabel(user) : 'User Details';
-  const avatarSeed = user ? user.displayName || fullName || 'User' : 'User';
   const platformLabel =
     user?.appPlatform === 'darwin' ? 'macOS' : user?.appPlatform === 'win32' ? 'Windows' : null;
 
   return (
     <>
-      <Sheet open={!!userId} onOpenChange={handleOpenChange}>
-        <SheetContent
-          side="right"
-          /* 560px, not 500: the record is 25 fields behind seven accordion
-             sections, and this window is a desktop app that always has the
-             room. Still a Sheet rather than a second pane — the panel owns a
-             dirty-state guard that a pane would have to reinvent. */
-          className="dark flex w-[560px] max-w-full flex-col gap-0 p-0 sm:max-w-[560px]"
-        >
-          {/* pr-12 clears the Sheet's built-in close button at top-4 right-4. */}
-          <SheetHeader className="flex-row items-center gap-3 border-b border-border-subtle py-4 pr-12 pl-6">
-            {user && (
-              <Avatar className="size-11 shrink-0" style={{ background: getAvatarColor(avatarSeed) }}>
-                {user.photoURL && <AvatarImage src={user.photoURL} alt="" />}
-                <AvatarFallback
-                  style={{ background: getAvatarColor(avatarSeed), color: '#fff' }}
-                >
-                  {getInitials(avatarSeed)}
-                </AvatarFallback>
-              </Avatar>
-            )}
-            <div className="min-w-0 flex-1">
-              <SheetTitle className="truncate text-base">{fullName}</SheetTitle>
-              <SheetDescription className="truncate text-xs">
-                {user ? user.workEmail : 'Select a user to view their record.'}
-              </SheetDescription>
-              {user && (
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-                  {isFreelancer(user) && (
-                    <span className="shrink-0 rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[11px] font-medium text-zinc-300">
-                      Freelancer
-                    </span>
-                  )}
-                  {endInfo && (
-                    <span className={cn('text-xs tabular-nums', endInfo.tone === 'warn' ? 'text-orange-400' : 'text-zinc-400')}>
-                      {endInfo.label}
-                    </span>
-                  )}
-                  {user.appVersion ? (
-                    <Badge variant="secondary" className="font-mono text-xs tabular-nums">
-                      v{user.appVersion}
-                      {platformLabel && <span className="ml-1 opacity-70">{platformLabel}</span>}
-                    </Badge>
-                  ) : (
-                    <span className="text-xs text-zinc-400">App version unknown</span>
+      <Drawer>
+        <Drawer.Backdrop isOpen={!!userId} onOpenChange={handleOpenChange}>
+          <Drawer.Content placement="right">
+            <Drawer.Dialog {...NO_DRAG} className="w-full max-w-xl">
+              <Drawer.CloseTrigger />
+              <Drawer.Header className="flex-row items-center gap-3 pr-12">
+                {user && <UserAvatar name={user.displayName || fullName} photoURL={user.photoURL} className="size-11 shrink-0" />}
+                <div className="min-w-0 flex-1">
+                  <Drawer.Heading className="truncate">{fullName}</Drawer.Heading>
+                  <p className="truncate text-xs text-muted">{user ? user.workEmail : 'This person is no longer listed.'}</p>
+                  {user && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      {isFreelancer(user) && <Chip size="sm">Freelancer</Chip>}
+                      {endInfo && (
+                        <span className={endInfo.tone === 'warn' ? 'text-xs tabular-nums text-warning' : 'text-xs tabular-nums text-muted'}>
+                          {endInfo.label}
+                        </span>
+                      )}
+                      {user.appVersion ? (
+                        <Chip size="sm" className="font-mono tabular-nums">
+                          v{user.appVersion}
+                          {platformLabel && ` ${platformLabel}`}
+                        </Chip>
+                      ) : (
+                        <span className="text-xs text-muted">App version unknown</span>
+                      )}
+                    </div>
                   )}
                 </div>
+              </Drawer.Header>
+
+              {user && (
+                <UserDetailContent
+                  key={user.uid}
+                  user={user}
+                  groups={groups}
+                  onAddGroupMembers={onAddGroupMembers}
+                  onRemoveGroupMember={onRemoveGroupMember}
+                  onUpdateUser={onUpdateUser}
+                  onRefetch={onRefetch}
+                  onDeleteUser={onDeleteUser}
+                  onChangeAccess={onChangeAccess}
+                  onResendWelcome={onResendWelcome}
+                  onClose={forceClose}
+                  onDirtyChange={setIsDirty}
+                />
               )}
-            </div>
-          </SheetHeader>
+            </Drawer.Dialog>
+          </Drawer.Content>
+        </Drawer.Backdrop>
+      </Drawer>
 
-          {user && (
-            <UserDetailContent
-              key={user.uid}
-              user={user}
-              groups={groups}
-              onAddGroupMembers={onAddGroupMembers}
-              onRemoveGroupMember={onRemoveGroupMember}
-              onUpdateUser={onUpdateUser}
-              onRefetch={onRefetch}
-              onDeleteUser={onDeleteUser}
-              onChangeAccess={onChangeAccess}
-              onResendWelcome={onResendWelcome}
-              onClose={forceClose}
-              onDirtyChange={setIsDirty}
-            />
-          )}
-        </SheetContent>
-      </Sheet>
-
-      <AlertDialog open={showDiscardConfirm} onOpenChange={setShowDiscardConfirm}>
-        <AlertDialogContent className="dark">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
-            <AlertDialogDescription>
-              You have edits to this record that have not been saved. Closing the panel will lose them.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep Editing</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={forceClose}
-              className="bg-destructive text-white hover:bg-destructive/90"
-            >
-              Discard Changes
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={showDiscardConfirm}
+        title="Discard unsaved changes?"
+        body="You have edits to this record that have not been saved. Closing the panel will lose them."
+        cancelLabel="Keep Editing"
+        confirmLabel="Discard Changes"
+        onCancel={() => setShowDiscardConfirm(false)}
+        onConfirm={forceClose}
+      />
     </>
   );
 }

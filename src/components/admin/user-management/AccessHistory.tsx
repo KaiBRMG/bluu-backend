@@ -2,12 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Button, Skeleton } from '@heroui/react';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
 import type { AdminGroup } from '@/hooks/useAdminUsers';
 import type { AccessLogAction, AccessLogEntry } from '@/lib/accessLog';
-import { STATUS_DOT } from '@/lib/campaignTracking';
 import { getPageDef } from '@/lib/definitions';
 import { cn } from '@/lib/utils';
 import { formatDay, formatDayTime } from './accessFormat';
@@ -49,14 +47,10 @@ function describe({ action, details }: AccessLogEntry, timezone: string, groups:
   }
 }
 
-/**
- * Losing access is the fact an admin scans for, so it alone is coloured — from
- * the status vocabulary, never a fresh hue. Everything else is a neutral dot.
- */
+/** Losing access is the fact an admin scans for, so it alone is coloured. */
 const DOT: Partial<Record<AccessLogAction, string>> = {
-  revoked: STATUS_DOT.Rejected,
-  expired: STATUS_DOT.Rejected,
-  archived: STATUS_DOT.Archived,
+  revoked: 'bg-danger',
+  expired: 'bg-danger',
 };
 
 /**
@@ -99,9 +93,9 @@ export function AccessHistory({
 
   if (failed) {
     return (
-      <div className="flex items-center gap-3 text-sm text-zinc-400">
+      <div className="flex items-center gap-3 text-sm text-muted" role="alert">
         Couldn&apos;t load the history.
-        <Button type="button" variant="outline" size="sm" onClick={() => setAttempt((n) => n + 1)}>
+        <Button variant="secondary" size="sm" onPress={() => setAttempt((n) => n + 1)}>
           Try again
         </Button>
       </div>
@@ -112,15 +106,15 @@ export function AccessHistory({
       <div className="space-y-3 pl-5" aria-hidden="true">
         {[44, 36, 40].map((w) => (
           <div key={w} className="space-y-1.5">
-            <Skeleton className="h-4" style={{ width: `${w * 4}px` }} />
-            <Skeleton className="h-3 w-32" />
+            <Skeleton className="h-4 rounded-md" style={{ width: `${w * 4}px` }} />
+            <Skeleton className="h-3 w-32 rounded-md" />
           </div>
         ))}
       </div>
     );
   }
   if (entries.length === 0) {
-    return <p className="text-sm text-zinc-400">No changes recorded yet. History starts from December 2026.</p>;
+    return <p className="text-sm text-muted">No changes recorded yet. History starts from December 2026.</p>;
   }
   return (
     <ol className="ml-[3px]">
@@ -129,17 +123,17 @@ export function AccessHistory({
         return (
           <li key={entry.id} className="relative pb-4 pl-5 last:pb-0">
             {i < entries.length - 1 && (
-              <span aria-hidden="true" className="absolute top-3 bottom-0 left-0 w-px bg-white/[0.07]" />
+              <span aria-hidden="true" className="absolute top-3 bottom-0 left-0 w-px bg-separator" />
             )}
             <span
               aria-hidden="true"
               className={cn(
                 'absolute top-[7px] left-0 size-1.5 -translate-x-1/2 rounded-full',
-                DOT[entry.action] ?? 'bg-white/45',
+                DOT[entry.action] ?? 'bg-muted',
               )}
             />
             <p className="text-sm">{describe(entry, timezone, groups)}</p>
-            <p className="mt-0.5 text-xs text-zinc-400">
+            <p className="mt-0.5 text-xs text-muted">
               <time dateTime={entry.at} className="tabular-nums">
                 {formatDayTime(ms, timezone)}
               </time>

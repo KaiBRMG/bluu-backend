@@ -12,6 +12,7 @@ export function ConfirmDialog({
   cancelLabel,
   confirmLabel,
   pending = false,
+  confirmDisabled = false,
   confirmVariant = 'danger',
   onCancel,
   onConfirm,
@@ -23,6 +24,8 @@ export function ConfirmDialog({
   cancelLabel: string;
   confirmLabel: string;
   pending?: boolean;
+  /** Confirm is not yet allowed — e.g. a name still to be typed. */
+  confirmDisabled?: boolean;
   confirmVariant?: 'primary' | 'danger';
   onCancel: () => void;
   onConfirm: () => void;
@@ -45,7 +48,7 @@ export function ConfirmDialog({
             <Button variant="tertiary" onPress={onCancel} isDisabled={pending}>
               {cancelLabel}
             </Button>
-            <Button variant={confirmVariant} onPress={onConfirm} isPending={pending}>
+            <Button variant={confirmVariant} onPress={onConfirm} isPending={pending} isDisabled={confirmDisabled}>
               {confirmLabel}
             </Button>
           </AlertDialog.Footer>

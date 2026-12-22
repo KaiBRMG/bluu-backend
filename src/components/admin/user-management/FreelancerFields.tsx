@@ -1,29 +1,18 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import dynamic from 'next/dynamic';
+import { getLocalTimeZone, parseDate } from '@internationalized/date';
 import { CalendarIcon } from 'lucide-react';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Skeleton } from '@/components/ui/skeleton';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Accordion, Button, Calendar, Checkbox, Popover, ToggleButton, ToggleButtonGroup, type Key } from '@heroui/react';
+import { CalendarBody } from '@/components/states/CalendarBody';
 import { TEAMSPACES, getPagesByTeamspace, isNavigablePage } from '@/lib/definitions';
-import { SEGMENT_ITEM_CLASS, SELECT_BOX_CLASS, SURFACE } from '@/lib/surfaces';
 import { FREELANCER_UNGRANTABLE_PAGES } from '@/lib/userAccess';
-import { cn } from '@/lib/utils';
+import { toCalendarDate } from '@/lib/utils/calendarDate';
 import { addCalendarDays, todayStr } from '@/lib/utils/timezone';
 
-/** The calendar is the heaviest thing here and only a "Pick date" click needs it. */
-const Calendar = dynamic(() => import('@/components/ui/calendar').then((m) => m.Calendar), {
-  ssr: false,
-  loading: () => <Skeleton className="m-3 h-[17rem] w-[17rem]" />,
-});
-
-/** `YYYY-MM-DD` ↔ the local-midnight Date the Calendar works in. */
-const toDate = (day: string) => new Date(`${day}T00:00:00`);
+/** A `YYYY-MM-DD` as words. The Date is local midnight, so no zone can shift the day. */
+const dayWords = (day: string, options: Intl.DateTimeFormatOptions) =>
+  parseDate(day).toDate(getLocalTimeZone()).toLocaleDateString('en-GB', options);
 
 /** Most end dates are one of these; a date picker is the long way round to a month. */
 const PRESETS = [
@@ -67,68 +56,58 @@ export function EndDateField({
         Access ends
       </legend>
       <div className="flex flex-wrap items-center gap-2">
-        <ToggleGroup
-          type="single"
-          variant="outline"
+        <ToggleButtonGroup
           size="sm"
-          value={preset ?? ''}
-          // Radix reports '' when the on segment is clicked again; a choice is
-          // not something to un-choose, so keep it.
-          onValueChange={(next) => {
-            const chosen = PRESETS.find((p) => p.value === next);
+          selectionMode="single"
+          // A choice is not something to un-choose; a custom date leaves none on.
+          disallowEmptySelection
+          selectedKeys={preset ? [preset] : []}
+          onSelectionChange={(keys: Set<Key>) => {
+            const chosen = PRESETS.find((p) => p.value === [...keys][0]);
             if (chosen) onChange(chosen.days === null ? '' : dayFor(chosen.days));
           }}
           aria-labelledby={`${id}-legend`}
           aria-describedby={`${id}-hint`}
-          disabled={disabled}
+          isDisabled={disabled}
         >
           {PRESETS.map((p) => (
-            <ToggleGroupItem key={p.value} value={p.value} className={SEGMENT_ITEM_CLASS}>
+            <ToggleButton key={p.value} id={p.value}>
               {p.label}
-            </ToggleGroupItem>
+            </ToggleButton>
           ))}
-        </ToggleGroup>
+        </ToggleButtonGroup>
 
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={disabled}
-              aria-describedby={`${id}-hint`}
-              className={cn(
-                'text-xs',
-                custom && 'border-[#2563eb] bg-[#2563eb] font-medium text-white hover:bg-[#1d4ed8] hover:text-white',
-              )}
-            >
-              <CalendarIcon className="size-3.5" aria-hidden="true" />
-              {custom
-                ? toDate(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-                : 'Pick a date'}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="dark w-auto overflow-hidden p-0" align="start">
-            <Calendar
-              mode="single"
-              selected={value ? toDate(value) : undefined}
-              defaultMonth={value ? toDate(value) : undefined}
-              disabled={{ before: toDate(today) }}
-              onSelect={(date: Date | undefined) => {
-                if (date) onChange(date.toLocaleDateString('en-CA'));
-                setOpen(false);
-              }}
-            />
-          </PopoverContent>
+        <Popover isOpen={open} onOpenChange={setOpen}>
+          <Button
+            variant={custom ? 'primary' : 'tertiary'}
+            size="sm"
+            isDisabled={disabled}
+            aria-describedby={`${id}-hint`}
+          >
+            <CalendarIcon className="size-3.5" aria-hidden />
+            {custom ? dayWords(value, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Pick a date'}
+          </Button>
+          <Popover.Content placement="bottom start">
+            <Popover.Dialog>
+              <Calendar
+                aria-label="Last day of access"
+                value={toCalendarDate(value)}
+                defaultFocusedValue={toCalendarDate(value) ?? toCalendarDate(today)!}
+                minValue={toCalendarDate(today)!}
+                onChange={(date) => {
+                  onChange(date.toString());
+                  setOpen(false);
+                }}
+              >
+                <CalendarBody />
+              </Calendar>
+            </Popover.Dialog>
+          </Popover.Content>
         </Popover>
       </div>
-      <p id={`${id}-hint`} className="text-xs text-zinc-400" aria-live="polite">
+      <p id={`${id}-hint`} className="text-xs text-muted" aria-live="polite">
         {value
-          ? `Signed out at the end of ${toDate(value).toLocaleDateString('en-GB', {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'long',
-            })} (${timezone}).`
+          ? `Signed out at the end of ${dayWords(value, { weekday: 'long', day: 'numeric', month: 'long' })} (${timezone}).`
           : 'Access stays until you revoke it.'}
       </p>
     </fieldset>
@@ -175,53 +154,53 @@ export function FreelancerPageList({
 
   // Opens the rows that hold something, once. Ticking a box later must not
   // reshuffle which rows are open under the cursor.
-  const [open, setOpen] = useState<string[]>(() =>
-    sections.filter(({ pages }) => pages.some((p) => selected.includes(p.pageId))).map(({ space }) => space.id),
+  const [open, setOpen] = useState<Set<Key>>(
+    () =>
+      new Set(
+        sections.filter(({ pages }) => pages.some((p) => selected.includes(p.pageId))).map(({ space }) => space.id),
+      ),
   );
 
   return (
-    <Accordion
-      type="multiple"
-      value={open}
-      onValueChange={setOpen}
-      className={cn('rounded-lg px-3', SURFACE)}
-    >
+    <Accordion allowsMultipleExpanded expandedKeys={open} onExpandedChange={setOpen} variant="surface">
       {sections.map(({ space, pages }) => {
         const held = pages.filter((p) => selected.includes(p.pageId)).length;
         return (
-          <AccordionItem key={space.id} value={space.id} className="border-white/[0.07]">
-            <AccordionTrigger className="items-center py-2.5 hover:no-underline">
-              <span className="flex flex-1 items-center justify-between gap-3 pr-1">
-                <span>{space.name}</span>
-                <span
-                  className={cn('text-xs font-normal tabular-nums', held > 0 ? 'text-zinc-200' : 'text-zinc-400')}
-                >
-                  {held} of {pages.length}
+          <Accordion.Item key={space.id} id={space.id}>
+            <Accordion.Heading>
+              <Accordion.Trigger>
+                <span className="flex flex-1 items-center justify-between gap-3 pr-3">
+                  <span>{space.name}</span>
+                  <span className={held > 0 ? 'text-xs tabular-nums' : 'text-xs tabular-nums text-muted'}>
+                    {held} of {pages.length}
+                  </span>
                 </span>
-              </span>
-            </AccordionTrigger>
-            <AccordionContent className="pb-3">
-              <div className="grid grid-cols-1 gap-x-4 gap-y-2.5 sm:grid-cols-2">
-                {pages.map((page) => {
-                  const id = `${idPrefix}-${page.pageId}`;
-                  return (
-                    <div key={page.pageId} className="flex items-center gap-2">
-                      <Checkbox
-                        id={id}
-                        checked={selected.includes(page.pageId)}
-                        onCheckedChange={(next) => onToggle(page.pageId, next === true)}
-                        disabled={disabled}
-                        className={SELECT_BOX_CLASS}
-                      />
-                      <Label htmlFor={id} className="cursor-pointer text-sm font-normal">
+                <Accordion.Indicator />
+              </Accordion.Trigger>
+            </Accordion.Heading>
+            <Accordion.Panel>
+              <Accordion.Body>
+                <div className="grid grid-cols-1 gap-x-4 gap-y-2.5 sm:grid-cols-2">
+                  {pages.map((page) => (
+                    <Checkbox
+                      key={page.pageId}
+                      id={`${idPrefix}-${page.pageId}`}
+                      isSelected={selected.includes(page.pageId)}
+                      onChange={(next) => onToggle(page.pageId, next)}
+                      isDisabled={disabled}
+                    >
+                      <Checkbox.Content>
+                        <Checkbox.Control>
+                          <Checkbox.Indicator />
+                        </Checkbox.Control>
                         {page.title}
-                      </Label>
-                    </div>
-                  );
-                })}
-              </div>
-            </AccordionContent>
-          </AccordionItem>
+                      </Checkbox.Content>
+                    </Checkbox>
+                  ))}
+                </div>
+              </Accordion.Body>
+            </Accordion.Panel>
+          </Accordion.Item>
         );
       })}
     </Accordion>

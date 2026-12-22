@@ -1,33 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
-import { Loader2, UserPlus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { useState } from 'react';
+import { UserPlus } from 'lucide-react';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+  Button, Description, FieldError, Input, Label, ListBox, Modal, Select, Switch, TextField,
+  ToggleButton, ToggleButtonGroup, toast, type Key,
+} from '@heroui/react';
 import { isPlausibleEmail } from '@/lib/authEmail';
 import type { AdminGroup, NewUserPayload } from '@/hooks/useAdminUsers';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { SEGMENT_ITEM_CLASS } from '@/lib/surfaces';
-import { cn } from '@/lib/utils';
-import { Switch } from '@/components/ui/switch';
 import { useUserData } from '@/hooks/useUserData';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
 import type { AccountType } from '@/lib/userAccess';
@@ -71,7 +51,8 @@ export default function NewUserDialog({ groups, onCreate, disabled = false }: Ne
   const [lastName, setLastName] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
-  const [groupId, setGroupId] = useState(UNASSIGNED);
+  // Null until chosen, so the org's default shows once the groups arrive.
+  const [pickedGroupId, setGroupId] = useState<string | null>(null);
   const [accountType, setAccountType] = useState<AccountType>('employee');
   const [endDay, setEndDay] = useState('');
   const [canClockIn, setCanClockIn] = useState(false);
@@ -86,18 +67,14 @@ export default function NewUserDialog({ groups, onCreate, disabled = false }: Ne
   const assignableGroups = groups.filter((g) => g.id !== UNASSIGNED);
   const defaultGroupId = groups.find((g) => g.isDefault && g.id !== UNASSIGNED)?.id ?? UNASSIGNED;
 
-  // Groups arrive asynchronously, so the default is seeded when they land
-  // rather than in the initial state — but never over a choice already made.
-  useEffect(() => {
-    if (!open) setGroupId(defaultGroupId);
-  }, [defaultGroupId, open]);
+  const groupId = pickedGroupId ?? defaultGroupId;
 
   const reset = () => {
     setFirstName('');
     setLastName('');
     setDisplayName('');
     setEmail('');
-    setGroupId(defaultGroupId);
+    setGroupId(null);
     setAccountType('employee');
     setEndDay('');
     setCanClockIn(false);
@@ -159,242 +136,192 @@ export default function NewUserDialog({ groups, onCreate, disabled = false }: Ne
       setOpen(false);
       reset();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to register user');
+      toast.danger(err instanceof Error ? err.message : 'Failed to register user');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild>
-        <Button size="sm" disabled={disabled}>
-          <UserPlus className="size-4" />
-          Add person
-        </Button>
-      </DialogTrigger>
+    <>
+      <Button variant="primary" size="sm" isDisabled={disabled} onPress={() => setOpen(true)}>
+        <UserPlus className="size-4" />
+        Add person
+      </Button>
 
-      <DialogContent className="dark max-h-[90vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Add a person</DialogTitle>
-          <DialogDescription>
-            They can sign in as soon as this is saved, with the Google account below.
-          </DialogDescription>
-        </DialogHeader>
+      <Modal.Backdrop isOpen={open} onOpenChange={handleOpenChange} isDismissable={!saving}>
+        <Modal.Container size="lg" scroll="inside">
+          <Modal.Dialog>
+            <Modal.CloseTrigger />
+            <Modal.Header>
+              <Modal.Heading>Add a person</Modal.Heading>
+              <p className="text-sm text-muted">They can sign in as soon as this is saved, with the Google account below.</p>
+            </Modal.Header>
+            <form onSubmit={handleSubmit} noValidate className="contents">
+              <Modal.Body className="space-y-4 text-foreground">
+                <div className="space-y-1.5">
+                  <ToggleButtonGroup
+                    selectionMode="single"
+                    disallowEmptySelection
+                    selectedKeys={[accountType]}
+                    onSelectionChange={(keys: Set<Key>) => {
+                      setAccountType([...keys][0] as AccountType);
+                      setErrors({});
+                    }}
+                    isDisabled={saving}
+                    aria-label="Account type"
+                    aria-describedby="accountType-hint"
+                    fullWidth
+                  >
+                    {ACCOUNT_OPTIONS.map((option) => (
+                      <ToggleButton key={option.value} id={option.value}>
+                        {option.label}
+                      </ToggleButton>
+                    ))}
+                  </ToggleButtonGroup>
+                  <p id="accountType-hint" className="text-xs text-muted" aria-live="polite">
+                    {ACCOUNT_OPTIONS.find((o) => o.value === accountType)?.hint}
+                  </p>
+                </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              value={accountType}
-              // Radix reports '' when the on segment is clicked again.
-              onValueChange={(value) => {
-                if (!value) return;
-                setAccountType(value as AccountType);
-                setErrors({});
-              }}
-              disabled={saving}
-              aria-label="Account type"
-              aria-describedby="accountType-hint"
-              className="w-full"
-            >
-              {ACCOUNT_OPTIONS.map((option) => (
-                <ToggleGroupItem key={option.value} value={option.value} className={cn('flex-1', SEGMENT_ITEM_CLASS)}>
-                  {option.label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            <p id="accountType-hint" className="text-xs text-zinc-400" aria-live="polite">
-              {ACCOUNT_OPTIONS.find((o) => o.value === accountType)?.hint}
-            </p>
-          </div>
-
-          {!freelancer && (
-            <>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field id="firstName" label="First name" error={errors.firstName}>
-                  <Input
-                    id="firstName"
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                    autoComplete="off"
-                    disabled={saving}
-                    aria-invalid={!!errors.firstName}
-                    aria-describedby={errors.firstName ? 'firstName-error' : undefined}
-                  />
-                </Field>
-                <Field id="lastName" label="Last name" error={errors.lastName}>
-                  <Input
-                    id="lastName"
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                    autoComplete="off"
-                    disabled={saving}
-                    aria-invalid={!!errors.lastName}
-                    aria-describedby={errors.lastName ? 'lastName-error' : undefined}
-                  />
-                </Field>
-              </div>
-
-              <Field
-                id="displayName"
-                label="Nickname"
-                hint="What the app calls them, and what their avatar is generated from."
-                error={errors.displayName}
-              >
-                <Input
-                  id="displayName"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  autoComplete="off"
-                  disabled={saving}
-                  aria-invalid={!!errors.displayName}
-                  aria-describedby={errors.displayName ? 'displayName-error' : 'displayName-hint'}
-                />
-              </Field>
-            </>
-          )}
-
-          <Field
-            id="email"
-            label="Login email"
-            hint="Their personal Google account. This exact address is what lets them in — if it's wrong, their login will be blocked."
-            error={errors.email}
-          >
-            <Input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@gmail.com"
-              autoComplete="off"
-              disabled={saving}
-              aria-invalid={!!errors.email}
-              aria-describedby={errors.email ? 'email-error' : 'email-hint'}
-            />
-          </Field>
-
-          {!freelancer ? (
-            <Field
-              id="groupId"
-              label="User group"
-              hint="Decides which pages they can reach. You can change it on their record later."
-            >
-              <Select value={groupId} onValueChange={setGroupId} disabled={saving}>
-                <SelectTrigger id="groupId" className="w-full" aria-describedby="groupId-hint">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="dark">
-                  {assignableGroups.map((g) => (
-                    <SelectItem key={g.id} value={g.id}>
-                      {g.name}
-                    </SelectItem>
-                  ))}
-                  <SelectItem value={UNASSIGNED}>Unassigned — decide later</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-          ) : (
-            <>
-              <EndDateField id="endDay" value={endDay} onChange={setEndDay} timezone={timezone} disabled={saving} />
-              {isAdmin ? (
-                <>
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <Label htmlFor="canClockIn">Can clock in</Label>
-                      <p id="canClockIn-hint" className="mt-1 text-xs text-zinc-400">
-                        Turns on time tracking. They set up screen recording and notifications first.
-                      </p>
+                {!freelancer && (
+                  <>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <Field label="First name" value={firstName} onChange={setFirstName} error={errors.firstName} disabled={saving} />
+                      <Field label="Last name" value={lastName} onChange={setLastName} error={errors.lastName} disabled={saving} />
                     </div>
-                    <Switch
-                      id="canClockIn"
-                      checked={canClockIn}
-                      onCheckedChange={setCanClockIn}
-                      disabled={saving}
-                      aria-describedby="canClockIn-hint"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <p className="text-sm font-medium">Pages</p>
-                    <p className="text-xs text-zinc-400">
-                      Home, Tasks and Settings are always theirs. Add others now, or later on their record.
-                    </p>
-                    <FreelancerPageList
-                      idPrefix="new-page"
-                      selected={pageIds}
-                      onToggle={(pageId, next) =>
-                        setPageIds((prev) => (next ? [...prev, pageId] : prev.filter((id) => id !== pageId)))
-                      }
+                    <Field
+                      label="Nickname"
+                      hint="What the app calls them, and what their avatar is generated from."
+                      value={displayName}
+                      onChange={setDisplayName}
+                      error={errors.displayName}
                       disabled={saving}
                     />
-                  </div>
-                </>
-              ) : (
-                <p className="text-xs text-zinc-400">
-                  They start with Home, Tasks and Settings. An admin can give them more pages.
-                </p>
-              )}
-            </>
-          )}
+                  </>
+                )}
 
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => handleOpenChange(false)}
-              disabled={saving}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  Adding…
-                </>
-              ) : freelancer ? (
-                'Add freelancer'
-              ) : (
-                'Add employee'
-              )}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+                <Field
+                  label="Login email"
+                  hint="Their personal Google account. This exact address is what lets them in — if it's wrong, their login will be blocked."
+                  type="email"
+                  placeholder="name@gmail.com"
+                  value={email}
+                  onChange={setEmail}
+                  error={errors.email}
+                  disabled={saving}
+                />
+
+                {!freelancer ? (
+                  <Select variant="secondary" value={groupId} onChange={(key) => setGroupId(String(key))} isDisabled={saving}>
+                    <Label>User group</Label>
+                    <Select.Trigger>
+                      <Select.Value />
+                      <Select.Indicator />
+                    </Select.Trigger>
+                    <Description>Decides which pages they can reach. You can change it on their record later.</Description>
+                    <Select.Popover>
+                      <ListBox>
+                        {[...assignableGroups, { id: UNASSIGNED, name: 'Unassigned — decide later' }].map((g) => (
+                          <ListBox.Item key={g.id} id={g.id} textValue={g.name}>
+                            {g.name}
+                            <ListBox.ItemIndicator />
+                          </ListBox.Item>
+                        ))}
+                      </ListBox>
+                    </Select.Popover>
+                  </Select>
+                ) : (
+                  <>
+                    <EndDateField id="endDay" value={endDay} onChange={setEndDay} timezone={timezone} disabled={saving} />
+                    {isAdmin ? (
+                      <>
+                        <Switch isSelected={canClockIn} onChange={setCanClockIn} isDisabled={saving}>
+                          <Switch.Content className="w-full justify-between gap-4">
+                            <span>
+                              <span className="block text-sm font-medium">Can clock in</span>
+                              <span className="block text-xs text-muted">
+                                Turns on time tracking. They set up screen recording and notifications first.
+                              </span>
+                            </span>
+                            <Switch.Control>
+                              <Switch.Thumb />
+                            </Switch.Control>
+                          </Switch.Content>
+                        </Switch>
+                        <div className="space-y-1.5">
+                          <p className="text-sm font-medium">Pages</p>
+                          <p className="text-xs text-muted">
+                            Home, Tasks and Settings are always theirs. Add others now, or later on their record.
+                          </p>
+                          <FreelancerPageList
+                            idPrefix="new-page"
+                            selected={pageIds}
+                            onToggle={(pageId, next) =>
+                              setPageIds((prev) => (next ? [...prev, pageId] : prev.filter((id) => id !== pageId)))
+                            }
+                            disabled={saving}
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <p className="text-xs text-muted">
+                        They start with Home, Tasks and Settings. An admin can give them more pages.
+                      </p>
+                    )}
+                  </>
+                )}
+              </Modal.Body>
+              <Modal.Footer>
+                <Button variant="tertiary" onPress={() => handleOpenChange(false)} isDisabled={saving}>
+                  Cancel
+                </Button>
+                <Button type="submit" isPending={saving}>
+                  {saving ? 'Adding…' : freelancer ? 'Add freelancer' : 'Add employee'}
+                </Button>
+              </Modal.Footer>
+            </form>
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
+    </>
   );
 }
 
 function Field({
-  id,
   label,
   hint,
   error,
-  children,
+  value,
+  onChange,
+  disabled,
+  type,
+  placeholder,
 }: {
-  id: string;
   label: string;
   hint?: string;
   error?: string;
-  children: React.ReactNode;
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+  type?: string;
+  placeholder?: string;
 }) {
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-      {error ? (
-        // `role="alert"` so a validation failure is announced, not just painted.
-        // Status red is the palette's -400 step: #ef4444 measures 3.56:1 on this
-        // surface and fails AA (DESIGN.md §2).
-        <p id={`${id}-error`} role="alert" className="text-xs text-red-400">
-          {error}
-        </p>
-      ) : hint ? (
-        <p id={`${id}-hint`} className="text-xs text-zinc-400">
-          {hint}
-        </p>
-      ) : null}
-    </div>
+    <TextField
+      fullWidth
+      variant="secondary"
+      type={type}
+      value={value}
+      onChange={onChange}
+      isDisabled={disabled}
+      isInvalid={!!error}
+      validationBehavior="aria"
+    >
+      <Label>{label}</Label>
+      <Input autoComplete="off" placeholder={placeholder} />
+      {hint && !error && <Description>{hint}</Description>}
+      <FieldError>{error}</FieldError>
+    </TextField>
   );
 }

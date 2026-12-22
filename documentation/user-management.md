@@ -31,12 +31,12 @@ Since the personal-email migration, **login is an allowlist check against the do
 
 **RULE — the second test must be `=== false`, never a falsy check.** Users created before the onboarding flow shipped have no `hasCompletedOnboarding` field at all, so it arrives as `undefined`; a falsy test would relabel every long-standing employee as "Invited".
 
-`isInvitedUser` feeds `userStage()` in the same file — the derived, closed four-value vocabulary (`invited` / `active` / `no-access` / `archived`) the whole page reads. Three raw fields (`isArchived`, `isActive`, and the two onboarding signals) collapse into one answer to "where is this person?", and each stage **borrows its hue from `STATUS_COLORS`** rather than re-typing a hex — the same shape [`disputeStatus.ts`](../src/components/disputes/disputeStatus.ts) uses. Precedence is `archived` → past their end date (`no-access`) → `invited` → `no-access` → `active`: archived wins outright, an ended freelancer is not worth chasing, and "not set up" beats "no access" because a record that was never completed is the more useful fact about it.
+`isInvitedUser` feeds `userStage()` in the same file — the derived, closed four-value vocabulary (`invited` / `active` / `no-access` / `archived`) the whole page reads. Three raw fields (`isArchived`, `isActive`, and the two onboarding signals) collapse into one answer to "where is this person?", and each stage has one status colour (`STAGE_COLOR` in [`userStatus.ts`](../src/components/admin/user-management/userStatus.ts)). Precedence is `archived` → past their end date (`no-access`) → `invited` → `no-access` → `active`: archived wins outright, an ended freelancer is not worth chasing, and "not set up" beats "no access" because a record that was never completed is the more useful fact about it.
 
 Surfaced in three places, all from that one definition:
 - The **`NOT SET UP` section** at the top of the index — the chase queue is promoted into the list rather than living behind a tab, so "what needs my attention" is answered without a click. A second meta line (`invitedStageLabel`) says whether they never signed in or stalled during onboarding, which is what decides between chasing the person and checking the email for a typo.
-- The **Status facet** in the rail, with a faceted count.
-- The row's **stage dot and pill**.
+- The **Status filter**, with a faceted count.
+- The row's **stage chip**.
 
 Invitations do not expire; the promoted section is the chase mechanism.
 
@@ -89,18 +89,20 @@ A user's timezone drives every time the product renders: shift times, salary day
 
 ## 0b. The page shape
 
-`/admin-portal/user-management` is **one faceted index of people** — the browse-and-open shape DESIGN.md §5 documents, and the same one `apps-resources` uses. It replaced a four-tab layout in which three tabs rendered the same component with booleans that collapsed to predicates already available as filters inside it.
+`/admin-portal/user-management` is **one filtered index of people** (the Index pattern, [REDESIGN.md](../REDESIGN.md) §4.4), built on HeroUI. It replaced a four-tab layout in which three tabs rendered the same component with booleans that collapsed to predicates already available as filters inside it.
 
 | Piece | File | Note |
 |---|---|---|
-| Page shell, filtering, faceted counts, URL state | [`page.tsx`](../src/app/(main)/(app)/admin-portal/user-management/page.tsx) | Filters live in the query string (`stage`, `account`, `group`, `type`, `q`) via `replaceState`, so a view is linkable and survives a reload |
-| Facet rail (Status / Account / Group / Employment) | `RegistryRail.tsx` | Counts are computed with that one facet cleared, so a count is what clicking will produce |
+| Page shell, filtering, faceted counts, URL state | [`page.tsx`](../src/app/(main)/(app)/admin-portal/user-management/page.tsx) | Filters live in the query string (`stage`, `account`, `group`, `type`, `q`) via [`urlParams.ts`](../src/lib/urlParams.ts) |
+| Filter bar (search, Status / Account / Group / Employment) | `UserFilterBar.tsx` + `components/filters/FacetMenu.tsx` | Counts are computed with that one facet cleared, so a count is what clicking will produce. `/` focuses search |
 | Sectioned two-line index + bulk selection | `EmployeeIndex.tsx` | Sections are the `userStage` vocabulary |
-| Group multi-select (record field + bulk add) | `GroupPicker.tsx` | shadcn `Popover` + `Command` |
-| Registration dialog | `NewUserDialog.tsx` | The page's primary action, on the `<h1>` row |
-| Freelancer controls | `FreelancerFields.tsx`, `FreelancerDialogs.tsx` | End date (presets: No end date, 1 week, 1 month, 3 months, or a lazily loaded calendar) and the page list (an accordion per teamspace with "N of M" counts), shared by both dialogs and the record; end-date and convert dialogs |
-| Access history | `AccessHistory.tsx` | Fetched when its section opens |
-| Record panel | `UserDetailDrawer.tsx` → `UserDetailContent.tsx` | 560px `Sheet` with a dirty-state guard |
+| Group picker (record field + bulk add) | `GroupSelect.tsx` | HeroUI `Autocomplete` |
+| Registration dialog | `NewUserDialog.tsx` | The page's primary action, in the header (`PageActions`) |
+| Freelancer controls | `FreelancerFields.tsx`, `FreelancerDialogs.tsx` | End date (presets: No end date, 1 week, 1 month, 3 months, or a calendar) and the page list (an accordion per teamspace with "N of M" counts), shared by both dialogs and the record; end-date and convert dialogs |
+| Access history | `AccessHistory.tsx` | Rendered, and so fetched, only while its section is open |
+| Record panel | `UserDetailDrawer.tsx` → `UserDetailContent.tsx` | Right-hand `Drawer` with a dirty-state guard |
+
+The Time Tracking switch writes the whole `time-tracking` permission map back, so it stays disabled until that map has been read.
 
 **RULES for this surface:**
 - **Archived is opt-in, never implicit.** An empty `stage` filter means every stage *except* archived. Nothing may surface archived users without the facet being selected.
@@ -116,7 +118,7 @@ A user's timezone drives every time the product renders: shift times, salary day
 | `src/hooks/useAdminUsers.ts` | `/api/admin/users` — user management (incl. archived) |
 | `src/hooks/useDisputesData.ts` | `/api/disputes/users` — filters archived server-side |
 | `src/components/DeletedUser.tsx` | Renders italic *Deleted User* + `resolveUserName(uid, names)` |
-| `src/components/ui/avatar.tsx` | The **only** avatar renderer |
+| `src/components/people/UserAvatar.tsx` | The avatar renderer for finished pages (rule 7) |
 | `src/components/PresenceReporter.tsx` | Stamps `lastActiveAt` — the real "last seen". Mounted in all three authenticated layouts |
 | API: `/api/user/presence/route.ts` | The read-free write half of presence |
 | `src/components/TimezoneReporter.tsx` | Triggers IP timezone detection. `(main)` layout only |

@@ -473,6 +473,20 @@ audience and stays as it is until its phase.
 
 ---
 
+## Users — Index pattern (Resources approved)
+
+Spoke: `documentation/user-management.md`. Purpose: find a person and change their record or access. Main action: **Add person**. Users: admins and holders of the Users page.
+
+Inventory (kept unless noted):
+
+1. Sections Not set up / Active / No access / Archived; archived only when its filter is chosen.
+2. Filters Status, Account, Group, Employment with counts that each ignore their own facet; search by name or email; all in the address (`stage, account, group, type, q`). **Changed:** the side rail is now the filter bar Resources uses.
+3. Row: name, avatar, stage, Telegram warning, groups, email, job title, end date, onboarding progress or last seen, app version, copy email.
+4. Select rows, add them all to a group. **Changed:** the tick box is always visible.
+5. Add person: employee or freelancer (end date, clock in, pages for admins).
+6. Record panel: access switch, freelancer end date, clock-in and pages, groups with Undo, time tracking switch, every record field, access history (read only when opened), resend welcome, convert, archive, restore, delete by typing the name, unsaved-changes guard, one Save for the fields, failed save opens and focuses the first bad field.
+7. States: skeleton, nobody yet, nothing matches with Clear filters, failed load with Retry.
+
 ## Register of approved custom components (REDESIGN.md §3.6)
 
 Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.

@@ -1,19 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Button, Input, Label, ListBox, Modal, Select, TextField, toast } from '@heroui/react';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
 import type { AccessChange, AdminFullUser, AdminGroup } from '@/hooks/useAdminUsers';
 import { dateLikeToMs, isAccessBlocked, isAccessExpired } from '@/lib/userAccess';
@@ -28,7 +16,7 @@ interface DialogProps {
 }
 
 const failure = (title: string, err: unknown) =>
-  toast.error(title, { description: err instanceof Error && err.message ? err.message : 'Please try again.' });
+  toast.danger(title, { description: err instanceof Error && err.message ? err.message : 'Please try again.' });
 
 /**
  * Changes a freelancer's end date — or, for someone who is out, restores them
@@ -57,27 +45,32 @@ export function EndDateDialog({ user, name, onClose, onChangeAccess }: DialogPro
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
-      <DialogContent className="dark sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{restoring ? `Restore access for ${name}` : 'Change end date'}</DialogTitle>
-          <DialogDescription>
-            {restoring
-              ? 'They can sign in again as soon as you save. Without an end date, access stays until you revoke it.'
-              : 'Without an end date, access stays until you revoke it.'}
-          </DialogDescription>
-        </DialogHeader>
-        <EndDateField id="end-date" value={day} onChange={setDay} timezone={timezone} disabled={saving} />
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button onClick={save} disabled={saving}>
-            {saving ? 'Saving…' : restoring ? 'Restore access' : 'Save'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <Modal.Backdrop isOpen onOpenChange={(open) => !open && !saving && onClose()} isDismissable={!saving}>
+      <Modal.Container size="md">
+        <Modal.Dialog>
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading>{restoring ? `Restore access for ${name}` : 'Change end date'}</Modal.Heading>
+            <p className="text-sm text-muted">
+              {restoring
+                ? 'They can sign in again as soon as you save. Without an end date, access stays until you revoke it.'
+                : 'Without an end date, access stays until you revoke it.'}
+            </p>
+          </Modal.Header>
+          <Modal.Body className="text-foreground">
+            <EndDateField id="end-date" value={day} onChange={setDay} timezone={timezone} disabled={saving} />
+          </Modal.Body>
+          <Modal.Footer>
+            <Button variant="tertiary" onPress={onClose} isDisabled={saving}>
+              Cancel
+            </Button>
+            <Button onPress={() => void save()} isPending={saving}>
+              {saving ? 'Saving…' : restoring ? 'Restore access' : 'Save'}
+            </Button>
+          </Modal.Footer>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
 
@@ -111,66 +104,65 @@ export function ConvertDialog({ user, name, groups, onClose, onChangeAccess }: D
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
-      <DialogContent className="dark sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Convert {name} to an employee</DialogTitle>
-          <DialogDescription>
-            They keep their pages, join a group and go through full onboarding. Any end date is removed.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={convert} className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="convert-first">First name</Label>
-              <Input
-                id="convert-first"
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                autoComplete="off"
-                maxLength={100}
-                disabled={saving}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="convert-last">Last name</Label>
-              <Input
-                id="convert-last"
-                value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
-                autoComplete="off"
-                maxLength={100}
-                disabled={saving}
-              />
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="convert-group">User group</Label>
-            <Select value={groupId} onValueChange={setGroupId} disabled={saving}>
-              <SelectTrigger id="convert-group" className="w-full">
-                <SelectValue placeholder="Choose a group" />
-              </SelectTrigger>
-              <SelectContent className="dark">
-                {groups
-                  .filter((g) => g.id !== 'unassigned')
-                  .map((g) => (
-                    <SelectItem key={g.id} value={g.id}>
-                      {g.name}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!ready || saving}>
-              {saving ? 'Converting…' : 'Convert to employee'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <Modal.Backdrop isOpen onOpenChange={(open) => !open && !saving && onClose()} isDismissable={!saving}>
+      <Modal.Container size="md">
+        <Modal.Dialog>
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading>Convert {name} to an employee</Modal.Heading>
+            <p className="text-sm text-muted">
+              They keep their pages, join a group and go through full onboarding. Any end date is removed.
+            </p>
+          </Modal.Header>
+          <form onSubmit={convert} className="contents">
+            <Modal.Body className="space-y-4 text-foreground">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <TextField variant="secondary" value={firstName} onChange={setFirstName} maxLength={100} isDisabled={saving}>
+                  <Label>First name</Label>
+                  <Input autoComplete="off" />
+                </TextField>
+                <TextField variant="secondary" value={lastName} onChange={setLastName} maxLength={100} isDisabled={saving}>
+                  <Label>Last name</Label>
+                  <Input autoComplete="off" />
+                </TextField>
+              </div>
+              <Select
+                variant="secondary"
+                value={groupId || null}
+                onChange={(key) => setGroupId(String(key ?? ''))}
+                isDisabled={saving}
+                placeholder="Choose a group"
+              >
+                <Label>User group</Label>
+                <Select.Trigger>
+                  <Select.Value />
+                  <Select.Indicator />
+                </Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    {groups
+                      .filter((g) => g.id !== 'unassigned')
+                      .map((g) => (
+                        <ListBox.Item key={g.id} id={g.id} textValue={g.name}>
+                          {g.name}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                  </ListBox>
+                </Select.Popover>
+              </Select>
+            </Modal.Body>
+            <Modal.Footer>
+              <Button variant="tertiary" onPress={onClose} isDisabled={saving}>
+                Cancel
+              </Button>
+              <Button type="submit" isDisabled={!ready} isPending={saving}>
+                {saving ? 'Converting…' : 'Convert to employee'}
+              </Button>
+            </Modal.Footer>
+          </form>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
