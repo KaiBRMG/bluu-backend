@@ -217,7 +217,7 @@ The Sharing page's own three files were reworked on 2026-08-14 (real `<table>` s
 
 Two related notes on the page itself, both **intentional** rather than outstanding:
 - **Revoke is one click with an Undo toast, not a confirm dialog.** A deliberate choice — granting and revoking stay symmetric and fast, and the Undo re-PUTs the exact permission map that was replaced. If revocation ever needs a confirm, item 8's `members` count is the thing to show in it.
-- **Checked checkboxes render near-white, not Action Blue.** That is the app-wide `--primary` issue already documented in [DESIGN.md](DESIGN.md) §2, not drift local to this page. Fixing it is a global change.
+- ✅ **Checked checkboxes rendered near-white, not blue — fixed globally 2026-12-22.** v2.0 Phase 0 aliases shadcn's `--primary` to HeroUI's `--accent` (blue), so they now render in the accent colour.
 
 ## Known Issues: sidebar navigation hangs / app-shell re-render — deferred work
 
@@ -285,7 +285,7 @@ The `AppLayout` hoist is therefore not only the navigation speed-up already docu
 
 | Spoke | Read it when you are touching… |
 |---|---|
-| [DESIGN.md](DESIGN.md) | **Any frontend UI** — design system: palette, typography, surfaces, components, motion, dashboard-widget pattern |
+| [DESIGN.md](DESIGN.md) | **SUSPENDED for v2.0 work** (REDESIGN.md Rule 3) — the design record is [REDESIGN.md](REDESIGN.md) §3–§4 plus the binding reference screenshot |
 | [architecture-overview.md](documentation/architecture-overview.md) | Repo layout, commands, env vars, portal topology, UI stack |
 | [auth.md](documentation/auth.md) | Browser middleware, OAuth login, `withAuth`/`withCreatorAuth`, the 3 authorization tiers |
 | [onboarding.md](documentation/onboarding.md) | First-run flow: download → login → terms → OS permissions → personal details, the `AuthWrapper` guard, `hasAcceptedTerms`/`hasCompletedOnboarding`, `/terms` |

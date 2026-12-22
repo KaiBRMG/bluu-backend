@@ -187,10 +187,15 @@ function universalId(href: string): string {
   return slug.replace(/^apps-/, '');
 }
 
-function pageEntry(page: PageDef): RouteEntry {
+function pageEntry(page: PageDef): RouteEntry | null {
   // GoLogin has no href in PAGES; it matches the route its window loads.
   const match = page.href ?? OPENS_WINDOW[page.pageId];
-  if (!match) throw new Error(`routes: navigable page ${page.pageId} has neither an href nor a window route`);
+  // Never throw at module load: the sidebar imports this, so a bad PAGES entry
+  // would take down the chrome for everyone. Skip it; the test suite fails on it.
+  if (!match) {
+    console.error(`[routes] navigable page ${page.pageId} has neither an href nor a window route`);
+    return null;
+  }
   const entry: RouteEntry = {
     id: page.pageId,
     match,
@@ -236,7 +241,10 @@ function buildRoutes(): RouteEntry[] {
   for (const ts of ordered) {
     PAGES.filter(p => p.teamspaceId === ts.id && isNavigablePage(p))
       .sort((a, b) => a.order - b.order)
-      .forEach(p => out.push(pageEntry(p)));
+      .forEach(p => {
+        const entry = pageEntry(p);
+        if (entry) out.push(entry);
+      });
   }
 
   // Settings is in neither PAGES nor UNIVERSAL_PAGES: it is reached from the
