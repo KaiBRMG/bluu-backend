@@ -35,7 +35,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { SEGMENT_ITEM_CLASS } from '@/components/growth/growthUi';
-import { DatePicker } from '@/components/smm/shared/DatePicker';
+import { DatePicker } from '@/components/ui/date-picker';
 import { useAuth } from '@/components/AuthProvider';
 import { useMappedCreators } from '@/hooks/useMappedCreators';
 import { useOpenArchivedCreators } from '@/hooks/useOpenArchivedCreators';

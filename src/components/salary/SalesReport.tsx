@@ -45,7 +45,7 @@ import { formatUsd, pluralise, signedMoneyClass } from '@/lib/salary/salaryForma
 import { HintedLabel, SALARY_DAY_HINT, SaleWhen } from './SalaryClock';
 import { SaleHolderNote } from './SaleHolderNote';
 import { currentDayKey, daysInMonth, formatDayLabel, formatDayLabelWithWeekday, toDayKey } from '@/lib/salary/salaryDate';
-import { DatePicker } from '@/components/smm/shared/DatePicker';
+import { DatePicker } from '@/components/ui/date-picker';
 import { dayKeyToDate } from '@/components/analytics/PeriodPicker';
 import { ONLYMONSTER_CUTOVER_AT, SALARY_TZ_OFFSET_MINUTES, SALES_CUTOVER_AT } from '@/lib/salary/salaryConstants';
 import { saleTypeLabel } from '@/lib/salary/saleTypes';

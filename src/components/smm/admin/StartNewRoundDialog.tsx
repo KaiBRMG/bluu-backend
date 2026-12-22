@@ -7,7 +7,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { DatePicker } from '@/components/smm/shared/DatePicker';
+import { DatePicker } from '@/components/ui/date-picker';
 
 /**
  * Start-new-round dialog. Warns that a new round ends the current one (the

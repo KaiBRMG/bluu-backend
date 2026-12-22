@@ -2,7 +2,7 @@
 
 import { format, subMonths } from 'date-fns';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { DatePicker } from '@/components/smm/shared/DatePicker';
+import { DatePicker } from '@/components/ui/date-picker';
 import { SEGMENT } from '@/components/analytics/analyticsUi';
 
 /**
