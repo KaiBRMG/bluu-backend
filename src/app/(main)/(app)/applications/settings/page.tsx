@@ -101,7 +101,7 @@ export default function Settings() {
       </div>
 
       <AlertDialog>
-        <AlertDialog.Backdrop isOpen={pendingSection !== null} onOpenChange={open => { if (!open) handleCancelLeave(); }}>
+        <AlertDialog.Backdrop isKeyboardDismissDisabled={false} isOpen={pendingSection !== null} onOpenChange={open => { if (!open) handleCancelLeave(); }}>
           <AlertDialog.Container size="sm">
             <AlertDialog.Dialog>
               <AlertDialog.Header>

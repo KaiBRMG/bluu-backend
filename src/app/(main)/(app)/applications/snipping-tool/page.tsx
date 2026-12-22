@@ -668,6 +668,7 @@ export default function SnippingToolPage() {
           cannot fire a second request against a row that is already gone. */}
       <AlertDialog.Backdrop
         isOpen={deleteOpen}
+        isKeyboardDismissDisabled={deleteBusy}
         onOpenChange={open => { if (!open && !deleteBusy) setDeleteOpen(false); }}
       >
         <AlertDialog.Container size="sm">

@@ -266,7 +266,7 @@ export function PendingUploads({ timezone }: {
       {/* Confirmed, because this is the only copy. The grid's delete removes
           something already uploaded and shareable; this removes the last copy
           of a recording that never got anywhere. */}
-      <AlertDialog.Backdrop isOpen={!!confirming} onOpenChange={open => { if (!open) setConfirming(null); }}>
+      <AlertDialog.Backdrop isKeyboardDismissDisabled={false} isOpen={!!confirming} onOpenChange={open => { if (!open) setConfirming(null); }}>
         <AlertDialog.Container size="sm">
           <AlertDialog.Dialog>
             <AlertDialog.Header>

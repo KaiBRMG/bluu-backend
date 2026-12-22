@@ -1,9 +1,8 @@
 'use client';
 
+import { Button } from '@heroui/react';
 import { CircleStop, RotateCcw, UserMinus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { SURFACE } from '@/lib/surfaces';
+import { PlainTable } from '@/components/tables/PlainTable';
 import type { AdminAttemptCell, AdminModuleDetail, AdminParticipant } from '@/lib/training/types';
 import { cn } from '@/lib/utils';
 import { AdminStateBadge } from './AdminStateBadge';
@@ -14,7 +13,7 @@ import { TimeLeft } from './TimeLeft';
 function CellNote({ cell, skewMs }: { cell: AdminAttemptCell; skewMs: number }) {
   const uploaded = cell.slotsTotal > 0 ? `${cell.slotsFilled} of ${cell.slotsTotal} uploaded` : null;
   return (
-    <span className="flex flex-col items-start gap-0.5 text-[11px] text-zinc-400 tabular-nums">
+    <span className="flex flex-col items-start gap-0.5 text-xs text-muted tabular-nums">
       {cell.state === 'in-progress' && cell.deadlineMs ? (
         <span>
           {cell.reopenedAtMs ? 'reopened · ' : ''}
@@ -51,88 +50,82 @@ interface RosterProps {
 export default function Roster({ detail, people, skewMs, onView, onReopen, onEnd, onRemove }: RosterProps) {
   const openId = detail.module.openTestId;
   return (
-    <div className={cn('overflow-x-auto rounded-xl', SURFACE)}>
-      <Table>
-        <TableHeader>
-          <TableRow className="border-white/[0.07] hover:bg-transparent">
-            <TableHead className="min-w-48">Candidate</TableHead>
-            {detail.tests.map((t) => (
-              <TableHead key={t.id} className={cn('min-w-32', t.id === openId && 'bg-blue-400/[0.06] text-blue-200')}>
-                {t.id}
-                {t.id === openId && <span className="ml-1 text-[11px] font-normal">open</span>}
-              </TableHead>
-            ))}
-            <TableHead className="w-24 text-right">
-              <span className="sr-only">Actions</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {people.map((person) => {
-            const display = person.name ?? person.email;
-            return (
-              <TableRow key={person.emailHash} className="border-white/[0.07] hover:bg-white/[0.04]">
-                <TableCell>
-                  <button
-                    type="button"
-                    onClick={() => onView(person)}
-                    className="rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60"
-                  >
-                    <span className="block font-medium text-white hover:underline">{display}</span>
-                    <span className="block text-[11px] text-zinc-400">
-                      {person.name ? `${person.email} · ` : ''}
-                      {person.name ? 'Signed in' : 'Not signed in yet'}
-                    </span>
-                  </button>
-                </TableCell>
-                {detail.tests.map((t) => {
-                  const cell = person.tests[t.id];
-                  return (
-                    <TableCell key={t.id} className={cn('align-top', t.id === openId && 'bg-blue-400/[0.06]')}>
-                      {cell && cell.state !== 'locked' && (
-                        <div className="flex flex-col items-start gap-1">
-                          <AdminStateBadge state={cell.state} />
-                          <CellNote cell={cell} skewMs={skewMs} />
-                          {cell.startedAtMs !== null && cell.state !== 'in-progress' && (
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              className="-ml-2 text-zinc-400 hover:text-white"
-                              aria-label={`Reopen ${t.id} for ${display}`}
-                              onClick={() => onReopen(person, t.id)}
-                            >
-                              <RotateCcw className="size-3.5" />
-                              Reopen
-                            </Button>
-                          )}
-                          {cell.state === 'in-progress' && (
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              className="-ml-2 text-zinc-400 hover:text-red-400"
-                              aria-label={`End ${t.id} for ${display} now`}
-                              onClick={() => onEnd(person, t.id)}
-                            >
-                              <CircleStop className="size-3.5" />
-                              End
-                            </Button>
-                          )}
-                        </div>
-                      )}
-                    </TableCell>
-                  );
-                })}
-                <TableCell className="text-right align-top">
-                  <Button variant="ghost" size="xs" className="text-zinc-400 hover:text-red-400" onClick={() => onRemove(person)}>
-                    <UserMinus className="size-3.5" />
-                    Remove
-                  </Button>
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-    </div>
+    <PlainTable aria-labelledby="people-heading">
+      <thead className="table__header">
+        <tr>
+          <th scope="col" className="table__column min-w-48">Candidate</th>
+          {detail.tests.map((t) => (
+            <th key={t.id} scope="col" className={cn('table__column min-w-32', t.id === openId && 'text-accent-soft-foreground')}>
+              {t.id}
+              {t.id === openId && <span className="ml-1 font-normal">open</span>}
+            </th>
+          ))}
+          <th scope="col" className="table__column w-24 text-right">
+            <span className="sr-only">Actions</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody className="table__body">
+        {people.map((person) => {
+          const display = person.name ?? person.email;
+          return (
+            <tr key={person.emailHash} className="table__row">
+              <th scope="row" className="table__cell text-left">
+                <Button variant="ghost" className="-ml-3 h-auto flex-col items-start gap-0 py-1" onPress={() => onView(person)}>
+                  <span className="font-medium">{display}</span>
+                  <span className="text-xs font-normal text-muted">
+                    {person.name ? `${person.email} · ` : ''}
+                    {person.name ? 'Signed in' : 'Not signed in yet'}
+                  </span>
+                </Button>
+              </th>
+              {detail.tests.map((t) => {
+                const cell = person.tests[t.id];
+                return (
+                  <td key={t.id} className={cn('table__cell align-top', t.id === openId && 'bg-accent-soft')}>
+                    {cell && cell.state !== 'locked' && (
+                      <div className="flex flex-col items-start gap-1">
+                        <AdminStateBadge state={cell.state} />
+                        <CellNote cell={cell} skewMs={skewMs} />
+                        {cell.startedAtMs !== null && cell.state !== 'in-progress' && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="-ml-3 text-muted"
+                            aria-label={`Reopen ${t.id} for ${display}`}
+                            onPress={() => onReopen(person, t.id)}
+                          >
+                            <RotateCcw className="size-3.5" />
+                            Reopen
+                          </Button>
+                        )}
+                        {cell.state === 'in-progress' && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="-ml-3 text-danger"
+                            aria-label={`End ${t.id} for ${display} now`}
+                            onPress={() => onEnd(person, t.id)}
+                          >
+                            <CircleStop className="size-3.5" />
+                            End
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </td>
+                );
+              })}
+              <td className="table__cell text-right align-top">
+                <Button variant="ghost" size="sm" className="text-muted" aria-label={`Remove ${display}`} onPress={() => onRemove(person)}>
+                  <UserMinus className="size-3.5" />
+                  Remove
+                </Button>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </PlainTable>
   );
 }

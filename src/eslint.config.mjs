@@ -40,6 +40,7 @@ const FINISHED = [
   "app/(main)/(app)/admin-portal/sharing/**",
   "components/admin/sharing/**",
   "app/(main)/(app)/admin-portal/notifications/**", "components/admin/notifications/**",
+  "app/(main)/(app)/admin-portal/training/**", "components/admin/training/**", "components/tables/**",
   "components/time-tracking/{BreakButton,ShiftRing,TimeInstrument,TodaySessions,SegmentSwatch}.tsx",
   "components/time-tracking/useTodayModel.ts",
   "components/timesheet/{DayPicker,DayTimeline,ScreenshotViewer,TimesheetView,UserScreenshots,UserTimesheet}.tsx",

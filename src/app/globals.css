@@ -120,6 +120,14 @@
 }
 
 @layer components {
+  /* A page-filling view opened from inside a drawer (the training recording in
+     the desktop app, which refuses real full screen). The drawer's translate
+     would otherwise be its containing block. */
+  .drawer__dialog:has([data-page-fullscreen]) {
+    translate: none;
+    will-change: auto;
+  }
+
   /* Danger used as text reads --danger-soft-foreground (approved contrast change).
      This is every rule in @heroui/styles 3.2.9 that paints text-danger as text
      (the spinner is not text). Re-check after each HeroUI upgrade (REDESIGN.md §3.4). */

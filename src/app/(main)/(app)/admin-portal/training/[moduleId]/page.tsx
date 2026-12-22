@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import ModuleAdmin from '@/components/admin/training/ModuleAdmin';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton } from '@heroui/react';
 import { getModule, type TrainingModuleId } from '@/lib/training/modules';
 
 /**

@@ -12,21 +12,28 @@ export function ConfirmDialog({
   cancelLabel,
   confirmLabel,
   pending = false,
+  confirmVariant = 'danger',
   onCancel,
   onConfirm,
 }: {
   open: boolean;
-  status?: 'danger' | 'warning';
+  status?: 'accent' | 'danger' | 'warning';
   title: ReactNode;
   body: ReactNode;
   cancelLabel: string;
   confirmLabel: string;
   pending?: boolean;
+  confirmVariant?: 'primary' | 'danger';
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   return (
-    <AlertDialog.Backdrop isOpen={open} onOpenChange={next => { if (!next && !pending) onCancel(); }}>
+    <AlertDialog.Backdrop
+      isOpen={open}
+      onOpenChange={next => { if (!next && !pending) onCancel(); }}
+      // HeroUI's alert dialog ignores Escape unless told otherwise.
+      isKeyboardDismissDisabled={pending}
+    >
       <AlertDialog.Container size="sm">
         <AlertDialog.Dialog>
           <AlertDialog.Header>
@@ -38,7 +45,7 @@ export function ConfirmDialog({
             <Button variant="tertiary" onPress={onCancel} isDisabled={pending}>
               {cancelLabel}
             </Button>
-            <Button variant="danger" onPress={onConfirm} isPending={pending}>
+            <Button variant={confirmVariant} onPress={onConfirm} isPending={pending}>
               {confirmLabel}
             </Button>
           </AlertDialog.Footer>

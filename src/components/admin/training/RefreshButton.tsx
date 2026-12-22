@@ -1,7 +1,7 @@
 'use client';
 
 import { RefreshCw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@heroui/react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
  */
 export default function RefreshButton({ onClick, refreshing, className }: { onClick: () => void; refreshing: boolean; className?: string }) {
   return (
-    <Button variant="outline" size="sm" className={className} disabled={refreshing} onClick={onClick}>
+    <Button variant="secondary" size="sm" className={className} isPending={refreshing} onPress={onClick}>
       <RefreshCw className={cn('size-4', refreshing && 'activity-spinner animate-spin')} aria-hidden />
       Refresh
     </Button>

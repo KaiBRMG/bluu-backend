@@ -446,6 +446,7 @@ export function ResourceIndex({
       <AlertDialog>
         <AlertDialog.Backdrop
           isOpen={!!pendingDelete}
+          isKeyboardDismissDisabled={!!deleting}
           onOpenChange={o => { if (!o && !deleting) setPendingDelete(null); }}
         >
           <AlertDialog.Container size="sm">

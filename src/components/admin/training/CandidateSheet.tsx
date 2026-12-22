@@ -1,16 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
-import { ChevronDown, Copy, ExternalLink, Loader2, MonitorPlay, RefreshCw } from 'lucide-react';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { SURFACE } from '@/lib/surfaces';
+import { Button, Drawer, Spinner, buttonVariants, toast } from '@heroui/react';
+import { ChevronDown, Copy, ExternalLink, MonitorPlay, RefreshCw } from 'lucide-react';
+import { UserAvatar } from '@/components/people/UserAvatar';
+import { NO_DRAG } from '@/lib/drawerDrag';
 import { TRAINING_MODULES, type TestDef, type TrainingModuleId } from '@/lib/training/modules';
 import type { AdminAttemptCell, AdminParticipant, AdminSubmissionView } from '@/lib/training/types';
 import { cn } from '@/lib/utils';
-import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
 import { AdminStateBadge } from './AdminStateBadge';
 import RecordingPlayer from './RecordingPlayer';
 import RefreshButton from './RefreshButton';
@@ -51,37 +48,40 @@ export default function CandidateSheet({ moduleId, person, skewMs, timezone, loa
   const [nonce, setNonce] = useState(0);
   const display = person ? (person.name ?? person.email) : '';
   return (
-    <Sheet open={!!person} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-3xl">
-        <SheetHeader className="flex-row items-center gap-3 border-b border-white/[0.07] py-4 pr-12 pl-6">
-          {person && (
-            <Avatar className="size-11 shrink-0" style={{ background: getAvatarColor(display) }}>
-              <AvatarFallback style={{ background: getAvatarColor(display), color: '#fff' }}>{getInitials(display)}</AvatarFallback>
-            </Avatar>
-          )}
-          <div className="min-w-0 flex-1">
-            <SheetTitle className="truncate">{display}</SheetTitle>
-            <SheetDescription className="truncate">
-              {person?.name ? `${person.email} · ` : ''}
-              {person && !person.name ? 'Has not signed in yet' : TRAINING_MODULES[moduleId].title}
-            </SheetDescription>
-          </div>
-          {person && (
-            <RefreshButton
-              className="shrink-0"
-              refreshing={refreshing}
-              onClick={() => {
-                setNonce((n) => n + 1);
-                onRefresh();
-              }}
-            />
-          )}
-        </SheetHeader>
-        {person && (
-          <Body key={person.emailHash} moduleId={moduleId} person={person} skewMs={skewMs} timezone={timezone} load={load} onRetry={onRetry} nonce={nonce} />
-        )}
-      </SheetContent>
-    </Sheet>
+    <Drawer>
+      <Drawer.Backdrop isOpen={!!person} onOpenChange={(open) => !open && onClose()}>
+        <Drawer.Content placement="right">
+          <Drawer.Dialog {...NO_DRAG} className="w-full max-w-3xl">
+            <Drawer.CloseTrigger />
+            <Drawer.Header className="flex-row items-center gap-3 pr-12">
+              {person && <UserAvatar name={display} className="size-11 shrink-0" />}
+              <div className="min-w-0 flex-1">
+                <Drawer.Heading className="truncate">{display}</Drawer.Heading>
+                <p className="truncate text-sm text-muted">
+                  {person?.name ? `${person.email} · ` : ''}
+                  {person && !person.name ? 'Has not signed in yet' : TRAINING_MODULES[moduleId].title}
+                </p>
+              </div>
+              {person && (
+                <RefreshButton
+                  className="shrink-0"
+                  refreshing={refreshing}
+                  onClick={() => {
+                    setNonce((n) => n + 1);
+                    onRefresh();
+                  }}
+                />
+              )}
+            </Drawer.Header>
+            <Drawer.Body className="text-foreground">
+              {person && (
+                <Body key={person.emailHash} moduleId={moduleId} person={person} skewMs={skewMs} timezone={timezone} load={load} onRetry={onRetry} nonce={nonce} />
+              )}
+            </Drawer.Body>
+          </Drawer.Dialog>
+        </Drawer.Content>
+      </Drawer.Backdrop>
+    </Drawer>
   );
 }
 
@@ -99,10 +99,10 @@ function Body({
   const tests = TRAINING_MODULES[moduleId].tests.filter((t) => person.tests[t.id]?.startedAtMs != null);
 
   if (tests.length === 0) {
-    return <p className="p-6 text-sm text-zinc-400">They have not started any test.</p>;
+    return <p className="text-sm text-muted">They have not started any test.</p>;
   }
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <div className="flex flex-col gap-4">
       {tests.map((t) => (
         <TestWork
           key={t.id}
@@ -175,7 +175,7 @@ function TestWork({
   }, [open, stamp, nonce, load, person.emailHash, test.id]);
 
   return (
-    <section className={cn('rounded-xl p-4', SURFACE)} aria-labelledby={`tw-${test.id}`}>
+    <section className="rounded-2xl bg-surface-secondary p-4" aria-labelledby={`tw-${test.id}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id={`tw-${test.id}`} className="text-sm font-semibold">
           {test.id} · {test.title}
@@ -183,7 +183,7 @@ function TestWork({
         <AdminStateBadge state={cell.state} />
       </div>
       {(facts || (cell.state === 'in-progress' && cell.deadlineMs)) && (
-        <p className="mt-1 text-[11px] text-zinc-400 tabular-nums">
+        <p className="mt-1 text-xs text-muted tabular-nums">
           {facts}
           {cell.state === 'in-progress' && cell.deadlineMs && (
             <>
@@ -196,51 +196,49 @@ function TestWork({
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" aria-pressed={watching} onClick={onWatch}>
+        <Button variant="secondary" size="sm" aria-pressed={watching} onPress={onWatch}>
           <MonitorPlay className="size-4" />
           {watching ? 'Hide recording' : cell.state === 'in-progress' ? 'Watch live' : 'Screen recording'}
         </Button>
-        <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Button variant="ghost" size="sm" aria-expanded={open} onPress={() => setOpen((o) => !o)}>
           <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} />
           {open ? 'Hide work' : 'View work'}
         </Button>
         {cell.mirror && cell.mirror !== 'synced' && (
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
-            disabled={retrying}
-            onClick={async () => {
+            isPending={retrying}
+            onPress={async () => {
               setRetrying(true);
               try {
                 await onRetry(person.emailHash, test.id);
                 toast.success('Copied to Drive');
               } catch (err) {
-                toast.error(err instanceof Error ? err.message : 'Could not copy to Drive');
+                toast.danger(err instanceof Error ? err.message : 'Could not copy to Drive');
               } finally {
                 setRetrying(false);
               }
             }}
           >
-            {retrying ? <Loader2 className="activity-spinner size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+            <RefreshCw className="size-4" />
             Retry Drive copy
           </Button>
         )}
         {sub?.driveUrl && (
           <>
-            <Button variant="ghost" size="sm" asChild>
-              <a href={sub.driveUrl} target="_blank" rel="noopener noreferrer">
-                <ExternalLink className="size-4" />
-                Drive folder
-              </a>
-            </Button>
+            <a href={sub.driveUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+              <ExternalLink className="size-4" />
+              Drive folder
+            </a>
             <Button
               variant="ghost"
               size="sm"
               aria-label="Copy link to the Drive folder"
-              onClick={() => {
+              onPress={() => {
                 navigator.clipboard.writeText(sub.driveUrl!).then(
                   () => toast.success('Drive link copied'),
-                  () => toast.error('Could not copy'),
+                  () => toast.danger('Could not copy'),
                 );
               }}
             >
@@ -260,12 +258,12 @@ function TestWork({
       {open && (
         <div className="mt-4">
           {error && !sub ? (
-            <p role="alert" className="text-sm text-red-400">
+            <p role="alert" className="text-sm text-danger">
               {error}
             </p>
           ) : !sub ? (
-            <p className="flex items-center gap-2 text-sm text-zinc-400" role="status">
-              <Loader2 className="activity-spinner size-4 animate-spin" /> Loading
+            <p className="flex items-center gap-2 text-sm text-muted" role="status">
+              <Spinner size="sm" /> Loading
             </p>
           ) : (
             <SubmissionSlots test={test} submission={sub} timezone={timezone} />

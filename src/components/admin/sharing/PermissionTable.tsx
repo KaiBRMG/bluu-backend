@@ -8,6 +8,7 @@ import type { PageDef } from "@/lib/definitions";
 import { PageIcon } from "@/components/PageIcon";
 import { PersonPicker } from "@/components/people/PersonPicker";
 import { undoToast } from "@/lib/undoToast";
+import { PlainTable } from "@/components/tables/PlainTable";
 
 interface AdminGroup {
   id: string;
@@ -239,12 +240,7 @@ export default function PermissionTable({
         {teamspaceName}
       </h2>
 
-      {/* A real table with HeroUI's table classes, not `Table`: that one is an
-          arrow-key grid, and here every checkbox must be a Tab stop. */}
-      {/* eslint-disable no-restricted-syntax */}
-      <div className="table-root table-root--primary">
-        <div className="table__scroll-container">
-          <table className="table__content" aria-labelledby={headingId}>
+      <PlainTable aria-labelledby={headingId}>
             <thead className="table__header">
               <tr>
               <th scope="col" className="table__column w-52">Page</th>
@@ -328,10 +324,7 @@ export default function PermissionTable({
                 );
               })}
             </tbody>
-          </table>
-        </div>
-      </div>
-      {/* eslint-enable no-restricted-syntax */}
+      </PlainTable>
     </section>
   );
 }

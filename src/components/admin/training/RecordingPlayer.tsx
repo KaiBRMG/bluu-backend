@@ -1,22 +1,10 @@
 'use client';
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { toast } from 'sonner';
-import { Loader2, Maximize, Minimize, Pause, Play, Radio, Trash2 } from 'lucide-react';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Slider } from '@/components/ui/slider';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Button, Chip, Slider, Spinner, ToggleButton, ToggleButtonGroup, toast } from '@heroui/react';
+import { Maximize, Minimize, Pause, Play, Radio, Trash2 } from 'lucide-react';
+import { ConfirmDialog } from '@/components/states/ConfirmDialog';
+import { LoadError } from '@/components/states/LoadError';
 import { trainingAdmin } from '@/hooks/useTrainingAdmin';
 import { formatSnipBytes } from '@/lib/snips';
 import { RECORDING_STALE_MS, SEGMENT_MS, recordedSpans, recordingGaps } from '@/lib/training/recording';
@@ -56,12 +44,12 @@ function gapText(
   if (g.fromMs >= lastEnd) {
     return live ? (
       <>
-        <span className="text-red-300">Nothing has arrived since about {from}</span> ({length}) — the candidate stopped sharing
+        <span className="text-danger">Nothing has arrived since about {from}</span> ({length}) — the candidate stopped sharing
         their screen or left the test.
       </>
     ) : (
       <>
-        <span className="text-red-300">Recording stopped at about {from}</span>, {length} before the test ended — the candidate
+        <span className="text-danger">Recording stopped at about {from}</span>, {length} before the test ended — the candidate
         stopped sharing their screen or left the test.
       </>
     );
@@ -69,13 +57,13 @@ function gapText(
   if (g.toMs <= firstBegan) {
     return (
       <>
-        <span className="text-red-300">No recording for the first {length}</span>, from about {from} — the recording started late.
+        <span className="text-danger">No recording for the first {length}</span>, from about {from} — the recording started late.
       </>
     );
   }
   return (
     <>
-      <span className="text-red-300">No recording</span> for {length} from about {from} — the screen share stopped and was shared
+      <span className="text-danger">No recording</span> for {length} from about {from} — the screen share stopped and was shared
       again, or the connection stalled.
     </>
   );
@@ -122,6 +110,13 @@ export default function RecordingPlayer({ moduleId, emailHash, testId, timezone,
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const videos = useRef<(HTMLVideoElement | null)[]>([null, null]);
+  // The slider would announce a count of milliseconds; say the time instead.
+  // Set after every render, so it lands on top of the component's own value.
+  const seekInput = useRef<HTMLInputElement>(null);
+  const seekText = useRef('');
+  useEffect(() => {
+    seekInput.current?.setAttribute('aria-valuetext', seekText.current);
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -343,7 +338,7 @@ export default function RecordingPlayer({ moduleId, emailHash, testId, timezone,
       setConfirmDelete(false);
       setReloadKey((k) => k + 1);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not delete the recording');
+      toast.danger(err instanceof Error ? err.message : 'Could not delete the recording');
     } finally {
       setDeleting(false);
     }
@@ -371,19 +366,12 @@ export default function RecordingPlayer({ moduleId, emailHash, testId, timezone,
   }, [view, segments]);
 
   if (error && !view) {
-    return (
-      <div role="alert" className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4">
-        <p className="text-sm text-red-400">{error}</p>
-        <Button variant="outline" size="sm" className="mt-3" onClick={() => setReloadKey((k) => k + 1)}>
-          Try again
-        </Button>
-      </div>
-    );
+    return <LoadError message={error} onRetry={() => setReloadKey((k) => k + 1)} />;
   }
   if (!view) {
     return (
       <div className="flex justify-center py-8" role="status">
-        <Loader2 className="activity-spinner size-5 animate-spin text-zinc-400" />
+        <Spinner />
         <span className="sr-only">Loading the recording</span>
       </div>
     );
@@ -406,6 +394,8 @@ export default function RecordingPlayer({ moduleId, emailHash, testId, timezone,
     return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
   };
 
+  seekText.current = `${clock(positionMs)} of ${clock(totalMs)}${atMs ? `, about ${formatClockTime(atMs, timezone)}` : ''}`;
+
   let empty: string | null = null;
   if (segments.length === 0) {
     if (view.deletedAtMs) empty = `This recording was deleted ${formatWhen(view.deletedAtMs, timezone)}.`;
@@ -424,23 +414,23 @@ export default function RecordingPlayer({ moduleId, emailHash, testId, timezone,
         <div className="flex items-center gap-2">
           <h3 className="text-sm font-semibold">Screen recording</h3>
           {view.live ? (
-            <Badge variant="outline" className="gap-1.5 border-red-400/50 bg-red-500/15 font-semibold tracking-wide text-red-300">
+            <Chip size="sm" variant="soft" color="danger" className="gap-1.5 font-semibold tracking-wide">
               <span className="relative flex size-2" aria-hidden>
-                <span className="absolute inline-flex size-full rounded-full bg-red-400 opacity-75 motion-safe:animate-ping" />
-                <span className="relative inline-flex size-2 rounded-full bg-red-400" />
+                <span className="absolute inline-flex size-full rounded-full bg-danger opacity-75 motion-safe:animate-ping" />
+                <span className="relative inline-flex size-2 rounded-full bg-danger" />
               </span>
               LIVE — test in progress
-            </Badge>
+            </Chip>
           ) : (
             segments.length > 0 && (
-              <Badge variant="outline" className="border-white/10 bg-white/[0.04] text-zinc-300">
+              <Chip size="sm" variant="soft">
                 Replay
-              </Badge>
+              </Chip>
             )
           )}
         </div>
         {segments.length > 0 && (
-          <p className="text-[11px] text-zinc-400 tabular-nums">
+          <p className="text-xs text-muted tabular-nums">
             {formatDuration(totalMs)} · {formatSnipBytes(totalBytes)}
             {view.live ? ' · about 10–20 seconds behind' : ''}
           </p>
@@ -448,16 +438,17 @@ export default function RecordingPlayer({ moduleId, emailHash, testId, timezone,
       </div>
 
       {empty ? (
-        <p className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4 text-sm text-zinc-400" role="status">
+        <p className="rounded-xl bg-default p-4 text-sm text-muted" role="status">
           {empty}
         </p>
       ) : (
         <div
           ref={stage}
+          data-page-fullscreen={fullscreen === 'page' || undefined}
           className={cn(
             'flex flex-col gap-2',
-            fullscreen === 'native' && 'h-full justify-center bg-black p-4',
-            fullscreen === 'page' && 'fixed inset-0 z-[100] h-dvh justify-center bg-black p-4',
+            fullscreen === 'native' && 'h-full justify-center bg-background p-4',
+            fullscreen === 'page' && 'fixed inset-0 z-[100] h-dvh justify-center bg-background p-4',
           )}
           role={fullscreen === 'page' ? 'dialog' : undefined}
           aria-modal={fullscreen === 'page' ? true : undefined}
@@ -469,7 +460,7 @@ export default function RecordingPlayer({ moduleId, emailHash, testId, timezone,
             aria-label="Recording. Space to play or pause, left and right arrows to move ten seconds, F for full screen."
             onKeyDown={onStageKey}
             className={cn(
-              'relative w-full overflow-hidden rounded-xl border border-white/[0.07] bg-black outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60',
+              'relative w-full overflow-hidden rounded-xl border border-separator bg-background outline-none focus-visible:ring-2 focus-visible:ring-focus',
               fullscreen !== 'off' ? 'min-h-0 flex-1' : 'aspect-video',
             )}
           >
@@ -511,20 +502,20 @@ export default function RecordingPlayer({ moduleId, emailHash, testId, timezone,
               <span
                 className={cn(
                   'pointer-events-none absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold tracking-wide',
-                  atLiveEdge ? 'bg-red-600 text-white' : 'bg-black/75 text-zinc-200',
+                  atLiveEdge ? 'bg-danger text-danger-foreground' : 'bg-overlay/90 text-overlay-foreground',
                 )}
               >
-                <span className={cn('size-1.5 rounded-full', atLiveEdge ? 'bg-white' : 'bg-red-400')} aria-hidden />
+                <span className={cn('size-1.5 rounded-full', atLiveEdge ? 'bg-danger-foreground' : 'bg-danger')} aria-hidden />
                 {atLiveEdge ? 'LIVE' : 'Behind live'}
               </span>
             )}
             {connection === 'retrying' ? (
-              <p className="absolute right-3 bottom-3 max-w-[calc(100%-1.5rem)] rounded-md bg-black/80 px-2 py-1 text-xs text-orange-200">
+              <p className="absolute right-3 bottom-3 max-w-[calc(100%-1.5rem)] rounded-md bg-overlay/90 px-2 py-1 text-xs text-warning">
                 Can’t reach the server — retrying every few seconds. Check your connection.
               </p>
             ) : (
               waiting && (
-                <p className="absolute right-3 bottom-3 rounded-md bg-black/70 px-2 py-1 text-xs text-zinc-200">
+                <p className="absolute right-3 bottom-3 rounded-md bg-overlay/90 px-2 py-1 text-xs text-overlay-foreground">
                   Waiting for the next few seconds…
                 </p>
               )
@@ -533,60 +524,63 @@ export default function RecordingPlayer({ moduleId, emailHash, testId, timezone,
 
           <div className="flex flex-col gap-2">
             {/* Where there is recording and where there is none, across the whole attempt. */}
-            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]" aria-hidden>
+            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-default" aria-hidden>
               {spans.map((s) => (
-                <span key={`r${s.fromMs}`} className="absolute inset-y-0 bg-emerald-500/50" style={{ left: at(s.fromMs), width: width(s.fromMs, s.toMs) }} />
+                <span key={`r${s.fromMs}`} className="absolute inset-y-0 bg-success/50" style={{ left: at(s.fromMs), width: width(s.fromMs, s.toMs) }} />
               ))}
               {gaps.map((g) => (
-                <span key={`g${g.fromMs}`} className="absolute inset-y-0 bg-red-500/70" style={{ left: at(g.fromMs), width: width(g.fromMs, g.toMs) }} />
+                <span key={`g${g.fromMs}`} className="absolute inset-y-0 bg-danger/70" style={{ left: at(g.fromMs), width: width(g.fromMs, g.toMs) }} />
               ))}
             </div>
             <Slider
-              value={[positionMs]}
-              min={0}
-              max={Math.max(1, totalMs)}
+              aria-label="Position in the recording"
+              value={positionMs}
+              minValue={0}
+              maxValue={Math.max(1, totalMs)}
               step={1000}
-              onValueChange={([v]) => seekTo(v)}
-              thumbProps={{
-                'aria-label': 'Position in the recording',
-                'aria-valuetext': `${clock(positionMs)} of ${clock(totalMs)}${atMs ? `, about ${formatClockTime(atMs, timezone)}` : ''}`,
-              }}
-            />
+              onChange={(v) => seekTo(Number(v))}
+            >
+              <Slider.Track>
+                <Slider.Fill />
+                <Slider.Thumb inputRef={seekInput} />
+              </Slider.Track>
+            </Slider>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause' : 'Play'}>
+            <Button isIconOnly variant="secondary" size="sm" onPress={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause' : 'Play'}>
               {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
             </Button>
-            <span className="text-xs text-zinc-300 tabular-nums">
+            <span className="text-xs tabular-nums">
               {clock(positionMs)} / {clock(totalMs)}
             </span>
-            <ToggleGroup
-              type="single"
+            <ToggleButtonGroup
               size="sm"
-              variant="outline"
-              value={String(rate)}
-              onValueChange={(v) => v && setRate(Number(v))}
+              selectionMode="single"
+              disallowEmptySelection
+              selectedKeys={[String(rate)]}
+              onSelectionChange={(keys) => setRate(Number([...keys][0]))}
               aria-label="Playback speed"
             >
               {[1, 2, 4].map((r) => (
-                <ToggleGroupItem key={r} value={String(r)} className="px-2.5 text-xs tabular-nums">
+                <ToggleButton key={r} id={String(r)} className="tabular-nums">
                   {r}×
-                </ToggleGroupItem>
+                </ToggleButton>
               ))}
-            </ToggleGroup>
+            </ToggleButtonGroup>
             {view.live && !atLiveEdge && (
-              <Button variant="outline" size="sm" onClick={() => seek(segments.length - 1 - LIVE_BUFFER)}>
+              <Button variant="secondary" size="sm" onPress={() => seek(segments.length - 1 - LIVE_BUFFER)}>
                 <Radio className="size-4" />
                 Jump to live
               </Button>
             )}
-            {atMs && <span className="text-xs text-zinc-400 tabular-nums">about {formatClockTime(atMs, timezone)}</span>}
+            {atMs && <span className="text-xs text-muted tabular-nums">about {formatClockTime(atMs, timezone)}</span>}
             <Button
-              variant="outline"
+              isIconOnly
+              variant="secondary"
               size="sm"
               className="ml-auto"
-              onClick={toggleFullscreen}
+              onPress={toggleFullscreen}
               aria-label={fullscreen !== 'off' ? 'Exit full screen' : 'Full screen'}
             >
               {fullscreen !== 'off' ? <Minimize className="size-4" /> : <Maximize className="size-4" />}
@@ -594,13 +588,13 @@ export default function RecordingPlayer({ moduleId, emailHash, testId, timezone,
           </div>
 
           {skipped > 0 && (
-            <p className="text-xs text-orange-300">
+            <p className="text-xs text-warning">
               {skipped === 1 ? '1 clip' : `${skipped} clips`} of about ten seconds could not be played and {skipped === 1 ? 'was' : 'were'} skipped.
             </p>
           )}
 
           {gaps.length > 0 && fullscreen === 'off' && (
-            <ul className="flex flex-col gap-1 text-xs text-zinc-400">
+            <ul className="flex flex-col gap-1 text-xs text-muted">
               {gaps.map((g) => (
                 <li key={g.fromMs} className="tabular-nums">
                   {gapText(g, segments, view.live, timezone)}
@@ -613,46 +607,32 @@ export default function RecordingPlayer({ moduleId, emailHash, testId, timezone,
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         {check ? (
-          <a href={check.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60">
+          <a href={check.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-md focus-visible:ring-2 focus-visible:ring-focus">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={check.url} alt="Screen check" className="h-12 w-auto rounded-md border border-white/[0.07]" />
-            <span className="text-[11px] text-zinc-400">Screen check {formatClockTime(check.atMs, timezone)}</span>
+            <img src={check.url} alt="Screen check" className="h-12 w-auto rounded-md border border-separator" />
+            <span className="text-xs text-muted">Screen check {formatClockTime(check.atMs, timezone)}</span>
           </a>
         ) : (
           <span />
         )}
         {(segments.length > 0 || check) && !view.live && (
-          <Button variant="ghost" size="xs" className="text-zinc-400 hover:text-red-400" onClick={() => setConfirmDelete(true)}>
+          <Button variant="ghost" size="sm" className="text-muted" onPress={() => setConfirmDelete(true)}>
             <Trash2 className="size-3.5" />
             Delete recording
           </Button>
         )}
       </div>
 
-      <AlertDialog open={confirmDelete} onOpenChange={(open) => !deleting && setConfirmDelete(open)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this recording?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The screen recording of {testTitle} is deleted for good. The work they uploaded is kept.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={deleting}
-              className="bg-destructive text-white hover:bg-destructive/90"
-              onClick={(e) => {
-                e.preventDefault();
-                void remove();
-              }}
-            >
-              {deleting && <Loader2 className="activity-spinner size-4 animate-spin" />}
-              Delete recording
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this recording?"
+        body={`The screen recording of ${testTitle} is deleted for good. The work they uploaded is kept.`}
+        cancelLabel="Cancel"
+        confirmLabel="Delete recording"
+        pending={deleting}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => void remove()}
+      />
     </section>
   );
 }
