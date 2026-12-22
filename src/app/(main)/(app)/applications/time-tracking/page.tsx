@@ -4,41 +4,36 @@ import dynamic from "next/dynamic";
 import { memo, useEffect, useRef, useState } from "react";
 import { useTimeTracking } from "@/hooks/useTimeTracking";
 import { useUserData } from "@/hooks/useUserData";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { SURFACE } from "@/lib/surfaces";
-import { cn } from "@/lib/utils";
+import { Card, Skeleton, Tabs } from "@heroui/react";
 import { todayStr } from "@/lib/utils/timezone";
 import { TimeInstrument } from "@/components/time-tracking/TimeInstrument";
 import { TodaySessions } from "@/components/time-tracking/TodaySessions";
 import { useTodayModel } from "@/components/time-tracking/useTodayModel";
 
-/* ── Loading skeletons ───────────────────────────────────────────────
-   Shaped to each tab's final layout (DESIGN.md § Loading & Empty States). */
+/* ── Loading skeletons, shaped to each tab's final layout ── */
 
 function TimesheetSkeleton() {
   return (
-    <div className={cn("rounded-xl p-6", SURFACE)}>
-      <Skeleton className="mb-5 h-9 w-40 rounded-md" />
-      <div className="space-y-3">
+    <Card>
+      <Card.Content className="flex flex-col gap-3">
+        <Skeleton className="mb-2 h-9 w-40 rounded-lg" />
         {Array.from({ length: 5 }).map((_, i) => (
-          <Skeleton key={i} className="h-10 w-full rounded-md" />
+          <Skeleton key={i} className="h-7 w-full rounded-full" />
         ))}
-      </div>
-    </div>
+      </Card.Content>
+    </Card>
   );
 }
 
 function ScreenshotsSkeleton() {
   return (
-    <div className={cn("rounded-xl p-6", SURFACE)}>
-      <Skeleton className="mb-5 h-9 w-40 rounded-md" />
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+    <Card>
+      <Card.Content className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
         {Array.from({ length: 8 }).map((_, i) => (
-          <Skeleton key={i} className="aspect-video w-full rounded-md" />
+          <Skeleton key={i} className="aspect-video w-full rounded-lg" />
         ))}
-      </div>
-    </div>
+      </Card.Content>
+    </Card>
   );
 }
 
@@ -136,31 +131,38 @@ export default function TimeTrackingPage() {
   );
 }
 
-function TimeTrackingContent() {
+/* Memoised: the page reads the tracking context, which changes every second
+   while clocked in. Without this the tick re-renders the whole body. */
+const TimeTrackingContent = memo(function TimeTrackingContent() {
   const { userData } = useUserData();
   const timezone = userData?.timezone || 'UTC';
   const model = useTodayModel(timezone);
 
   return (
-    <div className="w-full max-w-5xl">
-      <p className="mt-1 text-sm text-zinc-400">Track your time and attendance</p>
+    <div className="flex w-full max-w-5xl flex-col gap-6">
+      <TimeInstrument model={model} timezone={timezone} />
 
-      <div className="mt-8">
-        <TimeInstrument model={model} timezone={timezone} />
-      </div>
-
-      <Tabs defaultValue="sessions" className="mt-10">
-        <div className="overflow-x-auto">
-          <TabsList variant="line">
-            <TabsTrigger value="sessions">Today&apos;s sessions</TabsTrigger>
-            <TabsTrigger value="history">History</TabsTrigger>
-            <TabsTrigger value="screenshots">Screenshots</TabsTrigger>
-          </TabsList>
-        </div>
-        <TabsContent value="sessions" className="mt-5"><TodaySessions model={model} timezone={timezone} /></TabsContent>
-        <TabsContent value="history" className="mt-5"><UserTimesheet /></TabsContent>
-        <TabsContent value="screenshots" className="mt-5"><UserScreenshots /></TabsContent>
+      <Tabs>
+        <Tabs.ListContainer className="w-fit max-w-full">
+          <Tabs.List aria-label="Time tracking views" className="*:whitespace-nowrap">
+            <Tabs.Tab id="sessions">
+              Today&apos;s sessions
+              <Tabs.Indicator />
+            </Tabs.Tab>
+            <Tabs.Tab id="history">
+              History
+              <Tabs.Indicator />
+            </Tabs.Tab>
+            <Tabs.Tab id="screenshots">
+              Screenshots
+              <Tabs.Indicator />
+            </Tabs.Tab>
+          </Tabs.List>
+        </Tabs.ListContainer>
+        <Tabs.Panel id="sessions" className="px-0"><TodaySessions model={model} timezone={timezone} /></Tabs.Panel>
+        <Tabs.Panel id="history" className="px-0"><UserTimesheet /></Tabs.Panel>
+        <Tabs.Panel id="screenshots" className="px-0"><UserScreenshots /></Tabs.Panel>
       </Tabs>
     </div>
   );
-}
+});

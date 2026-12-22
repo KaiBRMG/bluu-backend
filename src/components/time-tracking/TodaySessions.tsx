@@ -1,9 +1,7 @@
 'use client';
 
 import { memo } from 'react';
-import { Skeleton } from '@/components/ui/skeleton';
-import { SURFACE } from '@/lib/surfaces';
-import { cn } from '@/lib/utils';
+import { Card, Skeleton } from '@heroui/react';
 import { formatClock } from '@/lib/shiftOverview';
 import { todaySessionWorkedSeconds } from '@/hooks/useTodaySessions';
 import {
@@ -30,7 +28,7 @@ export const TodaySessions = memo(function TodaySessions({ model, timezone }: { 
 
   if (loading && sessions.length === 0) {
     return (
-      <div className={cn('rounded-xl p-2', SURFACE)}>
+      <Card className="p-2">
         {Array.from({ length: 2 }).map((_, i) => (
           <div key={i} className="grid grid-cols-[9rem_1fr_7rem] items-center gap-6 px-4 py-4">
             <div className="space-y-1.5"><Skeleton className="h-4 w-28" /><Skeleton className="h-3 w-16" /></div>
@@ -38,12 +36,12 @@ export const TodaySessions = memo(function TodaySessions({ model, timezone }: { 
             <div className="space-y-1.5 justify-items-end grid"><Skeleton className="h-4 w-14" /><Skeleton className="h-3 w-20" /></div>
           </div>
         ))}
-      </div>
+      </Card>
     );
   }
 
   if (sessions.length === 0) {
-    return <p className="px-1 py-2 text-sm text-zinc-400">Nothing tracked today.</p>;
+    return <p className="px-1 py-2 text-sm text-muted">Nothing tracked today.</p>;
   }
 
   const pct = (ms: number) => {
@@ -52,7 +50,8 @@ export const TodaySessions = memo(function TodaySessions({ model, timezone }: { 
   };
 
   return (
-    <ol className={cn('@container rounded-xl divide-y divide-white/[0.07]', SURFACE)}>
+    <Card className="@container p-0">
+    <ol className="divide-y divide-separator">
       {sessions.map(({ session, segments }) => {
         const drawn = coalesce(segments);
         const totals = totalsByKind(segments);
@@ -70,13 +69,13 @@ export const TodaySessions = memo(function TodaySessions({ model, timezone }: { 
           >
             <div>
               <div className="text-sm font-medium tabular-nums">{range}</div>
-              <div className="text-xs text-zinc-400">
+              <div className="text-xs text-muted">
                 {session.isLive ? 'In progress' : session.isManual ? 'Manual entry' : 'Clocked out'}
               </div>
             </div>
 
             <div
-              className="relative order-last col-span-2 h-2 overflow-hidden rounded-full bg-white/[0.06] @[36rem]:order-none @[36rem]:col-span-1"
+              className="relative order-last col-span-2 h-2 overflow-hidden rounded-full bg-default @[36rem]:order-none @[36rem]:col-span-1"
               aria-hidden="true"
             >
               {drawn.map(seg => (
@@ -94,11 +93,12 @@ export const TodaySessions = memo(function TodaySessions({ model, timezone }: { 
 
             <div className="text-right">
               <div className="text-sm font-medium tabular-nums">{formatDuration(worked)}</div>
-              <div className="text-xs text-zinc-400 tabular-nums">{side || 'No breaks or idle'}</div>
+              <div className="text-xs text-muted tabular-nums">{side || 'No breaks or idle'}</div>
             </div>
           </li>
         );
       })}
     </ol>
+    </Card>
   );
 });

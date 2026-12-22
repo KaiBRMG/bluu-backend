@@ -49,6 +49,40 @@ anything removed is listed under **Removed, by decision**.
 
 ---
 
+## Time Tracking — Today pattern (built after Home's approval)
+
+- **Spoke:** time-tracking.md §8. **Purpose:** know whether the clock is
+  running and act on it. **Main action:** the state's one button (Clock In,
+  Resume, End Break). **Users:** everyone with the page.
+- **Shape:** unchanged (its own earlier brief): the ring and clock with the
+  actions and what is left beside it → Today's sessions, History, Screenshots.
+
+### Inventory
+
+| # | Behaviour | Where now |
+|---|---|---|
+| 1 | Body remounts on day rollover or a long absence, clocked out only | `useStaleRefreshKey`, unchanged |
+| 2 | Clock In / Pause / Break / Resume / End Break / Clock Out per state; idle offers nothing | `TimeInstrument` |
+| 3 | Focus moves to the replacing button after a transition | `TimeInstrument` |
+| 4 | Blocked Break: reason by hover and keyboard, and on the shift line | `TimeInstrument` |
+| 5 | State announced; the clock stays outside the live region | `TimeInstrument` |
+| 6 | Ring: day's span, tracked spans, dashed shift, now mark, hover detail, one-sentence label, no per-second redraw | `ShiftRing` |
+| 7 | Today's sessions from this and other devices | `TodaySessions`, `useTodayModel` |
+| 8 | History: seven days up to a picked date, yesterday at latest, jump by year | `UserTimesheet`, `DayPicker` |
+| 9 | Screenshots by date, today at latest; viewer walks every screen with buttons and arrows; Escape closes | `UserScreenshots`, `ScreenshotViewer` |
+| 10 | No activity or integrity score shown to the employee (rule 9k) | unchanged |
+
+### Changed, by decision
+
+- The "Track your time and attendance" line is gone.
+- History and Screenshots show a failed load as an error with Retry, not as an
+  empty week or "No screenshots".
+
+The session walkthrough stays on shadcn until Phase 4: it opens inside Shift
+Management's Radix sheet, where a HeroUI modal could not take clicks.
+
+---
+
 ## Tasks — Index pattern
 
 - **Spoke:** tasks.md. **Purpose:** what is on my plate (assignee); who is
@@ -354,3 +388,5 @@ Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
 |---|---|
 | `components/rich-text/RichPromptEditor.tsx` | HeroUI has no rich-text editor. A `contentEditable` body with a toolbar whose buttons must never take focus (the selection would collapse before the mark applies), so they are plain buttons; the colour picker is an in-place panel so it stays inside whatever modal holds the editor |
 | `app/(main)/(app)/applications/snipping-tool/_components/ShortcutRecorder.tsx` | A key-capture field. It must own every keystroke while recording (Enter and Space included), which a React Aria button's own press handling would act on first, so it is a plain button with HeroUI's `button` classes |
+| `components/time-tracking/ShiftRing.tsx` | An SVG gauge of the day; no HeroUI part draws it |
+| `components/timesheet/DayTimeline.tsx` | Session evidence timeline: percentage-positioned segments with a roving tab stop (raw `<button>`, reasoned lint disable) |

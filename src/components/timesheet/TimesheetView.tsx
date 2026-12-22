@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import DayTimeline from './DayTimeline';
 import SessionWalkthroughDialog from './SessionWalkthroughDialog';
-import { Loader } from '@/components/ui/loader';
+import { Skeleton } from '@heroui/react';
 import { STATE_CONFIG } from '@/lib/stateColors';
 import type { TimesheetEntry, TimesheetSession } from '@/hooks/useTimesheetData';
 
@@ -121,8 +121,10 @@ export default function TimesheetView({
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <Loader />
+      <div className="space-y-2" aria-busy aria-label="Loading timesheet">
+        {dates.map(date => (
+          <Skeleton key={date} className="h-7 w-full rounded-full" />
+        ))}
       </div>
     );
   }
@@ -133,7 +135,7 @@ export default function TimesheetView({
       <div className="flex items-center mb-2">
         <div className="w-28 flex-shrink-0" />
         <div className="flex-1 relative">
-          <div className="flex justify-between text-xs" style={{ color: 'var(--foreground-muted)' }}>
+          <div className="flex justify-between text-xs text-muted">
             <span>00:00</span>
             <span>06:00</span>
             <span>12:00</span>
@@ -154,8 +156,7 @@ export default function TimesheetView({
           return (
             <div key={date} className="flex items-center gap-3">
               <div
-                className="w-28 flex-shrink-0 text-xs text-right"
-                style={{ color: 'var(--foreground-secondary)' }}
+                className="w-28 flex-shrink-0 text-xs text-right text-muted"
               >
                 {formatDateLabel(date)}
               </div>
@@ -168,8 +169,7 @@ export default function TimesheetView({
                 />
               </div>
               <div
-                className="w-20 flex-shrink-0 text-xs text-right font-medium"
-                style={{ color: 'var(--foreground-secondary)' }}
+                className="w-20 flex-shrink-0 text-xs text-right font-medium tabular-nums"
               >
                 {total}
               </div>
@@ -179,11 +179,11 @@ export default function TimesheetView({
       </div>
 
       {/* Legend */}
-      <div className="flex items-center gap-4 mt-4 pt-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+      <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-separator pt-3">
         {(['working', 'idle', 'on-break', 'paused'] as const).map((state) => (
           <div key={state} className="flex items-center gap-1.5">
             <div className="w-2.5 h-2.5 rounded-full" style={{ background: STATE_CONFIG[state].color }} />
-            <span className="text-xs" style={{ color: 'var(--foreground-muted)' }}>
+            <span className="text-xs text-muted">
               {STATE_CONFIG[state].label}
             </span>
           </div>

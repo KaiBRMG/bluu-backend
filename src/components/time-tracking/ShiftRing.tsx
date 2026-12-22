@@ -84,14 +84,14 @@ function ShiftRingImpl({ span, shift, segments, now, timezone, label, hovered, o
       </defs>
 
       {/* Track */}
-      <path d={arc(R, A0, A0 + SWEEP)} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={TRACK_W} strokeLinecap="round" />
+      <path d={arc(R, A0, A0 + SWEEP)} fill="none" stroke="var(--default)" strokeWidth={TRACK_W} strokeLinecap="round" />
 
-      {/* Scheduled shift — dashed, outside the track (DESIGN.md: the scheduled window is a dashed outline). */}
+      {/* Scheduled shift — dashed, outside the track (the scheduled window is a dashed outline). */}
       {shift && span && (
         <path
           d={arc(SHIFT_R, angle(shift.start), Math.max(angle(shift.end), angle(shift.start) + MIN_SWEEP))}
           fill="none"
-          stroke="rgba(255,255,255,0.4)"
+          stroke="var(--muted)"
           strokeWidth={1.5}
           strokeDasharray="3 4"
         />
@@ -120,12 +120,12 @@ function ShiftRingImpl({ span, shift, segments, now, timezone, label, hovered, o
         const a = angle(now);
         const [x1, y1] = point(R - TRACK_W / 2 - 4, a);
         const [x2, y2] = point(R + TRACK_W / 2 + 4, a);
-        return <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgba(255,255,255,0.6)" strokeWidth={2} strokeLinecap="round" />;
+        return <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--foreground)" strokeOpacity={0.6} strokeWidth={2} strokeLinecap="round" />;
       })()}
 
       {/* The span's two ends, in the gap */}
       {span && (
-        <g fill="#a1a1aa" fontSize="12" fontWeight={500} style={{ fontVariantNumeric: 'tabular-nums' }}>
+        <g fill="var(--muted)" fontSize="12" fontWeight={500} style={{ fontVariantNumeric: 'tabular-nums' }}>
           <text x={lx} y={ly + 30} textAnchor="middle">{formatClock(span.start, timezone)}</text>
           <text x={rx} y={ry + 30} textAnchor="middle">{formatClock(span.end, timezone)}</text>
         </g>

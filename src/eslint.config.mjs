@@ -32,6 +32,12 @@ const FINISHED = [
   "lib/taskStatus.ts",
   // Phase 3: Snipping Tool (Index; the grid stays a grid).
   "app/(main)/(app)/applications/snipping-tool/**",
+  // Phase 3: Time Tracking (Today). The session walkthrough stays on shadcn
+  // until Phase 4: it opens inside Shift Management's Radix sheet.
+  "app/(main)/(app)/applications/time-tracking/**",
+  "components/time-tracking/{ShiftRing,TimeInstrument,TodaySessions,SegmentSwatch}.tsx",
+  "components/time-tracking/useTodayModel.ts",
+  "components/timesheet/{DayPicker,DayTimeline,LoadError,ScreenshotViewer,TimesheetView,UserScreenshots,UserTimesheet}.tsx",
   // Phase 3: login and the signed-out screens (one AuthCard).
   "components/Login.tsx",
   "components/auth/**",

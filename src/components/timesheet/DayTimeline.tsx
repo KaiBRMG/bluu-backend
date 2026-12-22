@@ -117,8 +117,7 @@ export default function DayTimeline({ date, entries, timezone, onSessionClick }:
   return (
     <div
       ref={barRef}
-      className="relative h-7 w-full overflow-hidden rounded-full"
-      style={{ background: 'var(--border-subtle)' }}
+      className="relative h-7 w-full overflow-hidden rounded-full bg-default"
       {...(interactive
         ? { role: 'group', 'aria-label': `Sessions on ${date} — activate a segment to view its timeline` }
         : {})}
@@ -147,13 +146,16 @@ export default function DayTimeline({ date, entries, timezone, onSessionClick }:
         if (!interactive) return <div key={i} {...shared} />;
 
         return (
+          // A bar segment positioned by percentage, with a roving tabindex and
+          // pointer tracking: not a HeroUI Button (register, redesign-briefs.md).
+          // eslint-disable-next-line no-restricted-syntax
           <button
             key={i}
             type="button"
             {...shared}
             // Focus lives inside an overflow-hidden pill, so a ring would be
             // clipped — an inset outline stays visible.
-            className={`${shared.className} cursor-pointer focus-visible:outline-2 focus-visible:outline-white focus-visible:-outline-offset-2`}
+            className={`${shared.className} cursor-pointer focus-visible:outline-2 focus-visible:outline-foreground focus-visible:-outline-offset-2`}
             tabIndex={i === Math.min(focusIndex, segments.length - 1) ? 0 : -1}
             aria-label={`${STATE_CONFIG[seg.state].label}, ${formatTimeInTZ(seg.tooltipStartTime, timezone)} to ${formatTimeInTZ(seg.tooltipEndTime, timezone)}. View session timeline.`}
             onFocus={(e) => {
@@ -176,14 +178,8 @@ export default function DayTimeline({ date, entries, timezone, onSessionClick }:
       {/* Tooltip */}
       {activeSegment && (
         <div
-          className="pointer-events-none fixed z-[var(--z-overlay)] rounded-lg px-3 py-2 text-xs"
-          style={{
-            left: anchor.x + 12,
-            top: anchor.y - 40,
-            background: 'var(--background)',
-            border: '1px solid var(--border-subtle)',
-            color: 'var(--foreground)',
-          }}
+          className="pointer-events-none fixed z-[var(--z-overlay)] rounded-lg border border-separator bg-overlay px-3 py-2 text-xs text-foreground shadow-overlay"
+          style={{ left: anchor.x + 12, top: anchor.y - 40 }}
           role="tooltip"
         >
           <div className="mb-1 flex items-center gap-2">
@@ -193,11 +189,11 @@ export default function DayTimeline({ date, entries, timezone, onSessionClick }:
             />
             <span className="font-medium">{STATE_CONFIG[activeSegment.state].label}</span>
           </div>
-          <div className="tabular-nums" style={{ color: 'var(--foreground-secondary)' }}>
+          <div className="tabular-nums text-muted">
             {formatTimeInTZ(activeSegment.tooltipStartTime, timezone)} — {formatTimeInTZ(activeSegment.tooltipEndTime, timezone)}
           </div>
           {interactive && (
-            <div className="mt-1.5 border-t pt-1.5" style={{ borderColor: 'var(--border-subtle)', color: 'var(--foreground-muted)' }}>
+            <div className="mt-1.5 border-t border-separator pt-1.5 text-muted">
               Click to view timeline
             </div>
           )}

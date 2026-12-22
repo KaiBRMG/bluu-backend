@@ -1,34 +1,26 @@
-import { Skeleton } from "@/components/ui/skeleton";
-import { SURFACE } from "@/lib/surfaces";
-import { cn } from "@/lib/utils";
+import { Card, Skeleton } from "@heroui/react";
 
-/** Shaped to the page: the description, the ring + side panel, the tab strip and rows (the title is in the header). */
+/** Shaped to the page: the ring and side panel, the tab strip and rows. */
 export default function TimeTrackingLoading() {
   return (
-    <div className="w-full max-w-5xl">
-      <Skeleton className="h-4 w-56" />
-      <div className={cn("mt-8 flex items-center gap-10 rounded-xl p-8", SURFACE)}>
-        <Skeleton className="size-[300px] shrink-0 rounded-full" />
-        <div className="flex-1 space-y-6">
-          <div className="flex gap-3">
-            <Skeleton className="h-9 w-24 rounded-md" />
-            <Skeleton className="h-9 w-24 rounded-md" />
+    <div className="flex w-full max-w-5xl flex-col gap-6">
+      <Card>
+        <Card.Content className="flex flex-row items-center gap-10 p-4">
+          <Skeleton className="size-[300px] shrink-0 rounded-full" />
+          <div className="flex-1 space-y-6">
+            <Skeleton className="h-10 w-40 rounded-full" />
+            <div className="space-y-3">
+              <Skeleton className="h-10 w-full rounded-lg" />
+              <Skeleton className="h-10 w-full rounded-lg" />
+              <Skeleton className="h-16 w-full rounded-lg" />
+            </div>
           </div>
-          <div className="space-y-3">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-16 w-full" />
-          </div>
-        </div>
-      </div>
-      <div className="mt-10 flex gap-6">
-        <Skeleton className="h-5 w-32" />
-        <Skeleton className="h-5 w-20" />
-        <Skeleton className="h-5 w-24" />
-      </div>
-      <div className="mt-5 space-y-2">
-        <Skeleton className="h-16 w-full rounded-xl" />
-        <Skeleton className="h-16 w-full rounded-xl" />
+        </Card.Content>
+      </Card>
+      <Skeleton className="h-9 w-80 rounded-full" />
+      <div className="space-y-2">
+        <Skeleton className="h-16 w-full rounded-2xl" />
+        <Skeleton className="h-16 w-full rounded-2xl" />
       </div>
     </div>
   );
