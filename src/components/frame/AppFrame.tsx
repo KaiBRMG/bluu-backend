@@ -99,11 +99,16 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   // loader stays on top until everything — including those widgets — is ready.
   return (
     <PageTitleProvider>
-      <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
+      {/* `relative` on the root AND on <main> is load-bearing: without a positioned
+          ancestor, an absolutely positioned descendant (sr-only text, React Aria's
+          visually-hidden inputs) takes the initial containing block, escapes
+          <main>'s overflow clip and stretches the DOCUMENT — so the window itself
+          scrolls and drags the whole h-screen frame up past the viewport. */}
+      <div className="relative flex h-screen w-full overflow-hidden bg-background text-foreground">
         <AppSidebar access={access} user={userForMenu} />
         <div className="flex min-w-0 flex-1 flex-col">
           <PageHeader access={access} />
-          <main ref={mainRef} className="flex-1 overflow-y-auto p-6">
+          <main ref={mainRef} className="relative flex-1 overflow-y-auto p-6">
             {/* App-wide because the consequence is app-wide: without a timezone
                 every time in the product silently renders in UTC. Disappears the
                 moment one is saved. */}
