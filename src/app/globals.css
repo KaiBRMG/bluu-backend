@@ -15,7 +15,7 @@
   /* Shared: the same in every mode */
   :root {
     --radius: 0.5rem;
-    --font-sans: var(--font-inter);  /* Inter, loaded with next/font in app/layout.tsx */
+    --font-sans: var(--font-google-sans);  /* Google Sans, loaded with next/font in app/layout.tsx (user choice over §3.4's Inter, 2026-12-22) */
     --scrollbar-thumb: var(--scrollbar);
     --tooltip-delay: 500ms;          /* HeroUI default 1500ms (§0.4 D14) */
   }
@@ -257,6 +257,8 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-optical-sizing: auto;
+  font-variation-settings: "GRAD" 0;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-size: 14px;

@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Google_Sans } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "@/components/ui/sonner";
 import { HeroProviders } from "@/components/HeroProviders";
 
-// Inter, self-hosted by next/font (no third-party request at start-up). The
-// v2.0 theme maps `--font-sans` to `--font-inter` (globals.css, REDESIGN.md §3.4).
-const inter = Inter({
+// Google Sans (variable), self-hosted by next/font (no third-party request at
+// start-up). Chosen over the spec's Inter by the user on 2026-12-22. The theme
+// maps `--font-sans` to `--font-google-sans` (globals.css); `opsz` backs
+// `font-optical-sizing: auto` and `GRAD` is pinned to 0 on <body>.
+const googleSans = Google_Sans({
   subsets: ["latin"],
   display: "swap",
-  variable: "--font-inter",
+  axes: ["opsz", "GRAD"],
+  variable: "--font-google-sans",
 });
 
 export const metadata: Metadata = {
@@ -27,7 +30,7 @@ export default function RootLayout({
     // `dark` is static: the HeroUI theme's light values sit on :root, so any
     // moment without the class would paint light (final-redesign.md C6).
     // next-themes stays until Phase 10 only because ui/sonner.tsx reads it.
-    <html lang="en" className={`dark ${inter.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`dark ${googleSans.variable}`} suppressHydrationWarning>
       <head>
         {/* Creator avatars normally render from an inlined `data:` thumbnail and
             touch no network at all. This covers the fallback path — a creator

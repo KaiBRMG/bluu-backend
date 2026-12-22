@@ -108,7 +108,7 @@ Browser access to internal routes is blocked by `src/middleware.ts` — see [aut
 
 - **Components:** **HeroUI 3.2.9** (`@heroui/react`, `@heroui/styles`) for finished pages and the new frame; shadcn primitives from `src/components/ui/` for pages not yet redesigned. **A file imports from one or the other, never both.** `react-aria-components` (1.23.0) and `@internationalized/date` (3.12.4) are direct dependencies pinned to the versions HeroUI resolves; import from them only what HeroUI does not re-export (`DropZone`, `Autocomplete`).
 - **Theme:** the §3.4 HeroUI theme in `src/app/globals.css` (`@layer theme` / `@layer components`, never unlayered). **Dark only** — `<html class="dark">` is static. Shadcn-only variables (`--card`, `--primary`, …) are aliased to HeroUI tokens until Phase 10. Never hardcode theme colours; use semantic tokens (`bg-surface`, `text-muted`).
-- **Font:** Inter via `next/font` (`--font-inter`).
+- **Font:** Google Sans (variable, `opsz` + `GRAD` axes) via `next/font` (`--font-google-sans`); `body` sets `font-optical-sizing: auto` and `"GRAD" 0`. Replaces REDESIGN.md §3.4's Inter by the user's choice (2026-12-22).
 - **Providers:** `src/components/HeroProviders.tsx` (root layout) mounts `I18nProvider` (fixed locale) and `RouterProvider` (Next router + `watchNavigation`).
 - **Icons:** `lucide-react` for new/finished code. `@tabler/icons-react` remains only in unmigrated files.
 - **Toasts:** `sonner` (HeroUI Toast joins it in Phase 2; both run until Phase 10).
