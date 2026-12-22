@@ -15,6 +15,18 @@ import { useOpenRoute } from './useOpenRoute';
 const RECENT_KEY = 'goto_recent';
 const RECENT_MAX = 8;
 
+/**
+ * Is a page's Radix modal layer open — a Dialog, AlertDialog, Sheet, menu or
+ * Select on a page not yet redesigned? Radix sets `pointer-events: none` on
+ * `<body>` for exactly as long as one is, and nothing else here does.
+ * Go to then waits for it to close (REDESIGN.md §3.5): the Phase 0 overlay test
+ * showed Radix's focus trap keeping focus — and typing — out of Go to, and one
+ * Esc closing both layers. Goes with Radix in Phase 10.
+ */
+function isRadixModalOpen(): boolean {
+  return document.body.style.pointerEvents === 'none';
+}
+
 function readRecent(): string[] {
   try {
     const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
@@ -48,6 +60,8 @@ export default function GoTo({ access }: { access: RouteAccess }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+        // Left alone, so the key keeps its native meaning in the dialog's fields.
+        if (isRadixModalOpen()) return;
         e.preventDefault();
         setIsOpen(open => !open);
       }
