@@ -91,6 +91,57 @@ anything removed is listed under **Removed, by decision**.
 
 ---
 
+## Snipping Tool — Index pattern
+
+- **Spoke:** snipping-tool.md. **Purpose:** the library of what the native
+  capture produced: find a snip, copy its link, name it, delete it. Capture
+  itself happens outside the page (shortcut, tray). **Main action:** copy a
+  link; the header's is New Snip. **Users:** holders of `apps-snipping-tool`.
+- **Shape:** header actions (New Snip, Import, Settings) → one description
+  line, plus at most one version line → recordings not yet uploaded (only
+  when there are any) → date filter → grid of previews → count and Load more.
+  The grid stays a grid: a screenshot has no name, so the picture is the row's
+  identity (the Index pattern's list form would hide the one thing that tells
+  rows apart).
+
+### Inventory
+
+| # | Behaviour | Where now |
+|---|---|---|
+| 1 | Version floor 0.13.0 checked on the page (deep links bypass the sidebar); waits for `resolved` so it never flashes; "update required" names both versions | `page.tsx` `UpdateRequired` |
+| 2 | Second floor (video, 0.14.0) and third (narration, 0.14.2) are one line each, mutually exclusive, never a lock-out | `page.tsx` |
+| 3 | Shortcut shown in the description, formatted for the platform (seeded from the user agent, then IPC) | `page.tsx` |
+| 4 | New Snip: busy while starting; "recording already running" and "busy" handled; no bridge = update toast | `page.tsx` `startCapture` |
+| 5 | Library pages 24 at a time; observer 600px early on the same element as Load more; next page stands down, reload preempts (sequence stamp); total stops an exactly-divisible library cleanly | `page.tsx` `loadPage` |
+| 6 | A capture or import lands at the top live (`bluu:snip-created`), deduped, only if inside the date range | `page.tsx` |
+| 7 | Date filter server-side; days in the viewer's zone; calendar edits a draft, Apply commits; presets apply at once; one click = one day; nothing after today; clear without opening | `SnipDateRangeFilter` (HeroUI RangeCalendar) |
+| 8 | Changing the filter restarts the list (skeleton) | `page.tsx` `changeRange` |
+| 9 | Card: preview opens the public page (never the signed URL); signed URL first, redirect on failure, then "Preview unavailable"; video play badge and duration; Imported badge (announced in the link name); title, date and time in the viewer's zone, size, bytes, expiry as a duration | `SnipCard` |
+| 10 | Copy link always visible, copies whatever auto-copy says, toast names the expiry and never the URL | `page.tsx` `copyLink` |
+| 11 | Details: title and description, said to be public; counters near the cap; Save only when the normalised value changed; server row applied | `SnipDetailsDialog` |
+| 12 | Delete: confirmed (no Undo: the link dies for everyone); held open while in flight | `page.tsx` delete confirm |
+| 13 | Import: many files, validated up front (types, size, length, decodes), uploaded one at a time with progress; quota stops the batch; failures listed inline; whole dialog is the drop target; one toast and one clipboard write per batch | `SnipImportDialog` |
+| 14 | Settings save on change with an optimistic draft reconciled on a content fingerprint; only the saving control is disabled; retention change toasts its consequence and states it on the card | `SnipSettingsPopover` |
+| 15 | Shortcut recorder: physical keys, modifiers required, ⌘/Ctrl folded, rejection said, Escape cancels, bare Tab leaves, window blur ends recording | `ShortcutRecorder` |
+| 16 | Microphone status row: only on ≥0.14.2 with the bridge; action chosen from the status; re-read on focus | `SnipMicrophoneField` |
+| 17 | Recordings not uploaded: counted per state; warning tone only when one failed; Retry asks `SnipController`; Save a copy; Delete confirmed (last copy); progress per row; listeners removed on unmount | `PendingUploads` |
+| 18 | Empty states: none yet (names the shortcut or New Snip), filtered to nothing (Clear filter), failed first page (Retry), failed next page (inline Try again, rows kept) | `page.tsx` on `PageEmptyState` |
+| 19 | Count line: live region wraps the count only; retention named | `page.tsx` |
+
+### Changed, by decision
+
+- The delete confirmation is one dialog on the page instead of one per card.
+- The pending-uploads panel uses HeroUI's warning tone (the old orange), not
+  danger: nothing is lost.
+- One day in the date filter is the same day pressed twice (React Aria's
+  range calendar reports nothing until both ends are chosen); the calendar
+  says so under the grid. Weekday headers are narrow (M T W).
+- Fixed on the way: the shortcut recorder lost focus while its value saved
+  (a `disabled` button drops focus), taking the settings popover's Escape
+  with it. It is `aria-disabled` now, and Reset hands focus to it.
+
+---
+
 ## Register of approved custom components (REDESIGN.md §3.6)
 
 Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
@@ -98,3 +149,4 @@ Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
 | Component | Reason |
 |---|---|
 | `components/rich-text/RichPromptEditor.tsx` | HeroUI has no rich-text editor. A `contentEditable` body with a toolbar whose buttons must never take focus (the selection would collapse before the mark applies), so they are plain buttons; the colour picker is an in-place panel so it stays inside whatever modal holds the editor |
+| `app/(main)/(app)/applications/snipping-tool/_components/ShortcutRecorder.tsx` | A key-capture field. It must own every keystroke while recording (Enter and Space included), which a React Aria button's own press handling would act on first, so it is a plain button with HeroUI's `button` classes |

@@ -1,19 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Settings2 } from 'lucide-react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
+import { Button, Description, Label, ListBox, Popover, Select, Switch, toast } from '@heroui/react';
 import { auth } from '@/firebase-config';
 import {
   DEFAULT_SNIP_SHORTCUT,
@@ -21,13 +10,13 @@ import {
   type SnipRetention,
   type SnipSettings,
 } from '@/lib/snips';
-import { ShortcutRecorder } from './ShortcutRecorder';
+import { SHORTCUT_RECORDER_ID, ShortcutRecorder } from './ShortcutRecorder';
 import { SnipMicrophoneField } from './SnipMicrophoneField';
 
 /**
  * The settings card behind the page's gear button.
  *
- * A `Popover`, not a dialog — DESIGN.md's "don't reach for a modal first". These
+ * A `Popover`, not a dialog (REDESIGN.md §4.7: don't reach for a modal first). These
  * are preferences a user adjusts while looking at their snips, not a task that
  * deserves to take the screen.
  *
@@ -66,7 +55,9 @@ export function SnipSettingsPopover({
   // the microphone ones are set — never reconciles the draft.
   const fingerprint = `${settings.trayIconEnabled}|${settings.shortcutEnabled}|${settings.shortcut}|${settings.retention}|${settings.systemAudioEnabled}|${settings.autoCopyEnabled}|${settings.micEnabled}|${settings.micDeviceId}`;
   const settingsRef = useRef(settings);
-  settingsRef.current = settings;
+  // A layout effect runs before the effect below in the same commit, so the
+  // reconcile always reads this render's settings.
+  useLayoutEffect(() => { settingsRef.current = settings; });
   useEffect(() => { setDraft(settingsRef.current); }, [fingerprint]);
 
   const save = useCallback(
@@ -119,7 +110,7 @@ export function SnipSettingsPopover({
         }
       } catch (error) {
         setDraft(previous);
-        toast.error(error instanceof Error ? error.message : 'Could not save that setting');
+        toast.danger(error instanceof Error ? error.message : 'Could not save that setting');
       } finally {
         setSavingKey(null);
       }
@@ -131,129 +122,145 @@ export function SnipSettingsPopover({
 
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="outline" size="icon" className="size-8 shrink-0" aria-label="Snipping Tool settings">
-          <Settings2 className="size-4" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0">
-        <div className="border-b border-white/[0.07] px-4 py-3">
-          <p className="text-sm font-semibold">Snipping Tool</p>
-        </div>
+      <Button isIconOnly variant="secondary" aria-label="Snipping Tool settings">
+        <Settings2 className="size-4" />
+      </Button>
+      <Popover.Content placement="bottom end" className="w-80 p-0">
+        <Popover.Dialog aria-label="Snipping Tool settings" className="flex flex-col">
+          <Popover.Heading className="border-b border-separator px-4 py-3 text-sm font-semibold">
+            Snipping Tool
+          </Popover.Heading>
 
-        <div className="flex flex-col gap-4 px-4 py-4">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <Label htmlFor="snip-tray" className="text-xs text-zinc-400">{trayLabel}</Label>
-              <p className="mt-0.5 text-[11px] text-zinc-400">
-                One click to start a snip, without opening the app.
-              </p>
-            </div>
-            <Switch
-              id="snip-tray"
-              checked={draft.trayIconEnabled}
-              disabled={savingKey === 'trayIconEnabled'}
-              onCheckedChange={checked => save({ trayIconEnabled: checked })}
+          <div className="flex flex-col gap-4 p-4">
+            <SettingSwitch
+              label={trayLabel}
+              description="One click to start a snip, without opening the app."
+              isSelected={draft.trayIconEnabled}
+              isDisabled={savingKey === 'trayIconEnabled'}
+              onChange={checked => save({ trayIconEnabled: checked })}
             />
-          </div>
 
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <Label htmlFor="snip-shortcut" className="text-xs text-zinc-400">Keyboard shortcut</Label>
-              <p className="mt-0.5 text-[11px] text-zinc-400">
-                Works anywhere on this machine.
-              </p>
-            </div>
-            <Switch
-              id="snip-shortcut"
-              checked={draft.shortcutEnabled}
-              disabled={savingKey === 'shortcutEnabled'}
-              onCheckedChange={checked => save({ shortcutEnabled: checked })}
+            <SettingSwitch
+              label="Keyboard shortcut"
+              description="Works anywhere on this machine."
+              isSelected={draft.shortcutEnabled}
+              isDisabled={savingKey === 'shortcutEnabled'}
+              onChange={checked => save({ shortcutEnabled: checked })}
             />
-          </div>
 
-          <div className="flex items-center justify-between gap-4">
-            <ShortcutRecorder
-              value={draft.shortcut}
-              platform={platform}
-              disabled={savingKey === 'shortcut' || !draft.shortcutEnabled}
-              onChange={accelerator => save({ shortcut: accelerator })}
-            />
-            {draft.shortcut !== DEFAULT_SNIP_SHORTCUT && (
-              <Button
-                variant="ghost"
-                size="xs"
+            <div className="flex items-start justify-between gap-4">
+              <ShortcutRecorder
+                value={draft.shortcut}
+                platform={platform}
                 disabled={savingKey === 'shortcut' || !draft.shortcutEnabled}
-                className="text-zinc-400 hover:text-zinc-200"
-                onClick={() => save({ shortcut: DEFAULT_SNIP_SHORTCUT })}
-              >
-                Reset
-              </Button>
-            )}
-          </div>
+                onChange={accelerator => save({ shortcut: accelerator })}
+              />
+              {draft.shortcut !== DEFAULT_SNIP_SHORTCUT && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  isDisabled={savingKey === 'shortcut' || !draft.shortcutEnabled}
+                  onPress={() => {
+                    // This button disappears once the default is back, so
+                    // focus moves to the recorder rather than to the body.
+                    document.getElementById(SHORTCUT_RECORDER_ID)?.focus();
+                    void save({ shortcut: DEFAULT_SNIP_SHORTCUT });
+                  }}
+                >
+                  Reset
+                </Button>
+              )}
+            </div>
 
-          <div className="flex items-start justify-between gap-4 border-t border-white/[0.07] pt-4">
-            <div className="min-w-0">
-              <Label htmlFor="snip-autocopy" className="text-xs text-zinc-400">
-                Auto-copy to clipboard
-              </Label>
+            <div className="border-t border-separator pt-4">
               {/* States what turning it OFF costs, because that is the choice
                   being made here — the on state is the one the tool has always
                   had and needs no explaining. */}
-              <p className="mt-0.5 text-[11px] text-zinc-400">
-                {draft.autoCopyEnabled
+              <SettingSwitch
+                label="Auto-copy to clipboard"
+                description={draft.autoCopyEnabled
                   ? 'The share link is copied as soon as an upload finishes.'
                   : 'Uploads still happen — the link waits on the card until you copy it.'}
-              </p>
+                isSelected={draft.autoCopyEnabled}
+                isDisabled={savingKey === 'autoCopyEnabled'}
+                onChange={checked => save({ autoCopyEnabled: checked })}
+              />
             </div>
-            <Switch
-              id="snip-autocopy"
-              checked={draft.autoCopyEnabled}
-              disabled={savingKey === 'autoCopyEnabled'}
-              onCheckedChange={checked => save({ autoCopyEnabled: checked })}
-            />
-          </div>
 
-          {/* Status, not a toggle. The Microphone toggle itself lives on the
-              capture bar beside System audio, because narration is a
-              per-recording choice; what belongs here is whether this machine
-              will allow a microphone at all — the thing a user cannot fix from
-              a bar that vanishes the moment they start dragging, and the thing
-              they come looking for after a recording came out silent. Renders
-              nothing where there is no such permission to read. */}
-          <SnipMicrophoneField />
+            {/* Status, not a toggle. The Microphone toggle itself lives on the
+                capture bar beside System audio, because narration is a
+                per-recording choice; what belongs here is whether this machine
+                will allow a microphone at all — the thing a user cannot fix from
+                a bar that vanishes the moment they start dragging, and the thing
+                they come looking for after a recording came out silent. Renders
+                nothing where there is no such permission to read. */}
+            <SnipMicrophoneField />
 
-          <div className="flex flex-col gap-1.5 border-t border-white/[0.07] pt-4">
-            <Label htmlFor="snip-retention" className="text-xs text-zinc-400">Auto-delete</Label>
-            <Select
-              value={draft.retention}
-              disabled={savingKey === 'retention'}
-              onValueChange={value => save({ retention: value as SnipRetention })}
-            >
-              <SelectTrigger id="snip-retention" className="h-8 border-zinc-700 bg-zinc-800 text-sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SNIP_RETENTION_OPTIONS.map(option => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {/* The re-stamp is the consequence a user cannot see from here,
-                and it used to live ONLY in the toast that fires on change —
-                so anyone who set this and looked away never learned it had
-                re-dated their whole library. It is a standing fact about the
-                setting, so it belongs on the card. */}
-            <p className="text-[11px] text-zinc-400">
-              {draft.retention === 'never'
-                ? 'Snips are kept until you delete them.'
-                : 'Snips and their links are deleted permanently once they reach this age. This applies to snips you already have, counted from when each was taken.'}
-            </p>
+            <div className="border-t border-separator pt-4">
+              <Select
+                value={draft.retention}
+                isDisabled={savingKey === 'retention'}
+                onChange={value => { if (value) save({ retention: value as SnipRetention }); }}
+                className="w-full"
+              >
+                <Label>Auto-delete</Label>
+                <Select.Trigger>
+                  <Select.Value />
+                  <Select.Indicator />
+                </Select.Trigger>
+                {/* The re-stamp is the consequence a user cannot see from here,
+                    and it used to live ONLY in the toast that fires on change —
+                    so anyone who set this and looked away never learned it had
+                    re-dated their whole library. It is a standing fact about
+                    the setting, so it belongs on the card. */}
+                <Description>
+                  {draft.retention === 'never'
+                    ? 'Snips are kept until you delete them.'
+                    : 'Snips and their links are deleted permanently once they reach this age. This applies to snips you already have, counted from when each was taken.'}
+                </Description>
+                <Select.Popover>
+                  <ListBox>
+                    {SNIP_RETENTION_OPTIONS.map(option => (
+                      <ListBox.Item key={option.value} id={option.value} textValue={option.label}>
+                        {option.label}
+                        <ListBox.ItemIndicator />
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </Select.Popover>
+              </Select>
+            </div>
           </div>
-        </div>
-      </PopoverContent>
+        </Popover.Dialog>
+      </Popover.Content>
     </Popover>
+  );
+}
+
+/** One switch with its label and a line saying what it does. */
+function SettingSwitch({
+  label,
+  description,
+  isSelected,
+  isDisabled,
+  onChange,
+}: {
+  label: string;
+  description: ReactNode;
+  isSelected: boolean;
+  isDisabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <Switch isSelected={isSelected} isDisabled={isDisabled} onChange={onChange} className="w-full">
+      <Switch.Content className="w-full justify-between">
+        {label}
+        <Switch.Control>
+          <Switch.Thumb />
+        </Switch.Control>
+      </Switch.Content>
+      {/* HeroUI indents the description past a leading control; this one trails. */}
+      <Description className="ps-0 pe-14">{description}</Description>
+    </Switch>
   );
 }

@@ -30,6 +30,8 @@ const FINISHED = [
   "app/(main)/(app)/applications/apps-tasks/**",
   "components/rich-text/**",
   "lib/taskStatus.ts",
+  // Phase 3: Snipping Tool (Index; the grid stays a grid).
+  "app/(main)/(app)/applications/snipping-tool/**",
 ];
 
 const PALETTE =

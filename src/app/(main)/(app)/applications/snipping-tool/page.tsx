@@ -1,10 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ImageUpscale, Upload } from 'lucide-react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { CircleAlert, ImageUpscale, MonitorDown, SearchX, Upload } from 'lucide-react';
+import { AlertDialog, Button, Skeleton, toast } from '@heroui/react';
+import { PageActions } from '@/components/frame/PageTitleContext';
+import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { auth } from '@/firebase-config';
 import { useUserData } from '@/hooks/useUserData';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
@@ -41,42 +41,45 @@ import { SnipSettingsPopover } from './_components/SnipSettingsPopover';
  * not the primary path.
  */
 /**
- * What a user on too old a shell sees instead of the library.
+ * What a user on too old a shell sees instead of the library (REDESIGN.md
+ * §4.6, "Shell too old").
  *
- * It is a whole-page state rather than a disabled button because *nothing* here
+ * A whole-page state rather than a disabled button because *nothing* here
  * works on an old build: the shortcut cannot be armed, the tray item cannot be
- * planted, and New Snip has no IPC to call. Showing a grid of snips they can
- * still copy links from would be defensible, but it would also be a page that
- * silently does a fraction of what its own description promises.
- *
- * Quiet, per DESIGN.md: one line of explanation, no illustration, no box around
- * it. The version is stated because "update the app" is unactionable if you
- * cannot tell whether you already did.
+ * planted, and New Snip has no IPC to call. The version is stated because
+ * "update the app" is unactionable if you cannot tell whether you already did.
  */
 function UpdateRequired({ version }: { version: string | null }) {
   return (
-    <div className="max-w-xl">
-      <p className="text-sm text-zinc-400">
-        This needs desktop app version{' '}
-        <span className="tabular-nums text-zinc-300">{SNIPPING_TOOL_MIN_APP_VERSION}</span> or newer
-        {version ? (
-          <>
-            {' '}— you are on{' '}
-            <span className="tabular-nums text-zinc-300">{version}</span>.
-          </>
-        ) : (
-          '.'
-        )}{' '}
-        Screen capture runs in the desktop app itself, so it cannot arrive with a
-        page refresh.
-      </p>
-      <p className="mt-3 text-sm text-zinc-400">
-        You will be prompted to update when the build is released. Quit and
-        reopen the app if you have already installed it.
-      </p>
-    </div>
+    <PageEmptyState
+      icon={MonitorDown}
+      title={`Needs desktop app version ${SNIPPING_TOOL_MIN_APP_VERSION} or newer`}
+      description={
+        <>
+          {version ? <>You are on <span className="tabular-nums">{version}</span>. </> : null}
+          Screen capture runs in the desktop app itself, so it cannot arrive with a
+          page refresh. You will be prompted to update when the build is released;
+          quit and reopen the app if you have already installed it.
+        </>
+      }
+    />
   );
 }
+
+/** The grid's loading shape, so nothing jumps when the rows land. */
+function GridSkeleton({ count }: { count: number }) {
+  return (
+    <>
+      {Array.from({ length: count }).map((_, i) => (
+        <li key={i} aria-hidden="true">
+          <Skeleton className="h-[13.5rem] rounded-xl" />
+        </li>
+      ))}
+    </>
+  );
+}
+
+const GRID = 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3';
 
 export default function SnippingToolPage() {
   const { userData } = useUserData();
@@ -93,7 +96,15 @@ export default function SnippingToolPage() {
   // One dialog for the whole grid, holding the row being edited — not one
   // mounted per card, which on a 24-cell page would be 24 `Dialog` portals for
   // a surface at most one of them ever opens.
+  //
+  // Each dialog keeps its row after closing and has its own open flag, so the
+  // exit animation still shows the row it was about rather than going blank.
   const [editing, setEditing] = useState<SnipRow | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  // The row awaiting delete confirmation — one dialog for the grid, likewise.
+  const [deleting, setDeleting] = useState<SnipRow | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   // The date filter, as calendar days in the viewer's zone. Null = the whole
   // library. Resolved to UTC instants below, where the request is built.
   const [dayRange, setDayRange] = useState<SnipDayRange | null>(null);
@@ -206,6 +217,9 @@ export default function SnippingToolPage() {
 
   const load = useCallback(() => loadPage(null), [loadPage]);
 
+  // `loadPage` sets state only after its first `await` (and never synchronously
+  // for a first page), which the rule cannot see through the callback.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load(); }, [load]);
 
   // The next page arrives before the user reaches the end of this one: the
@@ -268,7 +282,7 @@ export default function SnippingToolPage() {
   const startCapture = useCallback(async () => {
     const api = window.electronAPI?.snip;
     if (!api?.start) {
-      toast.error('Update the desktop app to use the Snipping Tool.');
+      toast.danger('Update the desktop app to use the Snipping Tool.');
       return;
     }
     setCapturing(true);
@@ -277,14 +291,14 @@ export default function SnippingToolPage() {
       if (result?.error === 'recording') {
         // Not a failure — the tool is busy doing the other thing it does, and
         // the control bar for it is on screen right now.
-        toast.error('A recording is already running. Stop it first.');
+        toast.danger('A recording is already running. Stop it first.');
       } else if (!result?.success && result?.error !== 'busy') {
         // 'busy' is a second click while the overlay is already up — the tool
         // is working, so reporting a failure would be wrong.
-        toast.error('Could not start a snip.');
+        toast.danger('Could not start a snip.');
       }
     } catch {
-      toast.error('Could not start a snip.');
+      toast.danger('Could not start a snip.');
     } finally {
       setCapturing(false);
     }
@@ -313,7 +327,7 @@ export default function SnippingToolPage() {
         description: snip.expiresAt ? snipExpiryLabel(snip.expiresAt) : undefined,
       });
     } else {
-      toast.error('Could not copy the link');
+      toast.danger('Could not copy the link');
     }
   }, []);
 
@@ -432,7 +446,7 @@ export default function SnippingToolPage() {
       setTotal(t => (t === null ? t : Math.max(0, t - 1)));
       toast.success('Snip deleted');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not delete that snip');
+      toast.danger(err instanceof Error ? err.message : 'Could not delete that snip');
     }
   }, []);
 
@@ -460,233 +474,179 @@ export default function SnippingToolPage() {
     versionStatus === 'resolved' && meetsMinVersion(version, SNIP_MIC_MIN_APP_VERSION);
 
   if (versionStatus === 'checking') {
-    // Shaped to the page it becomes — description lines, then the grid (the
-    // title is in the header) — so resolving the version swaps content in
-    // rather than reflowing the whole page around a lone bar.
+    // Shaped to the page it becomes — the description line, then the grid —
+    // so resolving the version swaps content in rather than reflowing.
     return (
-      <div className="max-w-6xl">
+      <div className="flex max-w-6xl flex-col gap-6">
         <Skeleton className="h-4 w-80 rounded-md" />
-        <Skeleton className="mt-1.5 h-4 w-64 rounded-md" />
-        <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-[13.5rem] rounded-xl" />
-          ))}
-        </div>
+        <ul className={GRID}><GridSkeleton count={6} /></ul>
       </div>
     );
   }
 
-  if (tooOld) {
-    return (
-      <>
-        <UpdateRequired version={version} />
-      </>
-    );
-  }
+  if (tooOld) return <UpdateRequired version={version} />;
+
+  const shortcutLabel = settings.shortcutEnabled ? formatSnipShortcut(settings.shortcut, platform) : null;
 
   return (
     <>
-      <div className="max-w-6xl">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="text-sm text-zinc-400">
-              {settings.shortcutEnabled ? (
-                <>
-                  Capture any part of your screen with{' '}
-                  <span className="font-mono text-zinc-300">
-                    {formatSnipShortcut(settings.shortcut, platform)}
-                  </span>
-                  {' '}and instantly shareable.
-                </>
-              ) : (
-                'Capture any part of your screen and share it with a link.'
-              )}
+      <PageActions>
+        <Button variant="primary" size="sm" isPending={capturing} onPress={startCapture}>
+          <ImageUpscale className="size-4" aria-hidden />
+          New Snip
+        </Button>
+        {/* Beside New Snip rather than in the settings popover: importing is
+            something a user *does* on this page, not a preference they set. */}
+        <Button variant="secondary" size="sm" onPress={() => setImporting(true)}>
+          <Upload className="size-4" aria-hidden />
+          Import
+        </Button>
+        <SnipSettingsPopover settings={settings} platform={platform} />
+      </PageActions>
+
+      <div className="flex max-w-6xl flex-col gap-6">
+        <div className="flex flex-col gap-1.5 text-sm text-muted">
+          <p>
+            {shortcutLabel ? (
+              <>
+                Capture any part of your screen with{' '}
+                <span className="font-medium text-foreground">{shortcutLabel}</span> and share it with a link.
+              </>
+            ) : (
+              'Capture any part of your screen and share it with a link.'
+            )}
+          </p>
+          {/* Shown ONLY to a shell too old to record. `SNIP_VIDEO_MIN_APP_VERSION`
+              is a separate floor from the page's own, so a 0.13.x user keeps
+              their whole library and simply never gets the Image/Video toggle;
+              with nothing said here, there is no surface anywhere that
+              explains why. */}
+          {!canRecord && (
+            <p>
+              Screen recording needs desktop app version{' '}
+              <span className="tabular-nums text-foreground">{SNIP_VIDEO_MIN_APP_VERSION}</span> or
+              newer. Image capture works as it always has.
             </p>
-            {/* Shown ONLY to a shell too old to record — there is deliberately
-                no second description line for everyone else (DESIGN.md: one).
-
-                It has to stay for this case: `SNIP_VIDEO_MIN_APP_VERSION` is a
-                separate floor from the page's own, so a 0.13.x user keeps their
-                whole library and simply never gets the Image/Video toggle. With
-                nothing said here, the toggle is just absent and there is no
-                surface anywhere that explains why. */}
-            {!canRecord && (
-              <p className="mt-1.5 text-sm text-zinc-400">
-                Screen recording needs desktop app version{' '}
-                <span className="tabular-nums text-zinc-300">
-                  {SNIP_VIDEO_MIN_APP_VERSION}
-                </span>{' '}
-                or newer. Image capture works as it always has.
-              </p>
-            )}
-            {/* Mutually exclusive with the line above, so the header never
-                carries two version notices: a shell too old to record is not
-                also told what it is missing inside recording. Everything else
-                in this release — auto-copy, titles, Import, the shared player —
-                needs no build and is deliberately not mentioned here. */}
-            {canRecord && !canNarrate && (
-              <p className="mt-1.5 text-sm text-zinc-400">
-                Recording with your microphone needs desktop app version{' '}
-                <span className="tabular-nums text-zinc-300">
-                  {SNIP_MIC_MIN_APP_VERSION}
-                </span>{' '}
-                or newer. Everything else here works as it does now.
-              </p>
-            )}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <Button onClick={startCapture} disabled={capturing}>
-              <ImageUpscale className="size-4" />
-              New Snip
-            </Button>
-            {/* Secondary to New Snip, and beside it rather than in the settings
-                popover: importing is something a user *does* on this page, not
-                a preference they set. `outline` keeps the primary action the
-                one the page is named after. */}
-            <Button variant="outline" onClick={() => setImporting(true)}>
-              <Upload className="size-4" />
-              Import
-            </Button>
-            <SnipSettingsPopover settings={settings} platform={platform} />
-          </div>
+          )}
+          {/* Mutually exclusive with the line above, so the page never carries
+              two version notices. */}
+          {canRecord && !canNarrate && (
+            <p>
+              Recording with your microphone needs desktop app version{' '}
+              <span className="tabular-nums text-foreground">{SNIP_MIC_MIN_APP_VERSION}</span> or
+              newer. Everything else here works as it does now.
+            </p>
+          )}
         </div>
 
         {/* Above the grid, not in it. A recording that never uploaded is a
             state the user has to resolve, not a row to browse — and it is the
             only place the app can say "it is not lost". Renders nothing when
             the queue is empty, which is almost always. */}
-        <div className="mt-6">
-          <PendingUploads timezone={timezone} />
-        </div>
+        <PendingUploads timezone={timezone} />
 
         {/* Only for a library worth filtering: an empty one has nothing to
-            narrow, and the control would be a promise with nothing behind it.
-            While the first page loads it holds its place as a skeleton so the
-            grid does not shift when it arrives. */}
+            narrow. While the first page loads it holds its place as a skeleton
+            so the grid does not shift when it arrives. */}
         {dayRange || (snips !== null && snips.length > 0) ? (
-          <div className="mt-6">
-            <SnipDateRangeFilter value={dayRange} onChange={changeRange} timezone={timezone} />
-          </div>
+          <SnipDateRangeFilter value={dayRange} onChange={changeRange} timezone={timezone} />
         ) : snips === null ? (
-          <Skeleton className="mt-6 h-8 w-20 rounded-md" />
+          <Skeleton className="h-9 w-24 rounded-xl" />
         ) : null}
 
-        <div className="mt-6">
-          {snips === null ? (
-            // Shaped to the grid it becomes, so nothing jumps when the rows land.
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <Skeleton key={i} className="h-[13.5rem] rounded-xl" />
-              ))}
-            </div>
-          ) : error && snips.length === 0 ? (
-            <div className="flex flex-col items-start gap-2">
-              <p className="text-sm text-zinc-400">{error}</p>
-              <Button variant="outline" size="sm" onClick={load}>Try again</Button>
-            </div>
-          ) : snips.length === 0 && dayRange ? (
-            // A filtered-empty state gets its own way out (DESIGN.md): the
-            // library is not empty, the filter just matches nothing.
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm text-zinc-400">
-                No snips from{' '}
-                <span className="tabular-nums text-zinc-300">
-                  {snipRangeLabel(dayRange, timezone)}
-                </span>
-                .
-              </p>
-              <Button variant="outline" size="sm" onClick={() => changeRange(null)}>
-                Clear filter
+        {snips === null ? (
+          <ul className={GRID}><GridSkeleton count={6} /></ul>
+        ) : error && snips.length === 0 ? (
+          <PageEmptyState
+            tone="danger"
+            icon={CircleAlert}
+            title="Couldn't load your snips"
+            description={error}
+            action={<Button variant="secondary" onPress={load}>Retry</Button>}
+          />
+        ) : snips.length === 0 && dayRange ? (
+          // The library is not empty; the filter just matches nothing.
+          <PageEmptyState
+            icon={SearchX}
+            title={`No snips from ${snipRangeLabel(dayRange, timezone)}`}
+            description="The date filter is hiding the rest of your library."
+            action={<Button variant="secondary" onPress={() => changeRange(null)}>Clear filter</Button>}
+          />
+        ) : snips.length === 0 ? (
+          <PageEmptyState
+            icon={ImageUpscale}
+            title="No snips yet"
+            description={shortcutLabel
+              ? <>Press <span className="font-medium text-foreground">{shortcutLabel}</span> anywhere to take one.</>
+              : 'Use New Snip to take one.'}
+            action={
+              <Button variant="primary" isPending={capturing} onPress={startCapture}>
+                <ImageUpscale className="size-4" aria-hidden /> New Snip
               </Button>
-            </div>
-          ) : snips.length === 0 ? (
-            // One quiet line, no box — and it names the way out of the state
-            // rather than just describing it.
-            <p className="text-sm text-zinc-400">
-              No snips yet.{' '}
-              {settings.shortcutEnabled
-                ? <>Press <span className="font-mono text-zinc-300">{formatSnipShortcut(settings.shortcut, platform)}</span> anywhere to take one.</>
-                : 'Use New Snip above to take one.'}
-            </p>
-          ) : (
-            <>
-              {/* A list, not a bag of divs: a screen reader announces how many
-                  snips are on the page, which is the one thing the grid's
-                  visual layout conveys for free and its markup otherwise
-                  would not. */}
-              <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {snips.map(snip => (
-                  <SnipCard
-                    key={snip.id}
-                    snip={snip}
-                    timezone={timezone}
-                    onCopy={copyLink}
-                    onDelete={removeSnip}
-                    onEdit={setEditing}
-                  />
-                ))}
-                {/* The next page arriving, in the shape it will arrive in. The
-                    same skeleton as the first load, so growing the grid and
-                    filling it read as one behaviour. */}
-                {loadingMore && Array.from({ length: 3 }).map((_, i) => (
-                  <li key={`pending-${i}`} aria-hidden="true">
-                    <Skeleton className="h-[13.5rem] rounded-xl" />
-                  </li>
-                ))}
-              </ul>
+            }
+          />
+        ) : (
+          <div className="flex flex-col gap-4">
+            {/* A list, not a bag of divs: a screen reader announces how many
+                snips are on the page, which the grid's visual layout conveys
+                for free and its markup otherwise would not. */}
+            <ul className={GRID}>
+              {snips.map(snip => (
+                <SnipCard
+                  key={snip.id}
+                  snip={snip}
+                  timezone={timezone}
+                  onCopy={copyLink}
+                  onDelete={row => { setDeleting(row); setDeleteOpen(true); }}
+                  onEdit={row => { setEditing(row); setEditOpen(true); }}
+                />
+              ))}
+              {/* The next page arriving, in the shape it will arrive in. */}
+              {loadingMore && <GridSkeleton count={3} />}
+            </ul>
 
-              {/* The observer's target and the keyboard's control are the same
-                  element on purpose. Scrolling loads the next page before the
-                  button is ever reached; a user who tabs, or a browser without
-                  an observer, gets a real control rather than a dead sentinel. */}
-              <div ref={sentinelRef} className="mt-4 flex flex-wrap items-center gap-3">
-                {error ? (
-                  <>
-                    <p className="text-sm text-zinc-400">{error}</p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => { setError(null); loadPage(cursor); }}
-                    >
-                      Try again
-                    </Button>
-                  </>
-                ) : hasMore && !loadingMore ? (
-                  <Button variant="outline" size="sm" onClick={() => loadPage(cursor)}>
-                    Load more
+            {/* The observer's target and the keyboard's control are the same
+                element on purpose. Scrolling loads the next page before the
+                button is ever reached; a user who tabs, or a browser without an
+                observer, gets a real control rather than a dead sentinel. */}
+            <div ref={sentinelRef} className="flex flex-wrap items-center gap-3">
+              {error ? (
+                <>
+                  <p className="text-sm text-danger" role="alert">{error}</p>
+                  <Button variant="secondary" size="sm" onPress={() => { setError(null); loadPage(cursor); }}>
+                    Try again
                   </Button>
-                ) : null}
+                </>
+              ) : hasMore && !loadingMore ? (
+                <Button variant="secondary" size="sm" onPress={() => loadPage(cursor)}>
+                  Load more
+                </Button>
+              ) : null}
 
-                {/* The live region wraps the COUNT only. It used to wrap the
-                    retention clause too, so every appended page re-announced
-                    the whole sentence — including a standing policy note that
-                    has not changed and is not news. */}
-                <p className="text-xs text-zinc-400">
-                  <span aria-live="polite">
-                    {total !== null && total > snips.length ? (
-                      <>
-                        Showing <span className="tabular-nums">{snips.length}</span> of{' '}
-                        <span className="tabular-nums">{total}</span> snips
-                      </>
-                    ) : (
-                      <>
-                        <span className="tabular-nums">{total ?? snips.length}</span>
-                        {(total ?? snips.length) === 1 ? ' snip' : ' snips'}
-                        {dayRange && ' in this range'}
-                      </>
-                    )}
-                  </span>
-                  {/* Names the value instead of pointing at the popover: the
-                      reader should not have to open a panel to learn what the
-                      sentence is telling them. */}
-                  {settings.retention !== 'never' &&
-                    ` · deleted automatically after ${snipRetentionLabel(settings.retention)}`}
-                </p>
-              </div>
-            </>
-          )}
-        </div>
+              {/* The live region wraps the COUNT only, so an appended page does
+                  not re-announce the standing retention note. */}
+              <p className="text-xs text-muted">
+                <span aria-live="polite">
+                  {total !== null && total > snips.length ? (
+                    <>
+                      Showing <span className="tabular-nums">{snips.length}</span> of{' '}
+                      <span className="tabular-nums">{total}</span> snips
+                    </>
+                  ) : (
+                    <>
+                      <span className="tabular-nums">{total ?? snips.length}</span>
+                      {(total ?? snips.length) === 1 ? ' snip' : ' snips'}
+                      {dayRange && ' in this range'}
+                    </>
+                  )}
+                </span>
+                {/* Names the value instead of pointing at the popover. */}
+                {settings.retention !== 'never' &&
+                  ` · deleted automatically after ${snipRetentionLabel(settings.retention)}`}
+              </p>
+            </div>
+          </div>
+        )}
       </div>
 
       <SnipImportDialog
@@ -695,14 +655,57 @@ export default function SnippingToolPage() {
         onImport={handleImport}
         onImported={handleImported}
       />
-      {/* `editing` is both the open flag and the payload: closing clears the
-          row, so there is no way for the dialog to be open with nothing in it. */}
       <SnipDetailsDialog
         snip={editing}
-        open={editing !== null}
-        onOpenChange={open => { if (!open) setEditing(null); }}
+        isOpen={editOpen}
+        onClose={() => setEditOpen(false)}
         onSave={saveDetails}
       />
+
+      {/* Confirmed, not undoable. The bytes go from the bucket and the link
+          dies for everyone holding it, so there is nothing an Undo could put
+          back. Held open while the delete is in flight, so a second press
+          cannot fire a second request against a row that is already gone. */}
+      <AlertDialog.Backdrop
+        isOpen={deleteOpen}
+        onOpenChange={open => { if (!open && !deleteBusy) setDeleteOpen(false); }}
+      >
+        <AlertDialog.Container size="sm">
+          <AlertDialog.Dialog>
+            <AlertDialog.Header>
+              <AlertDialog.Icon status="danger" />
+              <AlertDialog.Heading>
+                Delete {deleting?.title ? `“${deleting.title}”` : `this ${deleting?.kind === 'video' ? 'recording' : 'snip'}`}?
+              </AlertDialog.Heading>
+            </AlertDialog.Header>
+            <AlertDialog.Body>
+              The {deleting?.kind === 'video' ? 'recording' : 'image'} is deleted permanently and the
+              link stops working for anyone you have already sent it to. This cannot be undone.
+            </AlertDialog.Body>
+            <AlertDialog.Footer>
+              <Button variant="tertiary" isDisabled={deleteBusy} onPress={() => setDeleteOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                isPending={deleteBusy}
+                onPress={async () => {
+                  if (!deleting) return;
+                  setDeleteBusy(true);
+                  try {
+                    await removeSnip(deleting);
+                    setDeleteOpen(false);
+                  } finally {
+                    setDeleteBusy(false);
+                  }
+                }}
+              >
+                {deleteBusy ? 'Deleting…' : 'Delete'}
+              </Button>
+            </AlertDialog.Footer>
+          </AlertDialog.Dialog>
+        </AlertDialog.Container>
+      </AlertDialog.Backdrop>
     </>
   );
 }

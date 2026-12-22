@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Mic, MicOff } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@heroui/react';
 import { meetsMinVersion } from '@/lib/appVersion';
 import { useAppVersion } from '@/hooks/useAppVersion';
 import type { SnipMicPermission } from '@/lib/snips';
@@ -49,20 +49,20 @@ import { SNIP_MIC_MIN_APP_VERSION, resolveSnipMicPermission } from '@/lib/snips'
  */
 export function SnipMicrophoneField() {
   const { version, status: versionStatus } = useAppVersion();
-  const [supported, setSupported] = useState<boolean | null>(null);
+  // A shell older than 0.14.2 has no microphone bridge at all (rule 9c); that
+  // is known at first render, so it is not an effect's job to say so.
+  const [supported, setSupported] = useState<boolean | null>(() =>
+    typeof window !== 'undefined' && window.electronAPI?.permissions?.microphoneStatus ? null : false,
+  );
   const [status, setStatus] = useState<SnipMicPermission>('unknown');
   const [canPrompt, setCanPrompt] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const read = useCallback(async () => {
     const api = window.electronAPI?.permissions;
-    // Feature-detected: an installed shell older than 0.14.2 has no
-    // microphone bridge at all (rule 9c). There the field renders nothing
-    // rather than claiming a problem it cannot diagnose.
-    if (!api?.microphoneStatus) {
-      setSupported(false);
-      return;
-    }
+    // Feature-detected (see the initial state): with no bridge the field
+    // renders nothing rather than claiming a problem it cannot diagnose.
+    if (!api?.microphoneStatus) return;
     try {
       const info = await api.microphoneStatus();
       setSupported(!!info?.supported);
@@ -74,6 +74,8 @@ export function SnipMicrophoneField() {
   }, []);
 
   useEffect(() => {
+    // `read` sets state only after its `await`.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void read();
     // Closes the loop on "go and change a setting" — see the note above.
     const onFocus = () => { void read(); };
@@ -125,22 +127,22 @@ export function SnipMicrophoneField() {
         : null;
 
   return (
-    <div className="flex items-start justify-between gap-4 border-t border-white/[0.07] pt-4">
+    <div className="flex items-start justify-between gap-4 border-t border-separator pt-4">
       <div className="min-w-0">
         {/* A <p>, not a <Label>. This row has no control to label — the toggle
             is on the capture bar — and a <label> pointing at nothing is a
             promise to assistive tech that clicking it will focus something. */}
-        <p className="flex items-center gap-1.5 text-xs text-zinc-400">
+        <p className="flex items-center gap-1.5 text-sm font-medium">
           {blocked ? (
-            <MicOff className="size-3.5 text-orange-400" aria-hidden />
+            <MicOff className="size-4 text-warning" aria-hidden />
           ) : (
-            <Mic className="size-3.5" aria-hidden />
+            <Mic className="size-4 text-muted" aria-hidden />
           )}
           Microphone
         </p>
         {/* Each status says what is true AND what happens next. None of them
             leaves the reader to infer whether they have a problem. */}
-        <p className="mt-0.5 text-[11px] text-zinc-400">
+        <p className="mt-0.5 text-xs text-muted">
           {status === 'granted' &&
             'Allowed. Turn Microphone on in the capture bar to narrate a recording.'}
           {status === 'not-determined' &&
@@ -156,11 +158,11 @@ export function SnipMicrophoneField() {
 
       {action && (
         <Button
-          variant="outline"
+          variant="secondary"
           size="sm"
           className="shrink-0"
-          disabled={busy}
-          onClick={act}
+          isPending={busy}
+          onPress={act}
         >
           {busy ? 'Checking…' : action}
         </Button>

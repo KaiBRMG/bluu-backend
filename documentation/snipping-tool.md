@@ -20,7 +20,7 @@
 | `src/lib/services/snipService.ts` | Everything server-side: tokens, slots, projections, retention, the sweep |
 | `src/app/(main)/(app)/applications/snipping-tool/` | The library page + settings popover + shortcut recorder |
 | `src/app/(main)/(app)/applications/snipping-tool/_components/SnipDetailsDialog.tsx` | Title + description, written after the fact |
-| `src/app/(main)/(app)/applications/snipping-tool/_components/SnipDateRangeFilter.tsx` | The library's **date-range filter** — popover with presets and a range calendar |
+| `src/app/(main)/(app)/applications/snipping-tool/_components/SnipDateRangeFilter.tsx` | The library's **date-range filter** — popover with presets and a two-month HeroUI `RangeCalendar` |
 | `src/app/(main)/(app)/applications/snipping-tool/_components/SnipMicrophoneField.tsx` | The microphone's **permission** state and the way to fix it |
 | `src/app/(main)/(app)/applications/snipping-tool/_components/SnipImportDialog.tsx` | **Import** — an image or video from disk, given a share link |
 | `src/lib/snipSounds.ts` | The shutter and the recording cue. Played by the renderer; main has no audio |
@@ -621,7 +621,7 @@ A **refused reservation** — quota, size, a revoked page permission. That recor
 
 Each row shows duration, size, dimensions, when it was recorded, and **the real error** — the person reading it is deciding between retrying and saving a copy, and "something went wrong" does not help them choose. The timestamp is formatted in the **viewer's timezone**, from the `timezone` prop the page passes down; it used to fall back to `toISOString()` past a day, which is a UTC calendar date on a panel sitting directly above cards rendered in the viewer's zone.
 
-**The header counts each state separately, and the panel is only orange when something actually failed.** This was a real defect: the headline tested "does *any* item say failed?" and then printed the count of *all* items beside the words "did not upload". One stale failed recording therefore relabelled every row in the panel — including a recording that was uploading successfully at that moment — so a working upload looked broken, and the obvious reading was that the *current* upload had failed. It now reads `1 recording did not upload · 1 uploading`, and each row states its own status (`Did not upload — <error>` / `Uploading — 42%` / `Waiting to upload`) so a row is legible without the header.
+**The header counts each state separately, and the panel takes the warning tone only when something actually failed.** This was a real defect: the headline tested "does *any* item say failed?" and then printed the count of *all* items beside the words "did not upload". One stale failed recording therefore relabelled every row in the panel — including a recording that was uploading successfully at that moment — so a working upload looked broken, and the obvious reading was that the *current* upload had failed. It now reads `1 recording did not upload · 1 uploading`, and each row states its own status (`Did not upload — <error>` / `Uploading — 42%` / `Waiting to upload`) so a row is legible without the header.
 
 Two things follow from that and are worth keeping:
 
@@ -630,9 +630,11 @@ Two things follow from that and are worth keeping:
 
 **Retry is one control, in the panel header, and it retries the whole queue** — `bluu:snip-retry-uploads`, which `SnipController` answers because it owns the one-at-a-time upload lock, so the panel asks rather than uploading itself. There is deliberately no per-row retry: the drain is sequential and oldest-first, so a per-row button could not honour "this one first" without breaking that ordering. *(This paragraph previously described three per-row actions including Retry; that was never what the component did.)*
 
-Each row then carries two actions of its own: **Save a copy** (`snip:savePendingRecording` → native dialog → `copyFile`; deliberately does *not* clear the queue entry, because wanting a copy and abandoning the upload are different intentions), and **Delete** behind a confirm, since that file is the only copy. The confirm's action is `variant="destructive"` — the default resolves `--primary` to near-white in this app, which would give it the same weight as Cancel on the one dialog that destroys the last copy of something.
+Each row then carries two actions of its own: **Save a copy** (`snip:savePendingRecording` → native dialog → `copyFile`; deliberately does *not* clear the queue entry, because wanting a copy and abandoning the upload are different intentions), and **Delete** behind a confirm, since that file is the only copy. The confirm's action is HeroUI's `danger` button, so it never carries the same weight as Cancel on the one dialog that destroys the last copy of something.
 
-It is **orange, not red**. Nothing is lost — the file is on the machine and the action is a retry. Red would say destroyed.
+It is **warning, not danger** (HeroUI's warning tokens). Nothing is lost — the file is on the machine and the action is a retry. Danger would say destroyed.
+
+The uploading row's spinner is a lucide `Loader2` with `activity-spinner`, not HeroUI's `Spinner`: HeroUI's stops under reduced motion, and a frozen spinner on a row whose state is "uploading" reads as a hung app.
 
 ### The upload announces itself
 
@@ -752,8 +754,9 @@ Two things travel in leg one that a capture never sends: `source: 'import'` (whi
 - **The poster is best-effort, like a recording's.** The reservation signs the poster slot beside the video's; the page PUTs it after the video succeeds. A failure is swallowed and `finalizeSnip` drops `posterPath`, so the card shows its placeholder and the import still lands.
 - **Why `resumable` is false for an import.** `createSnipUploadSlot` signs a `resumable` initiation URL for a recording; its `POST` returns the session in a `Location` header, which a cross-origin page cannot read. An imported video gets a plain signed `write` URL, and the response says `resumable: false`. No new bridge, no Electron change — **ships on a plain Vercel deploy** (it needs the existing bucket CORS policy and nothing else).
 - **Several files per import, uploaded sequentially.** Picker (`multiple`) and drop both take every file. Each is validated up front, then run through the same three legs **one at a time** — so the readout ("Uploading 2 of 5… 40%") describes one real transfer, and a full quota (`409` → `SnipQuotaFullError`) stops the batch instead of racing every remaining file into the same refusal. A failed file does not stop the rest; the dialog stays open listing each failure by name and closes itself only when everything landed. The page gets **one** `onImported(snips)` per batch — one toast, and with auto-copy on, one clipboard write holding every link, one per line.
-- **The drop target exists once, on `DialogContent`.** A second `onDrop` on the inner dashed button fired `handle` twice via bubbling and imported every file dropped on the box twice. An `inFlightRef` backs this up — `busy` is state, so two calls in the same event both read it as false.
-- The badge is the **attribute chip** recipe (greyscale, `rounded-md`, DESIGN.md §5) — an attribute the row carries, not a state it is in. It answers the one question a mixed grid raises and nothing more, which is also why `source` is **not** in the public projection: how a file reached the library is the owner's business.
+- **The drop target exists once, on a wrapper around the whole dialog** (a `contents` div inside `Modal.Dialog`, which does not take drop handlers itself). A second `onDrop` on the inner dashed box fired `handle` twice via bubbling and imported every file dropped on the box twice. An `inFlightRef` backs this up — `busy` is state, so two calls in the same event both read it as false.
+- **The picker is React Aria's `FileTrigger`** around the dashed box (a React Aria `Button`). It owns the hidden `input type="file"` and clears it each time it opens, so choosing the same files twice in a row still fires.
+- The badge is neutral (`bg-background/80`, legible over any picture) — an attribute the row carries, not a state it is in. It answers the one question a mixed grid raises and nothing more, which is also why `source` is **not** in the public projection: how a file reached the library is the owner's business.
 
 ## The two sounds
 
@@ -852,7 +855,7 @@ On the page, the sentinel and the "Load more" button are **the same element**: s
 
 Behaviour worth knowing:
 
-- **The calendar edits a draft; Apply commits.** Presets (Today, Last 7 days, Last 30 days, This month) apply at once. One click is a single day.
+- **The calendar edits a draft; Apply commits.** Presets (Today, Last 7 days, Last 30 days, This month) apply at once. A range is two presses; **one day is the same day pressed twice** (v2.0: React Aria's range calendar reports nothing until both ends are chosen, so the old one-press day could not carry over — the calendar says so under the grid). Nothing after today is selectable (`maxValue`).
 - **Changing the filter restarts the list** (rows → skeleton → refetch). The sequence stamp in `loadPage` discards any next-page response from the previous filter.
 - **A snip created or imported while a filter is active is prepended only if it falls inside the range** (`inRange`) — otherwise the grid would show a row the filter excludes. It reappears when the filter is cleared.
 - **Filtered-empty has its own state** ("No snips from …" + *Clear filter*), distinct from an empty library, and the control is hidden for a library with nothing in it.
@@ -979,6 +982,8 @@ So: at least one modifier, exactly one non-modifier key.
 `register` also returns **false** when another application already owns the combination. `snip:configure` returns that as `shortcutRegistered`, and `SnipController` toasts it — silently doing nothing would leave the user pressing a key that belongs to someone else and concluding the tool is broken.
 
 `ShortcutRecorder` reads `event.code`, not `event.key`: `key` is the character the layout produces, so on AZERTY `Shift+A` arrives as `Q`. `code` is the physical key, which is what an accelerator binds to. ⌘ and Ctrl are folded into `CommandOrControl` so a binding chosen on one platform works on the other.
+
+**The recorder is a plain `<button>` with HeroUI's `button` classes**, a registered custom component (v2.0): a React Aria button runs its own Enter/Space press handling, which would toggle recording off on a key the user is trying to record. It swallows every key while recording, Escape included, so Escape cancels the recording and never closes the settings popover around it. **It is `aria-disabled`, never `disabled`**, while its own value saves: a `disabled` button drops focus to the body, out of the popover, and the popover's Escape went with it. For the same reason *Reset*, which disappears once the default is back, hands focus to the recorder first.
 
 ## The tray item
 

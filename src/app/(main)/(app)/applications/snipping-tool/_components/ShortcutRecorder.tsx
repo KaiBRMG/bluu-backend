@@ -1,7 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { useCallback, useEffect, useState } from 'react';
 import { formatSnipShortcut, isValidSnipShortcut } from '@/lib/snips';
 
 /**
@@ -34,6 +33,9 @@ function acceleratorFrom(event: React.KeyboardEvent): string | null {
   return [...modifiers, key].join('+');
 }
 
+/** So a control that removes itself (Reset) can hand focus back here. */
+export const SHORTCUT_RECORDER_ID = 'snip-shortcut-recorder';
+
 /**
  * Records a global shortcut by listening for one.
  *
@@ -43,7 +45,13 @@ function acceleratorFrom(event: React.KeyboardEvent): string | null {
  *
  * While recording, the field swallows every keystroke (`preventDefault` +
  * `stopPropagation`) so the combination being *chosen* does not also fire
- * whatever it is currently bound to inside the app.
+ * whatever it is currently bound to inside the app — nor close the popover
+ * around it on Escape (React Aria's overlay listens on the bubble path).
+ *
+ * A plain `<button>` with HeroUI's `button` classes, registered as a custom
+ * component (redesign-briefs.md): a React Aria button runs its own Enter/Space
+ * press handling, which would toggle recording off on a key the user is trying
+ * to record.
  */
 export function ShortcutRecorder({
   value,
@@ -58,7 +66,6 @@ export function ShortcutRecorder({
 }) {
   const [recording, setRecording] = useState(false);
   const [rejected, setRejected] = useState<string | null>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
 
   // Recording holds the keyboard, so it must not be possible to walk away and
   // leave it armed — clicking elsewhere ends it, exactly like Escape.
@@ -71,7 +78,7 @@ export function ShortcutRecorder({
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
-      if (!recording) return;
+      if (!recording || disabled) return;
 
       // **Tab is let through, before anything else is considered.** This used
       // to `preventDefault()` unconditionally at the top, which ate Tab and
@@ -112,20 +119,24 @@ export function ShortcutRecorder({
 
       setRejected(null);
       onChange(accelerator);
+      // Focus stays on the button, which now shows the new combination: a
+      // blur here dropped focus out of the settings popover, and with it the
+      // popover's Escape.
       setRecording(false);
-      buttonRef.current?.blur();
     },
-    [onChange, recording],
+    [disabled, onChange, recording],
   );
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <Button
-        ref={buttonRef}
+      {/* eslint-disable-next-line no-restricted-syntax -- registered custom component (redesign-briefs.md) */}
+      <button
+        id={SHORTCUT_RECORDER_ID}
         type="button"
-        variant="outline"
-        size="sm"
-        disabled={disabled}
+        // `aria-disabled`, not `disabled`: the recorder is disabled while its
+        // own value saves, and a `disabled` button drops focus to the body —
+        // out of the settings popover, taking the popover's Escape with it.
+        aria-disabled={disabled || undefined}
         // `aria-pressed` is what carries the armed state to a screen reader.
         // Swapping `aria-label` on an already-focused button does not reliably
         // re-announce, so the state used to be visible only to sighted users.
@@ -136,13 +147,17 @@ export function ShortcutRecorder({
             ? 'Recording a shortcut. Press a key combination, or Escape to cancel.'
             : `Shortcut: ${formatSnipShortcut(value, platform)}. Click to change.`
         }
-        onClick={() => { setRecording(r => !r); setRejected(null); }}
+        onClick={() => {
+          if (disabled) return;
+          setRecording(r => !r);
+          setRejected(null);
+        }}
         onKeyDown={handleKeyDown}
         onBlur={() => { setRecording(false); setRejected(null); }}
-        className="h-7 min-w-[7.5rem] font-mono text-xs"
+        className="button button--sm button--secondary min-w-[7.5rem] aria-pressed:ring-2 aria-pressed:ring-focus"
       >
         {recording ? 'Press keys…' : formatSnipShortcut(value, platform)}
-      </Button>
+      </button>
 
       {/* The escape route, stated rather than assumed (WCAG 2.1.2 wants the
           exit advertised, not merely present), and the rejection reason in the
@@ -151,7 +166,7 @@ export function ShortcutRecorder({
       <p
         id="snip-shortcut-hint"
         role="status"
-        className="min-h-[1rem] text-[11px] text-zinc-400"
+        className="min-h-[1rem] text-xs text-muted"
       >
         {rejected ?? (recording ? 'Esc to cancel · Tab to leave' : '')}
       </p>

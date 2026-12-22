@@ -2,13 +2,8 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Label, Modal, ProgressBar } from '@heroui/react';
+import { Button as RowButton, FileTrigger } from 'react-aria-components';
 import {
   MAX_SNIP_BYTES,
   MAX_SNIP_IMPORT_VIDEO_BYTES,
@@ -75,7 +70,6 @@ export function SnipImportDialog({
   /** Once per batch, with every row that was created, in order. */
   onImported: (snips: SnipRow[]) => void | Promise<void>;
 }) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<BatchProgress>({ index: 0, total: 0, fraction: 0 });
@@ -186,127 +180,126 @@ export function SnipImportDialog({
   const overall =
     progress.total > 0 ? (progress.index + progress.fraction) / progress.total : 0;
 
+  const status = busy
+    ? progress.total > 1
+      ? `Uploading ${progress.index + 1} of ${progress.total}…`
+      : 'Uploading…'
+    : 'Drop images or videos here, or click to choose';
+
   return (
-    <Dialog open={open} onOpenChange={next => { if (!busy) onOpenChange(next); }}>
-      {/* The drop target is the whole dialog, not only the dashed box. A file
-          released a few pixels outside it used to do nothing at all — the app
-          window's `will-navigate` guard correctly refuses the `file://`
-          navigation, so there was no damage and also no feedback, which is the
-          worst pair. Aiming is now not part of the task. */}
-      <DialogContent
-        className="sm:max-w-md"
-        onDragOver={event => {
-          event.preventDefault();
-          if (!busy) setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={event => {
-          event.preventDefault();
-          setDragging(false);
-          if (!busy) void handle(event.dataTransfer.files);
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>Import images or videos</DialogTitle>
-          <DialogDescription>
-            Each one gets a share link, a card and the same auto-delete window as
-            a capture. Images (PNG, JPEG, WebP, GIF) up to {formatSnipBytes(MAX_SNIP_BYTES)};
-            videos (MP4, WebM, MOV) up to {formatSnipBytes(MAX_SNIP_IMPORT_VIDEO_BYTES)} and
-            an hour long.
-          </DialogDescription>
-        </DialogHeader>
+    <Modal.Backdrop isOpen={open} onOpenChange={next => { if (!busy) onOpenChange(next); }}>
+      <Modal.Container size="sm">
+        <Modal.Dialog>
+          {/* The drop target is the whole dialog, not only the dashed box. A
+              file released a few pixels outside it used to do nothing at all —
+              the app window's `will-navigate` guard correctly refuses the
+              `file://` navigation, so there was no damage and also no
+              feedback, which is the worst pair. Aiming is now not part of the
+              task. (`contents`: a wrapper for the events, with no box.) */}
+          <div
+            className="contents"
+            onDragOver={event => {
+              event.preventDefault();
+              if (!busy) setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={event => {
+              event.preventDefault();
+              setDragging(false);
+              if (!busy) void handle(event.dataTransfer.files);
+            }}
+          >
+            <Modal.CloseTrigger />
+            <Modal.Header>
+              <Modal.Heading>Import images or videos</Modal.Heading>
+              <p className="text-sm text-muted">
+                Each one gets a share link, a card and the same auto-delete window as
+                a capture. Images (PNG, JPEG, WebP, GIF) up to {formatSnipBytes(MAX_SNIP_BYTES)};
+                videos (MP4, WebM, MOV) up to {formatSnipBytes(MAX_SNIP_IMPORT_VIDEO_BYTES)} and
+                an hour long.
+              </p>
+            </Modal.Header>
 
-        {/* A button, not a div with a click handler. The whole area is the drop
-            target AND the picker — a drop zone that cannot be reached with a
-            keyboard is a feature half the people on the page cannot use, and
-            "click to browse" written under a `div` is a promise the tab order
-            does not keep. */}
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => inputRef.current?.click()}
-          // No drag handlers here: `drop` bubbles, so a copy on this button ran
-          // `handle` a second time via DialogContent's and imported the file
-          // twice whenever it landed on the box. The dialog-wide target covers it.
-          className={cn(
-            'flex w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-6 py-10 text-center transition-colors duration-[120ms]',
-            'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-            // The Action Blue tint is the one voice, and here it means "let go
-            // and this lands" — a selection state, which is exactly the job the
-            // accent has (DESIGN.md §2).
-            dragging
-              ? 'border-action-blue bg-action-blue/10'
-              : 'border-white/15 bg-white/[0.025] hover:bg-white/[0.045]',
-            busy && 'cursor-progress opacity-70',
-          )}
-        >
-          <Upload className="size-5 text-zinc-400" aria-hidden />
-          <span className="text-sm text-zinc-300">
-            {busy
-              ? progress.total > 1
-                ? `Uploading ${progress.index + 1} of ${progress.total}… ${Math.round(progress.fraction * 100)}%`
-                : `Uploading… ${Math.round(progress.fraction * 100)}%`
-              : 'Drop images or videos here, or click to choose'}
-          </span>
-          {/* A track, not a spinner. The number above is the fact; this is the
-              shape of it, so a stalled upload is visible as a bar that stops
-              rather than a spinner that keeps turning either way. The bar is
-              the whole batch; the number is the file in flight. */}
-          {busy && (
-            <span
-              aria-hidden
-              className="mt-1 h-1 w-40 overflow-hidden rounded-full bg-white/10"
-            >
-              <span
-                className="block h-full rounded-full bg-action-blue transition-[width] duration-[120ms] ease-out"
-                style={{ width: `${Math.max(2, Math.round(overall * 100))}%` }}
-              />
-            </span>
-          )}
-        </button>
+            <Modal.Body className="flex flex-col gap-4">
+              {/* A button, not a div with a click handler: the whole area is
+                  the drop target AND the picker, and a drop zone a keyboard
+                  cannot reach is a feature half the people on the page cannot
+                  use. `FileTrigger` owns the hidden input and clears it each
+                  time it opens, so choosing the same files twice still fires.
+                  No drop handlers here: `drop` bubbles, so a copy on this box
+                  imported every file twice. */}
+              <FileTrigger
+                acceptedFileTypes={SNIP_IMPORT_ACCEPT.split(',')}
+                allowsMultiple
+                onSelect={files => { void handle(files); }}
+              >
+                <RowButton
+                  isDisabled={busy}
+                  className={cn(
+                    'flex w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-6 py-10 text-center outline-none transition-colors',
+                    'data-[focus-visible]:ring-2 data-[focus-visible]:ring-focus',
+                    // The accent means "let go and this lands" — a selection
+                    // state, which is exactly the accent's job.
+                    dragging
+                      ? 'border-accent bg-accent-soft'
+                      : 'border-separator bg-default hover:bg-default-hover',
+                    busy && 'cursor-progress',
+                  )}
+                >
+                  <Upload className="size-5 text-muted" aria-hidden />
+                  <span className="text-sm">{status}</span>
+                </RowButton>
+              </FileTrigger>
 
-        <input
-          ref={inputRef}
-          type="file"
-          accept={SNIP_IMPORT_ACCEPT}
-          multiple
-          className="sr-only"
-          // Copied out, then cleared, so choosing the same files twice in a row
-          // still fires `change` — clearing empties the live FileList.
-          onChange={event => {
-            const files = Array.from(event.target.files ?? []);
-            event.target.value = '';
-            void handle(files);
-          }}
-        />
+              {/* A track, not a spinner. The number is the fact; the bar is the
+                  shape of it, so a stalled upload is visible as a bar that
+                  stops. The bar is the whole batch; the label is the file in
+                  flight. */}
+              {busy && (
+                <ProgressBar
+                  value={Math.round(overall * 100)}
+                  aria-label="Import progress"
+                  className="w-full"
+                >
+                  <Label className="sr-only">Import progress</Label>
+                  <ProgressBar.Output className="text-xs tabular-nums text-muted" />
+                  <ProgressBar.Track>
+                    <ProgressBar.Fill />
+                  </ProgressBar.Track>
+                </ProgressBar>
+              )}
 
-        {failures.length > 0 && (
-          // Inline and in the dialog, not a toast: the user is looking right
-          // here, and the fix is to pick a different file in this same panel.
-          // Anything that did import is already in the library behind it.
-          <div className="text-sm text-destructive" role="alert">
-            {batchSize === 1 ? (
-              <p>{failures[0].reason}</p>
-            ) : (
-              <>
-                <p>
-                  {failures.length} of {batchSize} could not be imported:
-                </p>
-                <ul className="mt-1.5 max-h-40 space-y-1 overflow-y-auto">
-                  {failures.map((failure, i) => (
-                    <li key={i} className="break-words">
-                      <span className="text-zinc-300">{failure.name}</span>
-                      {' — '}
-                      {failure.reason}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
+              {failures.length > 0 && (
+                // Inline and in the dialog, not a toast: the user is looking
+                // right here, and the fix is to pick a different file in this
+                // same panel. Anything that did import is already in the
+                // library behind it.
+                <div className="text-sm text-danger" role="alert">
+                  {batchSize === 1 ? (
+                    <p>{failures[0].reason}</p>
+                  ) : (
+                    <>
+                      <p>
+                        {failures.length} of {batchSize} could not be imported:
+                      </p>
+                      <ul className="mt-1.5 max-h-40 space-y-1 overflow-y-auto">
+                        {failures.map((failure, i) => (
+                          <li key={i} className="break-words">
+                            <span className="text-foreground">{failure.name}</span>
+                            {' — '}
+                            {failure.reason}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </div>
+              )}
+            </Modal.Body>
           </div>
-        )}
-      </DialogContent>
-    </Dialog>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
 

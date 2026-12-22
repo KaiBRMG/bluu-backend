@@ -2,18 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Download, Loader2, RefreshCw, Trash2, Video } from 'lucide-react';
-import { toast } from 'sonner';
-import { Button, buttonVariants } from '@/components/ui/button';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import { AlertDialog, Button, ProgressBar, Tooltip, toast } from '@heroui/react';
 import { formatSnipBytes, formatSnipDuration } from '@/lib/snips';
 import { safeTimezone } from '@/lib/utils/timezone';
 import { cn } from '@/lib/utils';
@@ -57,6 +46,8 @@ export function PendingUploads({ timezone }: {
   useEffect(() => {
     const api = window.electronAPI?.snip;
     if (!api?.listPendingRecordings) return;
+    // `refresh` sets state only after its `await`.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();
     // Pushed by main whenever the queue changes, so this never polls.
     api.onPendingChanged?.(setItems);
@@ -82,7 +73,7 @@ export function PendingUploads({ timezone }: {
       if (result?.success) {
         toast.success('Recording saved', { description: result.filePath });
       } else if (result && !result.canceled) {
-        toast.error(result.error || 'That recording could not be saved');
+        toast.danger(result.error || 'That recording could not be saved');
       }
     } finally {
       setBusy(null);
@@ -96,7 +87,7 @@ export function PendingUploads({ timezone }: {
     // tell the user their file is gone while it is still on disk.
     const result = await window.electronAPI?.snip?.discardRecording?.(item.token);
     if (result === undefined) {
-      toast.error('Update the desktop app to delete a queued recording.');
+      toast.danger('Update the desktop app to delete a queued recording.');
     } else {
       toast.success('Recording deleted');
     }
@@ -114,20 +105,10 @@ export function PendingUploads({ timezone }: {
   const waitingCount = items.length - failedCount - uploadingCount;
   const anyFailed = failedCount > 0;
 
-  // Only a failure is a warning. An upload in progress wearing an orange alert
-  // panel is the interface raising an alarm about itself working.
-  const tone = anyFailed
-    ? {
-        section: 'border-orange-400/25 bg-orange-400/[0.06]',
-        divider: 'border-orange-400/20',
-        icon: 'text-orange-400',
-      }
-    : {
-        section: 'border-white/[0.07] bg-white/[0.025]',
-        divider: 'border-white/[0.06]',
-        icon: 'text-zinc-400',
-      };
-
+  // Only a failure is a warning. An upload in progress wearing a warning panel
+  // is the interface raising an alarm about itself working. Warning, not
+  // danger: nothing is lost — the file is on this machine and the action is a
+  // retry. Danger would say destroyed.
   const StatusIcon = anyFailed ? AlertTriangle : Video;
 
   const headline = [
@@ -140,18 +121,23 @@ export function PendingUploads({ timezone }: {
 
   return (
     <section
-      className={cn('mb-6 rounded-xl border', tone.section)}
+      className={cn(
+        'rounded-xl border',
+        anyFailed ? 'border-warning/30 bg-warning-soft' : 'border-separator bg-surface',
+      )}
       aria-label={anyFailed ? 'Recordings that did not upload' : 'Recordings waiting to upload'}
     >
-      <div className={cn('flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3', tone.divider)}>
+      <div
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3',
+          anyFailed ? 'border-warning/20' : 'border-separator',
+        )}
+      >
         <div className="flex items-start gap-2.5">
-          {/* Orange, not red, when something has failed: nothing is lost. The
-              file is on this machine and the action is a retry — red would say
-              "destroyed". Neutral when nothing has. */}
-          <StatusIcon className={cn('mt-0.5 size-4 shrink-0', tone.icon)} aria-hidden />
+          <StatusIcon className={cn('mt-0.5 size-4 shrink-0', anyFailed ? 'text-warning' : 'text-muted')} aria-hidden />
           <div>
-            <h2 className="text-sm font-semibold text-zinc-100">{headline}</h2>
-            <p className="mt-0.5 text-xs text-zinc-400">
+            <h2 className="text-sm font-semibold">{headline}</h2>
+            <p className="mt-0.5 text-xs text-muted">
               {/* The reassurance is the most important sentence here — but only
                   when there is something to be reassured about. */}
               {anyFailed
@@ -162,23 +148,23 @@ export function PendingUploads({ timezone }: {
         </div>
         {/* Nothing to retry while the only thing here is already in flight. */}
         {(failedCount > 0 || waitingCount > 0) && (
-          <Button variant="outline" size="sm" onClick={retryAll} className="shrink-0">
-            <RefreshCw className="size-3.5" />
+          <Button variant="secondary" size="sm" onPress={retryAll} className="shrink-0">
+            <RefreshCw className="size-3.5" aria-hidden />
             Retry now
           </Button>
         )}
       </div>
 
-      <ul className="divide-y divide-white/[0.06]">
+      <ul className={cn('divide-y', anyFailed ? 'divide-warning/20' : 'divide-separator')}>
         {items.map(item => {
           const pct = progress[item.token];
           const uploading = item.state === 'uploading';
           return (
             <li key={item.token} className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <Video className="size-4 shrink-0 text-zinc-500" aria-hidden />
+              <Video className="size-4 shrink-0 text-muted" aria-hidden />
 
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs text-zinc-300">
+                <p className="truncate text-xs">
                   <span className="tabular-nums">
                     {item.durationMs > 0 ? formatSnipDuration(item.durationMs) : 'Unknown length'}
                   </span>
@@ -195,7 +181,7 @@ export function PendingUploads({ timezone }: {
                 </p>
 
                 {uploading ? (
-                  <p className="mt-1 text-[11px] text-zinc-400">
+                  <p className="mt-1 text-xs text-muted">
                     Uploading
                     {typeof pct === 'number' && (
                       <span className="tabular-nums"> — {Math.round(pct * 100)}%</span>
@@ -209,70 +195,68 @@ export function PendingUploads({ timezone }: {
                   // rather than only in the header because a panel can hold a
                   // failed row and an uploading row at the same time, and a
                   // row has to be readable on its own.
-                  <p className="mt-1 text-[11px] text-orange-300">
+                  <p className="mt-1 text-xs text-warning">
                     <span className="font-medium">Did not upload</span>
                     <span aria-hidden> — </span>
                     {item.lastError || 'The upload failed'}
                     {item.attempts > 1 && (
-                      <span className="text-zinc-400"> · {item.attempts} attempts</span>
+                      <span className="text-muted"> · {item.attempts} attempts</span>
                     )}
                   </p>
                 ) : (
-                  <p className="mt-1 text-[11px] text-zinc-400">Waiting to upload</p>
+                  <p className="mt-1 text-xs text-muted">Waiting to upload</p>
                 )}
               </div>
 
               <div className="flex shrink-0 items-center gap-0.5">
                 {uploading ? (
                   // `activity-spinner` claims the reduced-motion exemption in
-                  // globals.css. Without it this freezes under
-                  // `prefers-reduced-motion`, and a frozen spinner on a row
-                  // whose state is "uploading" reads as a hung app.
-                  <Loader2
-                    className="activity-spinner mx-2 size-4 animate-spin text-zinc-400"
-                    aria-hidden
-                  />
+                  // globals.css (HeroUI's Spinner stops under reduced motion).
+                  // A frozen spinner on a row whose state is "uploading" reads
+                  // as a hung app.
+                  <Loader2 className="activity-spinner mx-2 size-4 animate-spin text-muted" aria-hidden />
                 ) : (
                   <>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-7 text-zinc-400 hover:text-zinc-200"
-                      aria-label="Save a copy of this recording"
-                      title="Save a copy"
-                      disabled={busy === item.token}
-                      onClick={() => save(item)}
-                    >
-                      <Download className="size-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-7 text-zinc-400 hover:text-destructive"
-                      aria-label="Delete this recording without uploading"
-                      title="Delete"
-                      onClick={() => setConfirming(item)}
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
+                    <Tooltip>
+                      <Button
+                        isIconOnly
+                        variant="ghost"
+                        size="sm"
+                        aria-label="Save a copy of this recording"
+                        isDisabled={busy === item.token}
+                        onPress={() => save(item)}
+                      >
+                        <Download className="size-4" />
+                      </Button>
+                      <Tooltip.Content>Save a copy</Tooltip.Content>
+                    </Tooltip>
+                    <Tooltip>
+                      <Button
+                        isIconOnly
+                        variant="ghost"
+                        size="sm"
+                        aria-label="Delete this recording without uploading"
+                        onPress={() => setConfirming(item)}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                      <Tooltip.Content>Delete</Tooltip.Content>
+                    </Tooltip>
                   </>
                 )}
               </div>
 
               {uploading && typeof pct === 'number' && (
-                <div
-                  className="h-0.5 w-full overflow-hidden rounded-full bg-white/[0.08]"
-                  role="progressbar"
+                <ProgressBar
+                  value={Math.round(pct * 100)}
                   aria-label="Upload progress"
-                  aria-valuenow={Math.round(pct * 100)}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
+                  size="sm"
+                  className="w-full"
                 >
-                  <div
-                    className={cn('h-full bg-action-blue transition-[width] duration-300')}
-                    style={{ width: `${Math.round(pct * 100)}%` }}
-                  />
-                </div>
+                  <ProgressBar.Track>
+                    <ProgressBar.Fill />
+                  </ProgressBar.Track>
+                </ProgressBar>
               )}
             </li>
           );
@@ -282,31 +266,33 @@ export function PendingUploads({ timezone }: {
       {/* Confirmed, because this is the only copy. The grid's delete removes
           something already uploaded and shareable; this removes the last copy
           of a recording that never got anywhere. */}
-      <AlertDialog open={!!confirming} onOpenChange={open => !open && setConfirming(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this recording?</AlertDialogTitle>
-            <AlertDialogDescription>
+      <AlertDialog.Backdrop isOpen={!!confirming} onOpenChange={open => { if (!open) setConfirming(null); }}>
+        <AlertDialog.Container size="sm">
+          <AlertDialog.Dialog>
+            <AlertDialog.Header>
+              <AlertDialog.Icon status="danger" />
+              <AlertDialog.Heading>Delete this recording?</AlertDialog.Heading>
+            </AlertDialog.Header>
+            <AlertDialog.Body>
               It never uploaded, so this file on your computer is the only copy.
-              Deleting it cannot be undone — save a copy first if you might want
-              it.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className={buttonVariants({ variant: 'destructive' })}
-              onClick={() => {
-                const item = confirming;
-                setConfirming(null);
-                if (item) void remove(item);
-              }}
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+              Deleting it cannot be undone — save a copy first if you might want it.
+            </AlertDialog.Body>
+            <AlertDialog.Footer>
+              <Button variant="tertiary" onPress={() => setConfirming(null)}>Cancel</Button>
+              <Button
+                variant="danger"
+                onPress={() => {
+                  const item = confirming;
+                  setConfirming(null);
+                  if (item) void remove(item);
+                }}
+              >
+                Delete
+              </Button>
+            </AlertDialog.Footer>
+          </AlertDialog.Dialog>
+        </AlertDialog.Container>
+      </AlertDialog.Backdrop>
     </section>
   );
 }
