@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseDate } from '@internationalized/date';
 import { FileTrigger } from 'react-aria-components';
 import {
@@ -135,6 +135,15 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [isRemovingPhoto, setIsRemovingPhoto] = useState(false);
+  // Bumped by a failed validation, so focus lands on the first flagged field
+  // once it has rendered as invalid — the form is long and the save bar sticks
+  // to the bottom, so the field may be off screen.
+  const formRef = useRef<HTMLDivElement>(null);
+  const [focusErrorRequest, setFocusErrorRequest] = useState(0);
+  useEffect(() => {
+    if (!focusErrorRequest) return;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [focusErrorRequest]);
 
   // The form follows the user doc by content, never by snapshot identity (see `useServerDraft`).
   const serverData = useMemo(() => (userData ? toFormData(userData) : null), [userData]);
@@ -190,6 +199,7 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
     const validation = validatePersonalInfoForm(formData);
     if (!validation.isValid) {
       setErrors(validation.errors);
+      setFocusErrorRequest(n => n + 1);
       toast.danger('Please fix the highlighted fields');
       return;
     }
@@ -229,7 +239,8 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
         body: JSON.stringify(updateData),
       });
 
-      const data = await response.json();
+      // A non-JSON error body (an HTML 500, a proxy 502) must not replace the real failure.
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         throw new Error(data.error || 'Failed to update');
@@ -289,7 +300,7 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
           }),
         });
 
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
 
         if (!response.ok) {
           throw new Error(data.error || 'Failed to upload photo');
@@ -328,7 +339,7 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
         body: JSON.stringify({ photoURL: null }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         throw new Error(data.error || 'Failed to remove photo');
@@ -354,10 +365,11 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
   const field = (
     key: TopField,
     label: string,
-    opts: { type?: string; placeholder?: string; description?: string } = {},
+    opts: { type?: string; placeholder?: string; description?: string; isRequired?: boolean } = {},
   ) => (
     <TextField
       fullWidth
+      isRequired={opts.isRequired}
       value={formData[key]}
       onChange={v => handleInputChange(key, v)}
       isInvalid={!!errors[key]}
@@ -379,7 +391,7 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
   );
 
   return (
-    <div className="flex flex-col">
+    <div ref={formRef} className="flex flex-col">
       <FormSection title="Profile" description="How you appear to colleagues across the app.">
         <div className="flex items-center gap-4">
           <UserAvatar name={photoName} photoURL={userData?.photoURL} className="size-20 text-2xl" />
@@ -403,10 +415,10 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
                 {isRemovingPhoto ? 'Removing…' : 'Remove photo'}
               </Button>
             )}
-            <p className="w-full text-xs text-muted">JPEG, PNG, GIF or WebP, up to 5 MB. Saves straight away.</p>
+            <p className="w-full text-xs text-muted">JPEG, PNG, GIF or WebP, up to 5 MB. This takes effect straight away.</p>
           </div>
         </div>
-        {field('displayName', 'Preferred nickname', { placeholder: 'Enter your nickname' })}
+        {field('displayName', 'Preferred nickname', { placeholder: 'Enter your nickname', isRequired: true })}
         {field('personalEmail', 'Personal email', { type: 'email', placeholder: 'Enter your personal email' })}
       </FormSection>
 

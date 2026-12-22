@@ -69,11 +69,11 @@ const TimezoneComboBox = memo(function TimezoneComboBox({
     >
       <Label className="sr-only">{label}</Label>
       <ComboBox.InputGroup>
-        <Input placeholder="Search timezone or location" />
+        <Input placeholder="Search time zone or location" />
         <ComboBox.Trigger />
       </ComboBox.InputGroup>
       <ComboBox.Popover>
-        <ListBox items={items} renderEmptyState={() => <p className="p-2 text-sm text-muted">No timezones found</p>}>
+        <ListBox items={items} renderEmptyState={() => <p className="p-2 text-sm text-muted">No time zones found</p>}>
           {tz => (
             <ListBox.Item id={tz.value} textValue={tz.label}>
               {tz.label}
@@ -138,7 +138,7 @@ function ActionRow({
   );
 }
 
-export default function AppSettingsForm() {
+export default function AppSettingsForm({ onHasChanges }: { onHasChanges?: (hasChanges: boolean) => void } = {}) {
   const { userData, loading } = useUserData();
   const { user } = useAuth();
   const authFetch = useAuthFetch();
@@ -171,6 +171,11 @@ export default function AppSettingsForm() {
     };
   }, [userData]);
   const { draft, setDraft, dirty: hasChanges, reset, markSaved } = useServerDraft(server);
+
+  // Tell the page, which guards leaving the tab with unsaved changes.
+  useEffect(() => {
+    onHasChanges?.(hasChanges);
+  }, [hasChanges]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = <K extends keyof SavedSettings>(key: K, value: SavedSettings[K]) =>
     setDraft(prev => ({ ...prev, [key]: value }));
   const { timezone: selectedTimezone, additionalTimezones } = draft;
@@ -340,7 +345,8 @@ export default function AppSettingsForm() {
         }),
       });
 
-      const data = await response.json();
+      // A non-JSON error body (an HTML 500, a proxy 502) must not replace the real failure.
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         throw new Error(data.error || 'Failed to update');
@@ -412,7 +418,7 @@ export default function AppSettingsForm() {
         {additionalTimezones.length < 2 && (
           <Button variant="outline" className="self-start" onPress={handleAddAdditionalSlot}>
             <Plus className="size-4" />
-            Add timezone ({additionalTimezones.length}/2)
+            Add time zone ({additionalTimezones.length}/2)
           </Button>
         )}
       </FormSection>
@@ -456,7 +462,7 @@ export default function AppSettingsForm() {
                 isPending={telegramBusy}
               >
                 {telegramBusy
-                  ? 'Working…'
+                  ? (telegramLinked ? 'Disconnecting…' : 'Connecting…')
                   : telegramLinked
                     ? 'Disconnect'
                     : 'Connect Telegram'}
@@ -480,7 +486,7 @@ export default function AppSettingsForm() {
           <div className="border-t border-separator pt-5">
             <ActionRow
               label="Reset screenshot permissions"
-              description="If screenshots keep failing, or macOS keeps asking for screen recording access even though it is already switched on, clear the app's saved permission here. You will be asked to grant it once more, and it will stick from then on. Requires app version 0.8.2 and later. This takes effect straight away."
+              description="If screenshots keep failing, or macOS keeps asking for screen recording access even though it is already switched on, clear the app's saved permission here. You will be asked to grant it once more, and it will stick from then on. Requires app version 0.8.2 or later. This takes effect straight away."
               action={
                 <Button
                   variant="secondary"
@@ -499,7 +505,7 @@ export default function AppSettingsForm() {
       <SaveBar
         dirty={hasChanges}
         saving={isSubmitting}
-        canSave={!!selectedTimezone}
+        blockedReason={selectedTimezone ? undefined : 'Choose a time zone to save your changes.'}
         onCancel={handleCancel}
         onSave={handleSave}
       />

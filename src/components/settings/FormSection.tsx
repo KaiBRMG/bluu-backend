@@ -69,28 +69,31 @@ export function FormSkeleton({ rows = ['field', 'field'] }: { rows?: Array<'fiel
 export function SaveBar({
   dirty,
   saving,
-  canSave = true,
+  blockedReason,
   onCancel,
   onSave,
 }: {
   dirty: boolean;
   saving: boolean;
-  /** False when the form cannot be saved even though it changed. */
-  canSave?: boolean;
+  /**
+   * Set when the form cannot be saved even though it changed. It replaces the
+   * unsaved-changes line, so a disabled Save always says why.
+   */
+  blockedReason?: string;
   onCancel: () => void;
   onSave: () => void;
 }) {
   return (
     <div className="sticky bottom-0 z-10 -mx-6 mt-2 flex items-center justify-end gap-3 border-t border-separator bg-background px-6 py-3">
       <span className="mr-auto text-sm text-muted" aria-live="polite">
-        {dirty ? 'You have unsaved changes.' : ''}
+        {dirty ? (blockedReason ?? 'You have unsaved changes.') : ''}
       </span>
       {dirty && (
         <Button variant="tertiary" onPress={onCancel} isDisabled={saving}>
           Cancel
         </Button>
       )}
-      <Button variant="primary" onPress={onSave} isDisabled={!dirty || !canSave || saving} isPending={saving}>
+      <Button variant="primary" onPress={onSave} isDisabled={!dirty || !!blockedReason || saving} isPending={saving}>
         {saving ? 'Saving…' : 'Save changes'}
       </Button>
     </div>
