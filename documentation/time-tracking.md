@@ -16,7 +16,10 @@
 | `src/components/admin/shift-management/overview/` | Overview dashboard, person sheet, Settings view |
 | `src/lib/localBuffer.ts` | Local event buffer (append-only event log) |
 | `src/lib/parseBuffer.ts` | `parseBuffer(events, nowMs)` + **`sessionCloseMs(buf, isActive, now)`** |
-| `src/contexts/TimeTrackingContext.tsx` | Orchestration: clock in/out, hydration, screenshot upload, `calcActivityPercent` |
+| `src/contexts/time-tracking/engine.ts` | **The engine** (`useTimeTrackingEngine`): clock in/out, hydration, screenshot upload, `calcActivityPercent`, the timer-widget push — see §9 |
+| `src/contexts/time-tracking/view.tsx` | **The view**: `TimeTrackingProvider` mounts the engine in-process; applies its window-local effects (sink) |
+| `src/contexts/time-tracking/types.ts` | Context shape, `TimerAnchor`, `TimeTrackingSink` |
+| `src/contexts/TimeTrackingContext.tsx` | Stable import path: re-exports the provider and `useTimeTrackingContext` |
 | `src/lib/timerWidget.ts` | Payload for the always-visible timer widget (§7) |
 | `src/hooks/useTimeTracking.ts` | Hook surface over the context |
 | `src/hooks/useTodaySessions.ts` | **Today's sessions from BOTH sources** — local buffers + committed ledger |
@@ -184,7 +187,7 @@ setDisplayState('idle');      // never ran
 1. **Elapsed time double-counts.** The pre-idle segment is credited to `sessionBaseSecondsRef` *and* keeps accruing through a stale `entryStartTime`, so the display reads `base + (now − clock-in)`. Crossing 8h then doubles `computeBreakAllowance` — a 45-min allowance renders as 1:30 and the `startBreak` guard hands out break nobody earned. The ledger is unaffected (`/stop` re-derives from the log), so the giveaway is **the timer disagreeing with "Total worked" right below it**.
 2. **Recovery dies.** The idle-resume poll (`IDLE_RESUME_CHECK_MS`, 5s) and the `unlock`/`resume` power handler *both* only run while `displayState === 'idle'`. With the renderer stuck on `working`, nothing is left to write the matching `idle-end`. A spurious idle that should self-correct in five seconds instead runs to the next clock-out — banking real work as idle and scoring every screenshot in it **0% activity**.
 
-`syncTransition(transition)` in `TimeTrackingContext.tsx` is the only sanctioned caller. It is fire-and-forget and reports failures to Sentry (`area: 'time-tracking'`, `reason: 'transition-sync-failed'`) — they were previously silent `console.error`s, which is how **~43h of mislabelled time across 9 users accumulated unnoticed over 45 days**.
+`syncTransition(transition)` in `time-tracking/engine.ts` is the only sanctioned caller. It is fire-and-forget and reports failures to Sentry (`area: 'time-tracking'`, `reason: 'transition-sync-failed'`) — they were previously silent `console.error`s, which is how **~43h of mislabelled time across 9 users accumulated unnoticed over 45 days**.
 
 A failed sync is **replayed, not dropped**: the latest unsynced transition is held in `pendingTransitionRef` and re-sent on the window `online` event and on the next heartbeat tick. A newer transition replaces it, because the route only sets the latest state. The heartbeat never writes `currentState`, so before this a `break-end` lost to a network blip left the admin view showing the user on break for the rest of their shift. The Sentry event carries `online` and `retry` tags; `online=false` is an expected offline blip, not a bug.
 
@@ -260,12 +263,12 @@ An **organization-only** policy on the same Settings view, in its own section *B
 ## 4. Activity Percent (Screenshots)
 
 ### Current method (event-log fallback — active across all clients)
-`activityPercent` is derived from the session event log by comparing `workingSeconds` vs `idleSeconds` within each screenshot window (`TimeTrackingContext.tsx` → `calcActivityPercent`).
+`activityPercent` is derived from the session event log by comparing `workingSeconds` vs `idleSeconds` within each screenshot window (`time-tracking/engine.ts` → `calcActivityPercent`).
 
 **Limitation:** coarse. The tracker only flips to `idle` after the user's idle timeout (default 6 min, configurable — §3f), so low-input periods under that threshold register as **100% active**. Users with different timeouts are scored against different thresholds by this method.
 
 ### Preferred method (powerMonitor input samples) — now wired, feature-detected
-The screenshot upload path in `TimeTrackingContext.tsx` **prefers** the sample-based calculation (`calcActivityPercentFromSamples`) when `window.electronAPI.timeTracking.getActivitySince` is exposed, and **falls back** to the event-log method otherwise. No full-rollout gate is needed — each client uses the best method it has. It buckets the window into 1-minute slots and marks each slot active if any keyboard/mouse input occurred — measured at the OS level via `powerMonitor.getSystemIdleTime()`.
+The screenshot upload path in `time-tracking/engine.ts` **prefers** the sample-based calculation (`calcActivityPercentFromSamples`) when `window.electronAPI.timeTracking.getActivitySince` is exposed, and **falls back** to the event-log method otherwise. No full-rollout gate is needed — each client uses the best method it has. It buckets the window into 1-minute slots and marks each slot active if any keyboard/mouse input occurred — measured at the OS level via `powerMonitor.getSystemIdleTime()`.
 
 Two rules govern it:
 
@@ -551,7 +554,7 @@ The mapping mirrors the tick branch for branch, which is the whole point:
 | `idle`, `paused` | **stopped**, holding `sessionBaseSecondsRef` | the same value the page renders for those states |
 | `clocked-out` | **destroyed** | — |
 
-- **The push effect must stay inside `TimeTrackingProvider`.** It is the only scope holding `sessionBaseSecondsRef`, `breakUsedSecondsRef`, `entryStartTime` and `breakStartTime` — the actual derivation inputs. A consumer reading the context sees `elapsedSeconds`, a number that is already one tick old, and can therefore only push a *copy*.
+- **The push effect must stay inside the engine (`useTimeTrackingEngine`, formerly the `TimeTrackingProvider` body).** It is the only scope holding `sessionBaseSecondsRef`, `breakUsedSecondsRef`, `entryStartTime` and `breakStartTime` — the actual derivation inputs. A consumer reading the context sees `elapsedSeconds`, a number that is already one tick old, and can therefore only push a *copy*.
 - Its deps are the **transitions** (`displayState`, `entryStartTime`, `breakStartTime`, the toggle), not `elapsedSeconds` — depending on the latter would fire an IPC every second and defeat the anchor entirely.
 - The break countdown recomputes `allowanceAtStart` from the same two refs the tick's break branch reads, in the same commit, so the two agree by construction rather than by two matching copies of the arithmetic (the same discipline as the total-worked invariant in §2).
 - It is torn down on provider unmount as well as on clock-out — a widget outliving its provider would tick on against a session nobody holds.
@@ -571,6 +574,16 @@ The mapping mirrors the tick branch for branch, which is the whole point:
 - **Hover a segment** and the line under the clock becomes that span's state, times and duration. Pointer only; the ring is one `role="img"` with a sentence, and *Today's sessions* carries the same facts as text for keyboard and screen-reader users.
 - **Tabs:** *Today's sessions* (one row per session, its track on the ring's scale), *History* (`UserTimesheet`, seven days up to a picked date), *Screenshots* (`UserScreenshots`). No integrity or activity scoring is shown to the employee (rule 9k).
 
+## 9. Engine and View (v2.0 tracking step 1)
+
+Split on 2026-12-22 so the tracker can later move into the shell's hidden host (REDESIGN.md §2, final-redesign.md §8.3) **with no change in behaviour**.
+
+- **Engine** — `useTimeTrackingEngine(sink)` in [`time-tracking/engine.ts`](../src/contexts/time-tracking/engine.ts) is the former `TimeTrackingProvider` body, verbatim: every ref, timer, effect and rule in this file still lives there. It renders nothing.
+- **View** — `TimeTrackingProvider` ([`view.tsx`](../src/contexts/time-tracking/view.tsx)) mounts the engine in-process and provides its result. `useTimeTrackingContext()` keeps its shape; every consumer still imports from `@/contexts/TimeTrackingContext`.
+- **Sink** — the engine's **window-local** effects go through an injected `TimeTrackingSink`: `notice` (the three toasts), `timesheetChanged(uid)` (`invalidateTimesheetCache`) and `clockedOut()` (`bluu:clocked-out`). The view applies them in its own window. **A new toast, cache clear or window event from the engine goes through the sink**, never a direct `toast`/`window` call — or it fires in the wrong window once the engine runs in the host.
+- **Anchor** — the context also exposes `anchor: { state, mode, baseSeconds, anchorMs } | null`, computed in the timer-widget push effect from the same inputs at the same commit, so a view's clock and the widget agree by construction. It changes only on transitions. New clocks derive from it (ticking in a ref) instead of reading the 1 Hz `elapsedSeconds`, which stays for compatibility.
+- **Event log transactions** — every read-modify-write in [`localBuffer.ts`](../src/lib/localBuffer.ts) runs in **one** IndexedDB `readwrite` transaction (`withTx`). Before, separate read and write transactions let overlapping calls (a heartbeat's `markBufferFlushed` over an `idle` append) drop events. **Inside `withTx`, await only IDB requests on its store** — any other await auto-commits the transaction. Tested in `tests/time-tracking` (fake-indexeddb).
+
 ## Gotchas Checklist
 
 - [ ] Never `parseBuffer(events, Date.now())` over a buffer set — always close with `sessionCloseMs` first.
@@ -582,7 +595,9 @@ The mapping mirrors the tick branch for branch, which is the whole point:
 - [ ] Keep `useDayTotal` and *Today's sessions* summing `workingSeconds + breakSeconds` only (via `todaySessionWorkedSeconds`).
 - [ ] After clock-in/out, call `invalidateTimesheetCache(uid)`.
 - [ ] A "second active session" is a client buffer bug — check hydration/`isHydrating`, not the server.
-- [ ] Timer widget: push an **anchor**, never an elapsed number, and keep the push inside `TimeTrackingProvider` (§7). Never add `elapsedSeconds` to its deps.
+- [ ] Engine side effects that belong to a window (toast, cache clear, `window` event) go through the `TimeTrackingSink` (§9).
+- [ ] Every new read-modify-write in `localBuffer.ts` goes inside one `withTx`, awaiting only IDB requests (§9).
+- [ ] Timer widget: push an **anchor**, never an elapsed number, and keep the push inside the engine (`useTimeTrackingEngine`, §7). Never add `elapsedSeconds` to its deps.
 - [ ] Sample-based activity is feature-detected (`getActivitySince`); the event-log method is the fallback.
 - [ ] `calcActivityPercentFromSamples` must return `null` (never `0`) when it can't cover the window — `0` both libels an active user and kills the fallback.
 - [ ] Never count idle/break/pause minutes in the activity denominator.
