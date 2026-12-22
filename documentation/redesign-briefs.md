@@ -6,7 +6,7 @@ anything removed is listed under **Removed, by decision**.
 
 ---
 
-## Home — Today pattern (first page of the pattern; gates Time Tracking)
+## Home — Today pattern (first page of the pattern; APPROVED 2026-12-22)
 
 - **Spokes:** boot-loading-screen.md, tasks.md (home widget, clock-out prompt),
   notifications.md (RULE 3), resources.md (link rule), growth-tracking.md (home
@@ -142,7 +142,7 @@ anything removed is listed under **Removed, by decision**.
 
 ---
 
-## Onboarding — Form pattern, stepped (large page: mockup for approval, NOT built)
+## Onboarding — Form pattern, stepped (mockup APPROVED 2026-12-22)
 
 - **Spoke:** onboarding.md. **Purpose:** take a newly registered person from
   first sign-in to a working app: accept the terms, grant the two OS
@@ -154,7 +154,7 @@ anything removed is listed under **Removed, by decision**.
   right, "Step 2 of 6 · Screen capture" with a HeroUI ProgressBar, replacing
   the custom dot rail), body, footer (Back, Next). The details step is the
   wide card with a scrolling body.
-- **Key proposal (needs your yes):** the details step reuses the **approved
+- **Key decision (approved):** the details step reuses the **approved
   Settings → Personal information sections** (Profile, Contact, About you,
   Payment, Comments) instead of its own 899-line copy of the same fields,
   with onboarding's required-field rules and read-through gate passed in.
@@ -223,7 +223,7 @@ anything removed is listed under **Removed, by decision**.
 
 ---
 
-## Prompt Library — Index pattern (large page: mockup for approval, NOT built)
+## Prompt Library — Index pattern (mockup APPROVED 2026-12-22)
 
 - **Spoke:** prompt-library.md. **Purpose:** find a prompt, read or copy it,
   and improve it without losing what it was. **Main action:** open a prompt;
@@ -232,7 +232,7 @@ anything removed is listed under **Removed, by decision**.
 - **Shape:** header action (New prompt) → one filter bar (search, whose
   prompts, model, More filters) → one list grouped by category, the most
   recently updated category first → a prompt opens in a wide right-hand drawer.
-- **Proposals that need your yes:**
+- **Approved changes:**
   1. **The board becomes a grouped list.** REDESIGN.md §3.6 makes a list the
      first choice over a board. One reading order, longer titles, and room for
      the models, version and date in columns. The order stays the same: newest
