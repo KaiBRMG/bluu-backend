@@ -1,7 +1,8 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { parseDate } from '@internationalized/date';
+import { getLocalTimeZone, parseDate, today } from '@internationalized/date';
+import { CircleAlert } from 'lucide-react';
 import { FileTrigger } from 'react-aria-components';
 import {
   Button, Calendar, ComboBox, DateField, DatePicker, Description, FieldError, Input,
@@ -12,6 +13,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { countryCodes, getFlagEmoji } from '@/lib/countryData';
 import { validatePersonalInfoForm, PersonalInfoFormData } from '@/lib/validation';
 import { UserAvatar } from '@/components/people/UserAvatar';
+import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { FormSection, FormSkeleton, SaveBar } from './FormSection';
 import { useServerDraft } from './useServerDraft';
 
@@ -155,6 +157,9 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
     markSaved,
   } = useServerDraft(serverData, initialFormState);
 
+  const dobValue = useMemo(() => toCalendarDate(formData.DOB), [formData.DOB]);
+  const maxDob = useMemo(() => today(getLocalTimeZone()), []);
+
   // Tell the page, which guards leaving the tab with unsaved changes.
   useEffect(() => {
     onHasChanges?.(hasChanges);
@@ -197,10 +202,12 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
   const handleSave = async () => {
     // Validate
     const validation = validatePersonalInfoForm(formData);
-    if (!validation.isValid) {
-      setErrors(validation.errors);
+    // The picker caps the date at today, but a typed year can still run past it.
+    const dobInFuture = !!dobValue && dobValue.compare(maxDob) > 0;
+    if (!validation.isValid || dobInFuture) {
+      setErrors(dobInFuture ? { ...validation.errors, DOB: 'Choose a date in the past.' } : validation.errors);
       setFocusErrorRequest(n => n + 1);
-      toast.danger('Please fix the highlighted fields');
+      toast.danger('Fix the highlighted fields to save.');
       return;
     }
 
@@ -354,9 +361,21 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
     }
   };
 
-  const dobValue = useMemo(() => toCalendarDate(formData.DOB), [formData.DOB]);
-
   if (loading) return <FormSkeleton />;
+
+  // The user snapshot failed (`useUserData` has no retry of its own). Never
+  // show that as a blank form: it reads as "nothing on file" (§4.6).
+  if (!userData) {
+    return (
+      <PageEmptyState
+        tone="danger"
+        icon={CircleAlert}
+        title="Couldn't load your details"
+        description="Check your connection, then reload the app to try again."
+        action={<Button variant="secondary" onPress={() => window.location.reload()}>Reload</Button>}
+      />
+    );
+  }
 
   const photoName = userData?.displayName || formData.displayName;
   const photoBusy = isUploadingPhoto || isRemovingPhoto;
@@ -365,7 +384,7 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
   const field = (
     key: TopField,
     label: string,
-    opts: { type?: string; placeholder?: string; description?: string; isRequired?: boolean } = {},
+    opts: { type?: string; placeholder?: string; description?: string; isRequired?: boolean; autoComplete?: string } = {},
   ) => (
     <TextField
       fullWidth
@@ -377,16 +396,16 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
       type={opts.type}
     >
       <Label>{label}</Label>
-      <Input placeholder={opts.placeholder} />
+      <Input placeholder={opts.placeholder} autoComplete={opts.autoComplete} />
       {opts.description && <Description>{opts.description}</Description>}
       <FieldError>{errors[key]}</FieldError>
     </TextField>
   );
 
-  const addressField = (key: AddressField, label: string) => (
+  const addressField = (key: AddressField, label: string, autoComplete: string) => (
     <TextField fullWidth value={formData.address[key]} onChange={v => handleAddressChange(key, v)}>
       <Label>{label}</Label>
-      <Input />
+      <Input autoComplete={autoComplete} />
     </TextField>
   );
 
@@ -418,19 +437,19 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
             <p className="w-full text-xs text-muted">JPEG, PNG, GIF or WebP, up to 5 MB. This takes effect straight away.</p>
           </div>
         </div>
-        {field('displayName', 'Preferred nickname', { placeholder: 'Enter your nickname', isRequired: true })}
-        {field('personalEmail', 'Personal email', { type: 'email', placeholder: 'Enter your personal email' })}
+        {field('displayName', 'Preferred nickname', { isRequired: true, autoComplete: 'nickname' })}
+        {field('personalEmail', 'Personal email', { type: 'email', placeholder: 'name@example.com', autoComplete: 'email' })}
       </FormSection>
 
-      <FormSection title="Contact" description="Where we can reach you, and who to call in an emergency.">
+      <FormSection title="Contact" description="How to reach you, and who to contact in an emergency.">
         <div className="grid grid-cols-[11rem_minmax(0,1fr)] items-start gap-3">
           <CountryCodePicker value={formData.countryCode} onChange={handleCountryCode} />
-          {field('phoneNumber', 'Phone number', { type: 'tel', placeholder: 'Enter phone number' })}
+          {field('phoneNumber', 'Phone number', { type: 'tel', autoComplete: 'tel-national' })}
         </div>
         {field('emergencyContactName', 'Emergency contact name')}
         <div className="grid gap-3 sm:grid-cols-2">
           {field('emergencyContactNumber', 'Emergency contact number', { type: 'tel' })}
-          {field('emergencyContactEmail', 'Emergency contact email', { type: 'email' })}
+          {field('emergencyContactEmail', 'Emergency contact email', { type: 'email', placeholder: 'name@example.com' })}
         </div>
       </FormSection>
 
@@ -458,6 +477,8 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
         <DatePicker
           className="max-w-56"
           value={dobValue}
+          maxValue={maxDob}
+          isInvalid={!!errors.DOB}
           onChange={date => handleInputChange('DOB', date ? date.toString() : '')}
         >
           <Label>Date of birth</Label>
@@ -471,6 +492,7 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
               </DatePicker.Trigger>
             </DateField.Suffix>
           </DateField.Group>
+          <FieldError>{errors.DOB}</FieldError>
           <DatePicker.Popover>
             <Calendar aria-label="Date of birth">
               <Calendar.Header>
@@ -491,12 +513,12 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
           </DatePicker.Popover>
         </DatePicker>
 
-        {addressField('street', 'Street address')}
+        {addressField('street', 'Street address', 'street-address')}
         <div className="grid gap-3 sm:grid-cols-2">
-          {addressField('city', 'City')}
-          {addressField('state', 'State / province')}
-          {addressField('zipCode', 'Zip / postal code')}
-          {addressField('country', 'Country')}
+          {addressField('city', 'City', 'address-level2')}
+          {addressField('state', 'State / province', 'address-level1')}
+          {addressField('zipCode', 'Zip / postal code', 'postal-code')}
+          {addressField('country', 'Country', 'country-name')}
         </div>
       </FormSection>
 

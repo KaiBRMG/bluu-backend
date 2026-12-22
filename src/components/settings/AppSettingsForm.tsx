@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useCallback, useState, useEffect, useMemo, type ReactNode } from 'react';
-import { Plus, X } from 'lucide-react';
+import { CircleAlert, Plus, X } from 'lucide-react';
 import {
   Button, ComboBox, Description, Input, Label, ListBox, Switch, toast,
 } from '@heroui/react';
@@ -12,6 +12,7 @@ import { getAppInfo } from '@/lib/appVersion';
 import { getTimezoneList, getOffsetForTimezone, TimezoneOption } from '@/lib/timezoneData';
 import { markScreenshotBugFixed } from "@/lib/markScreenshotBugFixed";
 import { safeTimezone } from '@/lib/utils/timezone';
+import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { FormSection, FormSkeleton, SaveBar } from './FormSection';
 import { useServerDraft } from './useServerDraft';
 
@@ -27,6 +28,17 @@ interface SavedSettings {
 }
 
 const DEFAULT_ADDITIONAL_TZS = ['Africa/Johannesburg', 'Asia/Manila'];
+
+/** Shown only while nothing has loaded; never dirty, so it can never be saved. */
+const PLACEHOLDER: SavedSettings = {
+  timezone: '',
+  additionalTimezones: [],
+  desktopEnabled: true,
+  soundEnabled: true,
+  shiftReminders: true,
+  screenshotNotifications: true,
+  timerWidgetEnabled: true,
+};
 
 function tzOffsetMinutes(tz: string): number {
   const now = new Date();
@@ -150,15 +162,21 @@ export default function AppSettingsForm({ onHasChanges }: { onHasChanges?: (hasC
   const telegramUsername = userData?.telegram?.username ?? null;
   const [telegramBusy, setTelegramBusy] = useState(false);
 
-  /** What the server holds, in the form's terms (the draft follows it by content — `useServerDraft`). */
-  const server = useMemo<SavedSettings>(() => {
-    const prefs = userData?.notificationPreferences;
+  /**
+   * What the server holds, in the form's terms (the draft follows it by content
+   * — `useServerDraft`). Null until the user doc has arrived: building it from
+   * defaults instead let a failed load save those defaults over the person's
+   * real preferences.
+   */
+  const server = useMemo<SavedSettings | null>(() => {
+    if (!userData) return null;
+    const prefs = userData.notificationPreferences;
     return {
-      timezone: userData?.timezone || '',
+      timezone: userData.timezone || '',
       // undefined = never set → seed with defaults; [] = user explicitly cleared
-      additionalTimezones: userData?.additionalTimezones !== undefined
+      additionalTimezones: userData.additionalTimezones !== undefined
         ? userData.additionalTimezones
-        : getDefaultAdditional(userData?.timezone ?? ''),
+        : getDefaultAdditional(userData.timezone ?? ''),
       desktopEnabled: prefs?.desktopEnabled !== false,
       soundEnabled: prefs?.soundEnabled !== false,
       // No switch for this one any more, but it is still saved with the rest so
@@ -167,10 +185,10 @@ export default function AppSettingsForm({ onHasChanges }: { onHasChanges?: (hasC
       screenshotNotifications: prefs?.screenshotNotifications !== false,
       // Always-visible session timer (macOS menu bar / Windows docked HUD).
       // Absent = never set = on. Only an explicit false switches it off.
-      timerWidgetEnabled: userData?.timerWidgetEnabled !== false,
+      timerWidgetEnabled: userData.timerWidgetEnabled !== false,
     };
   }, [userData]);
-  const { draft, setDraft, dirty: hasChanges, reset, markSaved } = useServerDraft(server);
+  const { draft, setDraft, dirty: hasChanges, reset, markSaved } = useServerDraft(server, PLACEHOLDER);
 
   // Tell the page, which guards leaving the tab with unsaved changes.
   useEffect(() => {
@@ -187,6 +205,8 @@ export default function AppSettingsForm({ onHasChanges }: { onHasChanges?: (hasC
   // TEMPORARY (see CLAUDE.md): manual macOS ScreenCapture TCC repair.
   const [isMac, setIsMac] = useState(false);
   const [isResettingPermissions, setIsResettingPermissions] = useState(false);
+  // The steps after a reset stay on the row: a toast is gone before they are read.
+  const [permissionsReset, setPermissionsReset] = useState(false);
 
   const timezoneList = useMemo(() => getTimezoneList(), []);
 
@@ -302,7 +322,8 @@ export default function AppSettingsForm({ onHasChanges }: { onHasChanges?: (hasC
       // repair. Latch the flag afterwards so the automatic path stands down and
       // can't re-wipe the grant they are about to give.
       void markScreenshotBugFixed(await user?.getIdToken());
-      toast.success('Your OS permissions have been reset. On the next screenshot, you will be prompted to enable this permission again. Please enable it and then Quit & Reopen.');
+      setPermissionsReset(true);
+      toast.success('Screenshot permissions reset');
     } catch (error) {
       console.error('Screen permission reset error:', error);
       toast.danger('Could not reset OS permissions. Please try again.');
@@ -364,6 +385,20 @@ export default function AppSettingsForm({ onHasChanges }: { onHasChanges?: (hasC
 
   if (loading) return <FormSkeleton rows={['field', 'line']} />;
 
+  // The user snapshot failed (`useUserData` has no retry of its own). Showing
+  // the form anyway would offer defaults as if they were saved (§4.6).
+  if (!userData) {
+    return (
+      <PageEmptyState
+        tone="danger"
+        icon={CircleAlert}
+        title="Couldn't load your settings"
+        description="Check your connection, then reload the app to try again."
+        action={<Button variant="secondary" onPress={() => window.location.reload()}>Reload</Button>}
+      />
+    );
+  }
+
   return (
     <div className="flex flex-col">
       <FormSection
@@ -391,7 +426,7 @@ export default function AppSettingsForm({ onHasChanges }: { onHasChanges?: (hasC
 
       <FormSection
         title="Additional clocks"
-        description="Select up to 2 extra time zones to display on your home screen clock widget."
+        description="Show up to two more time zones on the clock on Home."
       >
         {additionalTimezones.map((tz, index) => (
           <div key={index} className="flex items-center gap-2">
@@ -447,10 +482,10 @@ export default function AppSettingsForm({ onHasChanges }: { onHasChanges?: (hasC
             description={
               <>
                 {telegramUsername
-                  ? `Connected as @${telegramUsername}. Important alerts are also sent to you on Telegram.`
+                  ? `Connected as @${telegramUsername}. Important alerts are also sent there.`
                   : telegramLinked
-                    ? 'Connected. Important alerts are also sent to you on Telegram.'
-                    : 'Get important alerts sent straight to you on Telegram. Connecting opens Telegram — press Start there to finish.'}
+                    ? 'Connected. Important alerts are also sent there.'
+                    : 'Get important alerts on Telegram. Connecting opens Telegram; press Start there to finish.'}
                 {' '}This takes effect straight away.
               </>
             }
@@ -476,7 +511,7 @@ export default function AppSettingsForm({ onHasChanges }: { onHasChanges?: (hasC
         {/* Always-visible session timer (macOS menu bar / Windows docked HUD) */}
         <SwitchRow
           label="Timer widget"
-          description="Keep your live session timer on screen while you work — in the menu bar on macOS, or in a small bar just above the system tray on Windows. It shows your break time remaining while you are on a break, pauses when you go idle, and disappears entirely once you clock out."
+          description="Shows your session timer while you're clocked in: in the menu bar on macOS, or above the system tray on Windows. On a break it shows the time left."
           isSelected={draft.timerWidgetEnabled}
           onChange={v => set('timerWidgetEnabled', v)}
         />
@@ -486,7 +521,9 @@ export default function AppSettingsForm({ onHasChanges }: { onHasChanges?: (hasC
           <div className="border-t border-separator pt-5">
             <ActionRow
               label="Reset screenshot permissions"
-              description="If screenshots keep failing, or macOS keeps asking for screen recording access even though it is already switched on, clear the app's saved permission here. You will be asked to grant it once more, and it will stick from then on. Requires app version 0.8.2 or later. This takes effect straight away."
+              description={permissionsReset
+                ? 'Done. When macOS next asks for screen recording access, allow it, then quit and reopen the app.'
+                : "If macOS keeps asking for screen recording access that is already on, clear the saved permission here. You'll grant it once more and it will stick. Needs app version 0.8.2 or later. This takes effect straight away."}
               action={
                 <Button
                   variant="secondary"
