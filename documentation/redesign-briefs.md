@@ -390,3 +390,4 @@ Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
 | `app/(main)/(app)/applications/snipping-tool/_components/ShortcutRecorder.tsx` | A key-capture field. It must own every keystroke while recording (Enter and Space included), which a React Aria button's own press handling would act on first, so it is a plain button with HeroUI's `button` classes |
 | `components/time-tracking/ShiftRing.tsx` | An SVG gauge of the day; no HeroUI part draws it |
 | `components/timesheet/DayTimeline.tsx` | Session evidence timeline: percentage-positioned segments with a roving tab stop (raw `<button>`, reasoned lint disable) |
+| `components/admin/sharing/PermissionTable.tsx` | A permission matrix. HeroUI's `Table` is an arrow-key grid, which would take each checkbox out of the Tab order; a real `<table>` with HeroUI's table classes keeps every checkbox a Tab stop with row and column headers |

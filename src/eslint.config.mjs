@@ -37,6 +37,8 @@ const FINISHED = [
   "app/(main)/(app)/applications/time-tracking/**",
   "app/(main)/(app)/applications/apps-prompt-library/**",
   "app/(main)/onboarding/**",
+  "app/(main)/(app)/admin-portal/sharing/**",
+  "components/admin/sharing/**",
   "components/time-tracking/{BreakButton,ShiftRing,TimeInstrument,TodaySessions,SegmentSwatch}.tsx",
   "components/time-tracking/useTodayModel.ts",
   "components/timesheet/{DayPicker,DayTimeline,ScreenshotViewer,TimesheetView,UserScreenshots,UserTimesheet}.tsx",

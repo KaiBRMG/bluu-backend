@@ -1,35 +1,13 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { toast } from "sonner";
-import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
+import { Checkbox, toast } from "@heroui/react";
 import type { PagePermissionDoc } from "@/types/firestore";
 import { GROUP_DISPLAY_NAMES } from "@/types/firestore";
 import type { PageDef } from "@/lib/definitions";
 import { PageIcon } from "@/components/PageIcon";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
+import { PersonPicker } from "@/components/people/PersonPicker";
+import { undoToast } from "@/lib/undoToast";
 
 interface AdminGroup {
   id: string;
@@ -75,7 +53,6 @@ export default function PermissionTable({
   // Per-page in-flight set: two rows can save concurrently without one
   // clearing the other's disabled state.
   const [savingPages, setSavingPages] = useState<ReadonlySet<string>>(new Set());
-  const [openPicker, setOpenPicker] = useState<string | null>(null);
 
   // Filter out 'unassigned' group, sort by level. `.filter()` copies, so the
   // sort never touches the prop array.
@@ -159,53 +136,17 @@ export default function PermissionTable({
   }, []);
 
   /**
-   * Single write path for both group and user toggles. Every outcome is
-   * reported: success toasts, and revocations carry an Undo that re-applies
-   * the exact permission map we replaced.
+   * One write, its outcome always reported. `onDone` says what to say when it
+   * worked; a failure leaves access as it was.
    */
-  const applyPermissions = useCallback(
-    async (opts: {
-      pageId: string;
-      pageTitle: string;
-      next: PermissionMap;
-      previous: PermissionMap;
-      granted: boolean;
-      subject: string;
-      /** Undo re-applies `previous`; it must not offer its own undo. */
-      isUndo?: boolean;
-    }) => {
-      const { pageId, pageTitle, next, previous, granted, subject, isUndo } = opts;
+  const write = useCallback(
+    async (pageId: string, pageTitle: string, next: PermissionMap, onDone: () => void) => {
       setSaving(pageId, true);
       try {
         await onUpdatePermission(pageId, next);
-
-        if (isUndo) {
-          toast.success("Change reverted");
-          return;
-        }
-
-        if (granted) {
-          toast.success(`${subject} can now access ${pageTitle}`);
-        } else {
-          toast.success(`${subject} no longer has access to ${pageTitle}`, {
-            action: {
-              label: "Undo",
-              onClick: () => {
-                void applyPermissions({
-                  pageId,
-                  pageTitle,
-                  next: previous,
-                  previous: next,
-                  granted: true,
-                  subject,
-                  isUndo: true,
-                });
-              },
-            },
-          });
-        }
+        onDone();
       } catch (err) {
-        toast.error(`Could not update ${pageTitle}`, {
+        toast.danger(`Could not update ${pageTitle}`, {
           description: errorMessage(err, "Access is unchanged. Please try again."),
         });
       } finally {
@@ -213,6 +154,35 @@ export default function PermissionTable({
       }
     },
     [onUpdatePermission, setSaving]
+  );
+
+  /**
+   * Single write path for both group and user toggles. A revocation carries an
+   * Undo that re-applies the exact permission map it replaced.
+   */
+  const applyPermissions = useCallback(
+    (opts: {
+      pageId: string;
+      pageTitle: string;
+      next: PermissionMap;
+      previous: PermissionMap;
+      granted: boolean;
+      subject: string;
+    }) => {
+      const { pageId, pageTitle, next, previous, granted, subject } = opts;
+      return write(pageId, pageTitle, next, () => {
+        if (granted) {
+          toast.success(`${subject} can now access ${pageTitle}`);
+          return;
+        }
+        undoToast(
+          `${subject} no longer has access to ${pageTitle}`,
+          () => void write(pageId, pageTitle, previous, () => toast.success("Change reverted")),
+          { success: true },
+        );
+      });
+    },
+    [write]
   );
 
   const handleGroupToggle = useCallback(
@@ -253,186 +223,115 @@ export default function PermissionTable({
     [applyPermissions, currentPermissions, qualifiedTitle]
   );
 
+  /** The picker hands back the whole selection; one person has changed. */
+  const handleUsers = (page: PageDef, grantedUids: string[], uids: string[]) => {
+    const added = uids.find((uid) => !grantedUids.includes(uid));
+    const changed = added ?? grantedUids.find((uid) => !uids.includes(uid));
+    const user = users.find((u) => u.uid === changed);
+    if (user) handleUserToggle(page, user, !added);
+  };
+
+  const headingId = `teamspace-${teamspaceName}`;
+
   return (
-    <section className="mb-8" aria-labelledby={`teamspace-${teamspaceName}`}>
-      <h2
-        id={`teamspace-${teamspaceName}`}
-        className="mb-3 px-1 text-sm font-semibold tracking-wider text-zinc-400 uppercase"
-      >
+    <section className="mb-8" aria-labelledby={headingId}>
+      <h2 id={headingId} className="mb-3 px-1 text-sm font-medium text-muted">
         {teamspaceName}
       </h2>
 
-      <div className="overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.025]">
-        <Table>
-          <TableHeader>
-            <TableRow className="border-white/[0.07] hover:bg-transparent">
-              <TableHead
-                scope="col"
-                className="w-[204px] bg-white/[0.04] text-xs font-medium tracking-wider text-zinc-400 uppercase"
-              >
-                Page
-              </TableHead>
+      {/* A real table with HeroUI's table classes, not `Table`: that one is an
+          arrow-key grid, and here every checkbox must be a Tab stop. */}
+      {/* eslint-disable no-restricted-syntax */}
+      <div className="table-root table-root--primary">
+        <div className="table__scroll-container">
+          <table className="table__content" aria-labelledby={headingId}>
+            <thead className="table__header">
+              <tr>
+              <th scope="col" className="table__column w-52">Page</th>
               {assignableGroups.map((g) => (
-                <TableHead
-                  key={g.id}
-                  scope="col"
-                  className="bg-white/[0.04] text-center text-xs font-medium tracking-wider text-zinc-400 uppercase"
-                >
+                <th key={g.id} scope="col" className="table__column text-center">
                   {groupLabel(g)}
-                </TableHead>
+                </th>
               ))}
-              <TableHead
-                scope="col"
-                className="w-full bg-white/[0.04] text-xs font-medium tracking-wider text-zinc-400 uppercase"
-              >
-                Individuals
-              </TableHead>
-            </TableRow>
-          </TableHeader>
+              <th scope="col" className="table__column w-full">Individuals</th>
+              </tr>
+            </thead>
 
-          <TableBody>
-            {sortedPages.map((page) => {
-              const permDoc = permByPageId.get(page.pageId);
-              const grantedUids = Object.keys(permDoc?.users || {});
-              const sharedCount = grantedUids.length;
-              const isSaving = savingPages.has(page.pageId);
-              const isPickerOpen = openPicker === page.pageId;
-              const isSubItem = !!page.parentPageId;
-              const rowLabel = qualifiedTitle(page);
+            <tbody className="table__body">
+              {sortedPages.map((page) => {
+                const permDoc = permByPageId.get(page.pageId);
+                const grantedUids = Object.keys(permDoc?.users || {});
+                const sharedCount = grantedUids.length;
+                // Not `isDisabled`: the control being used has focus, and
+                // disabling it would drop it. A second change is ignored instead.
+                const isSaving = savingPages.has(page.pageId);
+                const isSubItem = !!page.parentPageId;
+                const rowLabel = qualifiedTitle(page);
 
-              return (
-                <TableRow
-                  key={page.pageId}
-                  aria-busy={isSaving}
-                  className={`border-white/[0.07] transition-opacity hover:bg-white/[0.055] ${
-                    isSaving ? "opacity-60" : ""
-                  }`}
-                >
-                  {/* A real row header, so the checkboxes in this row have a
-                      programmatic name in the accessibility tree. */}
-                  <th
-                    scope="row"
-                    className="p-2 text-left align-middle text-sm font-medium"
-                  >
-                    {/* A sub-item is indented behind an L-rule, the same device
-                        the sidebar uses for nesting. The accessible name still
-                        carries the parent ("GoLogin → Management"), because a
-                        screen reader hears the row header, not the indent. */}
-                    <span
-                      className={`flex min-w-0 items-center gap-2 ${isSubItem ? "pl-4" : ""}`}
-                    >
-                      {isSubItem && (
-                        <span
-                          aria-hidden
-                          className="-mr-1 h-3 w-2 shrink-0 rounded-bl-[3px] border-b border-l border-white/[0.14]"
-                        />
-                      )}
-                      <PageIcon
-                        name={page.icon ?? undefined}
-                        className="size-4 shrink-0 text-zinc-400"
-                      />
-                      <span
-                        className={`truncate ${isSubItem ? "font-normal text-zinc-300" : ""}`}
-                        title={page.title}
-                      >
-                        {page.title}
+                return (
+                  <tr key={page.pageId} aria-busy={isSaving} className={`table__row ${isSaving ? "opacity-60" : ""}`}>
+                    <th scope="row" className="table__cell text-left font-medium">
+                      {/* A sub-item is indented behind an L-rule, as in the sidebar. */}
+                      <span className={`flex min-w-0 items-center gap-2 ${isSubItem ? "pl-4" : ""}`}>
+                        {isSubItem && (
+                          <span aria-hidden className="-mr-1 h-3 w-2 shrink-0 rounded-bl border-b border-l border-border" />
+                        )}
+                        <PageIcon name={page.icon ?? undefined} className="size-4 shrink-0 text-muted" />
+                        <span className={`truncate ${isSubItem ? "font-normal" : ""}`} title={page.title}>
+                          {page.title}
+                        </span>
                       </span>
-                    </span>
-                  </th>
+                    </th>
 
-                  {assignableGroups.map((g) => {
-                    const hasAccess = !!permDoc?.groups?.[g.id];
-                    return (
-                      <TableCell key={g.id} className="text-center">
-                        <div className="flex justify-center">
-                          <Checkbox
-                            checked={hasAccess}
-                            onCheckedChange={() => handleGroupToggle(page, g, hasAccess)}
-                            disabled={isSaving}
-                            aria-label={`${groupLabel(g)} access to ${rowLabel}`}
-                          />
-                        </div>
-                      </TableCell>
-                    );
-                  })}
+                    {assignableGroups.map((g) => {
+                      const hasAccess = !!permDoc?.groups?.[g.id];
+                      return (
+                        <td key={g.id} className="table__cell">
+                          <div className="flex justify-center">
+                            <Checkbox
+                              isSelected={hasAccess}
+                              isReadOnly={isSaving}
+                              onChange={() => handleGroupToggle(page, g, hasAccess)}
+                              aria-label={`${groupLabel(g)} access to ${rowLabel}`}
+                            >
+                              <Checkbox.Content>
+                                <Checkbox.Control>
+                                  <Checkbox.Indicator />
+                                </Checkbox.Control>
+                              </Checkbox.Content>
+                            </Checkbox>
+                          </div>
+                        </td>
+                      );
+                    })}
 
-                  <TableCell>
-                    <Popover
-                      open={isPickerOpen}
-                      onOpenChange={(open) => setOpenPicker(open ? page.pageId : null)}
-                    >
-                      <PopoverTrigger asChild>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          role="combobox"
-                          aria-expanded={isPickerOpen}
-                          aria-label={`Individuals with access to ${rowLabel}`}
-                          disabled={isSaving}
-                          className="w-full max-w-[240px] justify-between font-normal"
-                        >
-                          <span className={sharedCount > 0 ? "truncate" : "truncate text-zinc-400"}>
-                            {sharedCount > 0
-                              ? `${sharedCount} individual${sharedCount > 1 ? "s" : ""}`
-                              : "No individuals"}
-                          </span>
-                          <ChevronsUpDownIcon className="size-3.5 shrink-0 opacity-50" />
-                        </Button>
-                      </PopoverTrigger>
-
-                      <PopoverContent align="start" className="w-72 p-0">
-                        <Command
-                          filter={(value, search) =>
-                            value.toLowerCase().includes(search.toLowerCase()) ? 1 : 0
-                          }
-                        >
-                          <CommandInput placeholder="Search people…" />
-                          <CommandList>
-                            <CommandEmpty>No people found.</CommandEmpty>
-                            <CommandGroup>
-                              {users.map((u) => {
-                                const userHasAccess = !!permDoc?.users?.[u.uid];
-                                return (
-                                  <CommandItem
-                                    key={u.uid}
-                                    value={`${u.displayName} ${u.workEmail}`}
-                                    // Keep the picker open so several people can be
-                                    // granted in one pass.
-                                    onSelect={() => handleUserToggle(page, u, userHasAccess)}
-                                    disabled={isSaving}
-                                    className="gap-2"
-                                  >
-                                    <CheckIcon
-                                      className={`size-4 shrink-0 ${
-                                        userHasAccess ? "opacity-100" : "opacity-0"
-                                      }`}
-                                    />
-                                    <span className="flex min-w-0 flex-col">
-                                      <span className="truncate" title={u.displayName}>
-                                        {u.displayName}
-                                      </span>
-                                      <span
-                                        className="truncate text-xs text-zinc-400"
-                                        title={u.workEmail}
-                                      >
-                                        {u.workEmail}
-                                      </span>
-                                    </span>
-                                  </CommandItem>
-                                );
-                              })}
-                            </CommandGroup>
-                          </CommandList>
-                        </Command>
-                      </PopoverContent>
-                    </Popover>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+                    <td className="table__cell">
+                      <PersonPicker
+                        label={`Individuals with access to ${rowLabel}`}
+                        className="w-full max-w-60"
+                        selectionMode="multiple"
+                        people={users}
+                        value={grantedUids}
+                        onChange={(uids) => {
+                          if (!isSaving) handleUsers(page, grantedUids, uids);
+                        }}
+                        summary={
+                          sharedCount > 0 ? (
+                            `${sharedCount} individual${sharedCount > 1 ? "s" : ""}`
+                          ) : (
+                            <span className="text-muted">No individuals</span>
+                          )
+                        }
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
+      {/* eslint-enable no-restricted-syntax */}
     </section>
   );
 }

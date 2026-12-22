@@ -1,26 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
+import { Card, Chip } from "@heroui/react";
 import type { PagePermissionDoc } from "@/types/firestore";
 import { GROUP_DISPLAY_NAMES } from "@/types/firestore";
 import type { PageDef, TeamspaceDef } from "@/lib/definitions";
 import { resolvePagePermission } from "@/lib/services/permissionResolver";
 import { PageIcon } from "@/components/PageIcon";
-import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
+import { PersonPicker } from "@/components/people/PersonPicker";
 
 interface AdminUser {
   uid: string;
@@ -42,8 +29,7 @@ export default function EffectivePermissionsPreview({
   pagePermissions,
   users,
 }: EffectivePermissionsPreviewProps) {
-  const [selectedUid, setSelectedUid] = useState("");
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [selectedUid, setSelectedUid] = useState<string | null>(null);
 
   const selectedUser = users.find((u) => u.uid === selectedUid);
 
@@ -116,155 +102,77 @@ export default function EffectivePermissionsPreview({
   const accessibleCount = effectivePermissions.filter((i) => i.access).length;
 
   return (
-    <section
-      className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4"
-      aria-labelledby="effective-access-heading"
-    >
-      <h2 id="effective-access-heading" className="text-sm font-semibold">
-        Effective access
-      </h2>
-      <p className="mt-1 mb-3 text-xs text-zinc-400">
-        Check what one person can actually see, and which grant gives it to them.
-        Direct grants and group grants combine — either one is enough.
-      </p>
-
-      <div className="mb-4">
-        <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              role="combobox"
-              aria-expanded={pickerOpen}
-              aria-label="Person to preview access for"
-              className="w-full max-w-[300px] justify-between font-normal"
-            >
-              <span className={selectedUser ? "truncate" : "truncate text-zinc-400"}>
-                {selectedUser
-                  ? `${selectedUser.displayName} (${selectedUser.workEmail})`
-                  : "Select a person…"}
-              </span>
-              <ChevronsUpDownIcon className="size-3.5 shrink-0 opacity-50" />
-            </Button>
-          </PopoverTrigger>
-
-          <PopoverContent align="start" className="w-80 p-0">
-            <Command
-              filter={(value, search) =>
-                value.toLowerCase().includes(search.toLowerCase()) ? 1 : 0
-              }
-            >
-              <CommandInput placeholder="Search people…" />
-              <CommandList>
-                <CommandEmpty>No people found.</CommandEmpty>
-                <CommandGroup>
-                  {selectedUid && (
-                    <CommandItem
-                      value="clear selection"
-                      onSelect={() => {
-                        setSelectedUid("");
-                        setPickerOpen(false);
-                      }}
-                      className="text-zinc-400"
-                    >
-                      Clear selection
-                    </CommandItem>
-                  )}
-                  {users.map((u) => (
-                    <CommandItem
-                      key={u.uid}
-                      value={`${u.displayName} ${u.workEmail}`}
-                      onSelect={() => {
-                        setSelectedUid(u.uid);
-                        setPickerOpen(false);
-                      }}
-                      className="gap-2"
-                    >
-                      <CheckIcon
-                        className={`size-4 shrink-0 ${
-                          u.uid === selectedUid ? "opacity-100" : "opacity-0"
-                        }`}
-                      />
-                      <span className="flex min-w-0 flex-col">
-                        <span className="truncate" title={u.displayName}>
-                          {u.displayName}
-                        </span>
-                        <span className="truncate text-xs text-zinc-400" title={u.workEmail}>
-                          {u.workEmail}
-                        </span>
-                      </span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              </CommandList>
-            </Command>
-          </PopoverContent>
-        </Popover>
-
-        {selectedUser && (
-          <div className="mt-2 text-xs text-zinc-400">
-            Groups:{" "}
-            {selectedUser.groups?.map((g) => GROUP_DISPLAY_NAMES[g] || g).join(", ") ||
-              "None"}{" "}
-            · Can see {accessibleCount} of {effectivePermissions.length} pages
-          </div>
-        )}
-      </div>
-
-      {!selectedUser ? (
-        <p className="text-sm text-zinc-400">
-          {users.length === 0
-            ? "No people to preview yet."
-            : "Select a person to see every page they can reach."}
+    <Card aria-labelledby="effective-access-heading" role="region">
+      <Card.Header>
+        <h2 id="effective-access-heading" className="text-sm font-medium">
+          Effective access
+        </h2>
+        <p className="text-sm text-muted">
+          Check what one person can actually see, and which grant gives it to them.
+          Direct grants and group grants combine — either one is enough.
         </p>
-      ) : (
-        <div className="space-y-4">
-          {groupedByTeamspace.map(([tsId, items]) => (
-            <div key={tsId}>
-              <h3 className="mb-2 text-xs font-semibold tracking-wider text-zinc-400 uppercase">
-                {items[0]?.teamspaceName}
-              </h3>
+      </Card.Header>
+      <Card.Content className="gap-4">
+        <div className="flex flex-col gap-2">
+          <PersonPicker
+            label="Person to preview access for"
+            className="w-full max-w-xs"
+            selectionMode="single"
+            people={users}
+            value={selectedUid}
+            onChange={setSelectedUid}
+            summary={
+              selectedUser ? (
+                `${selectedUser.displayName} (${selectedUser.workEmail})`
+              ) : (
+                <span className="text-muted">Select a person…</span>
+              )
+            }
+          />
+          {selectedUser && (
+            <p className="text-xs text-muted">
+              Groups:{" "}
+              {selectedUser.groups?.map((g) => GROUP_DISPLAY_NAMES[g] || g).join(", ") || "None"} · Can see{" "}
+              {accessibleCount} of {effectivePermissions.length} pages
+            </p>
+          )}
+        </div>
 
-              <div className="space-y-1">
+        {!selectedUser ? (
+          <p className="text-sm text-muted">
+            {users.length === 0 ? "No people to preview yet." : "Select a person to see every page they can reach."}
+          </p>
+        ) : (
+          groupedByTeamspace.map(([tsId, items]) => (
+            <div key={tsId}>
+              <h3 className="mb-1 text-sm font-medium text-muted">{items[0]?.teamspaceName}</h3>
+              <ul className="divide-y divide-separator">
                 {items.map((item) => (
-                  <div
-                    key={item.pageId}
-                    className="flex items-center justify-between gap-3 rounded-md bg-white/[0.04] px-3 py-2"
-                  >
+                  <li key={item.pageId} className="flex items-center justify-between gap-3 py-2">
                     <span className="flex min-w-0 items-center gap-2 text-sm">
-                      <PageIcon
-                        name={item.icon ?? undefined}
-                        className="size-4 shrink-0 text-zinc-400"
-                      />
+                      <PageIcon name={item.icon ?? undefined} className="size-4 shrink-0 text-muted" />
                       <span className="truncate" title={item.title}>
                         {item.title}
                       </span>
                     </span>
 
                     {item.access ? (
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span className="rounded-full border border-green-500/30 bg-green-500/10 px-2 py-0.5 text-xs font-medium text-green-400">
-                          Access
+                      <span className="flex shrink-0 items-center gap-2">
+                        <Chip size="sm" variant="soft" color="success">Access</Chip>
+                        <span className="text-xs text-muted">
+                          via {item.access.via === "group" ? item.access.groupName : "Direct"}
                         </span>
-                        <span className="text-xs text-zinc-400">
-                          via{" "}
-                          {item.access.via === "group"
-                            ? item.access.groupName
-                            : "Direct"}
-                        </span>
-                      </div>
-                    ) : (
-                      <span className="shrink-0 rounded-full border border-zinc-500/30 bg-zinc-500/10 px-2 py-0.5 text-xs font-medium text-zinc-400">
-                        No access
                       </span>
+                    ) : (
+                      <Chip size="sm" variant="soft">No access</Chip>
                     )}
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
-          ))}
-        </div>
-      )}
-    </section>
+          ))
+        )}
+      </Card.Content>
+    </Card>
   );
 }

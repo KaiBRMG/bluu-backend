@@ -4,34 +4,18 @@ import { useMemo } from "react";
 import { useAdminData } from "@/hooks/useAdminData";
 import PermissionTable from "@/components/admin/sharing/PermissionTable";
 import EffectivePermissionsPreview from "@/components/admin/sharing/EffectivePermissionsPreview";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Button, Skeleton } from "@heroui/react";
+import { CircleAlert, FileLock2, Share2 } from "lucide-react";
+import { PageEmptyState } from "@/components/states/PageEmptyState";
 
 /** Loading state shaped to the permission tables it replaces. */
 function SharingSkeleton() {
   return (
-    <div aria-hidden>
+    <div aria-hidden className="flex flex-col gap-8">
       {[0, 1].map((table) => (
-        <div key={table} className="mb-8">
-          <Skeleton className="mb-3 ml-1 h-4 w-32" />
-          <div className="overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.025]">
-            <div className="h-10 border-b border-white/[0.07] bg-white/[0.04]" />
-            {[0, 1, 2, 3].map((row) => (
-              <div
-                key={row}
-                className="flex items-center gap-4 border-b border-white/[0.07] px-2 py-3 last:border-b-0"
-              >
-                <Skeleton className="size-4 shrink-0 rounded-[4px]" />
-                <Skeleton className="h-4 w-[164px]" />
-                <div className="flex flex-1 justify-center gap-16">
-                  {[0, 1, 2, 3].map((box) => (
-                    <Skeleton key={box} className="size-4 rounded-[4px]" />
-                  ))}
-                </div>
-                <Skeleton className="h-8 w-[240px] rounded-md" />
-              </div>
-            ))}
-          </div>
+        <div key={table} className="flex flex-col gap-3">
+          <Skeleton className="h-4 w-32 rounded-md" />
+          <Skeleton className="h-56 w-full rounded-3xl" />
         </div>
       ))}
     </div>
@@ -72,24 +56,20 @@ export default function SharingPage() {
   );
 
   const header = (
-    <div className="mb-6">
-      <p className="text-sm text-zinc-400">
-        Manage which groups and users can access each page.
-      </p>
-    </div>
+    <p className="mb-6 text-sm text-muted">Manage which groups and users can access each page.</p>
   );
 
-  if (loading) {
+  // Only the first load replaces the page: every write refetches, and swapping
+  // the tables for a skeleton then would close the picker and drop focus.
+  if (loading && pages.length === 0) {
     return (
-      <>
-        <div className="max-w-6xl">
-          {header}
-          <SharingSkeleton />
-          <span className="sr-only" role="status">
-            Loading sharing settings…
-          </span>
-        </div>
-      </>
+      <div className="max-w-6xl">
+        {header}
+        <SharingSkeleton />
+        <span className="sr-only" role="status">
+          Loading sharing settings…
+        </span>
+      </div>
     );
   }
 
@@ -97,65 +77,52 @@ export default function SharingPage() {
     // A 403 is an authorization problem, not a transient one — retrying won't help.
     const isForbidden = /admin access required/i.test(error);
     return (
-      <>
-        <div className="max-w-6xl">
-          {header}
-          <div
-            role="alert"
-            className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-6"
-          >
-            <p className="text-sm font-medium text-red-400">
-              {isForbidden
-                ? "You don't have permission to manage sharing"
-                : "Couldn't load sharing settings"}
-            </p>
-            <p className="mt-1 text-sm text-zinc-400">
-              {isForbidden
-                ? "This page is restricted to admins. Ask an admin to grant you access."
-                : error}
-            </p>
-            {!isForbidden && (
-              <Button variant="outline" size="sm" className="mt-4" onClick={refetch}>
+      <div className="max-w-6xl" role="alert">
+        <PageEmptyState
+          tone="danger"
+          icon={isForbidden ? FileLock2 : CircleAlert}
+          title={isForbidden ? "You don't have permission to manage sharing" : "Couldn't load sharing settings"}
+          description={
+            isForbidden ? "This page is restricted to admins. Ask an admin to grant you access." : error
+          }
+          action={
+            isForbidden ? undefined : (
+              <Button variant="secondary" onPress={refetch}>
                 Try again
               </Button>
-            )}
-          </div>
-        </div>
-      </>
+            )
+          }
+        />
+      </div>
     );
   }
 
   return (
-    <>
-      <div className="max-w-6xl">
-        {header}
+    <div className="max-w-6xl">
+      {header}
 
-        {orderedTeamspaces.length === 0 ? (
-          <p className="text-sm text-zinc-400">No pages to manage yet.</p>
-        ) : (
-          orderedTeamspaces.map((ts) => (
-            <PermissionTable
-              key={ts.id}
-              teamspaceName={ts.name}
-              pages={pagesByTeamspace.get(ts.id)!}
-              pagePermissions={pagePermissions}
-              groups={groups}
-              users={users}
-              onUpdatePermission={updatePermission}
-            />
-          ))
-        )}
-
-        {/* Effective permissions preview */}
-        <div className="mt-8">
-          <EffectivePermissionsPreview
-            pages={pages}
-            teamspaces={teamspaces}
+      {orderedTeamspaces.length === 0 ? (
+        <PageEmptyState icon={Share2} title="No pages to manage yet." />
+      ) : (
+        orderedTeamspaces.map((ts) => (
+          <PermissionTable
+            key={ts.id}
+            teamspaceName={ts.name}
+            pages={pagesByTeamspace.get(ts.id)!}
             pagePermissions={pagePermissions}
+            groups={groups}
             users={users}
+            onUpdatePermission={updatePermission}
           />
-        </div>
-      </div>
-    </>
+        ))
+      )}
+
+      <EffectivePermissionsPreview
+        pages={pages}
+        teamspaces={teamspaces}
+        pagePermissions={pagePermissions}
+        users={users}
+      />
+    </div>
   );
 }
