@@ -38,6 +38,9 @@ export default function Settings() {
   // Unsaved changes in the active tab. Only the active tab is mounted, so one flag covers both.
   const [activeHasChanges, setActiveHasChanges] = useState(false);
   const [pendingSection, setPendingSection] = useState<Section | null>(null);
+  // The tab the dialog is about. Set when it opens and never cleared, so the
+  // text does not change while the dialog fades out after Leave or Stay.
+  const [leavingSection, setLeavingSection] = useState<Section>('personal-info');
 
   const goTo = useCallback((section: Section) => {
     setActiveSection(section);
@@ -52,6 +55,7 @@ export default function Settings() {
     const value = String(key);
     if (!isSection(value) || value === activeSection) return;
     if (activeHasChanges) {
+      setLeavingSection(activeSection);
       setPendingSection(value);
     } else {
       goTo(value);
@@ -105,7 +109,7 @@ export default function Settings() {
                 <AlertDialog.Heading>Unsaved changes</AlertDialog.Heading>
               </AlertDialog.Header>
               <AlertDialog.Body>
-                You have unsaved changes in {SECTION_LABELS[activeSection]}. If you leave now, your changes will be lost.
+                You have unsaved changes in {SECTION_LABELS[leavingSection]}. If you leave now, your changes will be lost.
               </AlertDialog.Body>
               <AlertDialog.Footer>
                 <Button variant="tertiary" onPress={handleCancelLeave}>Stay</Button>
