@@ -11,9 +11,16 @@ interface UserDataContextType {
   userData: UserDocument | null;
   loading: boolean;
   displaced: boolean;
+  /**
+   * The snapshot listener errored. `loading` is no proof the doc has arrived —
+   * it is false while a signed-in user's first snapshot is still on its way —
+   * so a surface that wants to say "couldn't load" must check this, not
+   * `!loading && !userData`.
+   */
+  failed: boolean;
 }
 
-const UserDataContext = createContext<UserDataContextType>({ userData: null, loading: true, displaced: false });
+const UserDataContext = createContext<UserDataContextType>({ userData: null, loading: true, displaced: false, failed: false });
 
 export function UserDataProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const { user } = useAuth();
@@ -21,11 +28,13 @@ export function UserDataProvider({ children }: { children: React.ReactNode }): R
   const [userData, setUserData] = useState<UserDocument | null>(null);
   const [loading, setLoading] = useState(true);
   const [displaced, setDisplaced] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!user) {
       setUserData(null);
       setDisplaced(false);
+      setFailed(false);
       setLoading(false);
       return;
     }
@@ -33,6 +42,7 @@ export function UserDataProvider({ children }: { children: React.ReactNode }): R
     const unsubscribe = onSnapshot(
       doc(db, 'users', user.uid),
       (docSnapshot) => {
+        setFailed(false);
         if (docSnapshot.exists()) {
           const data = docSnapshot.data() as UserDocument;
 
@@ -70,6 +80,7 @@ export function UserDataProvider({ children }: { children: React.ReactNode }): R
       (error) => {
         console.error('Error fetching user data:', error);
         reportFirestoreError(error);
+        setFailed(true);
         setLoading(false);
       }
     );
@@ -78,7 +89,7 @@ export function UserDataProvider({ children }: { children: React.ReactNode }): R
   }, [user, reportFirestoreError]);
 
   return (
-    <UserDataContext.Provider value={{ userData, loading, displaced }}>
+    <UserDataContext.Provider value={{ userData, loading, displaced, failed }}>
       {children}
     </UserDataContext.Provider>
   );

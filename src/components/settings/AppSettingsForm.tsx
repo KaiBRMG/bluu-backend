@@ -151,7 +151,7 @@ function ActionRow({
 }
 
 export default function AppSettingsForm({ onHasChanges }: { onHasChanges?: (hasChanges: boolean) => void } = {}) {
-  const { userData, loading } = useUserData();
+  const { userData, loading, failed: loadFailed } = useUserData();
   const { user } = useAuth();
   const authFetch = useAuthFetch();
 
@@ -383,7 +383,9 @@ export default function AppSettingsForm({ onHasChanges }: { onHasChanges?: (hasC
     }
   };
 
-  if (loading) return <FormSkeleton rows={['field', 'line']} />;
+  // `loading` is false while the first snapshot is still on its way, so the
+  // skeleton holds until the doc arrives or the listener reports a failure.
+  if (loading || (!userData && !loadFailed)) return <FormSkeleton rows={['field', 'line']} />;
 
   // The user snapshot failed (`useUserData` has no retry of its own). Showing
   // the form anyway would offer defaults as if they were saved (§4.6).

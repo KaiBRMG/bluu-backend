@@ -131,7 +131,7 @@ function toFormData(userData: NonNullable<ReturnType<typeof useUserData>['userDa
 }
 
 export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps = {}) {
-  const { userData, loading } = useUserData();
+  const { userData, loading, failed: loadFailed } = useUserData();
   const { user } = useAuth();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -361,7 +361,9 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
     }
   };
 
-  if (loading) return <FormSkeleton />;
+  // `loading` is false while the first snapshot is still on its way, so the
+  // skeleton holds until the doc arrives or the listener reports a failure.
+  if (loading || (!userData && !loadFailed)) return <FormSkeleton />;
 
   // The user snapshot failed (`useUserData` has no retry of its own). Never
   // show that as a blank form: it reads as "nothing on file" (§4.6).

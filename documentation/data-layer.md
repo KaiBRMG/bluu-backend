@@ -38,7 +38,7 @@
 
 | Hook | Source | Cache | Notes |
 |---|---|---|---|
-| `useUserData` | live `onSnapshot` on user doc | IndexedDB (Firestore) on reload | Source of truth for `enableScreenshots`, groups, `sessionToken` |
+| `useUserData` | live `onSnapshot` on user doc | IndexedDB (Firestore) on reload | Source of truth for `enableScreenshots`, groups, `sessionToken`. **`loading` is false while a signed-in user's first snapshot is still arriving** — check `failed` (the listener errored) before showing a load failure, never `!loading && !userData` |
 | `useTimesheetData` | timesheet API | sessionStorage, 5 min TTL | Call `invalidateTimesheetCache(uid)` after clock-in/out |
 | `useDisputesData` | all disputes API routes | sessionStorage, 5 min (creator/CA lists) | see [disputes] |
 | `useCreators` | `/api/creators` | sessionStorage, 5 min, key `bluu_creators_v2` | **Canonical** source of creator names + `photoURL`. Do **not** fetch `/api/creators` directly. |
