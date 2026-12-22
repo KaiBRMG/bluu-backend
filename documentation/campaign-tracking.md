@@ -116,7 +116,7 @@ Shared UI (`TransferDialog`, `ConfirmDialog`) lives in `src/components/campaign/
 
 The route is the *only* writer worth caring about. It runs under `withCreatorAuth`, takes the creator id from `token.uid` (no client-supplied identifier), validates the string against the runtime's tz database via `isValidTimezone`, and writes exactly one field on exactly that creator's own doc.
 
-**The admin UI reports it, it does not set it.** [`/creator-portal/creator-management`](src/app/(main)/creator-portal/creator-management/page.tsx) renders `defaultTimezone` read-only ("Not detected yet" until first sign-in) and no longer sends it on create or update. An admin-picked value would be silently overwritten at the creator's next sign-in, which is worse than not offering the field. `defaultTimezone` remains in the route's `ALLOWED_UPDATE_FIELDS` as an API-level escape hatch for a bad detection — but expect it to be re-detected.
+**The admin UI reports it, it does not set it.** [`/creator-portal/creator-management`](src/app/(main)/(app)/creator-portal/creator-management/page.tsx) renders `defaultTimezone` read-only ("Not detected yet" until first sign-in) and no longer sends it on create or update. An admin-picked value would be silently overwritten at the creator's next sign-in, which is worse than not offering the field. `defaultTimezone` remains in the route's `ALLOWED_UPDATE_FIELDS` as an API-level escape hatch for a bad detection — but expect it to be re-detected.
 
 ### One overdue helper
 
@@ -128,4 +128,4 @@ The route is the *only* writer worth caring about. It runs under `withCreatorAut
 
 The offset math is `Intl`-based and dependency-free (`date-fns-tz` is not installed). `zonedTimeToUtcMs` applies the offset **twice** on purpose: the first pass uses the offset at the guessed instant, which is wrong when the guess lands on the far side of a DST boundary; the second settles it. Verified round-tripping across US/UK/AU DST transitions and the ±14h extremes.
 
-**Consumers** (all pass the creator's zone, not the viewer's): the creator dashboard and content-requests list, the staff [`creator-portal/content-planning`](src/app/(main)/creator-portal/content-planning/page.tsx) page (via a `creatorTz(creators, creatorID)` lookup), and both custom-request wizards, which seed a new request's `dueDateTimezone` from the selected creator's `defaultTimezone`.
+**Consumers** (all pass the creator's zone, not the viewer's): the creator dashboard and content-requests list, the staff [`creator-portal/content-planning`](src/app/(main)/(app)/creator-portal/content-planning/page.tsx) page (via a `creatorTz(creators, creatorID)` lookup), and both custom-request wizards, which seed a new request's `dueDateTimezone` from the selected creator's `defaultTimezone`.

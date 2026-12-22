@@ -16,13 +16,13 @@
 | `src/components/snips/SnipController.tsx` | Arms the shell, uploads a capture, copies the link. Mounted on `(main)/layout.tsx` |
 | `src/lib/snips.ts` | Shared constants: retention, accelerators, share-token validation, `SNIPPING_TOOL_PAGE_ID` |
 | `src/lib/snipUpload.ts` | The three-leg upload (sign → PUT → finalise), for both kinds. A recording's middle leg is a **resumable session driven by main** |
-| `src/app/(main)/applications/snipping-tool/_components/PendingUploads.tsx` | Recordings that have not uploaded — the visible half of the durable queue |
+| `src/app/(main)/(app)/applications/snipping-tool/_components/PendingUploads.tsx` | Recordings that have not uploaded — the visible half of the durable queue |
 | `src/lib/services/snipService.ts` | Everything server-side: tokens, slots, projections, retention, the sweep |
-| `src/app/(main)/applications/snipping-tool/` | The library page + settings popover + shortcut recorder |
-| `src/app/(main)/applications/snipping-tool/_components/SnipDetailsDialog.tsx` | Title + description, written after the fact |
-| `src/app/(main)/applications/snipping-tool/_components/SnipDateRangeFilter.tsx` | The library's **date-range filter** — popover with presets and a range calendar |
-| `src/app/(main)/applications/snipping-tool/_components/SnipMicrophoneField.tsx` | The microphone's **permission** state and the way to fix it |
-| `src/app/(main)/applications/snipping-tool/_components/SnipImportDialog.tsx` | **Import** — an image or video from disk, given a share link |
+| `src/app/(main)/(app)/applications/snipping-tool/` | The library page + settings popover + shortcut recorder |
+| `src/app/(main)/(app)/applications/snipping-tool/_components/SnipDetailsDialog.tsx` | Title + description, written after the fact |
+| `src/app/(main)/(app)/applications/snipping-tool/_components/SnipDateRangeFilter.tsx` | The library's **date-range filter** — popover with presets and a range calendar |
+| `src/app/(main)/(app)/applications/snipping-tool/_components/SnipMicrophoneField.tsx` | The microphone's **permission** state and the way to fix it |
+| `src/app/(main)/(app)/applications/snipping-tool/_components/SnipImportDialog.tsx` | **Import** — an image or video from disk, given a share link |
 | `src/lib/snipSounds.ts` | The shutter and the recording cue. Played by the renderer; main has no audio |
 | `src/app/s/_components/SnipVideo.tsx` | The public **player** — own controls, because the file states no duration |
 | `src/app/s/[shareId]/` | The **public** page |
@@ -617,7 +617,7 @@ A **refused reservation** — quota, size, a revoked page permission. That recor
 
 #### The page says so
 
-[`PendingUploads`](../src/app/(main)/applications/snipping-tool/_components/PendingUploads.tsx) sits **above** the library grid and renders nothing when the queue is empty, which is almost always. It is a state to resolve, not a row to browse.
+[`PendingUploads`](../src/app/(main)/(app)/applications/snipping-tool/_components/PendingUploads.tsx) sits **above** the library grid and renders nothing when the queue is empty, which is almost always. It is a state to resolve, not a row to browse.
 
 Each row shows duration, size, dimensions, when it was recorded, and **the real error** — the person reading it is deciding between retrying and saving a copy, and "something went wrong" does not help them choose. The timestamp is formatted in the **viewer's timezone**, from the `timezone` prop the page passes down; it used to fall back to `toISOString()` past a day, which is a UTC calendar date on a panel sitting directly above cards rendered in the viewer's zone.
 
@@ -663,7 +663,7 @@ Like the still path's, these deliberately ignore `notificationPreferences.deskto
 
 Gating the other four would withhold working features to enforce a version that has nothing to do with them — which is the same mistake as folding the video floor into the page floor.
 
-**Enforced in two places, like the others.** The library page renders one line when `canRecord && !canNarrate` — mutually exclusive with the video line, so the header never carries two version notices — and [`SnipMicrophoneField`](../src/app/(main)/applications/snipping-tool/_components/SnipMicrophoneField.tsx) checks the floor itself, because it is mounted in the settings popover rather than by the page. Its `permissions.microphoneStatus` feature detection is the second belt.
+**Enforced in two places, like the others.** The library page renders one line when `canRecord && !canNarrate` — mutually exclusive with the video line, so the header never carries two version notices — and [`SnipMicrophoneField`](../src/app/(main)/(app)/applications/snipping-tool/_components/SnipMicrophoneField.tsx) checks the floor itself, because it is mounted in the settings popover rather than by the page. Its `permissions.microphoneStatus` feature detection is the second belt.
 
 ### Video mode has its own version floor
 

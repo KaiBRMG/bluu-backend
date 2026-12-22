@@ -11,7 +11,7 @@
 | `src/app/(main)/layout.tsx` | Mounts `BootLoaderProvider` **above** `AuthWrapper` |
 | `src/components/AuthWrapper.tsx` | Reports phase `'auth'` |
 | `src/components/AppLayout.tsx` | Reports phase `'app-data'` |
-| `src/app/(main)/page.tsx` | Home widgets report `'home-*'` phases |
+| `src/app/(main)/(app)/page.tsx` | Home widgets report `'home-*'` phases |
 
 ---
 
@@ -45,7 +45,7 @@ Loader lifts at `max(all phases cleared, MIN_LOADER_MS)`.
 
 ## RULE — Adding home-page widgets
 
-Any new widget on the home page (`src/app/(main)/page.tsx`) that loads data **asynchronously MUST** gate the loader:
+Any new widget on the home page (`src/app/(main)/(app)/page.tsx`) that loads data **asynchronously MUST** gate the loader:
 
 ```ts
 useBootPhase('home-<name>', isLoading);

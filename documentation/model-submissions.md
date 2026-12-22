@@ -22,7 +22,7 @@
 | `src/app/api/model-submissions/admin/route.ts` | Review queue (page permission) |
 | `src/app/api/model-submissions/admin/[id]/route.ts` | Full record + approve/reject (page permission) |
 | `src/hooks/useModelSubmissions.ts` | `useModelSubmissions` (queue) + `useSubmissionDetail` (one record) |
-| `src/app/(main)/creator-portal/model-submissions/` | The review page + `SubmissionCard` / `SubmissionDetail` / `InvitePromptCard` |
+| `src/app/(main)/(app)/creator-portal/model-submissions/` | The review page + `SubmissionCard` / `SubmissionDetail` / `InvitePromptCard` |
 | `src/middleware.ts` | `/model-submissions` is browser-allowlisted (applicants have no desktop app) |
 | `tests/firestore-rules/firestore-rules.test.ts` | §21 — asserts every path is client-denied |
 

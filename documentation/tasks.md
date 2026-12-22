@@ -15,7 +15,7 @@
 | `src/app/api/tasks/blocking/route.ts` | GET — the caller's outstanding clock-out-blocking tasks |
 | `src/hooks/useTasks.ts` | Client state: sessionStorage cache (60 s, **keyed by uid**), a manual `refresh()`, optimistic status, patches state from each write's response |
 | `src/hooks/useClockOutGuard.tsx` | The clock-out prompt — see below |
-| `src/app/(main)/applications/apps-tasks/` | The page: `TaskCard`, `TaskBoards` (`AssigneeBoard` / `AdminBoard`), `PeopleRail`, `TaskDialog`, `RecurrenceFields` |
+| `src/app/(main)/(app)/applications/apps-tasks/` | The page: `TaskCard`, `TaskBoards` (`AssigneeBoard` / `AdminBoard`), `PeopleRail`, `TaskDialog`, `RecurrenceFields` |
 | `src/components/rich-text/RichPromptEditor.tsx` | The body editor, **shared with the Prompt Library** (moved here from its route folder) |
 | `src/components/facets/Facet.tsx` | Facet-rail primitives shared with Resources (the people rail's *Everyone* row) |
 

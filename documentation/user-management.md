@@ -93,7 +93,7 @@ A user's timezone drives every time the product renders: shift times, salary day
 
 | Piece | File | Note |
 |---|---|---|
-| Page shell, filtering, faceted counts, URL state | [`page.tsx`](../src/app/(main)/admin-portal/user-management/page.tsx) | Filters live in the query string (`stage`, `account`, `group`, `type`, `q`) via `replaceState`, so a view is linkable and survives a reload |
+| Page shell, filtering, faceted counts, URL state | [`page.tsx`](../src/app/(main)/(app)/admin-portal/user-management/page.tsx) | Filters live in the query string (`stage`, `account`, `group`, `type`, `q`) via `replaceState`, so a view is linkable and survives a reload |
 | Facet rail (Status / Account / Group / Employment) | `RegistryRail.tsx` | Counts are computed with that one facet cleared, so a count is what clicking will produce |
 | Sectioned two-line index + bulk selection | `EmployeeIndex.tsx` | Sections are the `userStage` vocabulary |
 | Group multi-select (record field + bulk add) | `GroupPicker.tsx` | shadcn `Popover` + `Command` |

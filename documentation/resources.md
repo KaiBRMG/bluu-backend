@@ -19,7 +19,7 @@
 | `src/app/api/resources/[id]/route.ts` | PUT (update) + DELETE |
 | `src/hooks/useResources.ts` | Client cache (sessionStorage, 5 min, key `bluu_resources_v2`) **+ CRUD + the caller's permissions** |
 | `src/hooks/usePinnedResources.ts` | Pinned-resource state (drives the home-page widget) |
-| `src/app/(main)/applications/apps-resources/` | The page: `FilterRail`, `ResourceIndex`, `ResourceFormDialog`, `OptionMultiSelect` |
+| `src/app/(main)/(app)/applications/apps-resources/` | The page: `FilterRail`, `ResourceIndex`, `ResourceFormDialog`, `OptionMultiSelect` |
 
 ## Firestore
 

@@ -24,7 +24,7 @@
 | `src/components/DeepLinkRouter.tsx` | Turns `bluu://prompt?id=…` into a navigation that opens the detail dialog |
 | `src/app/api/prompt-library/taxonomy/route.ts` | POST coin labels **and models** · DELETE retire one |
 | `src/contexts/PromptLibraryContext.tsx` | One provider for the whole route subtree; sessionStorage cache, 5 min, key `bluu_prompt_library_v2` |
-| `src/app/(main)/applications/apps-prompt-library/` | The surfaces + `_components` / `_lib` |
+| `src/app/(main)/(app)/applications/apps-prompt-library/` | The surfaces + `_components` / `_lib` |
 | `src/scripts/build-prompt-library-logos.js` | One-off asset normaliser (PNG → WebP marks) |
 
 ## Firestore
@@ -273,7 +273,7 @@ The button fires `bluu://prompt?id=<promptId>`. `main.js` does not interpret it 
 
 ### The "Public links" section
 
-(Renamed from "Public Prompts".) A **right-hand rail** on the home screen ([`PublicPrompts.tsx`](../src/app/(main)/applications/apps-prompt-library/_components/PublicPrompts.tsx)) — every prompt **the caller can see** that is currently readable by anyone holding a link (it reads the already-filtered library, so an editor never sees a stranger's public link).
+(Renamed from "Public Prompts".) A **right-hand rail** on the home screen ([`PublicPrompts.tsx`](../src/app/(main)/(app)/applications/apps-prompt-library/_components/PublicPrompts.tsx)) — every prompt **the caller can see** that is currently readable by anyone holding a link (it reads the already-filtered library, so an editor never sees a stranger's public link).
 
 - **The rail is a container query, not a breakpoint** (`@container/library` + `@min-[83rem]`). Whether it fits depends on the width of the content COLUMN, which changes when the sidebar collapses; a `min-[…]` media query measures the window and would get that wrong in both directions. 83rem is the sum it needs — 64rem of board, the 2rem gap, a 17rem rail — and below it the rail drops back underneath the board, which is where it used to live. **The board keeps its full 64rem measure at every width**; the rail only ever occupies space the page was leaving empty.
 - The list is its own container too (`@container/shared`), so the copy button sheds its text label in the rail and keeps it when the list is full-width. Its accessible name is unchanged either way.

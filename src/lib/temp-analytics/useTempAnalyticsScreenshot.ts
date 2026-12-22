@@ -14,7 +14,7 @@
 // with the page key so screenshots are attributable per page.
 //
 // Instrumented pages (pageKey):
-//   - Home ("home")  src/app/(main)/page.tsx
+//   - Home ("home")  src/app/(main)/(app)/page.tsx
 //     Allowlisted to TEMP_ANALYTICS_HOME_UIDS — NOT collected from everyone.
 //
 // The CA-portal pages (disputes / custom-requests / campaigns) were previously
@@ -25,7 +25,7 @@
 // TO REMOVE AFTER DATA COLLECTION:
 //   1. Delete this file (src/lib/temp-analytics/).
 //   2. Delete the route (src/app/api/temp-analytics/).
-//   3. Remove the call site in src/app/(main)/page.tsx (search "TEMP ANALYTICS").
+//   3. Remove the call site in src/app/(main)/(app)/page.tsx (search "TEMP ANALYTICS").
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useCallback, useEffect, useRef } from 'react';

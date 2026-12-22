@@ -37,8 +37,8 @@
 | `src/app/api/creator-onboarding/route.ts` · `[id]/route.ts` | Staff list (projected, no answers) and one record |
 | `src/app/api/creator-inquiries/route.ts` · `[id]/reply/route.ts` | Inbox list and manual reply |
 | `src/app/join/` | The public onboarding surface (server shell + `_components/` + `_lib/useAutosave.ts`) |
-| `src/app/(main)/creator-portal/onboarding/` | Staff page: Applicants + Inbox tabs, answers sheet |
-| `src/app/(main)/creator-portal/model-submissions/components/InvitePromptCard.tsx` | The approval → "email their onboarding link?" card |
+| `src/app/(main)/(app)/creator-portal/onboarding/` | Staff page: Applicants + Inbox tabs, answers sheet |
+| `src/app/(main)/(app)/creator-portal/model-submissions/components/InvitePromptCard.tsx` | The approval → "email their onboarding link?" card |
 | `src/lib/services/pageNotify.ts` | `notifyPageHolders(pageId, content)` — in-app + Telegram to every holder of a page permission |
 | `src/hooks/useCreatorOnboarding.ts` | `useOnboardings`, `useOnboardingDetail`, `useInquiries` |
 | `src/scripts/test-inquiry-filter.ts` | Fixture check for the filter — `node --experimental-strip-types scripts/test-inquiry-filter.ts` |

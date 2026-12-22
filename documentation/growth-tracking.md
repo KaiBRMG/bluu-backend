@@ -33,7 +33,7 @@ Both actors return extra fields **inside the same billed result**, so these cost
 
 | Layer | Location |
 |---|---|
-| Page | `src/app/(main)/smm-portal/growth-tracking/page.tsx` |
+| Page | `src/app/(main)/(app)/smm-portal/growth-tracking/page.tsx` |
 | Components | `src/components/growth/*` |
 | Client hook | `src/hooks/useApifyUsage.ts` (fetches only while the Usage dialog is open) |
 | Cron | `src/app/api/cron/growth-tracking/route.ts` + the entry in `src/vercel.json` |
@@ -47,7 +47,7 @@ Both actors return extra fields **inside the same billed result**, so these cost
 | Pure logic | `src/lib/growth/{platform,metrics,signals,postLink,postMetrics,category}.ts` |
 | Client hook | `src/hooks/useGrowthTracking.ts` (roster, series **and the category registry**) |
 | Client hook | `src/hooks/usePinnedGrowthAccounts.ts` — the home-widget pins, on `users/{uid}.pinnedGrowthAccounts` |
-| Home widget | `src/components/growth/GrowthHomeWidget.tsx`, mounted in `src/app/(main)/page.tsx` |
+| Home widget | `src/components/growth/GrowthHomeWidget.tsx`, mounted in `src/app/(main)/(app)/page.tsx` |
 | Categories | `src/lib/services/growthCategoryService.ts`, `src/app/api/smm/growth/categories`, `CategorySelect` / `CreateCategoryDialog` / `GrowthCategoriesProvider` / `categoryContext` in `src/components/growth/` |
 | API route | `src/app/api/smm/growth/pinned` — the widget's projected payload |
 | Pure logic | `src/lib/growth/access.ts` — `GROWTH_PAGE_IDS` (shared by `checkGrowthAccess` and the home page) and `MAX_PINNED_GROWTH_ACCOUNTS` |

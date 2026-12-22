@@ -25,7 +25,7 @@
 | `src/app/api/admin/training/**` | Admin API (`training` page permission): `modules`, `modules/[moduleId]` (GET detail, PATCH the switch or `allTestsOpen`), `…/prepare-all` (+ `file`), `…/tests/[testId]` `check` `prepare` `prepare/file` `open` `close`, `…/participants` (+ `[emailHash]` `reopen` `recording` `submission` `mirror`) |
 | `src/app/api/cron/training-mirror` | The daily retry of the Drive mirror (Vercel Cron, `CRON_SECRET`) |
 | `src/app/training/**` | The candidate UI: gate, home, `media-gen`, `_components/` (`ModuleView`, `EditRoom`, `SequenceRoom`, `Brief`, `DatasetModal`, `SlotUploader`, `WorkingFiles`, `TaskRecord`, `Countdown`, `ScreenCheck`, `ScreenLock`, …), `_lib/` (`theme`, `screenCapture`, `useScreenShare`, `useRoomGuards`, `useTabTitle`, `upload`) |
-| `src/app/(main)/admin-portal/training/**` | The admin module list and the module page |
+| `src/app/(main)/(app)/admin-portal/training/**` | The admin module list and the module page |
 | `src/components/admin/training/**`, `src/hooks/useTrainingAdmin.ts` | `ModuleAdmin`, `TestsStrip` (Open/Close/Check Drive), `Roster`, `CandidateSheet`, `SubmissionSlots`, `RecordingPlayer`, `AddPeopleDialog`, `AdminStateBadge`, the data hooks |
 | `src/lib/email/templates.ts` → `trainingCodeEmail` | The sign-in code email (copy lives only here) |
 | `src/lib/definitions.ts` | Page `training` in the Admin Portal teamspace (icon `GraduationCap`) |

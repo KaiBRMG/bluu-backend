@@ -6,7 +6,7 @@
 
 | Layer | Location |
 |---|---|
-| Pages | `src/app/(main)/smm-portal/{dashboard,admin,xaccounts}/page.tsx` |
+| Pages | `src/app/(main)/(app)/smm-portal/{dashboard,admin,xaccounts}/page.tsx` |
 | API routes | `src/app/api/smm/**` |
 | Service | `src/lib/services/smmService.ts` |
 | Pure logic | `src/lib/smm/{bonusCalc,linkUtils,format}.ts` |
