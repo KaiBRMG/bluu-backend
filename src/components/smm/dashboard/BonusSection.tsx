@@ -2,12 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
+import { Button, Card, Popover, Skeleton } from '@heroui/react';
+import { LoadError } from '@/components/states/LoadError';
+import { PlainTable } from '@/components/tables/PlainTable';
 import { ApprovalBadge } from '@/components/smm/shared/badges';
 import { PreviousRoundsDialog } from '@/components/smm/shared/PreviousRoundsDialog';
 import { formatMoney, formatRoundDate } from '@/lib/smm/format';
@@ -20,16 +17,16 @@ function SysCommentsCell({ text }: { text: string }) {
   const hasMore = text.includes('\n');
   if (!hasMore && firstLine.length <= 24) return <span className="text-sm">{firstLine}</span>;
   return (
-    <HoverCard>
-      <HoverCardTrigger asChild>
-        <Button variant="link" className="h-auto p-0 text-sm font-normal text-foreground underline-offset-4">
-          {firstLine.length > 24 ? firstLine.slice(0, 24) + '…' : firstLine}
-        </Button>
-      </HoverCardTrigger>
-      <HoverCardContent className="w-72">
-        <p className="text-sm whitespace-pre-wrap break-words">{text}</p>
-      </HoverCardContent>
-    </HoverCard>
+    <Popover>
+      <Button variant="ghost" size="sm" className="px-1 font-normal">
+        {firstLine.length > 24 ? firstLine.slice(0, 24) + '…' : firstLine}
+      </Button>
+      <Popover.Content className="max-w-72">
+        <Popover.Dialog aria-label="System comments">
+          <p className="text-sm whitespace-pre-wrap break-words">{text}</p>
+        </Popover.Dialog>
+      </Popover.Content>
+    </Popover>
   );
 }
 
@@ -44,75 +41,81 @@ export function BonusSection() {
   const [loading, setLoading] = useState(true);
   const [prevOpen, setPrevOpen] = useState(false);
 
+  const [error, setError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       setData(await fetchCurrentMe());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load your bonus');
     } finally {
       setLoading(false);
     }
   }, [fetchCurrentMe]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a fetch: the loading state is set as it starts
     load();
   }, [load]);
 
   return (
-    <section className="rounded-xl border bg-card p-5 space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <Card>
+      <Card.Header className="flex-row flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">💰 Bonus System</h2>
+          <Card.Title>💰 Bonus System</Card.Title>
           {loading ? (
-            <Skeleton className="h-4 w-48 mt-1" />
+            <Skeleton className="mt-1 h-4 w-48 rounded-md" />
           ) : data?.round ? (
             <>
-              <p className="text-sm text-muted">
+              <Card.Description>
                 Current Round: {formatRoundDate(data.round.roundDateStart)} – {formatRoundDate(data.round.roundDateEnd)}
-              </p>
-              <p className="text-sm mt-0.5">
+              </Card.Description>
+              <p className="mt-0.5 text-sm">
                 Your current payout for this round:{' '}
-                <span className="font-semibold">{formatMoney(data.myTotal)}</span>
+                <span className="font-semibold tabular-nums">{formatMoney(data.myTotal)}</span>
               </p>
             </>
-          ) : (
-            <p className="text-sm text-muted">No active bonus round.</p>
+          ) : !error && (
+            <Card.Description>No active bonus round.</Card.Description>
           )}
         </div>
-        <Button variant="outline" size="sm" onClick={() => setPrevOpen(true)}>Show Previous Rounds</Button>
-      </div>
+        <Button variant="outline" size="sm" onPress={() => setPrevOpen(true)}>Show Previous Rounds</Button>
+      </Card.Header>
 
-      {loading ? (
-        <Skeleton className="h-24 w-full" />
-      ) : data && data.submissions.length > 0 ? (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Account</TableHead>
-              <TableHead>Submitted</TableHead>
-              <TableHead>Bonus</TableHead>
-              <TableHead>System Comments</TableHead>
-              <TableHead>Approval</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.submissions.map((s) => (
-              <TableRow key={s.id}>
-                <TableCell className="font-medium">{s.accountName}</TableCell>
-                <TableCell className="whitespace-nowrap">
-                  {s.submissionDate ? format(new Date(s.submissionDate), 'PP') : '—'}
-                </TableCell>
-                <TableCell>{formatMoney(s.bonusAmount)}</TableCell>
-                <TableCell><SysCommentsCell text={s.sysComments} /></TableCell>
-                <TableCell><ApprovalBadge value={s.adminApproval} /></TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      ) : (
-        <p className="text-sm text-muted py-4 text-center">No submissions this round yet.</p>
-      )}
+      <Card.Content>
+        {loading ? (
+          <Skeleton className="h-24 w-full rounded-lg" />
+        ) : error ? (
+          <LoadError message={error} onRetry={load} />
+        ) : data && data.submissions.length > 0 ? (
+          <PlainTable aria-label="Your submissions this round">
+            <thead className="table__header">
+              <tr>
+                {['Account', 'Submitted', 'Bonus', 'System Comments', 'Approval'].map(h => <th key={h} className="table__column">{h}</th>)}
+              </tr>
+            </thead>
+            <tbody className="table__body">
+              {data.submissions.map(s => (
+                <tr key={s.id} className="table__row">
+                  <td className="table__cell font-medium">{s.accountName}</td>
+                  <td className="table__cell whitespace-nowrap">
+                    {s.submissionDate ? format(new Date(s.submissionDate), 'PP') : '—'}
+                  </td>
+                  <td className="table__cell tabular-nums">{formatMoney(s.bonusAmount)}</td>
+                  <td className="table__cell"><SysCommentsCell text={s.sysComments} /></td>
+                  <td className="table__cell"><ApprovalBadge value={s.adminApproval} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </PlainTable>
+        ) : (
+          <p className="py-4 text-center text-sm text-muted">No submissions this round yet.</p>
+        )}
+      </Card.Content>
 
       <PreviousRoundsDialog open={prevOpen} onOpenChange={setPrevOpen} scope="me" />
-    </section>
+    </Card>
   );
 }

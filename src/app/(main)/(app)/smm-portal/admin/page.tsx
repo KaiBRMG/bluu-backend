@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs } from '@heroui/react';
 import { AccountDatabaseTab } from '@/components/smm/admin/AccountDatabaseTab';
 import { ContentScheduleTab } from '@/components/smm/admin/ContentScheduleTab';
 import { BonusManagementTab } from '@/components/smm/admin/BonusManagementTab';
@@ -44,24 +44,26 @@ export default function SmmAdminPage() {
   return (
     <>
       <div className="max-w-7xl">
-        <Tabs value={tab} onValueChange={requestTab}>
-          <TabsList className="mb-4">
-            <TabsTrigger value="accounts">Account Database</TabsTrigger>
-            <TabsTrigger value="schedule">Content Schedule</TabsTrigger>
-            <TabsTrigger value="bonus">Bonus Management</TabsTrigger>
-          </TabsList>
+        {/* Manual activation: arrowing along the tabs must not trip the unsaved guard. */}
+        <Tabs selectedKey={tab} onSelectionChange={key => requestTab(String(key))} keyboardActivation="manual">
+          <Tabs.ListContainer className="w-fit max-w-full">
+            <Tabs.List aria-label="SMM admin">
+              <Tabs.Tab id="accounts" className="whitespace-nowrap">Account Database<Tabs.Indicator /></Tabs.Tab>
+              <Tabs.Tab id="schedule" className="whitespace-nowrap">Content Schedule<Tabs.Indicator /></Tabs.Tab>
+              <Tabs.Tab id="bonus" className="whitespace-nowrap">Bonus Management<Tabs.Indicator /></Tabs.Tab>
+            </Tabs.List>
+          </Tabs.ListContainer>
 
-          <TabsContent value="accounts">
+          {/* A panel that is not selected is unmounted, which is what drops its staged edits. */}
+          <Tabs.Panel id="accounts" className="pt-4">
             <AccountDatabaseTab onDirtyChange={setAccountsDirty} saveRef={saveRef} />
-          </TabsContent>
-
-          <TabsContent value="schedule">
+          </Tabs.Panel>
+          <Tabs.Panel id="schedule" className="pt-4">
             <ContentScheduleTab />
-          </TabsContent>
-
-          <TabsContent value="bonus">
+          </Tabs.Panel>
+          <Tabs.Panel id="bonus" className="pt-4">
             <BonusManagementTab />
-          </TabsContent>
+          </Tabs.Panel>
         </Tabs>
       </div>
 

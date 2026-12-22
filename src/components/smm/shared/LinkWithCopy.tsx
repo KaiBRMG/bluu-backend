@@ -1,42 +1,29 @@
 'use client';
 
-import { useState } from 'react';
 import { CheckIcon, CopyIcon } from 'lucide-react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Button, Link, Tooltip, toast } from '@heroui/react';
+import { useCopied } from '@/hooks/useCopied';
 import { cn } from '@/lib/utils';
 
 /** Icon button that copies a URL to the clipboard with a toast + check swap. */
-export function CopyLinkButton({ url, className }: { url: string; className?: string }) {
-  const [copied, setCopied] = useState(false);
-
-  const copy = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    try {
-      await navigator.clipboard.writeText(url);
-      toast('Link Copied!');
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      toast.error('Failed to copy link');
-    }
-  };
+export function CopyLinkButton({ url }: { url: string }) {
+  const [copied, copy] = useCopied();
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className={cn('size-6 shrink-0 text-muted hover:text-foreground', className)}
-          onClick={copy}
-          aria-label="Copy link"
-        >
-          {copied ? <CheckIcon className="size-3.5 text-green-600" /> : <CopyIcon className="size-3.5" />}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>Copy link</TooltipContent>
+    <Tooltip delay={300}>
+      <Button
+        isIconOnly
+        size="sm"
+        variant="ghost"
+        aria-label="Copy link"
+        onPress={async () => {
+          if (await copy(url)) toast.success('Link copied');
+          else toast.danger('Failed to copy link');
+        }}
+      >
+        {copied ? <CheckIcon className="size-3.5 text-success" /> : <CopyIcon className="size-3.5" />}
+      </Button>
+      <Tooltip.Content>Copy link</Tooltip.Content>
     </Tooltip>
   );
 }
@@ -46,11 +33,7 @@ export function CopyLinkButton({ url, className }: { url: string; className?: st
  * window.open there) with a copy button beside it. Renders nothing when the
  * URL is empty so optional fields disappear cleanly.
  */
-export function LinkWithCopy({
-  url,
-  label,
-  className,
-}: {
+export function LinkWithCopy({ url, label, className }: {
   url: string;
   label?: string; // display text; defaults to the URL itself
   className?: string;
@@ -58,18 +41,13 @@ export function LinkWithCopy({
   if (!url) return null;
 
   return (
-    <span className={cn('inline-flex items-center gap-1 min-w-0 max-w-full', className)}>
-      <button
-        type="button"
-        className="truncate text-sm text-primary underline-offset-4 hover:underline text-left"
-        onClick={(e) => {
-          e.stopPropagation();
-          window.open(url, '_blank', 'noopener,noreferrer');
-        }}
-        title={url}
+    <span className={cn('inline-flex min-w-0 max-w-full items-center gap-1', className)}>
+      <Link
+        className="block min-w-0 truncate text-sm text-accent"
+        onPress={() => window.open(url, '_blank', 'noopener,noreferrer')}
       >
         {label || url}
-      </button>
+      </Link>
       <CopyLinkButton url={url} />
     </span>
   );

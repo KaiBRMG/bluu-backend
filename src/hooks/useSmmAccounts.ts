@@ -106,6 +106,8 @@ export interface NetworkGroupState {
   accounts: SmmAccount[];
   loading: boolean;
   loaded: boolean;
+  /** The last fetch failed. Nothing refetches by itself while this is set. */
+  error?: string;
 }
 
 const NETWORK_CACHE_PREFIX = 'bluu_smm_accounts_net_'; // still under CACHE_PREFIX
@@ -143,10 +145,15 @@ export function useSmmAccountDatabase() {
       const data = await authFetch(`/api/smm/accounts?scope=all&network=${encodeURIComponent(network)}`);
       setGroups((prev) => ({ ...prev, [network]: { accounts: data.accounts, loading: false, loaded: true } }));
       setCache(networkCacheKey(network), data.accounts);
-    } catch {
+    } catch (err) {
       setGroups((prev) => ({
         ...prev,
-        [network]: { accounts: prev[network]?.accounts ?? [], loading: false, loaded: prev[network]?.loaded ?? false },
+        [network]: {
+          accounts: prev[network]?.accounts ?? [],
+          loading: false,
+          loaded: prev[network]?.loaded ?? false,
+          error: err instanceof Error ? err.message : 'Failed to load accounts',
+        },
       }));
     } finally {
       inFlight.current.delete(network);

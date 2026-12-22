@@ -1,14 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
-import { Skeleton } from '@/components/ui/skeleton';
+import { FlameIcon } from 'lucide-react';
+import { Skeleton } from '@heroui/react';
+import { PersonLabel } from '@/components/people/PersonLabel';
+import { PageEmptyState } from '@/components/states/PageEmptyState';
+import { PlainTable } from '@/components/tables/PlainTable';
 import { GroupHeaderRow } from '@/components/smm/shared/GroupHeaderRow';
 import { LinkWithCopy } from '@/components/smm/shared/LinkWithCopy';
 import { NetworkBadge, TypeBadges, accountDisplayName } from '@/components/smm/shared/badges';
-import { UserAvatarLabel } from '@/components/UserAvatarLabel';
 import { SMM_NETWORKS } from '@/types/firestore';
 import type { SmmAccount, SmmNetwork } from '@/types/firestore';
 
@@ -48,63 +48,54 @@ export function ViralAccountsTable({
 
   if (loading) {
     return (
-      <div className="space-y-2">
-        {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
+      <div className="flex flex-col gap-2" role="status" aria-label="Loading viral accounts">
+        {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-10 w-full rounded-lg" />)}
       </div>
     );
   }
 
-  if (accounts.length === 0) {
-    return <p className="py-12 text-center text-sm text-muted">No viral accounts yet.</p>;
-  }
+  if (accounts.length === 0) return <PageEmptyState icon={FlameIcon} title="No viral accounts yet" />;
 
   return (
-    <div className="rounded-lg border overflow-hidden">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="min-w-40">Account</TableHead>
-            <TableHead className="min-w-44">Link</TableHead>
-            <TableHead className="min-w-44">Type</TableHead>
-            <TableHead className="min-w-40">Suggested by</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {SMM_NETWORKS.flatMap((network) => {
-            const group = byNetwork.get(network) ?? [];
-            if (group.length === 0) return [];
-            const open = !collapsed.has(network);
-            return [
-              <GroupHeaderRow key={`n-${network}`} open={open} onToggle={() => toggle(network)} colSpan={COLS}>
-                <NetworkBadge network={network} />
-                <span className="text-xs text-muted tabular-nums">
-                  {group.length} account{group.length === 1 ? '' : 's'}
-                </span>
-              </GroupHeaderRow>,
-              ...(open ? group.map((account) => (
-                <TableRow key={account.id}>
-                  <TableCell className="font-medium">{accountDisplayName(account)}</TableCell>
-                  <TableCell>
-                    {account.accountLink
-                      ? <LinkWithCopy url={account.accountLink} className="max-w-56" />
-                      : <span className="text-muted">—</span>}
-                  </TableCell>
-                  <TableCell>
-                    {account.type.length > 0
-                      ? <TypeBadges type={account.type} />
-                      : <span className="text-muted">—</span>}
-                  </TableCell>
-                  <TableCell>
-                    {account.suggestedBy
-                      ? <UserAvatarLabel name={account.suggestedByName ?? ''} photoURL={account.suggestedByPhotoURL ?? null} size="md" />
-                      : <span className="text-muted">—</span>}
-                  </TableCell>
-                </TableRow>
-              )) : []),
-            ];
-          })}
-        </TableBody>
-      </Table>
-    </div>
+    <PlainTable aria-label="Viral accounts">
+      <thead className="table__header">
+        <tr>
+          {['Account', 'Link', 'Type', 'Suggested by'].map(h => <th key={h} className="table__column">{h}</th>)}
+        </tr>
+      </thead>
+      <tbody className="table__body">
+        {SMM_NETWORKS.flatMap(network => {
+          const group = byNetwork.get(network) ?? [];
+          if (group.length === 0) return [];
+          const open = !collapsed.has(network);
+          return [
+            <GroupHeaderRow key={`n-${network}`} open={open} onToggle={() => toggle(network)} colSpan={COLS}>
+              <NetworkBadge network={network} />
+              <span className="text-xs text-muted tabular-nums">
+                {group.length} account{group.length === 1 ? '' : 's'}
+              </span>
+            </GroupHeaderRow>,
+            ...(open ? group.map(account => (
+              <tr key={account.id} className="table__row">
+                <td className="table__cell font-medium">{accountDisplayName(account)}</td>
+                <td className="table__cell">
+                  {account.accountLink
+                    ? <LinkWithCopy url={account.accountLink} className="max-w-56" />
+                    : <span className="text-muted">—</span>}
+                </td>
+                <td className="table__cell">
+                  {account.type.length > 0 ? <TypeBadges type={account.type} /> : <span className="text-muted">—</span>}
+                </td>
+                <td className="table__cell">
+                  {account.suggestedBy
+                    ? <PersonLabel name={account.suggestedByName ?? ''} photoURL={account.suggestedByPhotoURL ?? null} />
+                    : <span className="text-muted">—</span>}
+                </td>
+              </tr>
+            )) : []),
+          ];
+        })}
+      </tbody>
+    </PlainTable>
   );
 }

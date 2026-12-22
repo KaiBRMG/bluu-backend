@@ -1,16 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@heroui/react';
 import { WeekCalendar, weekRange } from '@/components/smm/dashboard/WeekCalendar';
-import { AccountsKanban } from '@/components/smm/dashboard/AccountsKanban';
+import { AccountsTable } from '@/components/smm/dashboard/AccountsTable';
 import { ShowAllPostsDialog } from '@/components/smm/dashboard/ShowAllPostsDialog';
 import { BonusSection } from '@/components/smm/dashboard/BonusSection';
 import { PostDialog } from '@/components/smm/shared/PostDialog';
 import { CreatePostDialog, type PostFormDraft } from '@/components/smm/shared/CreatePostDialog';
 import { AccountDialog } from '@/components/smm/shared/AccountDialog';
 import { BonusWizard } from '@/components/smm/shared/BonusWizard';
-import { ConfirmDialog } from '@/components/smm/shared/ConfirmDialog';
+import { ConfirmDialog } from '@/components/states/ConfirmDialog';
+import { LoadError } from '@/components/states/LoadError';
 import { ViralCopyDialog, type ViralCopyDeclaration } from '@/components/smm/shared/ViralCopyDialog';
 import { useSmmAccounts } from '@/hooks/useSmmAccounts';
 import { useSmmPosts, type SmmPostPayload } from '@/hooks/useSmmPosts';
@@ -18,7 +19,7 @@ import type { PostAction } from '@/components/smm/shared/PostsTable';
 import { isBonusAccountType, type SmmAccount, type SmmPost } from '@/types/firestore';
 
 export default function SmmDashboardPage() {
-  const { accounts, loading: accountsLoading } = useSmmAccounts('mine');
+  const { accounts, loading: accountsLoading, error: accountsError, refresh: refreshAccounts } = useSmmAccounts('mine');
   const { fetchWeek, createPost, updatePost, deletePost } = useSmmPosts();
 
   const [anchorDate, setAnchorDate] = useState(() => new Date());
@@ -47,19 +48,23 @@ export default function SmmDashboardPage() {
   const [bonusPost, setBonusPost] = useState<SmmPost | null>(null);
   const [bonusOpen, setBonusOpen] = useState(false);
 
+  const [weekError, setWeekError] = useState<string | null>(null);
+
   const loadWeek = useCallback(async (anchor: Date, force = false) => {
     setWeekLoading(true);
+    setWeekError(null);
     try {
       const { start, end } = weekRange(anchor);
       setWeekPosts(await fetchWeek(start, end, force));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load schedule');
+      setWeekError(err instanceof Error ? err.message : 'Failed to load schedule');
     } finally {
       setWeekLoading(false);
     }
   }, [fetchWeek]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a fetch: the loading state is set as it starts
     loadWeek(anchorDate);
   }, [anchorDate, loadWeek]);
 
@@ -101,7 +106,7 @@ export default function SmmDashboardPage() {
     if (action === 'bonus') { openBonus(post); return; }
     if (action === 'delete') {
       handleDelete(post).then(() => toast.success('Post deleted')).catch((err) =>
-        toast.error(err instanceof Error ? err.message : 'Failed to delete post'));
+        toast.danger(err instanceof Error ? err.message : 'Failed to delete post'));
       return;
     }
     setSelectedPost(post);
@@ -111,14 +116,15 @@ export default function SmmDashboardPage() {
 
   return (
     <>
-      <div className="max-w-7xl space-y-6">
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-          {/* Left ~75%: upload schedule */}
-          <section className="lg:col-span-3 space-y-3">
-            <div className="space-y-0.5">
-              <h2 className="text-lg font-semibold">📅 Upload Schedule</h2>
-              <p className="text-sm text-muted">Click on a day to schedule a post</p>
-            </div>
+      <div className="flex max-w-7xl flex-col gap-6">
+        <section className="flex flex-col gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">📅 Upload Schedule</h2>
+            <p className="text-sm text-muted">Click on a day to schedule a post</p>
+          </div>
+          {weekError ? (
+            <LoadError message={weekError} onRetry={() => loadWeek(anchorDate, true)} />
+          ) : (
             <WeekCalendar
               posts={weekPosts}
               loading={weekLoading}
@@ -133,19 +139,23 @@ export default function SmmDashboardPage() {
               }}
               onShowAll={() => setShowAllOpen(true)}
             />
-            <BonusSection />
-          </section>
+          )}
+        </section>
 
-          {/* Right ~25%: my accounts */}
-          <section className="lg:col-span-1 space-y-3">
-            <h2 className="text-lg font-semibold">👤 My Accounts</h2>
-            <AccountsKanban
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">👤 My Accounts</h2>
+          {accountsError ? (
+            <LoadError message={accountsError} onRetry={refreshAccounts} />
+          ) : (
+            <AccountsTable
               accounts={accounts}
               loading={accountsLoading}
-              onCardClick={(account) => { setSelectedAccount(account); setAccountDialogOpen(true); }}
+              onOpen={(account) => { setSelectedAccount(account); setAccountDialogOpen(true); }}
             />
-          </section>
-        </div>
+          )}
+        </section>
+
+        <BonusSection />
       </div>
 
       {/* Dialogs */}
@@ -216,11 +226,12 @@ export default function SmmDashboardPage() {
 
       <ConfirmDialog
         open={notBonusAccount !== null}
-        onOpenChange={(open) => !open && setNotBonusAccount(null)}
+        status="warning"
+        confirmVariant="primary"
         title="Not a bonus account"
-        description={`${notBonusAccount ?? 'This account'} is not a bonus account, so its posts can’t be submitted for a bonus. An admin must add “Bonus” to the account’s type first.`}
+        body={`${notBonusAccount ?? 'This account'} is not a bonus account, so its posts can’t be submitted for a bonus. An admin must add “Bonus” to the account’s type first.`}
         confirmLabel="OK"
-        hideCancel
+        onCancel={() => setNotBonusAccount(null)}
         onConfirm={() => setNotBonusAccount(null)}
       />
     </>

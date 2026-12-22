@@ -4,8 +4,8 @@ import { useMemo } from 'react';
 import {
   addDays, addWeeks, endOfWeek, format, isSameDay, isToday, startOfWeek,
 } from 'date-fns';
-import { ChevronLeftIcon, ChevronRightIcon, ListIcon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { ChevronLeftIcon, ChevronRightIcon, ListIcon, PlusIcon } from 'lucide-react';
+import { Button, Skeleton } from '@heroui/react';
 import { cn } from '@/lib/utils';
 import type { SmmPost } from '@/types/firestore';
 
@@ -20,7 +20,7 @@ function capCaption(caption: string): string {
 /** Default card body: the (character-capped) caption. */
 function CaptionBody({ post }: { post: SmmPost }) {
   if (!post.caption) return null;
-  return <p className="text-[11px] text-muted line-clamp-2 break-words">{capCaption(post.caption)}</p>;
+  return <span className="text-xs text-muted line-clamp-2 break-words">{capCaption(post.caption)}</span>;
 }
 
 /**
@@ -38,28 +38,30 @@ function PostCard({
   renderBody: (post: SmmPost) => React.ReactNode;
 }) {
   return (
+    // eslint-disable-next-line no-restricted-syntax -- registered custom component: a card-shaped button
     <button
+      type="button"
       onClick={onClick}
-      className="w-full text-left rounded-md border border-border/60 bg-card px-2 py-1.5 shadow-xs transition-colors hover:border-primary/50 hover:bg-default"
+      className="w-full rounded-lg border border-border bg-surface-secondary px-2 py-1.5 text-left outline-none transition-colors hover:bg-default focus-visible:ring-2 focus-visible:ring-focus"
     >
-      <div className="flex items-center gap-1">
+      <span className="flex items-center gap-1">
         {post.bonusSubmission && (
           <span className="shrink-0 text-sm" role="img" title="Submitted for bonus" aria-label="Submitted for bonus">💰</span>
         )}
-        <p className="min-w-0 flex-1 text-xs font-semibold truncate">{post.accountName}</p>
+        <span className="min-w-0 flex-1 truncate text-xs font-semibold">{post.accountName}</span>
         {post.postDate && (
-          <span className="shrink-0 text-[11px] tabular-nums text-muted">
+          <span className="shrink-0 text-xs tabular-nums text-muted">
             {format(new Date(post.postDate), 'HH:mm')}
           </span>
         )}
-      </div>
+      </span>
       {renderBody(post)}
     </button>
   );
 }
 
 /**
- * Custom Monday–Sunday week grid linked to the caller's content schedule.
+ * Custom Monday–Sunday week grid linked to a content schedule.
  * Click a post card to open it; click empty space in a day to schedule one.
  */
 export function WeekCalendar({
@@ -103,67 +105,58 @@ export function WeekCalendar({
   const rangeLabel = `${format(weekStart, 'MMM d')} – ${format(weekEnd, 'MMM d, yyyy')}`;
 
   return (
-    <div className="rounded-xl border bg-card">
-      <div className="flex items-center gap-2 border-b px-4 py-3">
-        <Button variant="outline" size="icon" onClick={() => onWeekChange(addWeeks(weekStart, -1))} aria-label="Previous week">
+    <div className="overflow-hidden rounded-xl border border-border bg-surface">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+        <Button variant="outline" size="sm" isIconOnly onPress={() => onWeekChange(addWeeks(weekStart, -1))} aria-label="Previous week">
           <ChevronLeftIcon className="size-4" />
         </Button>
-        <Button variant="outline" size="sm" onClick={() => onWeekChange(new Date())}>Today</Button>
-        <Button variant="outline" size="icon" onClick={() => onWeekChange(addWeeks(weekStart, 1))} aria-label="Next week">
+        <Button variant="outline" size="sm" onPress={() => onWeekChange(new Date())}>Today</Button>
+        <Button variant="outline" size="sm" isIconOnly onPress={() => onWeekChange(addWeeks(weekStart, 1))} aria-label="Next week">
           <ChevronRightIcon className="size-4" />
         </Button>
         <span className="ml-2 text-sm font-medium text-muted">{rangeLabel}</span>
         {onShowAll && (
-          <Button variant="outline" size="sm" className="ml-auto" onClick={onShowAll}>
+          <Button variant="outline" size="sm" className="ml-auto" onPress={onShowAll}>
             <ListIcon className="size-4" />
             Show All Posts
           </Button>
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-7 gap-px bg-border">
-        {days.map((day) => {
+      <div className="grid grid-cols-1 gap-px bg-border sm:grid-cols-7">
+        {days.map(day => {
           const key = format(day, 'yyyy-MM-dd');
           const dayPosts = postsByDay.get(key) ?? [];
           return (
-            <div
-              key={key}
-              className="min-h-36 bg-card flex flex-col"
-            >
-              <div className={cn(
-                'flex items-center justify-between px-2 py-1.5 text-xs font-medium border-b',
-                isToday(day) && 'bg-primary/5',
-              )}>
+            <div key={key} className="flex min-h-36 min-w-0 flex-col bg-surface">
+              <div className="flex items-center justify-between border-b border-border px-2 py-1.5 text-xs font-medium">
                 <span className="text-muted">{format(day, 'EEE')}</span>
                 <span className={cn(
                   'flex size-6 items-center justify-center rounded-full',
-                  isToday(day) && 'bg-primary text-primary-foreground',
+                  isToday(day) && 'bg-accent text-accent-foreground',
                 )}>
                   {format(day, 'd')}
                 </span>
               </div>
-              {/* Clicking empty space schedules a post on this day (when enabled) */}
-              <div
-                role={onDayClick ? 'button' : undefined}
-                tabIndex={onDayClick ? 0 : undefined}
-                className={cn('flex-1 p-1.5 space-y-1.5 text-left', onDayClick && 'cursor-pointer')}
-                onClick={onDayClick ? () => onDayClick(day) : undefined}
-                onKeyDown={onDayClick ? (e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onDayClick(day);
-                  }
-                } : undefined}
-                aria-label={onDayClick ? `Add post on ${format(day, 'PPP')}` : undefined}
-              >
+              <div className="flex flex-1 flex-col gap-1.5 p-1.5">
                 {loading ? (
-                  <div className="h-10 rounded-md bg-default animate-pulse" />
+                  <Skeleton className="h-10 rounded-lg" />
                 ) : (
-                  dayPosts.map((post) => (
-                    <div key={`${post.accountId}-${post.id}`} onClick={(e) => e.stopPropagation()}>
-                      <PostCard post={post} onClick={() => onPostClick(post)} renderBody={renderCardBody} />
-                    </div>
+                  dayPosts.map(post => (
+                    <PostCard key={`${post.accountId}-${post.id}`} post={post} onClick={() => onPostClick(post)} renderBody={renderCardBody} />
                   ))
+                )}
+                {/* The rest of the column schedules a post on this day. */}
+                {onDayClick && (
+                  // eslint-disable-next-line no-restricted-syntax -- registered custom component: the empty part of a day column
+                  <button
+                    type="button"
+                    onClick={() => onDayClick(day)}
+                    aria-label={`Add post on ${format(day, 'PPP')}`}
+                    className="flex min-h-8 flex-1 items-center justify-center rounded-lg text-muted outline-none hover:bg-default/50 focus-visible:ring-2 focus-visible:ring-focus"
+                  >
+                    <PlusIcon className="size-4 opacity-60" aria-hidden />
+                  </button>
                 )}
               </div>
             </div>

@@ -2,10 +2,7 @@
 
 import { useState } from 'react';
 import { SearchIcon } from 'lucide-react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { Button, Card, InputGroup, TextField, toast } from '@heroui/react';
 import {
   ViralLinkReportCard, ViralLinkReportSkeleton, hasViralReport, viralLinkVerdict,
 } from '@/components/smm/shared/ViralLinkReport';
@@ -46,7 +43,7 @@ export function LinkUsageChecker() {
       // Clear the old result rather than leaving it under a new link — a stale
       // verdict read as this link's is exactly the mistake this tool prevents.
       setEligibility(null);
-      toast.error(err instanceof Error ? err.message : 'Failed to check this link');
+      toast.danger(err instanceof Error ? err.message : 'Failed to check this link');
     } finally {
       setChecking(false);
     }
@@ -55,34 +52,25 @@ export function LinkUsageChecker() {
   const verdict = eligibility ? viralLinkVerdict(eligibility) : null;
 
   return (
-    <Card className="gap-3 py-4">
-      <CardHeader className="px-4">
-        <CardTitle className="text-sm font-semibold">Check Link Usage</CardTitle>
-        <CardDescription>
+    <Card>
+      <Card.Header>
+        <Card.Title>Check Link Usage</Card.Title>
+        <Card.Description>
           Check the usage of a link from a Viral Account to determine if it is eligible for reposting.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="px-4 space-y-4">
+        </Card.Description>
+      </Card.Header>
+      <Card.Content className="flex flex-col gap-4">
         <form
           className="flex flex-col gap-2 sm:flex-row"
           onSubmit={(e) => { e.preventDefault(); runCheck(); }}
         >
-          <div className="relative min-w-0 flex-1">
-            <SearchIcon
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-              aria-hidden
-            />
-            <Input
-              value={link}
-              onChange={(e) => setLink(e.target.value)}
-              placeholder="https://x.com/user/status/1950957999700258876"
-              aria-label="Post link to check"
-              className="pl-9"
-            />
-          </div>
-          <Button type="submit" disabled={!link.trim() || checking} className="sm:w-28">
-            {checking ? 'Checking...' : 'Check'}
-          </Button>
+          <TextField aria-label="Post link to check" variant="secondary" className="min-w-0 flex-1" value={link} onChange={setLink}>
+            <InputGroup>
+              <InputGroup.Prefix><SearchIcon className="size-4 text-muted" aria-hidden /></InputGroup.Prefix>
+              <InputGroup.Input placeholder="https://x.com/user/status/1950957999700258876" />
+            </InputGroup>
+          </TextField>
+          <Button type="submit" isPending={checking} isDisabled={!link.trim()} className="sm:w-28">Check</Button>
         </form>
 
         {checking && <ViralLinkReportSkeleton />}
@@ -107,7 +95,7 @@ export function LinkUsageChecker() {
             <ViralLinkReportCard eligibility={eligibility} link={checkedLink} />
           </div>
         )}
-      </CardContent>
+      </Card.Content>
     </Card>
   );
 }

@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
-import { ConfirmDialog } from '@/components/smm/shared/ConfirmDialog';
+import { toast } from '@heroui/react';
+import { ConfirmDialog } from '@/components/states/ConfirmDialog';
 import { PostDialog } from '@/components/smm/shared/PostDialog';
 import { PostsTable, type PostAction } from '@/components/smm/shared/PostsTable';
 import { useSmmPosts, type SmmPostPayload } from '@/hooks/useSmmPosts';
@@ -27,18 +27,22 @@ export function AccountContentTable({
   const [startInEdit, setStartInEdit] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<SmmPost | null>(null);
 
+  const [error, setError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       setPosts(await fetchAccountPosts(accountId));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load content');
+      setError(err instanceof Error ? err.message : 'Failed to load content');
     } finally {
       setLoading(false);
     }
   }, [fetchAccountPosts, accountId]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a fetch: the loading state is set as it starts
     load();
   }, [load]);
 
@@ -70,7 +74,7 @@ export function AccountContentTable({
       await handleDelete(post);
       toast.success('Post deleted');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete post');
+      toast.danger(err instanceof Error ? err.message : 'Failed to delete post');
     }
   };
 
@@ -80,7 +84,11 @@ export function AccountContentTable({
         posts={posts}
         columns={['caption', 'postDate', 'postLink']}
         actions={['view', 'edit', 'delete']}
-        loading={loading}
+        // A refresh keeps the rows: swapping them for a skeleton drops focus
+              // out of the dialog, and Escape with it.
+              loading={loading && posts.length === 0}
+        error={error}
+        onRetry={load}
         onAction={handleAction}
       />
 
@@ -96,11 +104,11 @@ export function AccountContentTable({
 
       <ConfirmDialog
         open={!!pendingDelete}
-        onOpenChange={(open) => !open && setPendingDelete(null)}
         title="Delete this post?"
-        description="This removes the post from the content schedule permanently."
+        body="This removes the post from the content schedule permanently."
+        cancelLabel="Cancel"
         confirmLabel="Delete"
-        destructive
+        onCancel={() => setPendingDelete(null)}
         onConfirm={confirmRowDelete}
       />
     </>

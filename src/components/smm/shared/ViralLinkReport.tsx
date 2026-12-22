@@ -2,9 +2,8 @@
 
 import { format } from 'date-fns';
 import { CircleAlert, CircleCheck, Clock, type LucideIcon } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
-import { UserAvatarLabel } from '@/components/UserAvatarLabel';
+import { Chip, Skeleton } from '@heroui/react';
+import { PersonLabel } from '@/components/people/PersonLabel';
 import { ApprovalBadge, SubmissionStatusBadge } from '@/components/smm/shared/badges';
 import { LinkWithCopy } from '@/components/smm/shared/LinkWithCopy';
 import { formatMoney } from '@/lib/smm/format';
@@ -36,23 +35,23 @@ function ReportSectionHeader({
         <p className="text-xs font-medium text-foreground">{label}</p>
         <p className="text-[11px] text-muted">{hint}</p>
       </div>
-      {count > 0 && <Badge variant="secondary" className="shrink-0 font-normal tabular-nums">{count}</Badge>}
+      {count > 0 && <Chip size="sm" className="shrink-0 tabular-nums"><Chip.Label>{count}</Chip.Label></Chip>}
     </div>
   );
 }
 
-/** Empty-state line for a report section, matching DESIGN's "one quiet line" rule. */
+/** Empty-state line for a report section: one quiet line. */
 function ReportEmpty({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-lg border border-dashed p-2.5 text-xs text-muted">{children}</p>
+    <p className="rounded-lg border border-dashed border-border p-2.5 text-xs text-muted">{children}</p>
   );
 }
 
 /** A scheduled post found by the search — used for both the original-post and copies sections. */
 function ReportPostRow({ post }: { post: SmmPost }) {
   return (
-    <div className="flex items-center gap-3 px-3 py-2 transition-colors hover:bg-white/[0.025]">
-      <UserAvatarLabel
+    <div className="flex items-center gap-3 px-3 py-2">
+      <PersonLabel
         name={post.postedByName ?? ''}
         photoURL={post.postedByPhotoURL ?? null}
         className="min-w-0 flex-1"
@@ -76,8 +75,8 @@ function ReportPostRow({ post }: { post: SmmPost }) {
 /** A bonus submission found by the search. */
 function ReportSubmissionRow({ submission }: { submission: SmmSubmission }) {
   return (
-    <div className="flex items-center gap-3 px-3 py-2 transition-colors hover:bg-white/[0.025]">
-      <UserAvatarLabel
+    <div className="flex items-center gap-3 px-3 py-2">
+      <PersonLabel
         name={submission.submittedByName ?? ''}
         photoURL={submission.submittedByPhotoURL ?? null}
         className="min-w-0 flex-1"
@@ -101,15 +100,11 @@ function ReportSubmissionRow({ submission }: { submission: SmmSubmission }) {
  */
 export type ViralLinkTone = 'ok' | 'waiting' | 'blocked';
 
-/**
- * The verdict's semantic triad, one entry per tone — the app's `-400` ink /
- * `/10` wash / `/30` border pattern (DESIGN §2). One map, never an inline hue
- * at a call site, so the two surfaces can't drift apart.
- */
+/** The verdict's colours, one entry per tone, so the two surfaces can't drift apart. */
 const TONE: Record<ViralLinkTone, { panel: string; ink: string; Icon: LucideIcon }> = {
-  ok: { panel: 'border-green-500/30 bg-green-500/10', ink: 'text-green-400', Icon: CircleCheck },
-  waiting: { panel: 'border-orange-500/30 bg-orange-500/10', ink: 'text-orange-400', Icon: Clock },
-  blocked: { panel: 'border-red-500/30 bg-red-500/10', ink: 'text-red-400', Icon: CircleAlert },
+  ok: { panel: 'bg-success-soft', ink: 'text-success-soft-foreground', Icon: CircleCheck },
+  waiting: { panel: 'bg-warning-soft', ink: 'text-warning-soft-foreground', Icon: Clock },
+  blocked: { panel: 'bg-danger-soft', ink: 'text-danger-soft-foreground', Icon: CircleAlert },
 };
 
 export interface ViralLinkVerdict {
@@ -223,7 +218,7 @@ export function ViralLinkReportCard({
     <div className="space-y-4 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-200">
       {/* PRIMARY — the verdict, tinted by the triad for its tone: readable
           across the room before a word of it is read. */}
-      <div className={`rounded-lg border p-3 space-y-1.5 text-sm ${TONE[tone].panel}`}>
+      <div className={`rounded-lg p-3 space-y-1.5 text-sm ${TONE[tone].panel}`}>
         <div className="flex items-center justify-between gap-2">
           <span className={`flex items-center gap-1.5 font-medium ${ink}`}>
             <Icon className="size-4 shrink-0" aria-hidden />
@@ -232,9 +227,9 @@ export function ViralLinkReportCard({
           {/* The countdown is the point of the pending tone: a "no" with a date
               on it is a plan, a bare "no" is a dead end. */}
           {unlock && (
-            <Badge variant="secondary" className="shrink-0 font-normal tabular-nums">
-              Free in {unlock.days} day{unlock.days === 1 ? '' : 's'} · {format(unlock.date, 'PP')}
-            </Badge>
+            <Chip size="sm" className="shrink-0 tabular-nums">
+              <Chip.Label>Free in {unlock.days} day{unlock.days === 1 ? '' : 's'} · {format(unlock.date, 'PP')}</Chip.Label>
+            </Chip>
           )}
         </div>
         <p className="break-all">
@@ -249,11 +244,11 @@ export function ViralLinkReportCard({
                 {eligibility.account.name}
                 <span className="text-muted"> ({eligibility.account.network})</span>
                 {!isViralAccount && (
-                  <span className="text-destructive"> — not a Viral Account</span>
+                  <span className="text-danger"> — not a Viral Account</span>
                 )}
               </>
             )
-            : <span className="text-destructive">
+            : <span className="text-danger">
                 {eligibility.handle ? `@${eligibility.handle} — not in the account database` : 'Not found in the database'}
               </span>}
         </p>
@@ -278,7 +273,7 @@ export function ViralLinkReportCard({
           count={report.originalPost ? 1 : 0}
         />
         {report.originalPost ? (
-          <div className="rounded-lg border">
+          <div className="rounded-lg border border-border">
             <ReportPostRow post={report.originalPost} />
           </div>
         ) : (
@@ -296,7 +291,7 @@ export function ViralLinkReportCard({
         {report.copies.length === 0 ? (
           <ReportEmpty>Nobody has copied this one yet.</ReportEmpty>
         ) : (
-          <div className="rounded-lg border divide-y">
+          <div className="rounded-lg border border-border divide-y divide-border">
             {report.copies.map((p) => <ReportPostRow key={p.id} post={p} />)}
           </div>
         )}
@@ -312,7 +307,7 @@ export function ViralLinkReportCard({
         {report.submissions.length === 0 ? (
           <ReportEmpty>No bonus has been claimed against this original.</ReportEmpty>
         ) : (
-          <div className="rounded-lg border divide-y">
+          <div className="rounded-lg border border-border divide-y divide-border">
             {report.submissions.map((s) => <ReportSubmissionRow key={s.id} submission={s} />)}
           </div>
         )}

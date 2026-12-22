@@ -1,16 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
-import { PlusIcon, SearchIcon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
+import { PlusIcon } from 'lucide-react';
+import { Button, SearchField, ToggleButton, ToggleButtonGroup, toast } from '@heroui/react';
 import { AccountsDatabaseTable, type AccountFilters } from '@/components/smm/admin/AccountsDatabaseTable';
 import { AddAccountDialog } from '@/components/smm/admin/AddAccountDialog';
 import { AccountDialog } from '@/components/smm/shared/AccountDialog';
 import { VIRAL_EMOJI } from '@/components/smm/shared/badges';
-import { cn } from '@/lib/utils';
 import { useSmmAccountDatabase, useSmmAccounts, type SmmAccountPayload } from '@/hooks/useSmmAccounts';
 import { useSmmUsers } from '@/hooks/useSmmUsers';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -47,6 +43,9 @@ export function AccountDatabaseTab({
   const [pendingEdits, setPendingEdits] = useState<Record<string, Partial<SmmAccountPayload>>>({});
   const [saving, setSaving] = useState(false);
   const dirty = Object.keys(pendingEdits).length > 0;
+  // A cell stages on blur. Save is pressable while one is still being typed in,
+  // so the press that blurs it is also the press that saves.
+  const [typing, setTyping] = useState(false);
 
   const onStage = useCallback((id: string, updates: Partial<SmmAccountPayload>) => {
     setPendingEdits((prev) => ({ ...prev, [id]: { ...prev[id], ...updates } }));
@@ -60,7 +59,7 @@ export function AccountDatabaseTab({
       setPendingEdits({});
       toast.success('Changes saved');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save changes');
+      toast.danger(err instanceof Error ? err.message : 'Failed to save changes');
       throw err; // let the navigation guard keep the user on this tab
     } finally {
       setSaving(false);
@@ -91,78 +90,58 @@ export function AccountDatabaseTab({
     setEditOpen(true);
   }, []);
 
+  // The quick filters are mutually exclusive: choosing one clears the other.
+  const activeFilter = (['bonus', 'viral', 'other'] as const).find(key => filters[key]);
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <SearchIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted" />
-          <Input
-            placeholder="Search account names, profile links, SMMs..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-8"
-          />
-        </div>
-        {/* Quick filters — mutually exclusive: selecting one clears the other. */}
-        <div className="flex items-center gap-2">
-          <Badge
-            asChild
-            variant={filters.bonus ? 'default' : 'outline'}
-            className={cn(filters.bonus && 'border-transparent bg-green-800 text-white [a&]:hover:bg-green-800/90')}
-          >
-            <button
-              type="button"
-              aria-pressed={filters.bonus}
-              onClick={() => setFilters((f) => ({ bonus: !f.bonus, viral: false, other: false }))}
-              className="cursor-pointer"
-            >
-              Bonus Accounts
-            </button>
-          </Badge>
-          <Badge asChild variant={filters.viral ? 'default' : 'outline'}>
-            <button
-              type="button"
-              aria-pressed={filters.viral}
-              onClick={() => setFilters((f) => ({ viral: !f.viral, bonus: false, other: false }))}
-              className="cursor-pointer gap-1"
-            >
-              {VIRAL_EMOJI} Viral Bonus Accounts
-            </button>
-          </Badge>
-          <Badge asChild variant={filters.other ? 'default' : 'outline'}>
-            <button
-              type="button"
-              aria-pressed={filters.other}
-              onClick={() => setFilters((f) => ({ other: !f.other, bonus: false, viral: false }))}
-              className="cursor-pointer"
-            >
-              Other
-            </button>
-          </Badge>
-        </div>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchField aria-label="Search accounts" className="w-full max-w-sm" value={search} onChange={setSearch}>
+          <SearchField.Group>
+            <SearchField.SearchIcon />
+            <SearchField.Input placeholder="Search account names, profile links, SMMs..." />
+            <SearchField.ClearButton />
+          </SearchField.Group>
+        </SearchField>
+        <ToggleButtonGroup
+          size="sm"
+          aria-label="Quick filters"
+          selectionMode="single"
+          selectedKeys={activeFilter ? [activeFilter] : []}
+          onSelectionChange={keys => {
+            const [key] = keys;
+            setFilters({ bonus: key === 'bonus', viral: key === 'viral', other: key === 'other' });
+          }}
+        >
+          <ToggleButton id="bonus">Bonus Accounts</ToggleButton>
+          <ToggleButton id="viral"><ToggleButtonGroup.Separator />{VIRAL_EMOJI} Viral Bonus Accounts</ToggleButton>
+          <ToggleButton id="other"><ToggleButtonGroup.Separator />Other</ToggleButton>
+        </ToggleButtonGroup>
         <div className="ml-auto flex items-center gap-2">
           {dirty && <span className="text-xs text-muted">Unsaved changes</span>}
-          <Button variant="outline" onClick={() => handleSave().catch(() => {})} disabled={!dirty || saving}>
-            {saving ? 'Saving…' : 'Save'}
+          <Button variant="outline" onPress={() => handleSave().catch(() => {})} isPending={saving} isDisabled={!dirty && !typing}>
+            Save
           </Button>
-          <Button onClick={() => setAddOpen(true)}>
+          <Button onPress={() => setAddOpen(true)}>
             <PlusIcon className="size-4" />
             Add Account
           </Button>
         </div>
       </div>
 
-      <AccountsDatabaseTable
-        groupFor={groupFor}
-        loadNetwork={loadNetwork}
-        users={users}
-        search={debouncedSearch}
-        filters={filters}
-        pendingEdits={pendingEdits}
-        onStage={onStage}
-        onEdit={handleEdit}
-        onDelete={deleteAccount}
-      />
+      <div onInput={() => setTyping(true)} onBlur={() => setTyping(false)}>
+        <AccountsDatabaseTable
+          groupFor={groupFor}
+          loadNetwork={loadNetwork}
+          users={users}
+          search={debouncedSearch}
+          filters={filters}
+          pendingEdits={pendingEdits}
+          onStage={onStage}
+          onEdit={handleEdit}
+          onDelete={deleteAccount}
+        />
+      </div>
 
       <AddAccountDialog
         open={addOpen}

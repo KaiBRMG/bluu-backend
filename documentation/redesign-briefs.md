@@ -487,6 +487,22 @@ Inventory (kept unless noted):
 6. Record panel: access switch, freelancer end date, clock-in and pages, groups with Undo, time tracking switch, every record field, access history (read only when opened), resend welcome, convert, archive, restore, delete by typing the name, unsaved-changes guard, one Save for the fields, failed save opens and focuses the first bad field.
 7. States: skeleton, nobody yet, nothing matches with Clear filters, failed load with Retry.
 
+## SMM — Dashboard, Viral Accounts, Admin
+
+Converted one to one: same pages, same flows, same requests. Only the parts REDESIGN §4.4 names change shape.
+
+**Shape.** Dashboard is Today: week calendar, account board as a table (was a card column beside the calendar), bonus section, stacked. Viral Accounts is a read-only index grouped by network. Admin keeps its three tabs; the tab headings go because the header names the page.
+
+**Behaviour inventory**
+1. Dashboard shows only the signed-in user's active accounts; a row opens the account (information and content tabs, content editable).
+2. Scheduling from a day: viral-copy question first, then the post form; Back keeps what was typed; the account comes from the link.
+3. A post can be viewed, edited, deleted and (on Dashboard, Bonus accounts only) submitted for bonus; an untouched date is never re-sent.
+4. Show all posts is paged, with view/edit/delete/bonus.
+5. Viral Accounts: grouped by network, suggester shown, submit a suggestion, check a link without writing anything.
+6. Admin database: each network loads only when opened or searched; inline edits are staged and written only by Save; leaving with unsaved edits asks first; status and delete are confirmed.
+7. Admin schedule: every user's posts by week, poster shown; no scheduling from here.
+8. Admin bonus: round picker with the current one marked, submissions grouped by person, approve/reject, payout override, start a round, previous rounds, page suggestions (approve may offer to create the account).
+
 ## Register of approved custom components (REDESIGN.md §3.6)
 
 Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
@@ -498,3 +514,4 @@ Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
 | `components/time-tracking/ShiftRing.tsx` | An SVG gauge of the day; no HeroUI part draws it |
 | `components/timesheet/DayTimeline.tsx` | Session evidence timeline: percentage-positioned segments with a roving tab stop (raw `<button>`, reasoned lint disable) |
 | `components/tables/PlainTable.tsx` | Rows that hold their own controls (the Sharing matrix, the training roster). HeroUI's `Table` is an arrow-key grid, which would take those controls out of the Tab order; a real `<table>` with HeroUI's table classes keeps them Tab stops with row and column headers |
+| `components/smm/dashboard/WeekCalendar.tsx` | A seven-day schedule of posts; HeroUI's calendars pick dates and hold no content. A post card and the empty part of a day column are plain buttons (reasoned lint disables) |

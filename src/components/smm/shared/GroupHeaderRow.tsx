@@ -1,48 +1,37 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { ChevronRightIcon } from 'lucide-react';
-import { TableCell, TableRow } from '@/components/ui/table';
+import { Button } from '@heroui/react';
 import { cn } from '@/lib/utils';
 
 /**
- * A collapsible group-header row rendered inside a shared table — a chevron that
- * rotates on expand plus arbitrary label content. Mirrors the Account Database's
- * network group rows so every SMM table groups the same way. Supports nesting via
- * `buttonClassName` (e.g. left padding for a sub-group).
+ * A collapsible group-header row inside a `PlainTable`, shared by every grouped
+ * SMM table. Nest a sub-group by indenting through `buttonClassName`.
  */
-export function GroupHeaderRow({
-  open,
-  onToggle,
-  colSpan,
-  children,
-  rowClassName,
-  buttonClassName,
-}: {
+export function GroupHeaderRow({ open, onToggle, colSpan, children, buttonClassName, isDisabled }: {
   open: boolean;
   onToggle: () => void;
   colSpan: number;
-  children: React.ReactNode;
-  rowClassName?: string;
+  children: ReactNode;
   buttonClassName?: string;
+  isDisabled?: boolean;
 }) {
   return (
-    <TableRow className={cn('bg-default/30 hover:bg-default/30', rowClassName)}>
-      <TableCell colSpan={colSpan} className="p-0">
-        <button
-          type="button"
-          onClick={onToggle}
-          className={cn(
-            'flex w-full items-center gap-2 px-2 py-2 text-left transition-colors hover:bg-default/50',
-            buttonClassName,
-          )}
+    <tr className="table__row">
+      <td className="table__cell p-0" colSpan={colSpan}>
+        <Button
+          fullWidth
+          variant="ghost"
+          className={cn('justify-start', buttonClassName)}
           aria-expanded={open}
+          isDisabled={isDisabled}
+          onPress={onToggle}
         >
-          <ChevronRightIcon
-            className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-90')}
-          />
+          <ChevronRightIcon className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-90')} />
           {children}
-        </button>
-      </TableCell>
-    </TableRow>
+        </Button>
+      </td>
+    </tr>
   );
 }

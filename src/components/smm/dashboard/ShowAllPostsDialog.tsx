@@ -1,10 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
+import { Modal } from '@heroui/react';
 import { PostsTable, type PostAction } from '@/components/smm/shared/PostsTable';
 import { useSmmPosts } from '@/hooks/useSmmPosts';
 import type { SmmPost } from '@/types/firestore';
@@ -30,45 +27,60 @@ export function ShowAllPostsDialog({
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
 
+  const [error, setError] = useState<string | null>(null);
+
   const load = useCallback(async (p: number) => {
     setLoading(true);
+    setError(null);
     try {
       const data = await fetchAllPosts(p);
       setPosts(data.posts);
       setTotalPages(data.totalPages);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load posts');
+      setError(err instanceof Error ? err.message : 'Failed to load posts');
     } finally {
       setLoading(false);
     }
   }, [fetchAllPosts]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a fetch: the loading state is set as it starts
     if (open) load(page);
   }, [open, page, load, refreshKey]);
 
   // Reset to the first page whenever the dialog is opened afresh.
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
     if (open) setPage(1);
-  }, [open]);
+  }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-4xl max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>All posts</DialogTitle>
-        </DialogHeader>
-        <PostsTable
-          posts={posts}
-          columns={['accountName', 'postDate', 'postLink', 'caption']}
-          actions={['view', 'edit', 'delete', 'bonus']}
-          loading={loading}
-          page={page}
-          totalPages={totalPages}
-          onPageChange={setPage}
-          onAction={onAction}
-        />
-      </DialogContent>
-    </Dialog>
+    <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange}>
+      <Modal.Container size="lg" scroll="inside">
+        <Modal.Dialog className="sm:max-w-4xl">
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading>All posts</Modal.Heading>
+          </Modal.Header>
+          <Modal.Body className="text-foreground">
+            <PostsTable
+              posts={posts}
+              columns={['accountName', 'postDate', 'postLink', 'caption']}
+              actions={['view', 'edit', 'delete', 'bonus']}
+              // A refresh keeps the rows: swapping them for a skeleton drops focus
+              // out of the dialog, and Escape with it.
+              loading={loading && posts.length === 0}
+              error={error}
+              onRetry={() => load(page)}
+              page={page}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              onAction={onAction}
+            />
+          </Modal.Body>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }

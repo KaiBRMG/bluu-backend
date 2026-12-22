@@ -21,7 +21,8 @@ export function ConfirmDialog({
   status?: 'accent' | 'danger' | 'warning';
   title: ReactNode;
   body: ReactNode;
-  cancelLabel: string;
+  /** Omit for a notice with a single button. */
+  cancelLabel?: string;
   confirmLabel: string;
   pending?: boolean;
   /** Confirm is not yet allowed — e.g. a name still to be typed. */
@@ -45,9 +46,11 @@ export function ConfirmDialog({
           </AlertDialog.Header>
           <AlertDialog.Body>{body}</AlertDialog.Body>
           <AlertDialog.Footer>
-            <Button variant="tertiary" onPress={onCancel} isDisabled={pending}>
-              {cancelLabel}
-            </Button>
+            {cancelLabel && (
+              <Button variant="tertiary" onPress={onCancel} isDisabled={pending}>
+                {cancelLabel}
+              </Button>
+            )}
             <Button variant={confirmVariant} onPress={onConfirm} isPending={pending} isDisabled={confirmDisabled}>
               {confirmLabel}
             </Button>

@@ -1,10 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { LoadError } from '@/components/states/LoadError';
 import { WeekCalendar, weekRange } from '@/components/smm/dashboard/WeekCalendar';
 import { PostDialog } from '@/components/smm/shared/PostDialog';
-import { UserAvatarLabel } from '@/components/UserAvatarLabel';
+import { PersonLabel } from '@/components/people/PersonLabel';
 import { useSmmPosts, type SmmPostPayload } from '@/hooks/useSmmPosts';
 import { useSmmAccounts } from '@/hooks/useSmmAccounts';
 import type { SmmPost } from '@/types/firestore';
@@ -27,19 +27,23 @@ export function ContentScheduleTab() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [startInEdit, setStartInEdit] = useState(false);
 
+  const [error, setError] = useState<string | null>(null);
+
   const loadWeek = useCallback(async (anchor: Date) => {
     setLoading(true);
+    setError(null);
     try {
       const { start, end } = weekRange(anchor);
       setWeekPosts(await fetchWeekAll(start, end));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load schedule');
+      setError(err instanceof Error ? err.message : 'Failed to load schedule');
     } finally {
       setLoading(false);
     }
   }, [fetchWeekAll]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a fetch: the loading state is set as it starts
     loadWeek(anchorDate);
   }, [anchorDate, loadWeek]);
 
@@ -54,18 +58,21 @@ export function ContentScheduleTab() {
   }, [deletePost, loadWeek, anchorDate]);
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-bold tracking-tight">Content Schedule</h1>
-      <WeekCalendar
-        posts={weekPosts}
-        loading={loading}
-        anchorDate={anchorDate}
-        onWeekChange={setAnchorDate}
-        onPostClick={(post) => { setSelectedPost(post); setStartInEdit(false); setDialogOpen(true); }}
-        renderCardBody={(post) => (
-          <UserAvatarLabel name={post.postedByName ?? ''} photoURL={post.postedByPhotoURL ?? null} />
-        )}
-      />
+    <div className="flex flex-col gap-4">
+      {error ? (
+        <LoadError message={error} onRetry={() => loadWeek(anchorDate)} />
+      ) : (
+        <WeekCalendar
+          posts={weekPosts}
+          loading={loading}
+          anchorDate={anchorDate}
+          onWeekChange={setAnchorDate}
+          onPostClick={(post) => { setSelectedPost(post); setStartInEdit(false); setDialogOpen(true); }}
+          renderCardBody={(post) => (
+            <PersonLabel name={post.postedByName ?? ''} photoURL={post.postedByPhotoURL ?? null} />
+          )}
+        />
+      )}
 
       <PostDialog
         post={selectedPost}

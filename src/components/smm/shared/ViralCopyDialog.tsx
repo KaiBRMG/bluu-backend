@@ -1,13 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { useState } from 'react';
+import { Button, Description, Input, Label, Modal, TextField, toast } from '@heroui/react';
 import {
   ViralLinkReportCard, hasViralReport, viralLinkVerdict,
 } from '@/components/smm/shared/ViralLinkReport';
@@ -76,15 +70,17 @@ export function ViralCopyDialog({
   const [eligibility, setEligibility] = useState<EligibilityResult | null>(null);
   const [checking, setChecking] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
-    setStep('ask');
-    setOriginalLink(initialOriginalLink ?? '');
-    setEligibility(null);
-    // `initialOriginalLink` is read only at open — a change while the dialog is
-    // shown would otherwise wipe what the SMM is typing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  // Back to the question on each opening. `initialOriginalLink` is read only
+  // then — a change while the dialog is shown would wipe what is being typed.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
+      setStep('ask');
+      setOriginalLink(initialOriginalLink ?? '');
+      setEligibility(null);
+    }
+  }
 
   const runCheck = async () => {
     setChecking(true);
@@ -92,7 +88,7 @@ export function ViralCopyDialog({
       setEligibility(await checkEligibility(originalLink));
       setStep('result');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to check the original post');
+      toast.danger(err instanceof Error ? err.message : 'Failed to check the original post');
     } finally {
       setChecking(false);
     }
@@ -104,81 +100,78 @@ export function ViralCopyDialog({
   const verdict = eligibility ? viralLinkVerdict(eligibility) : null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={step === 'result' ? 'sm:max-w-2xl max-h-[88vh] overflow-y-auto' : 'sm:max-w-lg'}>
-        {step === 'ask' && (
-          <>
-            <DialogHeader>
-              <DialogTitle>Did you copy another viral post?</DialogTitle>
-              <DialogDescription>
-                If you copied a post from a Viral Account, add the original link below. Otherwise choose “No”.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-1.5">
-              <Label>Original Link</Label>
-              <Input
-                value={originalLink}
-                onChange={(e) => setOriginalLink(e.target.value)}
-                placeholder="https://x.com/user/status/1950957999700258876"
-              />
-              <p className="text-xs text-muted">
-                This is the original viral post on{' '}
-                <span className="font-semibold">another</span> account — not your own upload,
-                which you’ll add on the next step.
-              </p>
-            </div>
-            <DialogFooter>
-              <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={checking}>
-                Cancel
-              </Button>
-              <Button variant="outline" onClick={() => onAnswered(null)} disabled={checking}>
-                No
-              </Button>
-              <Button onClick={runCheck} disabled={!originalLink.trim() || checking}>
-                {checking ? 'Checking...' : 'Next'}
-              </Button>
-            </DialogFooter>
-          </>
-        )}
+    <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange} isDismissable={!checking}>
+      <Modal.Container size={step === 'result' ? 'lg' : 'md'} scroll="inside">
+        <Modal.Dialog>
+          <Modal.CloseTrigger />
+          {step === 'ask' && (
+            <>
+              <Modal.Header>
+                <Modal.Heading>Did you copy another viral post?</Modal.Heading>
+                <p className="text-sm text-muted">
+                  If you copied a post from a Viral Account, add the original link below. Otherwise choose “No”.
+                </p>
+              </Modal.Header>
+              <Modal.Body className="text-foreground">
+                <TextField fullWidth autoFocus variant="secondary" value={originalLink} onChange={setOriginalLink}>
+                  <Label>Original Link</Label>
+                  <Input placeholder="https://x.com/user/status/1950957999700258876" />
+                  <Description>
+                    This is the original viral post on{' '}
+                    <span className="font-semibold">another</span> account — not your own upload,
+                    which you’ll add on the next step.
+                  </Description>
+                </TextField>
+              </Modal.Body>
+              <Modal.Footer>
+                <Button variant="tertiary" onPress={() => onOpenChange(false)} isDisabled={checking}>Cancel</Button>
+                <Button variant="outline" onPress={() => onAnswered(null)} isDisabled={checking}>No</Button>
+                <Button onPress={runCheck} isPending={checking} isDisabled={!originalLink.trim()}>Next</Button>
+              </Modal.Footer>
+            </>
+          )}
 
-        {step === 'result' && hasViralReport(eligibility) && verdict && (
-          <>
-            <DialogHeader>
-              <DialogTitle className={`flex items-center gap-2 ${verdict.ink}`}>
-                <verdict.Icon className="size-4 shrink-0" aria-hidden />
-                {verdict.title}
-              </DialogTitle>
-              <DialogDescription>
-                {!verdict.accountFound
-                  ? `${eligibility.handle ? `@${eligibility.handle}` : 'That link'} isn’t in the account database, so we can’t tell which network you uploaded from. Use a post from a Viral Account, ask an admin to add it, or go back and answer “No”.`
-                  : !verdict.isViralAccount
-                    ? 'The selected account is not a viral account you may copy posts from. Please only use accounts from Viral Accounts. If you think this is a mistake, contact your team leader.'
-                    : eligibility.eligible
-                      ? 'This original post can be copied. Your bonus for it will be halved.'
-                      : 'An original post may only be copied again once it is more than two weeks old — the badge below shows when this one frees up. Go back and use a different post, or answer “No”.'}
-              </DialogDescription>
-            </DialogHeader>
+          {step === 'result' && hasViralReport(eligibility) && verdict && (
+            <>
+              <Modal.Header>
+                <Modal.Heading className={`flex items-center gap-2 ${verdict.ink}`}>
+                  <verdict.Icon className="size-4 shrink-0" aria-hidden />
+                  {verdict.title}
+                </Modal.Heading>
+                <p className="text-sm text-muted">
+                  {!verdict.accountFound
+                    ? `${eligibility.handle ? `@${eligibility.handle}` : 'That link'} isn’t in the account database, so we can’t tell which network you uploaded from. Use a post from a Viral Account, ask an admin to add it, or go back and answer “No”.`
+                    : !verdict.isViralAccount
+                      ? 'The selected account is not a viral account you may copy posts from. Please only use accounts from Viral Accounts. If you think this is a mistake, contact your team leader.'
+                      : eligibility.eligible
+                        ? 'This original post can be copied. Your bonus for it will be halved.'
+                        : 'An original post may only be copied again once it is more than two weeks old — the badge below shows when this one frees up. Go back and use a different post, or answer “No”.'}
+                </p>
+              </Modal.Header>
 
-            <ViralLinkReportCard eligibility={eligibility} link={originalLink} />
+              <Modal.Body className="text-foreground">
+                <ViralLinkReportCard eligibility={eligibility} link={originalLink} />
+              </Modal.Body>
 
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setStep('ask')}>Back</Button>
-              {/* A failed gate leaves Back as the only move — the copy cannot be
-                  carried into step two, so the SMM must change the original or
-                  answer "No". */}
-              <Button
-                onClick={() => onAnswered({
-                  originalLink: originalLink.trim(),
-                  originalAccName: eligibility.account?.name ?? '',
-                })}
-                disabled={!verdict.ok}
-              >
-                Next
-              </Button>
-            </DialogFooter>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+              <Modal.Footer>
+                <Button variant="tertiary" onPress={() => setStep('ask')}>Back</Button>
+                {/* A failed gate leaves Back as the only move — the copy cannot be
+                    carried into step two, so the SMM must change the original or
+                    answer "No". */}
+                <Button
+                  onPress={() => onAnswered({
+                    originalLink: originalLink.trim(),
+                    originalAccName: eligibility.account?.name ?? '',
+                  })}
+                  isDisabled={!verdict.ok}
+                >
+                  Next
+                </Button>
+              </Modal.Footer>
+            </>
+          )}
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }

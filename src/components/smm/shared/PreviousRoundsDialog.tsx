@@ -1,18 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
-import { ChevronRightIcon } from 'lucide-react';
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
-import { Skeleton } from '@/components/ui/skeleton';
-import { UserAvatarLabel } from '@/components/UserAvatarLabel';
+import { ChevronRightIcon, HistoryIcon } from 'lucide-react';
+import { Button, Modal, Skeleton } from '@heroui/react';
+import { PersonLabel } from '@/components/people/PersonLabel';
+import { LoadError } from '@/components/states/LoadError';
+import { PageEmptyState } from '@/components/states/PageEmptyState';
+import { Pages } from '@/components/tables/Pages';
+import { PlainTable } from '@/components/tables/PlainTable';
 import { GroupHeaderRow } from '@/components/smm/shared/GroupHeaderRow';
-import { EllipsisPagination } from '@/components/EllipsisPagination';
 import { ApprovalBadge, SubmissionStatusBadge } from '@/components/smm/shared/badges';
 import { formatMoney, formatRoundDate } from '@/lib/smm/format';
 import { cn } from '@/lib/utils';
@@ -38,52 +34,59 @@ export function PreviousRoundsDialog({
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (p: number) => {
     setLoading(true);
+    setError(null);
     try {
       const data = await fetchPreviousRounds(scope, p);
       setRounds(data.rounds);
       setTotalPages(data.totalPages);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load rounds');
+      setError(err instanceof Error ? err.message : 'Failed to load rounds');
     } finally {
       setLoading(false);
     }
   }, [fetchPreviousRounds, scope]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a fetch: the loading state is set as it starts
     if (open) load(page);
   }, [open, page, load]);
 
-  useEffect(() => {
+  // Each opening starts on the newest page.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
     if (open) setPage(1);
-  }, [open]);
+  }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-4xl max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Previous rounds</DialogTitle>
-        </DialogHeader>
-
-        {loading ? (
-          <div className="space-y-2">
-            {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
-          </div>
-        ) : rounds.length === 0 ? (
-          <div className="py-12 text-center text-sm text-muted">No previous rounds.</div>
-        ) : (
-          <div className="space-y-6">
-            {rounds.map((r) => (
-              <RoundBlock key={r.round.id} data={r} scope={scope} />
-            ))}
-          </div>
-        )}
-
-        <EllipsisPagination page={page} totalPages={totalPages} onPageChange={setPage} />
-      </DialogContent>
-    </Dialog>
+    <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange}>
+      <Modal.Container size="lg" scroll="inside">
+        <Modal.Dialog className="sm:max-w-4xl">
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading>Previous rounds</Modal.Heading>
+          </Modal.Header>
+          <Modal.Body className="flex flex-col gap-6 text-foreground">
+            {loading ? (
+              <div className="flex flex-col gap-2" role="status" aria-label="Loading rounds">
+                {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-10 w-full rounded-lg" />)}
+              </div>
+            ) : error ? (
+              <LoadError message={error} onRetry={() => load(page)} />
+            ) : rounds.length === 0 ? (
+              <PageEmptyState icon={HistoryIcon} title="No previous rounds" />
+            ) : (
+              rounds.map(r => <RoundBlock key={r.round.id} data={r} scope={scope} />)
+            )}
+            <Pages page={page} totalPages={totalPages} onPageChange={setPage} />
+          </Modal.Body>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
 
@@ -92,59 +95,55 @@ function RoundBlock({ data, scope }: { data: PreviousRound; scope: 'me' | 'all' 
   const [open, setOpen] = useState(true);
 
   return (
-    <div className="rounded-lg border overflow-hidden">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className={cn(
-          'flex w-full items-center gap-2 bg-default/30 px-3 py-2 text-left transition-colors hover:bg-default/50',
-          open && 'border-b',
-        )}
-        aria-expanded={open}
-      >
-        <ChevronRightIcon
-          className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-90')}
-        />
+    <section>
+      <Button fullWidth variant="ghost" className="justify-start" aria-expanded={open} onPress={() => setOpen(o => !o)}>
+        <ChevronRightIcon className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-90')} />
         <span className="text-sm font-semibold">
           {formatRoundDate(round.roundDateStart)} – {formatRoundDate(round.roundDateEnd)}
         </span>
-      </button>
+      </Button>
 
       {open && (scope === 'all'
         ? <AllScopeTable submissions={submissions} userTotals={userTotals} />
         : <MeScopeTable submissions={submissions} total={userTotals[0]?.total ?? 0} />)}
-    </div>
+    </section>
+  );
+}
+
+function RoundHead() {
+  return (
+    <thead className="table__header">
+      <tr>
+        {['Account', 'Submitted', 'Bonus', 'Status', 'Approval'].map(h => <th key={h} className="table__column">{h}</th>)}
+      </tr>
+    </thead>
+  );
+}
+
+function SubmissionCells({ s }: { s: PreviousRound['submissions'][number] }) {
+  return (
+    <tr className="table__row">
+      <td className="table__cell font-medium">{s.accountName}</td>
+      <td className="table__cell whitespace-nowrap">{s.submissionDate ? format(new Date(s.submissionDate), 'PP') : '—'}</td>
+      <td className="table__cell tabular-nums">{formatMoney(s.bonusAmount)}</td>
+      <td className="table__cell"><SubmissionStatusBadge status={s.status} /></td>
+      <td className="table__cell"><ApprovalBadge value={s.adminApproval} /></td>
+    </tr>
   );
 }
 
 function MeScopeTable({ submissions, total }: { submissions: PreviousRound['submissions']; total: number }) {
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Account</TableHead>
-          <TableHead>Submitted</TableHead>
-          <TableHead>Bonus</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>Approval</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {submissions.map((s) => (
-          <TableRow key={s.id}>
-            <TableCell className="font-medium">{s.accountName}</TableCell>
-            <TableCell className="whitespace-nowrap">{s.submissionDate ? format(new Date(s.submissionDate), 'PP') : '—'}</TableCell>
-            <TableCell>{formatMoney(s.bonusAmount)}</TableCell>
-            <TableCell><SubmissionStatusBadge status={s.status} /></TableCell>
-            <TableCell><ApprovalBadge value={s.adminApproval} /></TableCell>
-          </TableRow>
-        ))}
-        <TableRow className="bg-default/30 font-semibold">
-          <TableCell colSpan={2}>Payout</TableCell>
-          <TableCell colSpan={3}>{formatMoney(total)}</TableCell>
-        </TableRow>
-      </TableBody>
-    </Table>
+    <PlainTable aria-label="Your submissions in this round">
+      <RoundHead />
+      <tbody className="table__body">
+        {submissions.map(s => <SubmissionCells key={s.id} s={s} />)}
+        <tr className="table__row font-semibold">
+          <td className="table__cell" colSpan={2}>Payout</td>
+          <td className="table__cell tabular-nums" colSpan={3}>{formatMoney(total)}</td>
+        </tr>
+      </tbody>
+    </PlainTable>
   );
 }
 
@@ -172,41 +171,25 @@ function AllScopeTable({
   });
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Account</TableHead>
-          <TableHead>Submitted</TableHead>
-          <TableHead>Bonus</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>Approval</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
+    <PlainTable aria-label="Submissions in this round by person">
+      <RoundHead />
+      <tbody className="table__body">
         {[...byUser.entries()].flatMap(([uid, subs]) => {
           const open = !collapsed.has(uid);
           return [
             <GroupHeaderRow key={`u-${uid}`} open={open} onToggle={() => toggle(uid)} colSpan={5} buttonClassName="pl-4">
-              <UserAvatarLabel name={subs[0].submittedByName ?? ''} photoURL={subs[0].submittedByPhotoURL ?? null} size="md" />
+              <PersonLabel name={subs[0].submittedByName ?? ''} photoURL={subs[0].submittedByPhotoURL ?? null} />
             </GroupHeaderRow>,
             ...(open ? [
-              ...subs.map((s) => (
-                <TableRow key={s.id}>
-                  <TableCell className="font-medium">{s.accountName}</TableCell>
-                  <TableCell className="whitespace-nowrap">{s.submissionDate ? format(new Date(s.submissionDate), 'PP') : '—'}</TableCell>
-                  <TableCell>{formatMoney(s.bonusAmount)}</TableCell>
-                  <TableCell><SubmissionStatusBadge status={s.status} /></TableCell>
-                  <TableCell><ApprovalBadge value={s.adminApproval} /></TableCell>
-                </TableRow>
-              )),
-              <TableRow key={`t-${uid}`} className="font-medium">
-                <TableCell colSpan={2} className="text-right text-muted">Payout</TableCell>
-                <TableCell colSpan={3}>{formatMoney(totalFor(uid))}</TableCell>
-              </TableRow>,
+              ...subs.map(s => <SubmissionCells key={s.id} s={s} />),
+              <tr key={`t-${uid}`} className="table__row font-medium">
+                <td className="table__cell text-right text-muted" colSpan={2}>Payout</td>
+                <td className="table__cell tabular-nums" colSpan={3}>{formatMoney(totalFor(uid))}</td>
+              </tr>,
             ] : []),
           ];
         })}
-      </TableBody>
-    </Table>
+      </tbody>
+    </PlainTable>
   );
 }

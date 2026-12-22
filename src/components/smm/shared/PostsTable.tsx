@@ -1,15 +1,14 @@
 'use client';
 
 import { format } from 'date-fns';
-import { EllipsisIcon } from 'lucide-react';
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
-import { Button } from '@/components/ui/button';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { FileTextIcon } from 'lucide-react';
+import { Button, Popover, Skeleton } from '@heroui/react';
 import { LinkWithCopy } from '@/components/smm/shared/LinkWithCopy';
-import { EllipsisPagination } from '@/components/EllipsisPagination';
+import { RowMenu } from '@/components/smm/shared/RowMenu';
+import { LoadError } from '@/components/states/LoadError';
+import { PageEmptyState } from '@/components/states/PageEmptyState';
+import { Pages } from '@/components/tables/Pages';
+import { PlainTable } from '@/components/tables/PlainTable';
 import type { SmmPost } from '@/types/firestore';
 
 export type PostColumnKey = 'accountName' | 'postDate' | 'postLink' | 'caption';
@@ -30,53 +29,18 @@ const ACTION_LABELS: Record<PostAction, string> = {
   bonus: '💰 Submit for Bonus',
 };
 
-/** Long captions truncate to a hover-card trigger (the retired admin dispute table's CommentCell pattern). */
+/** A long caption is cut short; pressing it shows the whole of it. */
 function CaptionCell({ caption }: { caption: string }) {
   if (!caption) return <span className="text-muted">—</span>;
   if (caption.length <= 30) return <span>{caption}</span>;
   return (
-    <HoverCard>
-      <HoverCardTrigger asChild>
-        <Button variant="link" className="h-auto p-0 text-sm font-normal text-foreground underline-offset-4">
-          {caption.slice(0, 30)}…
-        </Button>
-      </HoverCardTrigger>
-      <HoverCardContent className="w-80">
-        <p className="text-sm break-words whitespace-pre-wrap">{caption}</p>
-      </HoverCardContent>
-    </HoverCard>
-  );
-}
-
-function PostActionPopover({
-  post,
-  actions,
-  onAction,
-}: {
-  post: SmmPost;
-  actions: PostAction[];
-  onAction: (action: PostAction, post: SmmPost) => void;
-}) {
-  return (
     <Popover>
-      <PopoverTrigger asChild>
-        <button className="p-1 rounded hover:bg-default transition-colors" aria-label="Actions">
-          <EllipsisIcon className="size-4 text-muted" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-52 p-1">
-        <div className="flex flex-col gap-0.5">
-          {actions.map((action) => (
-            <button
-              key={action}
-              className={`w-full text-left px-3 py-1.5 text-sm rounded hover:bg-default transition-colors ${action === 'delete' ? 'text-red-600' : ''}`}
-              onClick={() => onAction(action, post)}
-            >
-              {ACTION_LABELS[action]}
-            </button>
-          ))}
-        </div>
-      </PopoverContent>
+      <Button variant="ghost" size="sm" className="px-1 font-normal">{caption.slice(0, 30)}…</Button>
+      <Popover.Content className="max-w-80">
+        <Popover.Dialog aria-label="Full caption">
+          <p className="text-sm break-words whitespace-pre-wrap">{caption}</p>
+        </Popover.Dialog>
+      </Popover.Content>
     </Popover>
   );
 }
@@ -90,6 +54,8 @@ export function PostsTable({
   columns,
   actions,
   loading,
+  error,
+  onRetry,
   page,
   totalPages,
   onPageChange,
@@ -99,17 +65,23 @@ export function PostsTable({
   columns: PostColumnKey[];
   actions: PostAction[];
   loading: boolean;
+  /** Why the load failed; a failed load never reads as "no posts". */
+  error?: string | null;
+  onRetry: () => unknown;
   page?: number;
   totalPages?: number;
   onPageChange?: (page: number) => void;
   onAction: (action: PostAction, post: SmmPost) => void;
 }) {
   if (loading) {
-    return <div className="py-12 text-center text-sm text-muted">Loading...</div>;
+    return (
+      <div className="flex flex-col gap-2" role="status" aria-label="Loading posts">
+        {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-10 w-full rounded-lg" />)}
+      </div>
+    );
   }
-  if (posts.length === 0) {
-    return <div className="py-12 text-center text-sm text-muted">No posts found.</div>;
-  }
+  if (error) return <LoadError message={error} onRetry={onRetry} />;
+  if (posts.length === 0) return <PageEmptyState icon={FileTextIcon} title="No posts found" />;
 
   const cellValue = (post: SmmPost, col: PostColumnKey) => {
     switch (col) {
@@ -131,29 +103,33 @@ export function PostsTable({
   };
 
   return (
-    <div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            {columns.map((col) => <TableHead key={col}>{COLUMN_LABELS[col]}</TableHead>)}
-            {actions.length > 0 && <TableHead className="w-8" />}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {posts.map((post) => (
-            <TableRow key={`${post.accountId}-${post.id}`}>
-              {columns.map((col) => <TableCell key={col}>{cellValue(post, col)}</TableCell>)}
+    <div className="flex flex-col gap-3">
+      <PlainTable aria-label="Posts">
+        <thead className="table__header">
+          <tr>
+            {columns.map(col => <th key={col} className="table__column">{COLUMN_LABELS[col]}</th>)}
+            {actions.length > 0 && <th className="table__column w-12"><span className="sr-only">Actions</span></th>}
+          </tr>
+        </thead>
+        <tbody className="table__body">
+          {posts.map(post => (
+            <tr key={`${post.accountId}-${post.id}`} className="table__row">
+              {columns.map(col => <td key={col} className="table__cell">{cellValue(post, col)}</td>)}
               {actions.length > 0 && (
-                <TableCell className="text-right">
-                  <PostActionPopover post={post} actions={actions} onAction={onAction} />
-                </TableCell>
+                <td className="table__cell text-right">
+                  <RowMenu
+                    label={`Actions for the ${post.accountName} post`}
+                    actions={actions.map(a => ({ id: a, label: ACTION_LABELS[a], danger: a === 'delete' }))}
+                    onAction={id => onAction(id as PostAction, post)}
+                  />
+                </td>
               )}
-            </TableRow>
+            </tr>
           ))}
-        </TableBody>
-      </Table>
+        </tbody>
+      </PlainTable>
       {page !== undefined && totalPages !== undefined && onPageChange && (
-        <EllipsisPagination page={page} totalPages={totalPages} onPageChange={onPageChange} />
+        <Pages page={page} totalPages={totalPages} onPageChange={onPageChange} />
       )}
     </div>
   );

@@ -2,14 +2,13 @@
 
 import { useState } from 'react';
 import { format } from 'date-fns';
-import { EllipsisIcon } from 'lucide-react';
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
-import { ConfirmDialog } from '@/components/smm/shared/ConfirmDialog';
+import { InboxIcon } from 'lucide-react';
+import { ConfirmDialog } from '@/components/states/ConfirmDialog';
+import { PageEmptyState } from '@/components/states/PageEmptyState';
+import { PersonLabel } from '@/components/people/PersonLabel';
+import { PlainTable } from '@/components/tables/PlainTable';
 import { GroupHeaderRow } from '@/components/smm/shared/GroupHeaderRow';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { UserAvatarLabel } from '@/components/UserAvatarLabel';
+import { RowMenu } from '@/components/smm/shared/RowMenu';
 import { LinkWithCopy } from '@/components/smm/shared/LinkWithCopy';
 import { ApprovalBadge, NetworkBadge, SubmissionStatusBadge } from '@/components/smm/shared/badges';
 import type { SmmSubmission } from '@/types/firestore';
@@ -36,7 +35,7 @@ export function SubmissionsTable({
   });
 
   if (submissions.length === 0) {
-    return <div className="py-12 text-center text-sm text-muted">No submissions this round.</div>;
+    return <PageEmptyState icon={InboxIcon} title="No submissions this round" />;
   }
 
   const byUser = new Map<string, SmmSubmission[]>();
@@ -47,77 +46,54 @@ export function SubmissionsTable({
 
   return (
     <>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Submitted</TableHead>
-            <TableHead>Account</TableHead>
-            <TableHead>Network</TableHead>
-            <TableHead>Post Link</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Approval</TableHead>
-            <TableHead className="w-8" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
+      <PlainTable aria-label="Submissions">
+        <thead className="table__header">
+          <tr>
+            {['Submitted', 'Account', 'Network', 'Post Link', 'Status', 'Approval'].map(h => <th key={h} className="table__column">{h}</th>)}
+            <th className="table__column w-12"><span className="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody className="table__body">
           {[...byUser.entries()].flatMap(([uid, subs]) => {
             const open = !collapsed.has(uid);
             return [
               <GroupHeaderRow key={`u-${uid}`} open={open} onToggle={() => toggle(uid)} colSpan={COLS}>
-                <UserAvatarLabel name={subs[0].submittedByName ?? ''} photoURL={subs[0].submittedByPhotoURL ?? null} size="md" />
+                <PersonLabel name={subs[0].submittedByName ?? ''} photoURL={subs[0].submittedByPhotoURL ?? null} />
                 <span className="text-xs text-muted">
                   {subs.length} submission{subs.length === 1 ? '' : 's'}
                 </span>
               </GroupHeaderRow>,
-              ...(open ? subs.map((s) => (
-              <TableRow key={s.id}>
-                <TableCell className="whitespace-nowrap">
-                  {s.submissionDate ? format(new Date(s.submissionDate), 'PP') : '—'}
-                </TableCell>
-                <TableCell className="font-medium">{s.accountName}</TableCell>
-                <TableCell><NetworkBadge network={s.network} /></TableCell>
-                <TableCell>{s.postLink ? <LinkWithCopy url={s.postLink} className="max-w-40" /> : '—'}</TableCell>
-                <TableCell><SubmissionStatusBadge status={s.status} /></TableCell>
-                <TableCell><ApprovalBadge value={s.adminApproval} /></TableCell>
-                <TableCell className="text-right">
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <button className="p-1 rounded hover:bg-default transition-colors" aria-label="Actions">
-                        <EllipsisIcon className="size-4 text-muted" />
-                      </button>
-                    </PopoverTrigger>
-                    <PopoverContent align="end" className="w-32 p-1">
-                      <div className="flex flex-col gap-0.5">
-                        <button
-                          className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-default transition-colors"
-                          onClick={() => onView(s)}
-                        >
-                          View
-                        </button>
-                        <button
-                          className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-default transition-colors text-red-600"
-                          onClick={() => setPendingDelete(s)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </PopoverContent>
-                  </Popover>
-                </TableCell>
-              </TableRow>
+              ...(open ? subs.map(s => (
+                <tr key={s.id} className="table__row">
+                  <td className="table__cell whitespace-nowrap">
+                    {s.submissionDate ? format(new Date(s.submissionDate), 'PP') : '—'}
+                  </td>
+                  <td className="table__cell font-medium">{s.accountName}</td>
+                  <td className="table__cell"><NetworkBadge network={s.network} /></td>
+                  <td className="table__cell">{s.postLink ? <LinkWithCopy url={s.postLink} className="max-w-40" /> : '—'}</td>
+                  <td className="table__cell"><SubmissionStatusBadge status={s.status} /></td>
+                  <td className="table__cell"><ApprovalBadge value={s.adminApproval} /></td>
+                  <td className="table__cell text-right">
+                    <RowMenu
+                      label={`Actions for the ${s.accountName} submission`}
+                      actions={[{ id: 'view', label: 'View' }, { id: 'delete', label: 'Delete', danger: true }]}
+                      onAction={id => (id === 'view' ? onView(s) : setPendingDelete(s))}
+                    />
+                  </td>
+                </tr>
               )) : []),
             ];
           })}
-        </TableBody>
-      </Table>
+        </tbody>
+      </PlainTable>
 
       <ConfirmDialog
         open={!!pendingDelete}
-        onOpenChange={(open) => !open && setPendingDelete(null)}
         title="Delete this submission?"
-        description="This permanently removes the submission. If it was approved, its bonus is subtracted from the user’s payout."
+        body="This permanently removes the submission. If it was approved, its bonus is subtracted from the user’s payout."
+        cancelLabel="Cancel"
         confirmLabel="Delete"
-        destructive
+        onCancel={() => setPendingDelete(null)}
         onConfirm={async () => {
           if (!pendingDelete) return;
           const s = pendingDelete;

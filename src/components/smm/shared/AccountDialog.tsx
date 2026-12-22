@@ -1,25 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { format } from 'date-fns';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { UserChip } from '@/components/UserChip';
+import { Button, Chip, Input, Label, Modal, Tabs, TextArea, TextField, toast } from '@heroui/react';
+import { PersonLabel } from '@/components/people/PersonLabel';
 import { useUserName } from '@/hooks/useUserName';
 import { AccountContentTable } from '@/components/smm/shared/AccountContentTable';
 import { LinkWithCopy } from '@/components/smm/shared/LinkWithCopy';
 import { MultiSelect } from '@/components/smm/shared/MultiSelect';
+import { OptionSelect } from '@/components/smm/shared/OptionSelect';
 import { TierField, ViralAccountField, tierError } from '@/components/smm/shared/TierField';
 import { AccountStatusBadge, NetworkBadge, TierBadge, TypeBadges, accountDisplayName } from '@/components/smm/shared/badges';
 import { arrayEquals, buildDiff } from '@/lib/smm/diff';
@@ -29,6 +18,9 @@ import type { SmmAccountPayload } from '@/hooks/useSmmAccounts';
 import type { SmmUser } from '@/hooks/useSmmUsers';
 
 const UNASSIGNED = '__unassigned__';
+
+const STATUS_OPTIONS = [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }];
+const NETWORK_OPTIONS = SMM_NETWORKS.map(n => ({ value: n, label: n }));
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -65,9 +57,11 @@ export function AccountDialog({
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<SmmAccountPayload | null>(null);
 
-  useEffect(() => {
-    if (!account || !open) return;
-    setForm({
+  // Seeded when a different account is shown or the dialog reopens.
+  const [seeded, setSeeded] = useState<{ account: SmmAccount | null; open: boolean }>({ account: null, open: false });
+  if (seeded.account !== account || seeded.open !== open) {
+    setSeeded({ account, open });
+    if (account && open) setForm({
       accountName: account.accountName,
       accountLink: account.accountLink,
       type: account.type,
@@ -80,19 +74,16 @@ export function AccountDialog({
       information: account.information,
       status: account.status,
     });
-  }, [account, open]);
+  }
 
   // Single source of the changed fields — `dirty` and the PATCH body both
   // derive from it, so there's only one field list to keep in sync.
-  const updates = useMemo(() => {
-    if (!account || !form) return {} as Partial<SmmAccountPayload>;
-    return buildDiff(
-      form,
-      account as unknown as SmmAccountPayload,
-      ['accountName', 'accountLink', 'type', 'network', 'tier', 'isViralBonus', 'assigned', 'driveLink', 'comments', 'information', 'status'],
-      { type: arrayEquals },
-    );
-  }, [account, form]);
+  const updates: Partial<SmmAccountPayload> = !account || !form ? {} : buildDiff(
+    form,
+    account as unknown as SmmAccountPayload,
+    ['accountName', 'accountLink', 'type', 'network', 'tier', 'isViralBonus', 'assigned', 'driveLink', 'comments', 'information', 'status'],
+    { type: arrayEquals },
+  );
   const dirty = Object.keys(updates).length > 0;
 
   if (!account) return null;
@@ -108,6 +99,13 @@ export function AccountDialog({
   const patch = (updates: Partial<SmmAccountPayload>) =>
     setForm((f) => (f ? { ...f, ...updates } : f));
 
+  const textField = (label: string, key: 'accountName' | 'accountLink' | 'driveLink') => (
+    <TextField fullWidth variant="secondary" value={form?.[key] ?? ''} onChange={v => patch({ [key]: v })}>
+      <Label>{label}</Label>
+      <Input />
+    </TextField>
+  );
+
   const handleSave = async () => {
     if (!onSave || !form) return;
     setSaving(true);
@@ -116,186 +114,143 @@ export function AccountDialog({
       toast.success('Account updated');
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update account');
+      toast.danger(err instanceof Error ? err.message : 'Failed to update account');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl max-h-[88vh] overflow-y-auto">
-        <DialogHeader>
-          {editing ? (
-            <div className="space-y-1.5 pr-6">
-              <DialogTitle asChild>
-                <Label>Account name</Label>
-              </DialogTitle>
-              <Input
-                value={form.accountName}
-                onChange={(e) => patch({ accountName: e.target.value })}
-                className="text-lg font-semibold"
-              />
+    <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange} isDismissable={!saving}>
+      <Modal.Container size="lg" scroll="inside">
+        <Modal.Dialog className="sm:max-w-3xl">
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading>{accountDisplayName(account)}</Modal.Heading>
+          </Modal.Header>
+
+          <Modal.Body className="flex flex-col gap-4 text-foreground">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+              {editing ? (
+                <>
+                  {textField('Account name', 'accountName')}
+                  {textField('Account link', 'accountLink')}
+                  {textField('Drive link', 'driveLink')}
+                  <MultiSelect
+                    label="Type"
+                    options={SMM_ACCOUNT_TYPES}
+                    value={form.type}
+                    onChange={type => patch({ type })}
+                    placeholder="Select types"
+                  />
+                  <OptionSelect label="Network" value={form.network} options={NETWORK_OPTIONS} onChange={network => patch({ network })} />
+                  <TierField
+                    type={form.type}
+                    tier={(form.tier ?? null) as SmmTier | null}
+                    onChange={tier => patch({ tier })}
+                  />
+                  <OptionSelect
+                    label="Assigned"
+                    value={form.assigned ?? UNASSIGNED}
+                    options={[{ value: UNASSIGNED, label: 'Unassigned' }, ...users.map(u => ({ value: u.uid, label: u.displayName }))]}
+                    onChange={v => patch({ assigned: v === UNASSIGNED ? null : v })}
+                  />
+                  <OptionSelect label="Status" value={form.status ?? 'active'} options={STATUS_OPTIONS} onChange={status => patch({ status })} />
+                  <ViralAccountField value={!!form.isViralBonus} onChange={isViralBonus => patch({ isViralBonus })} />
+                  <TextField fullWidth variant="secondary" value={form.comments ?? ''} onChange={comments => patch({ comments })}>
+                    <Label>Comments</Label>
+                    <TextArea rows={2} />
+                  </TextField>
+                </>
+              ) : (
+                <>
+                  <Field label="Account link"><LinkWithCopy url={account.accountLink} /></Field>
+                  <Field label="Drive link">
+                    {account.driveLink ? <LinkWithCopy url={account.driveLink} /> : <span className="text-muted">—</span>}
+                  </Field>
+                  <Field label="Type">
+                    {account.type.length > 0 ? <TypeBadges type={account.type} /> : <span className="text-muted">—</span>}
+                  </Field>
+                  <Field label="Network"><NetworkBadge network={account.network} /></Field>
+                  {/* Tier is only meaningful on a bonus account — hidden everywhere else. */}
+                  {account.tier && <Field label="Tier"><TierBadge tier={account.tier} /></Field>}
+                  <Field label="Assigned">
+                    {account.assigned
+                      ? <PersonLabel name={assignedName} photoURL={account.assignedPhotoURL ?? null} />
+                      : <span className="text-sm text-muted">No One</span>}
+                  </Field>
+                  <Field label="Status"><AccountStatusBadge status={account.status} /></Field>
+                  {account.isViralBonus && (
+                    <Field label="Viral account"><Chip size="sm"><Chip.Label>Viral posts may be copied</Chip.Label></Chip></Field>
+                  )}
+                  <Field label="Comments">
+                    {account.comments
+                      ? <span className="whitespace-pre-wrap">{account.comments}</span>
+                      : <span className="text-muted">—</span>}
+                  </Field>
+                </>
+              )}
+              {/* Read-only in BOTH modes: `suggestedBy` is stamped when a page
+                  suggestion is approved and is deliberately absent from the account
+                  PATCH allowlist, so it can't be reassigned by hand. */}
+              {account.suggestedBy && (
+                <Field label="Suggested by">
+                  <PersonLabel name={suggestedByName} photoURL={account.suggestedByPhotoURL ?? null} />
+                </Field>
+              )}
+              <Field label="Last updated">
+                <span className="text-muted">
+                  {account.lastUpdatedTime ? format(new Date(account.lastUpdatedTime), 'PPp') : '—'}
+                  {mode === 'edit' && account.lastUpdatedByName ? ` · by ${account.lastUpdatedByName}` : ''}
+                </span>
+              </Field>
             </div>
-          ) : (
-            <DialogTitle className="text-xl">{accountDisplayName(account)}</DialogTitle>
-          )}
-        </DialogHeader>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
-          <Field label="Account link">
-            {editing ? (
-              <Input value={form.accountLink} onChange={(e) => patch({ accountLink: e.target.value })} />
-            ) : (
-              <LinkWithCopy url={account.accountLink} />
-            )}
-          </Field>
-          <Field label="Drive link">
-            {editing ? (
-              <Input value={form.driveLink ?? ''} onChange={(e) => patch({ driveLink: e.target.value })} />
-            ) : (
-              account.driveLink ? <LinkWithCopy url={account.driveLink} /> : <span className="text-muted">—</span>
-            )}
-          </Field>
-          <Field label="Type">
-            {editing ? (
-              <MultiSelect
-                options={SMM_ACCOUNT_TYPES}
-                value={form.type}
-                onChange={(type) => patch({ type })}
-                placeholder="Select types"
-                className="w-full"
-              />
-            ) : (
-              account.type.length > 0 ? <TypeBadges type={account.type} /> : <span className="text-muted">—</span>
-            )}
-          </Field>
-          <Field label="Network">
-            {editing ? (
-              <Select value={form.network} onValueChange={(network) => patch({ network })}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {SMM_NETWORKS.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            ) : (
-              <NetworkBadge network={account.network} />
-            )}
-          </Field>
-          {editing ? (
-            <Field label="Tier">
-              <TierField
-                type={form.type}
-                tier={(form.tier ?? null) as SmmTier | null}
-                onChange={(tier) => patch({ tier })}
-                hideLabel
-              />
-            </Field>
-          ) : (
-            /* Tier is only meaningful on a bonus account — hidden everywhere else. */
-            account.tier && (
-              <Field label="Tier"><TierBadge tier={account.tier} /></Field>
-            )
-          )}
-          <Field label="Assigned">
-            {editing ? (
-              <Select
-                value={form.assigned ?? UNASSIGNED}
-                onValueChange={(v) => patch({ assigned: v === UNASSIGNED ? null : v })}
-              >
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
-                  {users.map((u) => <SelectItem key={u.uid} value={u.uid}>{u.displayName}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            ) : (
-              account.assigned
-                ? <UserChip name={assignedName} photoURL={account.assignedPhotoURL ?? null} />
-                : <span className="text-muted text-sm">No One</span>
-            )}
-          </Field>
+            <Tabs>
+              <Tabs.ListContainer className="w-fit">
+                <Tabs.List aria-label="Account details">
+                  <Tabs.Tab id="information">Information<Tabs.Indicator /></Tabs.Tab>
+                  <Tabs.Tab id="content">Content<Tabs.Indicator /></Tabs.Tab>
+                </Tabs.List>
+              </Tabs.ListContainer>
+              <Tabs.Panel id="information" className="pt-3">
+                {editing ? (
+                  <TextField
+                    fullWidth
+                    variant="secondary"
+                    aria-label="Account information"
+                    value={form.information ?? ''}
+                    onChange={information => patch({ information })}
+                  >
+                    <TextArea rows={6} placeholder="Account information, guidelines, notes..." />
+                  </TextField>
+                ) : account.information ? (
+                  <p className="text-sm whitespace-pre-wrap break-words">{account.information}</p>
+                ) : (
+                  <p className="py-6 text-center text-sm text-muted">No information added yet.</p>
+                )}
+              </Tabs.Panel>
+              {/* Posts are editable even when the rest is read-only. */}
+              <Tabs.Panel id="content" className="pt-3">
+                <AccountContentTable accountId={account.id} accounts={postEditAccounts} />
+              </Tabs.Panel>
+            </Tabs>
+          </Modal.Body>
+
           {editing && (
-            <Field label="Status">
-              <Select value={form.status} onValueChange={(status) => patch({ status })}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
+            <Modal.Footer>
+              <Button variant="tertiary" onPress={() => onOpenChange(false)} isDisabled={saving}>Cancel</Button>
+              <Button
+                onPress={handleSave}
+                isPending={saving}
+                isDisabled={!dirty || !!tierError(form.type, (form.tier ?? null) as SmmTier | null)}
+              >
+                Save changes
+              </Button>
+            </Modal.Footer>
           )}
-          {!editing && (
-            <Field label="Status"><AccountStatusBadge status={account.status} /></Field>
-          )}
-          {editing ? (
-            <ViralAccountField value={!!form.isViralBonus} onChange={(isViralBonus) => patch({ isViralBonus })} />
-          ) : account.isViralBonus ? (
-            <Field label="Viral account"><Badge variant="secondary">Viral posts may be copied</Badge></Field>
-          ) : null}
-          {/* Read-only in BOTH modes: `suggestedBy` is stamped when a page
-              suggestion is approved and is deliberately absent from the account
-              PATCH allowlist, so it can't be reassigned by hand. */}
-          {account.suggestedBy && (
-            <Field label="Suggested by">
-              <UserChip name={suggestedByName} photoURL={account.suggestedByPhotoURL ?? null} />
-            </Field>
-          )}
-          <Field label="Comments">
-            {editing ? (
-              <Textarea
-                value={form.comments ?? ''}
-                onChange={(e) => patch({ comments: e.target.value })}
-                rows={2}
-              />
-            ) : (
-              account.comments
-                ? <span className="whitespace-pre-wrap">{account.comments}</span>
-                : <span className="text-muted">—</span>
-            )}
-          </Field>
-          <Field label="Last updated">
-            <span className="text-muted">
-              {account.lastUpdatedTime ? format(new Date(account.lastUpdatedTime), 'PPp') : '—'}
-              {mode === 'edit' && account.lastUpdatedByName ? ` · by ${account.lastUpdatedByName}` : ''}
-            </span>
-          </Field>
-        </div>
-
-        <Tabs defaultValue="information" className="mt-2">
-          <TabsList>
-            <TabsTrigger value="information">Information</TabsTrigger>
-            <TabsTrigger value="content">Content</TabsTrigger>
-          </TabsList>
-          <TabsContent value="information" className="mt-3">
-            {editing ? (
-              <Textarea
-                value={form.information ?? ''}
-                onChange={(e) => patch({ information: e.target.value })}
-                rows={6}
-                placeholder="Account information, guidelines, notes..."
-              />
-            ) : account.information ? (
-              <p className="text-sm whitespace-pre-wrap break-words">{account.information}</p>
-            ) : (
-              <p className="text-sm text-muted py-6 text-center">No information added yet.</p>
-            )}
-          </TabsContent>
-          <TabsContent value="content" className="mt-3">
-            <AccountContentTable accountId={account.id} accounts={postEditAccounts} />
-          </TabsContent>
-        </Tabs>
-
-        {editing && (
-          <DialogFooter>
-            <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button onClick={handleSave} disabled={!dirty || !!tierError(form.type, (form.tier ?? null) as SmmTier | null) || saving}>
-              {saving ? 'Saving...' : 'Save changes'}
-            </Button>
-          </DialogFooter>
-        )}
-      </DialogContent>
-    </Dialog>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }

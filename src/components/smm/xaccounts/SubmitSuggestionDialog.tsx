@@ -1,13 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { useState } from 'react';
+import { Button, Input, Label, Modal, TextField, toast } from '@heroui/react';
 import { useSmmSuggestions } from '@/hooks/useSmmSuggestions';
 import { accountHandle, extractAccountHandle } from '@/lib/smm/linkUtils';
 import type { SmmAccount } from '@/types/firestore';
@@ -34,9 +28,11 @@ export function SubmitSuggestionDialog({
   const [accountLink, setAccountLink] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
     if (open) setAccountLink('');
-  }, [open]);
+  }
 
   const handle = extractAccountHandle(accountLink);
   const alreadyViral = !!handle && accounts.some(
@@ -50,47 +46,46 @@ export function SubmitSuggestionDialog({
       toast.success('Suggestion submitted for review');
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to submit suggestion');
+      toast.danger(err instanceof Error ? err.message : 'Failed to submit suggestion');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Submit page suggestion</DialogTitle>
-          <DialogDescription>
-            Suggest an account for the viral list. An admin reviews it before it appears here.
-          </DialogDescription>
-        </DialogHeader>
+    <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange} isDismissable={!saving}>
+      <Modal.Container size="md">
+        <Modal.Dialog>
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading>Submit page suggestion</Modal.Heading>
+            <p className="text-sm text-muted">
+              Suggest an account for the viral list. An admin reviews it before it appears here.
+            </p>
+          </Modal.Header>
 
-        <div className="space-y-1.5">
-          <Label>Account link</Label>
-          <Input
-            value={accountLink}
-            onChange={(e) => setAccountLink(e.target.value)}
-            placeholder="https://x.com/example"
-          />
-          {accountLink.trim() && !handle && (
-            <p className="text-xs text-destructive">Enter a valid X/Twitter account link.</p>
-          )}
-          {handle && !alreadyViral && (
-            <p className="text-xs text-muted">Account: @{handle}</p>
-          )}
-          {alreadyViral && (
-            <p className="text-xs text-destructive">This account is already a Viral Account.</p>
-          )}
-        </div>
+          <Modal.Body className="flex flex-col gap-1.5 text-foreground">
+            <TextField fullWidth autoFocus variant="secondary" value={accountLink} onChange={setAccountLink}>
+              <Label>Account link</Label>
+              <Input placeholder="https://x.com/example" />
+            </TextField>
+            {accountLink.trim() && !handle && (
+              <p className="text-xs text-danger">Enter a valid X/Twitter account link.</p>
+            )}
+            {handle && !alreadyViral && (
+              <p className="text-xs text-muted">Account: @{handle}</p>
+            )}
+            {alreadyViral && (
+              <p className="text-xs text-danger">This account is already a Viral Account.</p>
+            )}
+          </Modal.Body>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={submit} disabled={!handle || alreadyViral || saving}>
-            {saving ? 'Submitting...' : 'Submit'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          <Modal.Footer>
+            <Button variant="tertiary" onPress={() => onOpenChange(false)} isDisabled={saving}>Cancel</Button>
+            <Button onPress={submit} isPending={saving} isDisabled={!handle || alreadyViral}>Submit</Button>
+          </Modal.Footer>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }

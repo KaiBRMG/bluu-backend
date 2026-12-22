@@ -2,14 +2,7 @@
 
 import { useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
+import { Button, Input, Label, Modal, TextArea, TextField, toast } from '@heroui/react';
 import { DateTimePicker } from '@/components/smm/shared/DateTimePicker';
 import { NetworkBadge, accountDisplayName } from '@/components/smm/shared/badges';
 import { accountHandle, extractAccountHandle, isSameLink, linkMatchesHandle } from '@/lib/smm/linkUtils';
@@ -67,7 +60,7 @@ function AccountMissMessage({
 
   if (resolution?.exists && !resolution.active) {
     return (
-      <p className="text-xs text-destructive">
+      <p className="text-xs text-danger">
         {at} is in the database but is marked inactive, so nothing can be scheduled on it. Ask
         your team leader to reactivate the account.
       </p>
@@ -75,7 +68,7 @@ function AccountMissMessage({
   }
   if (resolution?.exists && !resolution.mine) {
     return (
-      <p className="text-xs text-destructive">
+      <p className="text-xs text-danger">
         {at} is in the database but is not assigned to you, so you cannot schedule posts on it.
         Ask your team leader to assign the account to you.
       </p>
@@ -86,7 +79,7 @@ function AccountMissMessage({
     // saved link points at a different handle than its name (or the cached
     // account list predates the assignment).
     return (
-      <p className="text-xs text-destructive">
+      <p className="text-xs text-danger">
         {at} is assigned to you, but its saved account link points at a different handle, so the
         post cannot be matched to it. Reload the page, and if it still fails, contact your team
         leader to fix the account link.
@@ -94,7 +87,7 @@ function AccountMissMessage({
     );
   }
   return (
-    <p className="text-xs text-destructive">
+    <p className="text-xs text-danger">
       This link does not appear to come from any accounts in the database. Make sure it is
       correct and try again. If the account name is not the same as in the link, please contact
       your team leader to fix the account name.
@@ -146,31 +139,34 @@ export function CreatePostDialog({
   onSubmit: (draft: PostDraft) => Promise<void>;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Schedule a post</DialogTitle>
-          <DialogDescription>
-            {originalLink
-              ? 'Add your post to the upload schedule. It will be recorded as a copy of the original you just verified.'
-              : 'Add your post to the upload schedule.'}
-          </DialogDescription>
-        </DialogHeader>
-        {/* Mounted only while open, so the form's state is seeded from `draft`
-            (or the defaults) once per opening — no effect syncing props into
-            state, and no stale values from the previous post. */}
-        {open && (
-          <PostForm
-            accounts={accounts}
-            defaultDate={defaultDate}
-            draft={draft}
-            originalLink={originalLink}
-            onBack={onBack}
-            onSubmit={onSubmit}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange}>
+      <Modal.Container size="lg" scroll="inside">
+        <Modal.Dialog>
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading>Schedule a post</Modal.Heading>
+            <p className="text-sm text-muted">
+              {originalLink
+                ? 'Add your post to the upload schedule. It will be recorded as a copy of the original you just verified.'
+                : 'Add your post to the upload schedule.'}
+            </p>
+          </Modal.Header>
+          {/* Mounted only while open, so the form's state is seeded from `draft`
+              (or the defaults) once per opening — no effect syncing props into
+              state, and no stale values from the previous post. */}
+          {open && (
+            <PostForm
+              accounts={accounts}
+              defaultDate={defaultDate}
+              draft={draft}
+              originalLink={originalLink}
+              onBack={onBack}
+              onSubmit={onSubmit}
+            />
+          )}
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
 
@@ -248,7 +244,7 @@ function PostForm({
     } catch (err) {
       // Stay open on failure — the draft only lives in memory, so closing here
       // would lose everything the SMM typed.
-      toast.error(err instanceof Error ? err.message : 'Failed to schedule post');
+      toast.danger(err instanceof Error ? err.message : 'Failed to schedule post');
     } finally {
       setSaving(false);
     }
@@ -262,22 +258,26 @@ function PostForm({
 
   return (
     <>
-      <div className="space-y-3">
-        <div className="space-y-1.5">
-          <Label>Post link</Label>
-          <Input
+      <Modal.Body className="flex flex-col gap-3 text-foreground">
+        <div className="flex flex-col gap-1.5">
+          <TextField
+            fullWidth
+            autoFocus
+            variant="secondary"
             value={postLink}
-            onChange={(e) => setPostLink(e.target.value)}
-            placeholder="https://x.com/..."
-            aria-invalid={!!trimmedLink && !postLinkValid && !checkingDuplicate}
-          />
+            onChange={setPostLink}
+            isInvalid={!!trimmedLink && !postLinkValid && !checkingDuplicate}
+          >
+            <Label>Post link</Label>
+            <Input placeholder="https://x.com/..." />
+          </TextField>
           {!trimmedLink && (
             <p className="text-xs text-muted">
               Paste the link to your <span className="font-semibold">new</span> post — the link must be from an account assigned to you.
             </p>
           )}
           {trimmedLink && !linkShapeValid && (
-            <p className="text-xs text-destructive">Enter a valid x.com or twitter.com post link.</p>
+            <p className="text-xs text-danger">Enter a valid x.com or twitter.com post link.</p>
           )}
           {accountNotFound && (resolving
             ? <p className="text-xs text-muted">Looking up the account…</p>
@@ -285,8 +285,8 @@ function PostForm({
           {/* The resolved account — the confirmation that the link was understood
               and which page the post is being filed under. */}
           {matchedAccount && (
-            <div className="flex items-center gap-2 rounded-lg border p-2.5 text-sm">
-              <CheckCircle2 className="size-4 shrink-0 text-green-600 dark:text-green-400" aria-hidden />
+            <div className="flex items-center gap-2 rounded-lg border border-border p-2.5 text-sm">
+              <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden />
               <span className="min-w-0 flex-1 truncate font-medium">
                 {accountDisplayName(matchedAccount)}
               </span>
@@ -294,7 +294,7 @@ function PostForm({
             </div>
           )}
           {sameAsOriginal && (
-            <p className="text-xs text-destructive">
+            <p className="text-xs text-danger">
               Post Link cannot be the same as the Original Link. The previous step recorded the
               original viral post on <span className="font-semibold">another</span> account. This
               form is for your <span className="font-semibold">new</span> post on one of{' '}
@@ -302,7 +302,7 @@ function PostForm({
             </p>
           )}
           {duplicate && (
-            <p className="text-xs text-destructive">
+            <p className="text-xs text-danger">
               This post already exists in the database. This form is to record a{' '}
               <span className="font-semibold">new</span> post upload to one of{' '}
               <span className="font-semibold">your</span> accounts.
@@ -312,22 +312,17 @@ function PostForm({
             <p className="text-xs text-muted">Checking the schedule for this post…</p>
           )}
         </div>
-        <div className="space-y-1.5">
-          <Label>Post date &amp; time</Label>
-          <DateTimePicker value={postDate} onChange={setPostDate} className="w-full" />
-        </div>
-        <div className="space-y-1.5">
+        <DateTimePicker label="Post date & time" value={postDate} onChange={setPostDate} />
+        <TextField fullWidth variant="secondary" value={caption} onChange={setCaption}>
           <Label>Caption</Label>
-          <Textarea value={caption} onChange={(e) => setCaption(e.target.value)} rows={3} />
-        </div>
-      </div>
+          <TextArea rows={3} />
+        </TextField>
+      </Modal.Body>
 
-      <DialogFooter>
-        <Button variant="outline" onClick={handleBack} disabled={saving}>Back</Button>
-        <Button onClick={handleSubmit} disabled={!canContinue}>
-          {saving ? 'Scheduling...' : 'Schedule post'}
-        </Button>
-      </DialogFooter>
+      <Modal.Footer>
+        <Button variant="tertiary" onPress={handleBack} isDisabled={saving}>Back</Button>
+        <Button onPress={handleSubmit} isPending={saving} isDisabled={!canContinue}>Schedule post</Button>
+      </Modal.Footer>
     </>
   );
 }

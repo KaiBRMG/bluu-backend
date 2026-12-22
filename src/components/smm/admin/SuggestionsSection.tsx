@@ -2,15 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import { Skeleton } from '@/components/ui/skeleton';
-import { ConfirmDialog } from '@/components/smm/shared/ConfirmDialog';
+import { Button, Modal, Skeleton, toast } from '@heroui/react';
+import { PersonLabel } from '@/components/people/PersonLabel';
+import { ConfirmDialog } from '@/components/states/ConfirmDialog';
+import { LoadError } from '@/components/states/LoadError';
 import { LinkWithCopy } from '@/components/smm/shared/LinkWithCopy';
-import { UserAvatarLabel } from '@/components/UserAvatarLabel';
 import { useSmmSuggestions } from '@/hooks/useSmmSuggestions';
 import type { SmmPageSuggestion } from '@/types/firestore';
 
@@ -37,17 +33,21 @@ export function SuggestionsSection() {
   const [missingAccount, setMissingAccount] = useState<SmmPageSuggestion | null>(null);
   const [working, setWorking] = useState(false);
 
+  const [error, setError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       setSuggestions(await fetchPending());
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load suggestions');
+      setError(err instanceof Error ? err.message : 'Failed to load suggestions');
     } finally {
       setLoading(false);
     }
   }, [fetchPending]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- a fetch: the loading state is set as it starts
   useEffect(() => { load(); }, [load]);
 
   const review = async (
@@ -73,74 +73,71 @@ export function SuggestionsSection() {
       setMissingAccount(null);
       await load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update suggestion');
+      toast.danger(err instanceof Error ? err.message : 'Failed to update suggestion');
     } finally {
       setWorking(false);
     }
   };
 
   return (
-    <section className="space-y-3">
+    <section className="flex flex-col gap-3">
       <h2 className="text-lg font-semibold">Viral Page Suggestions</h2>
 
       {loading ? (
-        <div className="space-y-2">
-          {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
+        <div className="flex flex-col gap-2">
+          {Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-10 w-full rounded-lg" />)}
         </div>
+      ) : error ? (
+        <LoadError message={error} onRetry={load} />
       ) : suggestions.length === 0 ? (
         <p className="text-sm text-muted">No pending suggestions.</p>
       ) : (
-        <div className="rounded-lg border divide-y">
-          {suggestions.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setSelected(s)}
-              className="flex w-full items-center gap-3 px-3 py-2 text-left transition-all hover:brightness-110 active:scale-[0.98]"
-            >
-              <span className="min-w-0 flex-1 truncate text-sm font-medium">{s.accountName}</span>
-              <UserAvatarLabel name={s.submittedByName ?? ''} photoURL={s.submittedByPhotoURL ?? null} />
-            </button>
+        <div className="flex flex-col gap-2">
+          {suggestions.map(s => (
+            <Button key={s.id} fullWidth variant="outline" className="justify-between gap-3" onPress={() => setSelected(s)}>
+              <span className="min-w-0 flex-1 truncate text-left">{s.accountName}</span>
+              <PersonLabel name={s.submittedByName ?? ''} photoURL={s.submittedByPhotoURL ?? null} />
+            </Button>
           ))}
         </div>
       )}
 
-      <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{selected?.accountName}</DialogTitle>
-          </DialogHeader>
-          {selected && (
-            <div className="space-y-3">
-              <Field label="Account link"><LinkWithCopy url={selected.accountLink} /></Field>
-              <Field label="Submitted by">{selected.submittedByName || '—'}</Field>
-              <Field label="Submitted">
-                {selected.submissionDate ? format(new Date(selected.submissionDate), 'PPp') : '—'}
-              </Field>
-            </div>
-          )}
-          <DialogFooter>
-            <Button
-              variant="outline"
-              className="text-red-600 border-red-600/40 hover:bg-red-50 dark:hover:bg-red-950"
-              disabled={working}
-              onClick={() => selected && review(selected, 'deny')}
-            >
-              Deny
-            </Button>
-            <Button disabled={working} onClick={() => selected && review(selected, 'approve')}>
-              Approve
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <Modal.Backdrop isOpen={!!selected} onOpenChange={open => !open && setSelected(null)} isDismissable={!working}>
+        <Modal.Container size="lg">
+          <Modal.Dialog>
+            <Modal.CloseTrigger />
+            <Modal.Header>
+              <Modal.Heading>{selected?.accountName}</Modal.Heading>
+            </Modal.Header>
+            <Modal.Body className="flex flex-col gap-3 text-foreground">
+              {selected && (
+                <>
+                  <Field label="Account link"><LinkWithCopy url={selected.accountLink} /></Field>
+                  <Field label="Submitted by">{selected.submittedByName || '—'}</Field>
+                  <Field label="Submitted">
+                    {selected.submissionDate ? format(new Date(selected.submissionDate), 'PPp') : '—'}
+                  </Field>
+                </>
+              )}
+            </Modal.Body>
+            <Modal.Footer>
+              <Button variant="danger-soft" isDisabled={working} onPress={() => selected && review(selected, 'deny')}>Deny</Button>
+              <Button isDisabled={working} onPress={() => selected && review(selected, 'approve')}>Approve</Button>
+            </Modal.Footer>
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
 
       <ConfirmDialog
         open={!!missingAccount}
-        onOpenChange={(open) => !open && setMissingAccount(null)}
+        status="warning"
+        confirmVariant="primary"
         title={`${missingAccount?.accountName} is not in the account database`}
-        description="No account with this name exists. Continue to create it from the suggestion — every other field is left blank for you to fill in from the Account Database."
+        body="No account with this name exists. Continue to create it from the suggestion — every other field is left blank for you to fill in from the Account Database."
+        cancelLabel="Cancel"
         confirmLabel="Create account"
+        pending={working}
+        onCancel={() => setMissingAccount(null)}
         onConfirm={() => { if (missingAccount) review(missingAccount, 'approve', true); }}
       />
     </section>

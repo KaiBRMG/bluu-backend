@@ -1,21 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { format } from 'date-fns';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import { ConfirmDialog } from '@/components/smm/shared/ConfirmDialog';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
-import { UserChip } from '@/components/UserChip';
+import { Button, Dropdown, Input, Label, Modal, TextArea, TextField, toast } from '@heroui/react';
+import { PersonLabel } from '@/components/people/PersonLabel';
+import { ConfirmDialog } from '@/components/states/ConfirmDialog';
+import { OptionSelect } from '@/components/smm/shared/OptionSelect';
 import { useUserName } from '@/hooks/useUserName';
 import { useBasicUsers } from '@/hooks/useBasicUsers';
 import { DateTimePicker } from '@/components/smm/shared/DateTimePicker';
@@ -70,32 +60,33 @@ export function PostDialog({
   const [postLink, setPostLink] = useState('');
 
   // Reset the form whenever a different post is shown or the dialog reopens.
-  useEffect(() => {
-    if (!post || !open) return;
-    setEditing(startInEdit);
-    setCaption(post.caption);
-    setAccountId(post.accountId);
-    setPostDate(post.postDate ? new Date(post.postDate) : undefined);
-    setPostLink(post.postLink);
-  }, [post, open, startInEdit]);
+  const [seeded, setSeeded] = useState<{ post: SmmPost | null; open: boolean }>({ post: null, open: false });
+  if (seeded.post !== post || seeded.open !== open) {
+    setSeeded({ post, open });
+    if (post && open) {
+      setEditing(startInEdit);
+      setCaption(post.caption);
+      setAccountId(post.accountId);
+      setPostDate(post.postDate ? new Date(post.postDate) : undefined);
+      setPostLink(post.postLink);
+    }
+  }
 
   const postedByName = post ? names[post.postedBy] ?? '' : '';
   const postedByPhoto = post ? users.find((u) => u.uid === post.postedBy)?.photoURL ?? null : null;
 
   // Single source of the changed fields — `dirty` and the save body both
   // derive from it.
-  const updates = useMemo(() => {
-    if (!post) return {} as Partial<SmmPostPayload>;
-    const u: Partial<SmmPostPayload> = {};
-    if (caption !== post.caption) u.caption = caption;
-    if (accountId !== post.accountId) u.accountId = accountId;
-    if (postLink !== post.postLink) u.postLink = postLink;
+  const updates: Partial<SmmPostPayload> = {};
+  if (post) {
+    if (caption !== post.caption) updates.caption = caption;
+    if (accountId !== post.accountId) updates.accountId = accountId;
+    if (postLink !== post.postLink) updates.postLink = postLink;
     const origIso = post.postDate ? new Date(post.postDate).toISOString() : null;
     if ((postDate?.toISOString() ?? null) !== origIso && postDate) {
-      u.postDate = postDate.toISOString();
+      updates.postDate = postDate.toISOString();
     }
-    return u;
-  }, [post, caption, accountId, postLink, postDate]);
+  }
   const dirty = Object.keys(updates).length > 0;
 
   // The link must be a post on the account the post is filed under. Only
@@ -128,7 +119,7 @@ export function PostDialog({
       toast.success('Post updated');
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update post');
+      toast.danger(err instanceof Error ? err.message : 'Failed to update post');
     } finally {
       setSaving(false);
     }
@@ -141,164 +132,142 @@ export function PostDialog({
       toast.success('Post deleted');
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete post');
+      toast.danger(err instanceof Error ? err.message : 'Failed to delete post');
     }
   };
 
+  // Keep the current account selectable even if it's no longer in the caller's list.
+  const accountOptions = [
+    ...(accounts.some(a => a.id === post.accountId) ? [] : [{ value: post.accountId, label: post.accountName }]),
+    ...accounts.map(a => ({ value: a.id, label: accountDisplayName(a) })),
+  ];
+
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{post.accountName}</DialogTitle>
-            {!editing && post.caption && (
-              <DialogDescription className="whitespace-pre-wrap break-words">{post.caption}</DialogDescription>
-            )}
-          </DialogHeader>
+      <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange} isDismissable={!saving}>
+        <Modal.Container size="lg" scroll="inside">
+          <Modal.Dialog>
+            <Modal.CloseTrigger />
+            <Modal.Header>
+              <Modal.Heading>{post.accountName}</Modal.Heading>
+              {!editing && post.caption && (
+                <p className="text-sm whitespace-pre-wrap break-words text-muted">{post.caption}</p>
+              )}
+            </Modal.Header>
 
-          {editing ? (
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <Label>Account</Label>
-                <Select value={accountId} onValueChange={setAccountId}>
-                  <SelectTrigger className="w-full"><SelectValue placeholder="Select account" /></SelectTrigger>
-                  <SelectContent>
-                    {/* Keep the current account selectable even if it's no longer in the caller's list */}
-                    {!accounts.some((a) => a.id === post.accountId) && (
-                      <SelectItem value={post.accountId}>{post.accountName}</SelectItem>
+            <Modal.Body className="text-foreground">
+              {editing ? (
+                <div className="flex flex-col gap-3">
+                  <OptionSelect label="Account" value={accountId} options={accountOptions} onChange={setAccountId} />
+                  <TextField fullWidth variant="secondary" value={caption} onChange={setCaption}>
+                    <Label>Caption</Label>
+                    <TextArea rows={3} />
+                  </TextField>
+                  <DateTimePicker label="Post date & time" value={postDate} onChange={setPostDate} />
+                  {/* "Copied from" is not editable: it is derived from the
+                      viral-copy declaration, which is itself fixed at upload. */}
+                  <div className="flex flex-col gap-1.5">
+                    <TextField fullWidth variant="secondary" value={postLink} onChange={setPostLink} isInvalid={linkInvalid}>
+                      <Label>Post link</Label>
+                      <Input placeholder={selectedHandle ? `https://x.com/${selectedHandle}/status/...` : 'https://x.com/...'} />
+                    </TextField>
+                    {linkChanged && !linkShapeValid && (
+                      <p className="text-xs text-danger">Enter a valid x.com or twitter.com post link.</p>
                     )}
-                    {accounts.map((a) => (
-                      <SelectItem key={a.id} value={a.id}>{accountDisplayName(a)}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Caption</Label>
-                <Textarea value={caption} onChange={(e) => setCaption(e.target.value)} rows={3} />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Post date &amp; time</Label>
-                <DateTimePicker value={postDate} onChange={setPostDate} className="w-full" />
-              </div>
-              {/* "Copied from" is not editable: it is derived from the
-                  viral-copy declaration, which is itself fixed at upload. */}
-              <div className="space-y-1.5">
-                <Label>Post link</Label>
-                <Input
-                  value={postLink}
-                  onChange={(e) => setPostLink(e.target.value)}
-                  placeholder={selectedHandle ? `https://x.com/${selectedHandle}/status/...` : 'https://x.com/...'}
-                  aria-invalid={linkInvalid}
-                />
-                {linkChanged && !linkShapeValid && (
-                  <p className="text-xs text-destructive">Enter a valid x.com or twitter.com post link.</p>
-                )}
-                {linkChanged && handleMismatch && (
-                  <p className="text-xs text-destructive">
-                    This link is a post on <span className="font-medium">@{linkHandle}</span>, but the
-                    selected account is <span className="font-medium">@{selectedHandle}</span>.
-                  </p>
-                )}
-                {duplicate && (
-                  <p className="text-xs text-destructive">
-                    This post already exists in the database. This form is to record a{' '}
-                    <span className="font-semibold">new</span> post upload to one of{' '}
-                    <span className="font-semibold">your</span> accounts.
-                  </p>
-                )}
-                {checkingDuplicate && (
-                  <p className="text-xs text-muted">Checking the schedule for this post…</p>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              <Field label="Post date">
-                {post.postDate ? format(new Date(post.postDate), 'PPp') : '—'}
-              </Field>
-              {/* The two accounts are deliberately adjacent and both labelled with
-                  their direction: "Uploaded to" is the page this post lives on
-                  (the post link), "Copied from" is the page the content came
-                  from (the original link). */}
-              <Field label="Uploaded to">
-                <span className="space-y-0.5 block">
-                  <span className="block font-medium">{post.accountName}</span>
-                  {post.postLink
-                    ? <LinkWithCopy url={post.postLink} />
-                    : <span className="block text-xs text-muted">No post link recorded.</span>}
-                </span>
-              </Field>
-              <Field label="Copied from">
-                {post.sourceAccName ? (
-                  <span className="space-y-0.5 block">
-                    <span className="block font-medium">{post.sourceAccName}</span>
-                    {post.originalLink && <LinkWithCopy url={post.originalLink} />}
-                    <span className="block text-xs text-muted">Bonus is halved for copied posts.</span>
-                  </span>
-                ) : (
-                  <span className="text-muted">Not a copy — no network bonus</span>
-                )}
-              </Field>
-              <Field label="Posted by">
-                <UserChip name={postedByName} photoURL={postedByPhoto} />
-              </Field>
-            </div>
-          )}
-
-          <DialogFooter>
-            {editing ? (
-              <>
-                <Button variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
-                <Button onClick={handleSave} disabled={!dirty || linkInvalid || checkingDuplicate || saving}>
-                  {saving ? 'Saving...' : 'Save'}
-                </Button>
-              </>
-            ) : (
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button variant="outline">Actions</Button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-52 p-1">
-                  <div className="flex flex-col gap-0.5">
-                    <button
-                      className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-default transition-colors"
-                      onClick={() => setEditing(true)}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-default transition-colors text-red-600"
-                      onClick={() => setConfirmDelete(true)}
-                    >
-                      Delete
-                    </button>
-                    {onSubmitBonus && (
-                      <button
-                        className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-default transition-colors"
-                        onClick={() => {
-                          onOpenChange(false);
-                          onSubmitBonus(post);
-                        }}
-                      >
-                        💰 Submit for Bonus
-                      </button>
+                    {linkChanged && handleMismatch && (
+                      <p className="text-xs text-danger">
+                        This link is a post on <span className="font-medium">@{linkHandle}</span>, but the
+                        selected account is <span className="font-medium">@{selectedHandle}</span>.
+                      </p>
+                    )}
+                    {duplicate && (
+                      <p className="text-xs text-danger">
+                        This post already exists in the database. This form is to record a{' '}
+                        <span className="font-semibold">new</span> post upload to one of{' '}
+                        <span className="font-semibold">your</span> accounts.
+                      </p>
+                    )}
+                    {checkingDuplicate && (
+                      <p className="text-xs text-muted">Checking the schedule for this post…</p>
                     )}
                   </div>
-                </PopoverContent>
-              </Popover>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  <Field label="Post date">
+                    {post.postDate ? format(new Date(post.postDate), 'PPp') : '—'}
+                  </Field>
+                  {/* The two accounts are deliberately adjacent and both labelled with
+                      their direction: "Uploaded to" is the page this post lives on
+                      (the post link), "Copied from" is the page the content came
+                      from (the original link). */}
+                  <Field label="Uploaded to">
+                    <span className="block space-y-0.5">
+                      <span className="block font-medium">{post.accountName}</span>
+                      {post.postLink
+                        ? <LinkWithCopy url={post.postLink} />
+                        : <span className="block text-xs text-muted">No post link recorded.</span>}
+                    </span>
+                  </Field>
+                  <Field label="Copied from">
+                    {post.sourceAccName ? (
+                      <span className="block space-y-0.5">
+                        <span className="block font-medium">{post.sourceAccName}</span>
+                        {post.originalLink && <LinkWithCopy url={post.originalLink} />}
+                        <span className="block text-xs text-muted">Bonus is halved for copied posts.</span>
+                      </span>
+                    ) : (
+                      <span className="text-muted">Not a copy — no network bonus</span>
+                    )}
+                  </Field>
+                  <Field label="Posted by">
+                    <PersonLabel name={postedByName} photoURL={postedByPhoto} />
+                  </Field>
+                </div>
+              )}
+            </Modal.Body>
+
+            <Modal.Footer>
+              {editing ? (
+                <>
+                  <Button variant="tertiary" onPress={() => setEditing(false)} isDisabled={saving}>Cancel</Button>
+                  <Button onPress={handleSave} isPending={saving} isDisabled={!dirty || linkInvalid || checkingDuplicate}>Save</Button>
+                </>
+              ) : (
+                <Dropdown>
+                  <Button variant="outline">Actions</Button>
+                  <Dropdown.Popover placement="top end">
+                    <Dropdown.Menu
+                      onAction={key => {
+                        if (key === 'edit') setEditing(true);
+                        else if (key === 'delete') setConfirmDelete(true);
+                        else {
+                          onOpenChange(false);
+                          onSubmitBonus?.(post);
+                        }
+                      }}
+                    >
+                      <Dropdown.Item id="edit" textValue="Edit"><Label>Edit</Label></Dropdown.Item>
+                      <Dropdown.Item id="delete" textValue="Delete" variant="danger"><Label>Delete</Label></Dropdown.Item>
+                      {onSubmitBonus && (
+                        <Dropdown.Item id="bonus" textValue="Submit for Bonus"><Label>💰 Submit for Bonus</Label></Dropdown.Item>
+                      )}
+                    </Dropdown.Menu>
+                  </Dropdown.Popover>
+                </Dropdown>
+              )}
+            </Modal.Footer>
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
 
       <ConfirmDialog
         open={confirmDelete}
-        onOpenChange={setConfirmDelete}
         title="Delete this post?"
-        description="This removes the post from the content schedule permanently."
+        body="This removes the post from the content schedule permanently."
+        cancelLabel="Cancel"
         confirmLabel="Delete"
-        destructive
+        onCancel={() => setConfirmDelete(false)}
         onConfirm={handleDelete}
       />
     </>

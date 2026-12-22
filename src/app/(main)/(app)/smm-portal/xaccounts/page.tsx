@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import { PlusIcon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@heroui/react';
+import { PageActions } from '@/components/frame/PageTitleContext';
+import { LoadError } from '@/components/states/LoadError';
 import { ViralAccountsTable } from '@/components/smm/xaccounts/ViralAccountsTable';
 import { LinkUsageChecker } from '@/components/smm/xaccounts/LinkUsageChecker';
 import { SubmitSuggestionDialog } from '@/components/smm/xaccounts/SubmitSuggestionDialog';
@@ -14,27 +16,28 @@ import { useSmmAccounts } from '@/hooks/useSmmAccounts';
  * suggestion happens in Admin → Bonus Management.
  */
 export default function SmmViralAccountsPage() {
-  const { accounts, loading } = useSmmAccounts('viral');
+  const { accounts, loading, error, refresh } = useSmmAccounts('viral');
   const [suggestOpen, setSuggestOpen] = useState(false);
 
   return (
     <>
-      <div className="max-w-7xl space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-sm text-muted">
-              Accounts you may copy viral posts from. Copied posts earn half the bonus.
-            </p>
-          </div>
-          <Button onClick={() => setSuggestOpen(true)}>
-            <PlusIcon className="size-4" />
-            Submit Page Suggestion
-          </Button>
-        </div>
+      <PageActions>
+        <Button size="sm" onPress={() => setSuggestOpen(true)}>
+          <PlusIcon className="size-4" />
+          Submit Page Suggestion
+        </Button>
+      </PageActions>
+
+      <div className="flex max-w-7xl flex-col gap-4">
+        <p className="text-sm text-muted">
+          Accounts you may copy viral posts from. Copied posts earn half the bonus.
+        </p>
 
         <LinkUsageChecker />
 
-        <ViralAccountsTable accounts={accounts} loading={loading} />
+        {error
+          ? <LoadError message={error} onRetry={refresh} />
+          : <ViralAccountsTable accounts={accounts} loading={loading} />}
       </div>
 
       <SubmitSuggestionDialog

@@ -1,18 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
+import { useState } from 'react';
+import { Button, Description, Input, Label, Modal, TextArea, TextField, toast } from '@heroui/react';
 import { MultiSelect } from '@/components/smm/shared/MultiSelect';
+import { OptionSelect } from '@/components/smm/shared/OptionSelect';
 import { extractAccountHandle } from '@/lib/smm/linkUtils';
 import { TierField, ViralAccountField, tierError } from '@/components/smm/shared/TierField';
 import { SMM_ACCOUNT_TYPES, SMM_NETWORKS } from '@/types/firestore';
@@ -47,8 +38,11 @@ export function AddAccountDialog({
   // handle is a convenience, never an override of a deliberate name.
   const [nameTouched, setNameTouched] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
+  // A blank form on each opening.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
     setNameTouched(false);
     setAccountName('');
     setAccountLink('');
@@ -59,7 +53,8 @@ export function AddAccountDialog({
     setAssigned(UNASSIGNED);
     setDriveLink('');
     setComments('');
-  }, [open]);
+    }
+  }
 
   // The name IS the handle in the link, so pasting the link fills it in. Kept
   // in sync while the field is untouched (clearing the name re-arms it), since
@@ -93,89 +88,70 @@ export function AddAccountDialog({
       toast.success('Account created');
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to create account');
+      toast.danger(err instanceof Error ? err.message : 'Failed to create account');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Add account</DialogTitle>
-          <DialogDescription>Register a new Twitter/X account in the database.</DialogDescription>
-        </DialogHeader>
+    <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange} isDismissable={!saving}>
+      <Modal.Container size="lg" scroll="inside">
+        <Modal.Dialog>
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading>Add account</Modal.Heading>
+            <p className="text-sm text-muted">Register a new Twitter/X account in the database.</p>
+          </Modal.Header>
 
-        <div className="space-y-3">
-          {/* Link first: it fills the name in, so asking for it first is the
-              order the admin actually works in. */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label>Account link *</Label>
-              <Input value={accountLink} onChange={(e) => handleLinkChange(e.target.value)} placeholder="https://x.com/..." />
+          <Modal.Body className="flex flex-col gap-3 text-foreground">
+            {/* Link first: it fills the name in, so asking for it first is the
+                order the admin actually works in. */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <TextField fullWidth autoFocus isRequired variant="secondary" value={accountLink} onChange={handleLinkChange}>
+                <Label>Account link</Label>
+                <Input placeholder="https://x.com/..." />
+              </TextField>
+              <TextField fullWidth isRequired variant="secondary" value={accountName} onChange={handleNameChange}>
+                <Label>Account name</Label>
+                <Input />
+                <Description>Taken from the link — change it if it’s wrong.</Description>
+              </TextField>
             </div>
-            <div className="space-y-1.5">
-              <Label>Account name *</Label>
-              <Input value={accountName} onChange={(e) => handleNameChange(e.target.value)} />
+            <MultiSelect label="Type" options={SMM_ACCOUNT_TYPES} value={type} onChange={setType} placeholder="Select types" />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <OptionSelect label="Network" value={network} options={SMM_NETWORKS.map(n => ({ value: n, label: n }))} onChange={setNetwork} />
+              <TierField type={type} tier={tier} onChange={setTier} />
             </div>
-          </div>
-          <p className="-mt-1.5 text-xs text-muted">
-            The name is taken from the link — change it if it’s wrong.
-          </p>
-          <div className="space-y-1.5">
-            <Label>Type</Label>
-            <MultiSelect
-              options={SMM_ACCOUNT_TYPES}
-              value={type}
-              onChange={setType}
-              placeholder="Select types"
-              className="w-full"
+            <OptionSelect
+              label="Assigned"
+              value={assigned}
+              options={[{ value: UNASSIGNED, label: 'Unassigned' }, ...users.map(u => ({ value: u.uid, label: u.displayName }))]}
+              onChange={setAssigned}
             />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label>Network</Label>
-              <Select value={network} onValueChange={setNetwork}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {SMM_NETWORKS.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <TierField type={type} tier={tier} onChange={setTier} />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Assigned</Label>
-            <Select value={assigned} onValueChange={setAssigned}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
-                {users.map((u) => <SelectItem key={u.uid} value={u.uid}>{u.displayName}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label>Drive link</Label>
-            <Input value={driveLink} onChange={(e) => setDriveLink(e.target.value)} />
-          </div>
-          <ViralAccountField value={isViralBonus} onChange={setIsViralBonus} />
-          <div className="space-y-1.5">
-            <Label>Comments</Label>
-            <Textarea value={comments} onChange={(e) => setComments(e.target.value)} rows={2} />
-          </div>
-        </div>
+            <TextField fullWidth variant="secondary" value={driveLink} onChange={setDriveLink}>
+              <Label>Drive link</Label>
+              <Input />
+            </TextField>
+            <ViralAccountField value={isViralBonus} onChange={setIsViralBonus} />
+            <TextField fullWidth variant="secondary" value={comments} onChange={setComments}>
+              <Label>Comments</Label>
+              <TextArea rows={2} />
+            </TextField>
+          </Modal.Body>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button
-            onClick={handleCreate}
-            disabled={!accountName.trim() || !accountLink.trim() || !!tierError(type, tier) || saving}
-          >
-            {saving ? 'Creating...' : 'Create account'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          <Modal.Footer>
+            <Button variant="tertiary" onPress={() => onOpenChange(false)} isDisabled={saving}>Cancel</Button>
+            <Button
+              onPress={handleCreate}
+              isPending={saving}
+              isDisabled={!accountName.trim() || !accountLink.trim() || !!tierError(type, tier)}
+            >
+              Create account
+            </Button>
+          </Modal.Footer>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }

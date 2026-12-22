@@ -1,19 +1,15 @@
 'use client';
 
-import { memo, useEffect, useMemo, useState } from 'react';
-import { ChevronRightIcon, EllipsisIcon, Loader2Icon } from 'lucide-react';
-import { toast } from 'sonner';
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
-import { ConfirmDialog } from '@/components/smm/shared/ConfirmDialog';
-import { Input } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { ChevronRightIcon } from 'lucide-react';
+import { Button, Input, Skeleton, Spinner, TextField, toast } from '@heroui/react';
+import { ConfirmDialog } from '@/components/states/ConfirmDialog';
+import { LoadError } from '@/components/states/LoadError';
+import { PlainTable } from '@/components/tables/PlainTable';
 import { MultiSelect } from '@/components/smm/shared/MultiSelect';
+import { OptionSelect, type Option } from '@/components/smm/shared/OptionSelect';
+import { RowMenu } from '@/components/smm/shared/RowMenu';
+import { TIER_OPTIONS } from '@/components/smm/shared/TierField';
 import { NetworkBadge, VIRAL_EMOJI } from '@/components/smm/shared/badges';
 import { cn } from '@/lib/utils';
 import { SMM_ACCOUNT_TYPES, SMM_NETWORKS, isBonusAccountType } from '@/types/firestore';
@@ -23,6 +19,7 @@ import type { SmmUser } from '@/hooks/useSmmUsers';
 
 const UNASSIGNED = '__unassigned__';
 const COLS = 7;
+const STATUS_OPTIONS = [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }];
 
 /** Badge filters sitting beside the search box — mutually exclusive. */
 export interface AccountFilters {
@@ -31,12 +28,9 @@ export interface AccountFilters {
   other: boolean; // type does NOT contain 'Bonus' and isViralBonus is false
 }
 
-/** Borderless input that saves on blur when the value changed. */
-function EditableTextCell({
-  value,
-  onSave,
-  className,
-}: {
+/** A cell's text field; stages on blur when the value changed. */
+function EditableTextCell({ label, value, onSave, className }: {
+  label: string;
   value: string;
   onSave: (value: string) => void;
   className?: string;
@@ -51,142 +45,106 @@ function EditableTextCell({
   }
 
   return (
-    <Input
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => {
-        const trimmed = draft.trim();
-        if (trimmed && trimmed !== value) onSave(trimmed);
-        else setDraft(value);
-      }}
-      className={`h-8 border-transparent bg-transparent shadow-none hover:border-input focus-visible:border-input dark:bg-transparent ${className ?? ''}`}
-    />
+    <TextField fullWidth variant="secondary" aria-label={label} value={draft} onChange={setDraft}>
+      <Input
+        className={className}
+        onBlur={() => {
+          const trimmed = draft.trim();
+          if (trimmed && trimmed !== value) onSave(trimmed);
+          else setDraft(value);
+        }}
+      />
+    </TextField>
   );
 }
 
-/** One account's row — every spec'd column editable inline. */
-function AccountRow({
-  account,
-  users,
-  onUpdate,
-  onEdit,
-  onStatusChange,
-  onDelete,
-}: {
-  account: SmmAccount;
-  users: SmmUser[];
+interface RowHandlers {
   onUpdate: (id: string, updates: Partial<SmmAccountPayload>) => void;
   onEdit: (account: SmmAccount) => void;
   onStatusChange: (account: SmmAccount, status: string) => void;
   onDelete: (account: SmmAccount) => void;
-}) {
+}
+
+/** One account's row — every spec'd column editable inline. */
+const AccountRow = memo(function AccountRow({
+  account,
+  assigneeOptions,
+  onUpdate,
+  onEdit,
+  onStatusChange,
+  onDelete,
+}: RowHandlers & { account: SmmAccount; assigneeOptions: Option[] }) {
+  const name = account.accountName;
   return (
-    <TableRow>
-      <TableCell>
+    <tr className="table__row">
+      <td className="table__cell min-w-40">
         <div className="flex items-center gap-1">
           {account.isViralBonus && <span aria-hidden className="shrink-0">{VIRAL_EMOJI}</span>}
           <EditableTextCell
+            label={`Name of ${name}`}
             value={account.accountName}
-            onSave={(accountName) => onUpdate(account.id, { accountName })}
+            onSave={accountName => onUpdate(account.id, { accountName })}
             className="font-medium"
           />
         </div>
-      </TableCell>
-      <TableCell>
+      </td>
+      <td className="table__cell min-w-44">
         <EditableTextCell
+          label={`Link of ${name}`}
           value={account.accountLink}
-          onSave={(accountLink) => onUpdate(account.id, { accountLink })}
+          onSave={accountLink => onUpdate(account.id, { accountLink })}
           className="text-muted"
         />
-      </TableCell>
-      <TableCell>
+      </td>
+      <td className="table__cell min-w-44">
         <MultiSelect
+          aria-label={`Types of ${name}`}
           options={SMM_ACCOUNT_TYPES}
           value={account.type}
-          onChange={(type) => onUpdate(account.id, { type })}
+          onChange={type => onUpdate(account.id, { type })}
           placeholder="Types"
-          className="h-8 min-h-8 w-full border-transparent shadow-none hover:border-input"
         />
-      </TableCell>
-      <TableCell>
+      </td>
+      <td className="table__cell min-w-28">
         {/* Only bonus accounts are tiered — everything else shows nothing at all. */}
         {isBonusAccountType(account.type) ? (
-          <Select
+          <OptionSelect
+            aria-label={`Tier of ${name}`}
             value={account.tier ? String(account.tier) : ''}
-            onValueChange={(tier) => onUpdate(account.id, { tier: Number(tier) })}
-          >
-            <SelectTrigger size="sm" className="w-full border-transparent shadow-none hover:border-input">
-              <SelectValue placeholder="Set tier" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="1">Tier 1</SelectItem>
-              <SelectItem value="2">Tier 2</SelectItem>
-            </SelectContent>
-          </Select>
+            options={TIER_OPTIONS}
+            onChange={tier => onUpdate(account.id, { tier: Number(tier) })}
+            placeholder="Set tier"
+          />
         ) : (
           <span className="pl-3 text-sm text-muted">—</span>
         )}
-      </TableCell>
-      <TableCell>
-        <Select
+      </td>
+      <td className="table__cell min-w-40">
+        <OptionSelect
+          aria-label={`Assignee of ${name}`}
           value={account.assigned ?? UNASSIGNED}
-          onValueChange={(v) => onUpdate(account.id, { assigned: v === UNASSIGNED ? null : v })}
-        >
-          <SelectTrigger size="sm" className="w-full border-transparent shadow-none hover:border-input">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={UNASSIGNED}>
-              <span className="text-muted">Unassigned</span>
-            </SelectItem>
-            {users.map((u) => <SelectItem key={u.uid} value={u.uid}>{u.displayName}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </TableCell>
-      <TableCell>
-        <Select
+          options={assigneeOptions}
+          onChange={v => onUpdate(account.id, { assigned: v === UNASSIGNED ? null : v })}
+        />
+      </td>
+      <td className="table__cell min-w-32">
+        <OptionSelect
+          aria-label={`Status of ${name}`}
           value={account.status}
-          onValueChange={(status) => {
-            if (status !== account.status) onStatusChange(account, status);
-          }}
-        >
-          <SelectTrigger size="sm" className="w-full border-transparent shadow-none hover:border-input">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="active">Active</SelectItem>
-            <SelectItem value="inactive">Inactive</SelectItem>
-          </SelectContent>
-        </Select>
-      </TableCell>
-      <TableCell className="text-right">
-        <Popover>
-          <PopoverTrigger asChild>
-            <button className="p-1 rounded hover:bg-default transition-colors" aria-label="Actions">
-              <EllipsisIcon className="size-4 text-muted" />
-            </button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-36 p-1">
-            <div className="flex flex-col gap-0.5">
-              <button
-                className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-default transition-colors"
-                onClick={() => onEdit(account)}
-              >
-                Edit
-              </button>
-              <button
-                className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-default transition-colors text-red-600"
-                onClick={() => onDelete(account)}
-              >
-                Delete
-              </button>
-            </div>
-          </PopoverContent>
-        </Popover>
-      </TableCell>
-    </TableRow>
+          options={STATUS_OPTIONS}
+          onChange={status => onStatusChange(account, status)}
+        />
+      </td>
+      <td className="table__cell text-right">
+        <RowMenu
+          label={`Actions for ${name}`}
+          actions={[{ id: 'edit', label: 'Edit' }, { id: 'delete', label: 'Delete', danger: true }]}
+          onAction={id => (id === 'edit' ? onEdit(account) : onDelete(account))}
+        />
+      </td>
+    </tr>
   );
-}
+});
 
 /**
  * A collapsible network section rendered as rows inside the shared table: a
@@ -198,7 +156,7 @@ function AccountRow({
 function NetworkGroup({
   network,
   state,
-  users,
+  assigneeOptions,
   search,
   filters,
   pendingEdits,
@@ -210,7 +168,7 @@ function NetworkGroup({
 }: {
   network: SmmNetwork;
   state: NetworkGroupState;
-  users: SmmUser[];
+  assigneeOptions: Option[];
   search: string;
   filters: AccountFilters;
   pendingEdits: Record<string, Partial<SmmAccountPayload>>;
@@ -231,8 +189,8 @@ function NetworkGroup({
 
   // Fetch lazily the first time the group is expanded or a search needs it.
   useEffect(() => {
-    if (wantData && !state.loaded && !state.loading) onExpand();
-  }, [wantData, state.loaded, state.loading, onExpand]);
+    if (wantData && !state.loaded && !state.loading && !state.error) onExpand();
+  }, [wantData, state.loaded, state.loading, state.error, onExpand]);
 
   // Overlay any unsaved (staged) edits so the grid reflects them before Save.
   const filtered = useMemo(() => {
@@ -264,21 +222,20 @@ function NetworkGroup({
 
   return (
     <>
-      <TableRow className="bg-default/30 hover:bg-default/30">
-        <TableCell colSpan={COLS} className="p-0">
-          <button
-            type="button"
-            onClick={() => setManualOpen((o) => !o)}
-            disabled={searchActive}
-            className="flex w-full items-center gap-2 px-2 py-2 text-left transition-colors hover:bg-default/50 disabled:hover:bg-transparent"
+      <tr className="table__row">
+        <td className="table__cell p-0" colSpan={COLS}>
+          <Button
+            fullWidth
+            variant="ghost"
+            className="justify-start"
             aria-expanded={open}
+            isDisabled={searchActive}
+            onPress={() => setManualOpen(o => !o)}
           >
-            <ChevronRightIcon
-              className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-90')}
-            />
+            <ChevronRightIcon className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-90')} />
             <NetworkBadge network={network} />
             {state.loading && !state.loaded ? (
-              <Loader2Icon className="size-3.5 shrink-0 animate-spin text-muted" />
+              <Spinner size="sm" aria-label={`Loading ${network}`} />
             ) : state.loaded ? (
               <span className="text-xs text-muted">
                 {searchActive
@@ -286,35 +243,43 @@ function NetworkGroup({
                   : `${state.accounts.length} account${state.accounts.length === 1 ? '' : 's'}`}
               </span>
             ) : null}
-          </button>
-        </TableCell>
-      </TableRow>
+          </Button>
+        </td>
+      </tr>
+
+      {state.error && !state.loading && wantData && (
+        <tr className="table__row">
+          <td className="table__cell" colSpan={COLS}>
+            <LoadError message={`${network}: ${state.error}`} onRetry={onExpand} />
+          </td>
+        </tr>
+      )}
 
       {open && state.loading && !state.loaded && (
-        <TableRow className="hover:bg-transparent">
-          <TableCell colSpan={COLS} className="py-2">
-            <div className="space-y-2">
-              {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-8 w-full" />)}
+        <tr className="table__row">
+          <td className="table__cell" colSpan={COLS}>
+            <div className="flex flex-col gap-2">
+              {Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-8 w-full rounded-lg" />)}
             </div>
-          </TableCell>
-        </TableRow>
+          </td>
+        </tr>
       )}
 
       {/* Only reachable via manual expand with no search — a searched group with
           zero matches never opens (see `open` above), so it never needs this. */}
       {open && state.loaded && filtered.length === 0 && (
-        <TableRow className="hover:bg-transparent">
-          <TableCell colSpan={COLS} className="py-6 text-center text-sm text-muted">
+        <tr className="table__row">
+          <td className="table__cell py-6 text-center text-sm text-muted" colSpan={COLS}>
             No accounts in this group.
-          </TableCell>
-        </TableRow>
+          </td>
+        </tr>
       )}
 
-      {open && filtered.map((account) => (
+      {open && filtered.map(account => (
         <AccountRow
           key={account.id}
           account={account}
-          users={users}
+          assigneeOptions={assigneeOptions}
           onUpdate={onUpdate}
           onEdit={onEdit}
           onStatusChange={onStatusChange}
@@ -357,55 +322,57 @@ export const AccountsDatabaseTable = memo(function AccountsDatabaseTable({
   const [pendingStatus, setPendingStatus] = useState<{ account: SmmAccount; status: string } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<SmmAccount | null>(null);
 
-  // Field edits are staged locally (not written) until the parent's Save button.
-  const update = onStage;
+  const assigneeOptions = useMemo(
+    () => [{ value: UNASSIGNED, label: 'Unassigned' }, ...users.map(u => ({ value: u.uid, label: u.displayName }))],
+    [users],
+  );
+  // Stable, so a row re-renders only when its account changes.
+  const requestStatus = useCallback((account: SmmAccount, status: string) => setPendingStatus({ account, status }), []);
 
   return (
     <>
-      <div className="rounded-lg border overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="min-w-40">Account</TableHead>
-              <TableHead className="min-w-44">Link</TableHead>
-              <TableHead className="min-w-44">Type</TableHead>
-              <TableHead className="w-24">Tier</TableHead>
-              <TableHead className="min-w-40">Assigned</TableHead>
-              <TableHead className="w-28">Status</TableHead>
-              <TableHead className="w-8" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {SMM_NETWORKS.map((network) => (
-              <NetworkGroup
-                key={network}
-                network={network}
-                state={groupFor(network)}
-                users={users}
-                search={search}
-                filters={filters}
-                pendingEdits={pendingEdits}
-                onExpand={() => loadNetwork(network)}
-                onUpdate={update}
-                onEdit={onEdit}
-                onStatusChange={(account, status) => setPendingStatus({ account, status })}
-                onDelete={setPendingDelete}
-              />
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <PlainTable aria-label="Account database">
+        <thead className="table__header">
+          <tr>
+            {['Account', 'Link', 'Type', 'Tier', 'Assigned', 'Status'].map(h => <th key={h} className="table__column">{h}</th>)}
+            <th className="table__column w-12"><span className="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody className="table__body">
+          {SMM_NETWORKS.map(network => (
+            <NetworkGroup
+              key={network}
+              network={network}
+              state={groupFor(network)}
+              assigneeOptions={assigneeOptions}
+              search={search}
+              filters={filters}
+              pendingEdits={pendingEdits}
+              onExpand={() => loadNetwork(network)}
+              // Field edits are staged, not written, until the parent's Save button.
+              onUpdate={onStage}
+              onEdit={onEdit}
+              onStatusChange={requestStatus}
+              onDelete={setPendingDelete}
+            />
+          ))}
+        </tbody>
+      </PlainTable>
 
       {/* Status change confirm (spec: alert dialog before toggling status) */}
       <ConfirmDialog
         open={!!pendingStatus}
-        onOpenChange={(open) => !open && setPendingStatus(null)}
+        status="warning"
+        confirmVariant="primary"
         title={`Set ${pendingStatus?.account.accountName} to ${pendingStatus?.status === 'active' ? 'Active' : 'Inactive'}?`}
-        description={pendingStatus?.status === 'inactive'
+        body={pendingStatus?.status === 'inactive'
           ? 'Inactive accounts are hidden from every dashboard, calendar and dropdown.'
           : 'The account will become visible on its assignee’s dashboard again.'}
+        cancelLabel="Cancel"
+        confirmLabel="Continue"
+        onCancel={() => setPendingStatus(null)}
         onConfirm={() => {
-          if (pendingStatus) update(pendingStatus.account.id, { status: pendingStatus.status });
+          if (pendingStatus) onStage(pendingStatus.account.id, { status: pendingStatus.status });
           setPendingStatus(null);
         }}
       />
@@ -413,11 +380,11 @@ export const AccountsDatabaseTable = memo(function AccountsDatabaseTable({
       {/* Delete confirm */}
       <ConfirmDialog
         open={!!pendingDelete}
-        onOpenChange={(open) => !open && setPendingDelete(null)}
         title={`Delete ${pendingDelete?.accountName}?`}
-        description="This permanently deletes the account and its entire content schedule. Bonus history is kept."
+        body="This permanently deletes the account and its entire content schedule. Bonus history is kept."
+        cancelLabel="Cancel"
         confirmLabel="Delete"
-        destructive
+        onCancel={() => setPendingDelete(null)}
         onConfirm={async () => {
           if (!pendingDelete) return;
           const account = pendingDelete;
@@ -426,7 +393,7 @@ export const AccountsDatabaseTable = memo(function AccountsDatabaseTable({
             await onDelete(account.id);
             toast.success('Account deleted');
           } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Failed to delete account');
+            toast.danger(err instanceof Error ? err.message : 'Failed to delete account');
           }
         }}
       />

@@ -1,12 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
+import { Button, Skeleton, toast } from '@heroui/react';
+import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { LoadError } from '@/components/states/LoadError';
 import { SubmissionsTable } from '@/components/smm/admin/SubmissionsTable';
 import { SubmissionDetailDialog } from '@/components/smm/admin/SubmissionDetailDialog';
 import { EarningsTable } from '@/components/smm/admin/EarningsTable';
@@ -34,8 +31,11 @@ export function BonusManagementTab() {
   const [selected, setSelected] = useState<SmmSubmission | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
 
+  const [error, setError] = useState<string | null>(null);
+
   const load = useCallback(async (force = false) => {
     setLoading(true);
+    setError(null);
     try {
       const fresh = await fetchCurrentAll(force, roundId ?? undefined);
       setData(fresh);
@@ -43,13 +43,14 @@ export function BonusManagementTab() {
       // label it — it is not simply the newest round.
       if (!roundId) setDefaultRoundId(fresh.round?.id ?? null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load bonus data');
+      setError(err instanceof Error ? err.message : 'Failed to load bonus data');
     } finally {
       setLoading(false);
     }
   }, [fetchCurrentAll, roundId]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a fetch: the loading state is set as it starts
     load();
   }, [load]);
 
@@ -81,7 +82,7 @@ export function BonusManagementTab() {
       toast.success('Submission deleted');
       await load(true);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete submission');
+      toast.danger(err instanceof Error ? err.message : 'Failed to delete submission');
     }
   };
 
@@ -91,66 +92,63 @@ export function BonusManagementTab() {
     await load(true);
   };
 
+  const roundOptions = rounds.map(r => ({
+    value: r.id,
+    label: `${formatRoundDate(r.roundDateStart)} – ${formatRoundDate(r.roundDateEnd)}${r.id === defaultRoundId ? ' (current)' : ''}`,
+  }));
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Bonus Management</h1>
-          {loading && !round ? (
-            <Skeleton className="h-8 w-64 mt-1" />
-          ) : rounds.length > 0 ? (
-            <Select value={round?.id ?? ''} onValueChange={setRoundId}>
-              <SelectTrigger
-                size="sm"
-                className="mt-1 border-transparent px-2 text-muted shadow-none hover:border-input"
-                aria-label="Select bonus round"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {rounds.map((r) => (
-                  <SelectItem key={r.id} value={r.id}>
-                    {formatRoundDate(r.roundDateStart)} – {formatRoundDate(r.roundDateEnd)}
-                    {r.id === defaultRoundId ? ' (current)' : ''}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : (
-            <p className="text-sm text-muted">No active round yet.</p>
-          )}
-        </div>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {loading && !round ? (
+          <Skeleton className="h-9 w-64 rounded-lg" />
+        ) : rounds.length > 0 ? (
+          <OptionSelect
+            aria-label="Select bonus round"
+            variant="primary"
+            className="w-full max-w-xs"
+            value={round?.id ?? ''}
+            options={roundOptions}
+            onChange={setRoundId}
+          />
+        ) : (
+          <p className="text-sm text-muted">{error ? '' : 'No active round yet.'}</p>
+        )}
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setPrevOpen(true)}>Show Previous Rounds</Button>
-          <Button onClick={() => setStartOpen(true)}>Start New Round</Button>
+          <Button variant="outline" onPress={() => setPrevOpen(true)}>Show Previous Rounds</Button>
+          <Button onPress={() => setStartOpen(true)}>Start New Round</Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-        <section className="lg:col-span-3 space-y-3">
-          <h2 className="text-lg font-semibold">Submissions</h2>
-          {loading ? (
-            <div className="space-y-2">
-              {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
-            </div>
-          ) : (
-            <SubmissionsTable
-              submissions={data?.submissions ?? []}
-              onView={(s) => { setSelected(s); setDetailOpen(true); }}
-              onDelete={handleDeleteSubmission}
-            />
-          )}
-        </section>
+      {error ? (
+        <LoadError message={error} onRetry={() => load(true)} />
+      ) : (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-4">
+          <section className="flex min-w-0 flex-col gap-3 xl:col-span-3">
+            <h2 className="text-lg font-semibold">Submissions</h2>
+            {loading ? (
+              <div className="flex flex-col gap-2">
+                {Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-10 w-full rounded-lg" />)}
+              </div>
+            ) : (
+              <SubmissionsTable
+                submissions={data?.submissions ?? []}
+                onView={(s) => { setSelected(s); setDetailOpen(true); }}
+                onDelete={handleDeleteSubmission}
+              />
+            )}
+          </section>
 
-        <section className="lg:col-span-1 space-y-3">
-          <h2 className="text-lg font-semibold">Earnings</h2>
-          {loading ? (
-            <Skeleton className="h-40 w-full" />
-          ) : (
-            <EarningsTable totals={data?.userTotals ?? []} onUpdate={handleUpdateTotal} />
-          )}
-        </section>
-      </div>
+          <section className="flex min-w-0 flex-col gap-3">
+            <h2 className="text-lg font-semibold">Earnings</h2>
+            {loading ? (
+              <Skeleton className="h-40 w-full rounded-lg" />
+            ) : (
+              <EarningsTable totals={data?.userTotals ?? []} onUpdate={handleUpdateTotal} />
+            )}
+          </section>
+        </div>
+      )}
 
       <SuggestionsSection />
 

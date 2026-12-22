@@ -1,15 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { format } from 'date-fns';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
+import { Button, Input, Label, Modal, TextArea, TextField, ToggleButton, ToggleButtonGroup, toast } from '@heroui/react';
 import { LinkWithCopy } from '@/components/smm/shared/LinkWithCopy';
 import { ApprovalBadge } from '@/components/smm/shared/badges';
 import { SMM_STATUS_LATE, SMM_STATUS_QUALIFIED } from '@/types/firestore';
@@ -49,13 +42,18 @@ export function SubmissionDetailDialog({
   const [sysComments, setSysComments] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!submission || !open) return;
-    setNumLikes(String(submission.numLikes));
-    setBonusAmount(String(submission.bonusAmount));
-    setStatus(submission.status);
-    setSysComments(submission.sysComments);
-  }, [submission, open]);
+  // Reseeded whenever the record changes — it stays open after "Save changes"
+  // and takes the refreshed submission.
+  const [seeded, setSeeded] = useState<{ submission: SmmSubmission | null; open: boolean }>({ submission: null, open: false });
+  if (seeded.submission !== submission || seeded.open !== open) {
+    setSeeded({ submission, open });
+    if (submission && open) {
+      setNumLikes(String(submission.numLikes));
+      setBonusAmount(String(submission.bonusAmount));
+      setStatus(submission.status);
+      setSysComments(submission.sysComments);
+    }
+  }
 
   if (!submission) return null;
 
@@ -66,7 +64,7 @@ export function SubmissionDetailDialog({
       toast.success(successMsg);
       if (closeAfter) onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update submission');
+      toast.danger(err instanceof Error ? err.message : 'Failed to update submission');
     } finally {
       setSaving(false);
     }
@@ -81,89 +79,88 @@ export function SubmissionDetailDialog({
     }, 'Submission updated');
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[88vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            {submission.accountName}
-            <ApprovalBadge value={submission.adminApproval} />
-            {submission.isResidual && <span className="text-xs text-muted">(auto-shared)</span>}
-          </DialogTitle>
-        </DialogHeader>
+    <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange} isDismissable={!saving}>
+      <Modal.Container size="lg" scroll="inside">
+        <Modal.Dialog className="sm:max-w-2xl">
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading className="flex flex-wrap items-center gap-2">
+              {submission.accountName}
+              <ApprovalBadge value={submission.adminApproval} />
+              {submission.isResidual && <span className="text-xs text-muted">(auto-shared)</span>}
+            </Modal.Heading>
+          </Modal.Header>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
-          <Field label="Post link">{submission.postLink ? <LinkWithCopy url={submission.postLink} /> : '—'}</Field>
-          <Field label="Original link">{submission.originalLink ? <LinkWithCopy url={submission.originalLink} /> : '—'}</Field>
-          <Field label="Submitted by">{submission.submittedByName || '—'}</Field>
-          <Field label="Screenshot">{submission.screenshotLink ? <LinkWithCopy url={submission.screenshotLink} /> : '—'}</Field>
-          <Field label="Post date">{submission.postDate ? format(new Date(submission.postDate), 'PPp') : '—'}</Field>
-          <Field label="Submission date">{submission.submissionDate ? format(new Date(submission.submissionDate), 'PPp') : '—'}</Field>
-          <Field label="Uploaded from">
-            {submission.sourceAccName || <span className="text-muted">Not recorded</span>}
-          </Field>
-          {/* The network is the SOURCE creator's — it is what pays the network bonus. */}
-          <Field label="Source network">{submission.network}</Field>
-          <Field label="Tier">Tier {submission.tier}</Field>
-        </div>
+          <Modal.Body className="flex flex-col gap-4 text-foreground">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+              <Field label="Post link">{submission.postLink ? <LinkWithCopy url={submission.postLink} /> : '—'}</Field>
+              <Field label="Original link">{submission.originalLink ? <LinkWithCopy url={submission.originalLink} /> : '—'}</Field>
+              <Field label="Submitted by">{submission.submittedByName || '—'}</Field>
+              <Field label="Screenshot">{submission.screenshotLink ? <LinkWithCopy url={submission.screenshotLink} /> : '—'}</Field>
+              <Field label="Post date">{submission.postDate ? format(new Date(submission.postDate), 'PPp') : '—'}</Field>
+              <Field label="Submission date">{submission.submissionDate ? format(new Date(submission.submissionDate), 'PPp') : '—'}</Field>
+              <Field label="Uploaded from">
+                {submission.sourceAccName || <span className="text-muted">Not recorded</span>}
+              </Field>
+              {/* The network is the SOURCE creator's — it is what pays the network bonus. */}
+              <Field label="Source network">{submission.network}</Field>
+              <Field label="Tier">Tier {submission.tier}</Field>
+            </div>
 
-        <div className="border-t pt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
-          <div className="space-y-1.5">
-            <Label>Likes generated</Label>
-            <Input type="number" min={0} value={numLikes} onChange={(e) => setNumLikes(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Bonus amount ($)</Label>
-            <Input type="number" min={0} step="0.01" value={bonusAmount} onChange={(e) => setBonusAmount(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Status</Label>
-            <div className="flex gap-2">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-3 border-t border-border pt-4 sm:grid-cols-2">
+              <TextField fullWidth type="number" variant="secondary" value={numLikes} onChange={setNumLikes}>
+                <Label>Likes generated</Label>
+                <Input min={0} />
+              </TextField>
+              <TextField fullWidth type="number" variant="secondary" value={bonusAmount} onChange={setBonusAmount}>
+                <Label>Bonus amount ($)</Label>
+                <Input min={0} step="0.01" />
+              </TextField>
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium" id="submission-status">Status</span>
+                <ToggleButtonGroup
+                  size="sm"
+                  aria-labelledby="submission-status"
+                  selectionMode="single"
+                  disallowEmptySelection
+                  selectedKeys={[status]}
+                  onSelectionChange={keys => {
+                    const [key] = keys;
+                    if (key) setStatus(key as SmmSubmissionStatus);
+                  }}
+                >
+                  <ToggleButton id={SMM_STATUS_QUALIFIED}>✅ Qualified</ToggleButton>
+                  <ToggleButton id={SMM_STATUS_LATE}><ToggleButtonGroup.Separator />❌ Late</ToggleButton>
+                </ToggleButtonGroup>
+              </div>
+              <TextField fullWidth variant="secondary" className="sm:col-span-2" value={sysComments} onChange={setSysComments}>
+                <Label>System comments</Label>
+                <TextArea rows={3} />
+              </TextField>
+            </div>
+          </Modal.Body>
+
+          <Modal.Footer className="flex-wrap">
+            <div className="mr-auto flex gap-2">
               <Button
-                type="button"
-                variant={status === SMM_STATUS_QUALIFIED ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setStatus(SMM_STATUS_QUALIFIED)}
+                variant="outline"
+                isDisabled={saving || submission.adminApproval === 'approved'}
+                onPress={() => save({ adminApproval: 'approved' }, 'Submission approved', true)}
               >
-                ✅ Qualified
+                Approve
               </Button>
               <Button
-                type="button"
-                variant={status === SMM_STATUS_LATE ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setStatus(SMM_STATUS_LATE)}
+                variant="danger-soft"
+                isDisabled={saving || submission.adminApproval === 'rejected'}
+                onPress={() => save({ adminApproval: 'rejected' }, 'Submission rejected', true)}
               >
-                ❌ Late
+                Reject
               </Button>
             </div>
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label>System comments</Label>
-            <Textarea value={sysComments} onChange={(e) => setSysComments(e.target.value)} rows={3} />
-          </div>
-        </div>
-
-        <DialogFooter className="flex-col sm:flex-row gap-2">
-          <div className="flex gap-2 sm:mr-auto">
-            <Button
-              variant="outline"
-              className="text-green-700 border-green-600/40 hover:bg-green-50 dark:hover:bg-green-950"
-              disabled={saving || submission.adminApproval === 'approved'}
-              onClick={() => save({ adminApproval: 'approved' }, 'Submission approved', true)}
-            >
-              Approve
-            </Button>
-            <Button
-              variant="outline"
-              className="text-red-600 border-red-600/40 hover:bg-red-50 dark:hover:bg-red-950"
-              disabled={saving || submission.adminApproval === 'rejected'}
-              onClick={() => save({ adminApproval: 'rejected' }, 'Submission rejected', true)}
-            >
-              Reject
-            </Button>
-          </div>
-          <Button onClick={saveFields} disabled={saving}>Save changes</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+            <Button onPress={saveFields} isPending={saving}>Save changes</Button>
+          </Modal.Footer>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }

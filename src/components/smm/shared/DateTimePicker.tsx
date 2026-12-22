@@ -1,86 +1,53 @@
 'use client';
 
 import { useState } from 'react';
-import { format } from 'date-fns';
-import { CalendarIcon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { cn } from '@/lib/utils';
+import { CalendarDateTime } from '@internationalized/date';
+import { Calendar, DateField, DatePicker, Label } from '@heroui/react';
+import { CalendarBody } from '@/components/states/CalendarBody';
 
-/** `HH:mm` for the native time input. */
-function toTimeValue(date: Date | undefined): string {
-  return date ? format(date, 'HH:mm') : '';
-}
+const toCalendar = (d: Date) =>
+  new CalendarDateTime(d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes());
 
 /**
- * Date **and** time picker for scheduled posts. Post times matter to the bonus
- * system — the qualifying windows are measured in hours (3d12h / 5d12h / 7d12h)
- * from the post's timestamp — so the schedule captures a time, not just a day.
+ * Date **and** time for scheduled posts. Post times matter to the bonus system —
+ * the qualifying windows are measured in hours (3d12h / 5d12h / 7d12h) from the
+ * post's timestamp.
  *
- * The calendar keeps whatever time is already set (defaulting to the user's
- * current local time on a fresh pick), and the time field only edits the clock
- * portion. Everything here is local time; callers convert to UTC on save.
+ * Everything here is local time; callers convert to UTC on save. `value` is
+ * only replaced when the user edits the field, so an untouched date keeps its
+ * seconds and never reads as changed.
  */
-export function DateTimePicker({
-  value,
-  onChange,
-  placeholder = 'Pick a date & time',
-  className,
-}: {
+export function DateTimePicker({ label, value, onChange }: {
+  label: string;
   value: Date | undefined;
   onChange: (date: Date | undefined) => void;
-  placeholder?: string;
-  className?: string;
 }) {
-  const [open, setOpen] = useState(false);
-
-  const pickDay = (day: Date | undefined) => {
-    if (!day) {
-      onChange(undefined);
-      return;
-    }
-    const now = new Date();
-    const next = new Date(day);
-    next.setHours(value?.getHours() ?? now.getHours(), value?.getMinutes() ?? now.getMinutes(), 0, 0);
-    onChange(next);
-    setOpen(false);
-  };
-
-  const pickTime = (time: string) => {
-    const [h, m] = time.split(':').map(Number);
-    if (Number.isNaN(h) || Number.isNaN(m)) return;
-    const next = new Date(value ?? new Date());
-    next.setHours(h, m, 0, 0);
-    onChange(next);
-  };
+  // A day picked on an empty field takes the current time.
+  const [now] = useState(() => toCalendar(new Date()));
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          className={cn('justify-start text-left font-normal', !value && 'text-muted', className)}
-        >
-          <CalendarIcon className="size-4" />
-          {value ? format(value, 'PPp') : placeholder}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
-        <Calendar mode="single" selected={value} onSelect={pickDay} />
-        <div className="flex items-center gap-2 border-t p-3">
-          <Label htmlFor="post-time" className="text-xs text-muted">Time</Label>
-          <Input
-            id="post-time"
-            type="time"
-            value={toTimeValue(value)}
-            onChange={(e) => pickTime(e.target.value)}
-            className="h-8 w-32 [color-scheme:dark] tabular-nums"
-          />
-        </div>
-      </PopoverContent>
-    </Popover>
+    <DatePicker
+      granularity="minute"
+      placeholderValue={now}
+      value={value ? toCalendar(value) : null}
+      onChange={next => onChange(next
+        ? new Date(next.year, next.month - 1, next.day, 'hour' in next ? next.hour : 0, 'minute' in next ? next.minute : 0)
+        : undefined)}
+    >
+      <Label>{label}</Label>
+      <DateField.Group fullWidth variant="secondary">
+        <DateField.Input>{segment => <DateField.Segment segment={segment} />}</DateField.Input>
+        <DateField.Suffix>
+          <DatePicker.Trigger>
+            <DatePicker.TriggerIndicator />
+          </DatePicker.Trigger>
+        </DateField.Suffix>
+      </DateField.Group>
+      <DatePicker.Popover>
+        <Calendar aria-label={label}>
+          <CalendarBody />
+        </Calendar>
+      </DatePicker.Popover>
+    </DatePicker>
   );
 }
