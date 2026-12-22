@@ -1,25 +1,23 @@
 'use client';
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronRightIcon } from 'lucide-react';
-import { Button, Input, Skeleton, Spinner, TextField, toast } from '@heroui/react';
+import { Input, Skeleton, Spinner, TextField, toast } from '@heroui/react';
 import { ConfirmDialog } from '@/components/states/ConfirmDialog';
 import { LoadError } from '@/components/states/LoadError';
 import { PlainTable } from '@/components/tables/PlainTable';
+import { GroupHeaderRow } from '@/components/smm/shared/GroupHeaderRow';
 import { MultiSelect } from '@/components/smm/shared/MultiSelect';
 import { OptionSelect, type Option } from '@/components/smm/shared/OptionSelect';
 import { RowMenu } from '@/components/smm/shared/RowMenu';
+import { STATUS_OPTIONS, UNASSIGNED, assigneeOptions } from '@/components/smm/shared/accountOptions';
 import { TIER_OPTIONS } from '@/components/smm/shared/TierField';
 import { NetworkBadge, VIRAL_EMOJI } from '@/components/smm/shared/badges';
-import { cn } from '@/lib/utils';
 import { SMM_ACCOUNT_TYPES, SMM_NETWORKS, isBonusAccountType } from '@/types/firestore';
 import type { SmmAccount, SmmNetwork } from '@/types/firestore';
 import type { NetworkGroupState, SmmAccountPayload } from '@/hooks/useSmmAccounts';
 import type { SmmUser } from '@/hooks/useSmmUsers';
 
-const UNASSIGNED = '__unassigned__';
 const COLS = 7;
-const STATUS_OPTIONS = [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }];
 
 /** Badge filters sitting beside the search box — mutually exclusive. */
 export interface AccountFilters {
@@ -222,30 +220,18 @@ function NetworkGroup({
 
   return (
     <>
-      <tr className="table__row">
-        <td className="table__cell p-0" colSpan={COLS}>
-          <Button
-            fullWidth
-            variant="ghost"
-            className="justify-start"
-            aria-expanded={open}
-            isDisabled={searchActive}
-            onPress={() => setManualOpen(o => !o)}
-          >
-            <ChevronRightIcon className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-90')} />
-            <NetworkBadge network={network} />
-            {state.loading && !state.loaded ? (
-              <Spinner size="sm" aria-label={`Loading ${network}`} />
-            ) : state.loaded ? (
-              <span className="text-xs text-muted">
-                {searchActive
-                  ? `${filtered.length} of ${state.accounts.length}`
-                  : `${state.accounts.length} account${state.accounts.length === 1 ? '' : 's'}`}
-              </span>
-            ) : null}
-          </Button>
-        </td>
-      </tr>
+      <GroupHeaderRow open={open} onToggle={() => setManualOpen(o => !o)} colSpan={COLS} isDisabled={searchActive}>
+        <NetworkBadge network={network} />
+        {state.loading && !state.loaded ? (
+          <Spinner size="sm" aria-label={`Loading ${network}`} />
+        ) : state.loaded ? (
+          <span className="text-xs text-muted">
+            {searchActive
+              ? `${filtered.length} of ${state.accounts.length}`
+              : `${state.accounts.length} account${state.accounts.length === 1 ? '' : 's'}`}
+          </span>
+        ) : null}
+      </GroupHeaderRow>
 
       {state.error && !state.loading && wantData && (
         <tr className="table__row">
@@ -322,10 +308,7 @@ export const AccountsDatabaseTable = memo(function AccountsDatabaseTable({
   const [pendingStatus, setPendingStatus] = useState<{ account: SmmAccount; status: string } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<SmmAccount | null>(null);
 
-  const assigneeOptions = useMemo(
-    () => [{ value: UNASSIGNED, label: 'Unassigned' }, ...users.map(u => ({ value: u.uid, label: u.displayName }))],
-    [users],
-  );
+  const options = useMemo(() => assigneeOptions(users), [users]);
   // Stable, so a row re-renders only when its account changes.
   const requestStatus = useCallback((account: SmmAccount, status: string) => setPendingStatus({ account, status }), []);
 
@@ -344,7 +327,7 @@ export const AccountsDatabaseTable = memo(function AccountsDatabaseTable({
               key={network}
               network={network}
               state={groupFor(network)}
-              assigneeOptions={assigneeOptions}
+              assigneeOptions={options}
               search={search}
               filters={filters}
               pendingEdits={pendingEdits}

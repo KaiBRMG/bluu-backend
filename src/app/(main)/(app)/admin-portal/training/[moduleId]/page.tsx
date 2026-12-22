@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import ModuleAdmin from '@/components/admin/training/ModuleAdmin';
-import { Skeleton } from '@heroui/react';
+import ModuleSkeleton from '@/components/admin/training/ModuleSkeleton';
 import { getModule, type TrainingModuleId } from '@/lib/training/modules';
 
 /**
@@ -15,7 +15,7 @@ import { getModule, type TrainingModuleId } from '@/lib/training/modules';
 export default function AdminTrainingModulePage({ params }: { params: Promise<{ moduleId: string }> }) {
   return (
     <>
-      <Suspense fallback={<ModuleFallback />}>
+      <Suspense fallback={<ModuleSkeleton />}>
         <ResolvedModule params={params} />
       </Suspense>
     </>
@@ -26,14 +26,4 @@ async function ResolvedModule({ params }: { params: Promise<{ moduleId: string }
   const { moduleId } = await params;
   if (!getModule(moduleId)) notFound();
   return <ModuleAdmin moduleId={moduleId as TrainingModuleId} />;
-}
-
-function ModuleFallback() {
-  return (
-    <div className="max-w-6xl" aria-hidden>
-      <Skeleton className="mb-6 h-14 w-72" />
-      <Skeleton className="mb-6 h-72 w-full rounded-xl" />
-      <Skeleton className="h-56 w-full rounded-xl" />
-    </div>
-  );
 }

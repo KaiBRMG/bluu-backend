@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Button, Drawer, Spinner, buttonVariants, toast } from '@heroui/react';
 import { ChevronDown, Copy, ExternalLink, MonitorPlay, RefreshCw } from 'lucide-react';
 import { UserAvatar } from '@/components/people/UserAvatar';
+import { copyText } from '@/lib/copyText';
 import { NO_DRAG } from '@/lib/drawerDrag';
 import { TRAINING_MODULES, type TestDef, type TrainingModuleId } from '@/lib/training/modules';
 import type { AdminAttemptCell, AdminParticipant, AdminSubmissionView } from '@/lib/training/types';
@@ -236,10 +237,10 @@ function TestWork({
               size="sm"
               aria-label="Copy link to the Drive folder"
               onPress={() => {
-                navigator.clipboard.writeText(sub.driveUrl!).then(
-                  () => toast.success('Drive link copied'),
-                  () => toast.danger('Could not copy'),
-                );
+                void copyText(sub.driveUrl!).then(ok => {
+                  if (ok) toast.success('Drive link copied');
+                  else toast.danger('Could not copy');
+                });
               }}
             >
               <Copy className="size-4" />

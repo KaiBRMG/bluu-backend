@@ -3,20 +3,19 @@
 import { Label, ListBox, Select } from '@heroui/react';
 
 /** Several choices from a short, fixed list — the account 'type' field. */
-export function MultiSelect({ label, 'aria-label': ariaLabel, options, value, onChange, placeholder = 'Select...', variant = 'secondary' }: {
+export function MultiSelect({ label, 'aria-label': ariaLabel, options, value, onChange, placeholder = 'Select...' }: {
   label?: string;
   'aria-label'?: string;
   options: readonly string[];
   value: string[];
   onChange: (value: string[]) => void;
   placeholder?: string;
-  variant?: 'primary' | 'secondary';
 }) {
   return (
     <Select
       fullWidth
       aria-label={ariaLabel}
-      variant={variant}
+      variant="secondary"
       selectionMode="multiple"
       value={value}
       onChange={next => onChange(next.map(String))}

@@ -8,6 +8,7 @@ import { useUserName } from '@/hooks/useUserName';
 import { AccountContentTable } from '@/components/smm/shared/AccountContentTable';
 import { LinkWithCopy } from '@/components/smm/shared/LinkWithCopy';
 import { MultiSelect } from '@/components/smm/shared/MultiSelect';
+import { STATUS_OPTIONS, UNASSIGNED, assigneeOptions } from '@/components/smm/shared/accountOptions';
 import { OptionSelect } from '@/components/smm/shared/OptionSelect';
 import { TierField, ViralAccountField, tierError } from '@/components/smm/shared/TierField';
 import { AccountStatusBadge, NetworkBadge, TierBadge, TypeBadges, accountDisplayName } from '@/components/smm/shared/badges';
@@ -17,9 +18,7 @@ import type { SmmAccount, SmmTier } from '@/types/firestore';
 import type { SmmAccountPayload } from '@/hooks/useSmmAccounts';
 import type { SmmUser } from '@/hooks/useSmmUsers';
 
-const UNASSIGNED = '__unassigned__';
 
-const STATUS_OPTIONS = [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }];
 const NETWORK_OPTIONS = SMM_NETWORKS.map(n => ({ value: n, label: n }));
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -152,7 +151,7 @@ export function AccountDialog({
                   <OptionSelect
                     label="Assigned"
                     value={form.assigned ?? UNASSIGNED}
-                    options={[{ value: UNASSIGNED, label: 'Unassigned' }, ...users.map(u => ({ value: u.uid, label: u.displayName }))]}
+                    options={assigneeOptions(users)}
                     onChange={v => patch({ assigned: v === UNASSIGNED ? null : v })}
                   />
                   <OptionSelect label="Status" value={form.status ?? 'active'} options={STATUS_OPTIONS} onChange={status => patch({ status })} />

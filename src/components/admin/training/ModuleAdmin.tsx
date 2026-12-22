@@ -3,7 +3,7 @@
 import { usePageTitle } from '@/components/frame/PageTitleContext';
 import { useState } from 'react';
 import Link from 'next/link';
-import { Alert, Button, ProgressBar, Skeleton, Switch, Tabs, toast } from '@heroui/react';
+import { Alert, Button, ProgressBar, Switch, Tabs, toast } from '@heroui/react';
 import { ArrowLeft, Copy, Check } from 'lucide-react';
 import { ConfirmDialog } from '@/components/states/ConfirmDialog';
 import { LoadError } from '@/components/states/LoadError';
@@ -15,13 +15,13 @@ import { getTest, TRAINING_MODULES, type TrainingModuleId } from '@/lib/training
 import type { AdminParticipant } from '@/lib/training/types';
 import AddPeopleDialog from './AddPeopleDialog';
 import CandidateSheet from './CandidateSheet';
+import ModuleSkeleton from './ModuleSkeleton';
 import RefreshButton from './RefreshButton';
 import RemovedList from './RemovedList';
 import Roster from './Roster';
 import TestsStrip from './TestsStrip';
 
 const TRAINING_URL = `${PUBLIC_APP_ORIGIN}/training`;
-
 
 /**
  * One training module: the switch, the tests that open one at a time, and the
@@ -67,16 +67,7 @@ export default function ModuleAdmin({ moduleId }: { moduleId: TrainingModuleId }
       </div>
     );
   }
-  if (!detail) {
-    return (
-      <div className="max-w-6xl" aria-hidden>
-        {header}
-        <Skeleton className="mb-6 h-14 w-72 rounded-xl" />
-        <Skeleton className="mb-6 h-72 w-full rounded-3xl" />
-        <Skeleton className="h-56 w-full rounded-3xl" />
-      </div>
-    );
-  }
+  if (!detail) return <ModuleSkeleton header={header} />;
 
   const live = detail.participants.filter((p) => p.revokedAtMs == null);
   const removedPeople = detail.participants.filter((p) => p.revokedAtMs != null);

@@ -85,8 +85,8 @@ export function AccountContentTable({
         columns={['caption', 'postDate', 'postLink']}
         actions={['view', 'edit', 'delete']}
         // A refresh keeps the rows: swapping them for a skeleton drops focus
-              // out of the dialog, and Escape with it.
-              loading={loading && posts.length === 0}
+        // out of the dialog, and Escape with it.
+        loading={loading && posts.length === 0}
         error={error}
         onRetry={load}
         onAction={handleAction}

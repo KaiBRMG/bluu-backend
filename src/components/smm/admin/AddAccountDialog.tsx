@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button, Description, Input, Label, Modal, TextArea, TextField, toast } from '@heroui/react';
 import { MultiSelect } from '@/components/smm/shared/MultiSelect';
+import { UNASSIGNED, assigneeOptions } from '@/components/smm/shared/accountOptions';
 import { OptionSelect } from '@/components/smm/shared/OptionSelect';
 import { extractAccountHandle } from '@/lib/smm/linkUtils';
 import { TierField, ViralAccountField, tierError } from '@/components/smm/shared/TierField';
@@ -10,8 +11,6 @@ import { SMM_ACCOUNT_TYPES, SMM_NETWORKS } from '@/types/firestore';
 import type { SmmTier } from '@/types/firestore';
 import type { SmmAccountPayload } from '@/hooks/useSmmAccounts';
 import type { SmmUser } from '@/hooks/useSmmUsers';
-
-const UNASSIGNED = '__unassigned__';
 
 export function AddAccountDialog({
   open,
@@ -126,7 +125,7 @@ export function AddAccountDialog({
             <OptionSelect
               label="Assigned"
               value={assigned}
-              options={[{ value: UNASSIGNED, label: 'Unassigned' }, ...users.map(u => ({ value: u.uid, label: u.displayName }))]}
+              options={assigneeOptions(users)}
               onChange={setAssigned}
             />
             <TextField fullWidth variant="secondary" value={driveLink} onChange={setDriveLink}>

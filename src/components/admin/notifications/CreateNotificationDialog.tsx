@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Autocomplete,
   Button,
@@ -127,7 +127,7 @@ export default function CreateNotificationDialog({
 
   const { contains } = useFilter({ sensitivity: 'base' });
 
-  const sections: { title: string; options: (Recipient & { detail?: string })[] }[] = [
+  const sections = useMemo(() => ([
     {
       title: 'Groups',
       options: [
@@ -157,7 +157,8 @@ export default function CreateNotificationDialog({
       title: 'Creators (Telegram only)',
       options: creators.map(creator => ({ id: creator.uid, type: 'creator' as const, label: creator.stageName })),
     },
-  ].filter(section => section.options.length > 0);
+  ] as { title: string; options: (Recipient & { detail?: string })[] }[])
+    .filter(section => section.options.length > 0), [users, groups, creators]);
 
   /** Keeps the order they were picked in, which is the order the tags read in. */
   function selectRecipients(keys: string[]) {
