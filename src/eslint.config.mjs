@@ -2,6 +2,54 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+// ─── v2.0 HeroUI migration guard rails (REDESIGN.md §3.5, final-redesign.md §8.6)
+// A folder joins FINISHED when its page has been redesigned on HeroUI (§3.8
+// step 5). Inside it, shadcn, Radix, Sonner and Tabler imports, raw form/table
+// elements, and hard-coded colours (palette classes, white/black overlays, hex)
+// are errors, so they cannot slip back. Starts empty in Phase 0.
+const FINISHED = [
+  // e.g. "app/(main)/(app)/applications/settings/**",
+];
+
+const PALETTE =
+  "(?:^|\\s|:)(?:bg|text|border|ring|fill|stroke|from|via|to|outline|divide|shadow|decoration|placeholder|caret|accent)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|white|black)(?:-\\d{2,3})?(?:\\x2F\\d+)?(?:\\s|$)|#[0-9a-fA-F]{3,8}\\b";
+
+const finishedRules = FINISHED.length
+  ? [
+      {
+        files: FINISHED,
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                { group: ["@/components/ui/*"], message: "Finished pages use @heroui/react, not shadcn (REDESIGN.md §3.5)." },
+                { group: ["@radix-ui/*", "radix-ui", "cmdk", "vaul", "react-day-picker"], message: "Finished pages use HeroUI / React Aria." },
+                { group: ["sonner"], message: "Use HeroUI Toast in finished pages." },
+                { group: ["@tabler/icons-react"], message: "Lucide only (REDESIGN.md §3.1)." },
+              ],
+            },
+          ],
+          "no-restricted-syntax": [
+            "error",
+            {
+              selector: "JSXOpeningElement[name.name=/^(button|input|select|textarea|table)$/]",
+              message: "Use the HeroUI component, or register a custom one (REDESIGN.md §3.6).",
+            },
+            {
+              selector: `JSXAttribute[name.name='className'] Literal[value=/${PALETTE}/]`,
+              message: "No palette, white/black overlay or hex colours: use theme tokens (bg-surface, text-muted).",
+            },
+            {
+              selector: `JSXAttribute[name.name='className'] TemplateElement[value.raw=/${PALETTE}/]`,
+              message: "No palette, white/black overlay or hex colours: use theme tokens (bg-surface, text-muted).",
+            },
+          ],
+        },
+      },
+    ]
+  : [];
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -13,6 +61,7 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
   ]),
+  ...finishedRules,
 ]);
 
 export default eslintConfig;

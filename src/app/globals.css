@@ -1,8 +1,148 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "@heroui/styles";
 
-@custom-variant dark (&:is(.dark *));
+/* ── v2.0 HeroUI theme (REDESIGN.md §3.4) ─────────────────────────────────────
+   Tokens in @layer theme, component overrides in @layer components — never
+   unlayered. Dark only: <html class="dark"> is static (app/layout.tsx); the
+   light block sits on :root as supplied but is never applied.
+   Phase 0 decisions (2026-12-22): Q-3 field radius = HeroUI's default 12px, so
+   §3.4's `--field-radius: 0.5rem` is deliberately omitted; Q-4/D21 = the 58%
+   `--field-shadow` ring is kept. Values are exact oklch() — never round them
+   or convert to hex (dark --danger clears AA by 0.03). */
+@layer theme {
+  /* Shared: the same in every mode */
+  :root {
+    --radius: 0.5rem;
+    --font-sans: var(--font-inter);  /* Inter, loaded with next/font in app/layout.tsx */
+    --scrollbar-thumb: var(--scrollbar);
+    --tooltip-delay: 500ms;          /* HeroUI default 1500ms (§0.4 D14) */
+  }
+
+  :root,
+  .light,
+  .default,
+  [data-theme="light"],
+  [data-theme="default"] {
+    /* Theme Colors (Light Mode) */
+    --accent: oklch(68.97% 0.1230 241.02);
+    --accent-foreground: oklch(15% 0.0246 241.02);
+    --background: oklch(97.02% 0.0135 241.02);
+    --border: oklch(90.00% 0.0135 241.02);
+    --danger: oklch(65.32% 0.2391 24.20);
+    --danger-foreground: oklch(99.11% 0 0);
+    --default: oklch(94.00% 0.0135 241.02);
+    --default-foreground: oklch(21.03% 0.0059 241.02);
+    --field-background: oklch(100.00% 0.0067 241.02);
+    --field-border: transparent;
+    --field-foreground: oklch(21.03% 0.0135 241.02);
+    --field-placeholder: oklch(55.17% 0.0270 241.02);
+    --focus: oklch(68.97% 0.1230 241.02);
+    --foreground: oklch(21.03% 0.0135 241.02);
+    --muted: oklch(55.17% 0.0270 241.02);
+    --overlay: oklch(100.00% 0.0040 241.02);
+    --overlay-foreground: oklch(21.03% 0.0135 241.02);
+    --scrollbar: oklch(87.10% 0.0135 241.02);
+    --segment: oklch(100.00% 0.0135 241.02);
+    --segment-foreground: oklch(21.03% 0.0135 241.02);
+    --separator: oklch(92.00% 0.0135 241.02);
+    --success: oklch(73.29% 0.1987 149.27);
+    --success-foreground: oklch(21.03% 0.0059 149.27);
+    --surface: oklch(100.00% 0.0067 241.02);
+    --surface-foreground: oklch(21.03% 0.0135 241.02);
+    --surface-secondary: oklch(95.24% 0.0108 241.02);
+    --surface-secondary-foreground: oklch(21.03% 0.0135 241.02);
+    --surface-tertiary: oklch(93.73% 0.0108 241.02);
+    --surface-tertiary-foreground: oklch(21.03% 0.0135 241.02);
+    --warning: oklch(78.19% 0.1628 70.79);
+    --warning-foreground: oklch(21.03% 0.0059 70.79);
+  }
+
+  .dark,
+  [data-theme="dark"] {
+    color-scheme: dark;
+    /* Theme Colors (Dark Mode) */
+    --accent: oklch(68.97% 0.1230 241.02);
+    --accent-foreground: oklch(15% 0.0246 241.02);
+    --background: oklch(12.00% 0.0135 241.02);
+    --border: oklch(28.00% 0.0135 241.02);
+    --danger: oklch(58.50% 0.2020 23.09); /* supplied 59.40%; approved contrast change */
+    --danger-foreground: oklch(99.11% 0 0);
+    --default: oklch(27.40% 0.0135 241.02);
+    --default-foreground: oklch(99.11% 0 0);
+    --field-background: oklch(21.03% 0.0270 241.02);
+    --field-border: transparent;
+    --field-foreground: oklch(99.11% 0.0135 241.02);
+    --field-placeholder: oklch(70.50% 0.0270 241.02);
+    --focus: oklch(68.97% 0.1230 241.02);
+    --foreground: oklch(99.11% 0.0135 241.02);
+    --muted: oklch(70.50% 0.0270 241.02);
+    --overlay: oklch(21.03% 0.0270 241.02);
+    --overlay-foreground: oklch(99.11% 0.0135 241.02);
+    --scrollbar: oklch(70.50% 0.0135 241.02);
+    --segment: oklch(39.64% 0.0135 241.02);
+    --segment-foreground: oklch(99.11% 0.0135 241.02);
+    --separator: oklch(25.00% 0.0135 241.02);
+    --success: oklch(73.29% 0.1987 149.27);
+    --success-foreground: oklch(21.03% 0.0059 149.27);
+    --surface: oklch(21.03% 0.0270 241.02);
+    --surface-foreground: oklch(99.11% 0.0135 241.02);
+    --surface-secondary: oklch(25.70% 0.0203 241.02);
+    --surface-secondary-foreground: oklch(99.11% 0.0135 241.02);
+    --surface-tertiary: oklch(27.21% 0.0203 241.02);
+    --surface-tertiary-foreground: oklch(99.11% 0.0135 241.02);
+    --warning: oklch(82.03% 0.1425 74.80);
+    --warning-foreground: oklch(21.03% 0.0059 74.80);
+
+    /* Addition to the supplied theme: field edge at 3:1 or more (WCAG 1.4.11; §0.4 D21).
+       Never set a shadow token to `none`: it would also remove the focus ring. */
+    --field-shadow: 0 0 0 1px oklch(58.00% 0.0135 241.02), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  }
+
+  /* Coexistence aliases (§3.5): shadcn-only names point at HeroUI tokens until
+     Phase 10 deletes them. One :root rule serves both modes because var()
+     resolves on <html>, which carries .dark. */
+  :root {
+    --card: var(--surface);
+    --card-foreground: var(--surface-foreground);
+    --popover: var(--overlay);
+    --popover-foreground: var(--overlay-foreground);
+    --primary: var(--accent);
+    --primary-foreground: var(--accent-foreground);
+    --secondary: var(--default);
+    --secondary-foreground: var(--default-foreground);
+    --destructive: var(--danger);
+    --ring: var(--focus);
+    --muted-foreground: var(--muted);
+    --input: var(--border);
+  }
+}
+
+@layer components {
+  /* Danger used as text reads --danger-soft-foreground (approved contrast change).
+     This is every rule in @heroui/styles 3.2.9 that paints text-danger as text
+     (the spinner is not text). Re-check after each HeroUI upgrade (REDESIGN.md §3.4). */
+  .field-error,
+  .error-message,
+  .date-input-group__segment[data-invalid="true"],
+  .label--invalid,
+  [data-invalid="true"] .label,
+  [aria-invalid="true"] .label,
+  .menu-item--danger .menu-item__indicator,
+  .menu-item--danger [data-slot="label"],
+  .list-box-item--danger .list-box-item__indicator,
+  .list-box-item--danger [data-slot="label"] {
+    @apply text-danger-soft-foreground;
+  }
+
+  /* The required-field asterisk: the same selectors as label.css */
+  .label--required,
+  [data-required="true"]:not([role="group"]):not([role="radiogroup"]):not([role="checkboxgroup"]) > .label,
+  [data-required="true"]:not([data-slot="radio"]):not([data-slot="checkbox"]) > .label {
+    @apply after:text-danger-soft-foreground;
+  }
+}
 
 .loader {
   width: 20px;
@@ -51,35 +191,15 @@
   --active-background: rgba(255, 255, 255, 0.08);
   --border-subtle: #2a2a2a;
 
-  /* Semantic z-index scale — layer names, not magic numbers. The app's shadcn
-     overlays (dialog / popover / sheet) sit at Tailwind z-50; these app-level
-     surfaces stack above them in priority order. */
+  /* Semantic z-index scale — layer names, not magic numbers. Radix overlays sit
+     at Tailwind z-50 (--z-overlay, until Phase 10); HeroUI's overlays sit at
+     100000, so the app banners are raised above them (REDESIGN.md §3.7). */
   --z-overlay: 50;  /* dropdowns, popovers, dialogs (matches Tailwind z-50) */
-  --z-banner: 60;   /* persistent app banners (update download / available) */
-  --z-toast: 70;    /* transient toasts, above the banner */
+  --z-banner: 100010; /* persistent app banners — above HeroUI overlays (100000) and toasts (100001); REDESIGN.md §3.7 */
 
   /* Icon opacity */
   --icon-inactive: 0.65;
   --section-header-opacity: 0.5;
-  --radius: 0.625rem;
-  --background: #0A0A0A;
-  --foreground: #ffffff;
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.141 0.005 285.823);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.141 0.005 285.823);
-  --primary: oklch(0.21 0.006 285.885);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.967 0.001 286.375);
-  --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.967 0.001 286.375);
-  --muted-foreground: oklch(0.552 0.016 285.938);
-  --accent: oklch(0.967 0.001 286.375);
-  --accent-foreground: oklch(0.21 0.006 285.885);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.92 0.004 286.32);
-  --input: oklch(0.92 0.004 286.32);
-  --ring: oklch(0.705 0.015 286.067);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -96,20 +216,16 @@
 }
 
 @theme inline {
-  --color-background: var(--background);
   --color-sidebar-bg: var(--sidebar-background);
   --color-content-bg: var(--content-background);
   --color-action-blue: var(--action-blue);
   --color-action-blue-deep: var(--action-blue-deep);
   --color-container-bg: var(--container-background);
-  --color-foreground: var(--foreground);
   --color-foreground-secondary: var(--foreground-secondary);
   --color-foreground-muted: var(--foreground-muted);
   --color-hover-bg: var(--hover-background);
   --color-active-bg: var(--active-background);
   --color-border-subtle: var(--border-subtle);
-  --font-sans: "Google Sans", sans-serif;
-  --font-mono: "Google Sans", sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -125,12 +241,8 @@
   --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
-  --color-border: var(--border);
   --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
@@ -139,13 +251,6 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
 }
 
 body {
@@ -176,25 +281,6 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.25);
-}
-
-/* Smooth transitions */
-.transition-colors {
-  transition-property: background-color, border-color, color;
-  transition-duration: 120ms;
-  transition-timing-function: ease-out;
-}
-
-button,
-a,
-[role="button"],
-input,
-select,
-textarea,
-[tabindex]:not([tabindex="-1"]) {
-  transition-property: background-color, border-color, color, opacity;
-  transition-duration: 120ms;
-  transition-timing-function: ease-out;
 }
 
 /* Notion-inspired Sidebar */
@@ -741,32 +827,6 @@ input[type="date"].form-input {
 }
 
 .dark {
-  --background: oklch(0.141 0.005 285.823);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.21 0.006 285.885);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.21 0.006 285.885);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.92 0.004 286.32);
-  --primary-foreground: oklch(0.21 0.006 285.885);
-  --secondary: oklch(0.274 0.006 286.033);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.274 0.006 286.033);
-  --muted-foreground: oklch(0.705 0.015 286.067);
-  --accent: oklch(0.274 0.006 286.033);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  /* The focus ring. Stock shadcn ships a mid-grey here, and every primitive
-     draws it at `ring-ring/50` — which blends to ~2:1 on this app's near-black
-     ground and fails WCAG 1.4.11 (3:1 for a focus indicator) on every control in
-     the product. This is a light tint of Action Blue rather than the accent
-     itself, because the 50% opacity is baked into 18 shadcn primitives and the
-     ring has to clear 3:1 *after* that blend: Action Blue at /50 measures
-     2.15:1, this measures 3.44:1 on the canvas and 3.19:1 on the sidebar.
-     Hand-rolled focus rings elsewhere use `ring-[3px] ring-ring/50` to match. */
-  --ring: #93c5fd;
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
@@ -804,8 +864,7 @@ input[type="date"].form-input {
 mark[class^='hl-'],
 mark:not([class]) {
   color: inherit;
-  /* --radius is 0.625rem; the documented `sm` step (calc(--radius - 4px)) is
-     the smallest one in the scale, and the right one for an inline run. */
+  /* --radius is HeroUI's 0.5rem, so this is a 4px corner for an inline run. */
   border-radius: calc(var(--radius) - 4px);
   padding: 0 2px;
   box-decoration-break: clone;

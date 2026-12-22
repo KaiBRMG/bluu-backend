@@ -12,7 +12,13 @@ import { Loader } from "@/components/ui/loader";
 export default function NoConnectionModal() {
   return (
     <Dialog open>
-      <DialogContent showCloseButton={false} className="max-w-sm text-center">
+      {/* Above --z-banner (100010), which sits above HeroUI's overlays (100000),
+          until Phase 1 rebuilds this on HeroUI (REDESIGN.md §3.7). */}
+      <DialogContent
+        showCloseButton={false}
+        overlayClassName="z-[100020]"
+        className="z-[100020] max-w-sm text-center"
+      >
         <DialogHeader className="items-center">
           <div className="mb-2 flex justify-center" style={{ color: 'var(--foreground-secondary)' }}>
             <svg

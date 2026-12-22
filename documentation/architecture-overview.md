@@ -104,12 +104,16 @@ Browser access to internal routes is blocked by `src/middleware.ts` — see [aut
 
 ## 6. UI Stack (strict constraints)
 
-- **Components:** shadcn/ui primitives only, from `src/components/ui/` (Radix UI + Tailwind). **ONLY** use visual components/styling from `src/components/ui`.
-- **Icons:** **ONLY** `@tabler/icons-react` and `lucide-react`.
-- **Theming:** CSS variables (`var(--foreground)`, etc.) — never hardcode theme colors.
-- **Toasts:** `sonner`.
-- **Drag & drop:** `@dnd-kit`.
-- **Avatars:** always `src/components/ui/avatar.tsx` (`Avatar` / `AvatarImage` / `AvatarFallback`) — never a raw `<img>`. See [user-management.md](user-management.md#profile-pictures).
+**v2.0 migration in progress** ([`REDESIGN.md`](../REDESIGN.md) §3, [`final-redesign.md`](../final-redesign.md)). Two libraries coexist until Phase 10:
+
+- **Components:** **HeroUI 3.2.9** (`@heroui/react`, `@heroui/styles`) for finished pages and the new frame; shadcn primitives from `src/components/ui/` for pages not yet redesigned. **A file imports from one or the other, never both.** `react-aria-components` (1.23.0) and `@internationalized/date` (3.12.4) are direct dependencies pinned to the versions HeroUI resolves; import from them only what HeroUI does not re-export (`DropZone`, `Autocomplete`).
+- **Theme:** the §3.4 HeroUI theme in `src/app/globals.css` (`@layer theme` / `@layer components`, never unlayered). **Dark only** — `<html class="dark">` is static. Shadcn-only variables (`--card`, `--primary`, …) are aliased to HeroUI tokens until Phase 10. Never hardcode theme colours; use semantic tokens (`bg-surface`, `text-muted`).
+- **Font:** Inter via `next/font` (`--font-inter`).
+- **Providers:** `src/components/HeroProviders.tsx` (root layout) mounts `I18nProvider` (fixed locale) and `RouterProvider` (Next router + `watchNavigation`).
+- **Icons:** `lucide-react` for new/finished code. `@tabler/icons-react` remains only in unmigrated files.
+- **Toasts:** `sonner` (HeroUI Toast joins it in Phase 2; both run until Phase 10).
+- **Avatars:** always the shared Avatar (`src/components/ui/avatar.tsx` until Phase 2) — never a raw `<img>`. See [user-management.md](user-management.md#profile-pictures).
+- **Layers:** HeroUI overlays sit at z 100000; the app's banners (`--z-banner`) are 100010 so they stay above them. `--z-overlay` (50) holds remaining Radix overlays until Phase 10.
 
 ## 7. Where things live (quick map)
 
