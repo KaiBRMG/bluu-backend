@@ -111,8 +111,9 @@ Row mechanics worth knowing before editing `ResourceIndex`:
 
 A resource links to a web page: **`http:` / `https:` only**, one client-safe function (`normaliseResourceUrl`) used by the form, the row and the API.
 - A bare host (`docs.google.com/…`) gets `https://` — the form shows it on blur. Stored as typed, it would render as a *relative* href and open a path inside the app.
-- `POST` and `PUT` return **400** for anything else (`mailto:`, `javascript:`, …) rather than nulling it, which would silently turn a link into a page reference.
+- `POST` and `PUT` return **400** for anything else (`mailto:`, `javascript:`, …) in `url` **or** `notionPageUrl`, rather than nulling it, which would silently turn a link into a page reference.
 - The row renders an anchor only for a link that passes the same check, so a row stored before the rule shows *No link* instead of a broken or unsafe href.
+- Home's pinned-resources widget opens links through the same function, so the rule holds wherever a resource link appears.
 
 **Form validation.** Save is never disabled without a reason on screen: pressing it with a missing name, a missing group (non-admin managers) or a bad link shows the field's error instead. Edit still waits for a change. A user grant to someone since archived shows their name with *(archived)*; archived people are never offered as a new grant.
 

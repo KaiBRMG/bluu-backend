@@ -48,10 +48,19 @@ export const PUT = withAuth(async (
       if (!url) return NextResponse.json({ error: RESOURCE_URL_ERROR }, { status: 400 });
     }
 
+    // The fallback link a page reference opens: held to the same rule.
+    let notionPageUrl: string | undefined;
+    if (typeof body?.notionPageUrl === 'string' && body.notionPageUrl.trim()) {
+      const checked = normaliseResourceUrl(body.notionPageUrl);
+      if (!checked) return NextResponse.json({ error: RESOURCE_URL_ERROR }, { status: 400 });
+      notionPageUrl = checked;
+    }
+
     const payload = {
       ...body,
       ...(nextGroups !== undefined && { groups: nextGroups }),
       ...(url !== undefined && { url }),
+      ...(notionPageUrl !== undefined && { notionPageUrl }),
     };
     const result = await updateResource(id, payload, existing =>
       canWriteResource(existing, actor)

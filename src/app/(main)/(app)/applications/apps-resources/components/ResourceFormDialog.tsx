@@ -143,8 +143,9 @@ function ResourceForm({
         name: form.name.trim(),
         url,
         isNotionPage: url === null,
-        // Keep the source page URL so page-references still resolve to a link.
-        notionPageUrl: resource?.notionPageUrl || url || '',
+        // Keep the source page URL so page-references still resolve to a link —
+        // unless it fails the link rule, which the API would refuse (400).
+        notionPageUrl: normaliseResourceUrl(resource?.notionPageUrl ?? '') || url || '',
         groups: form.groups,
         types: form.types,
         status: form.status,

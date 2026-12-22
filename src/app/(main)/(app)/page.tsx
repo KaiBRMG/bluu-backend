@@ -28,6 +28,7 @@ import {
   TEMP_ANALYTICS_HOME_UIDS,
 } from "@/lib/temp-analytics/useTempAnalyticsScreenshot";
 import { safeTimezone } from '@/lib/utils/timezone';
+import { normaliseResourceUrl } from '@/lib/resourceUrl';
 import { BREAK_BLOCKED_TOOLTIP } from '@/lib/shiftBreakPolicy';
 import { GrowthHomeWidget } from "@/components/growth/GrowthHomeWidget";
 import { ClockOutButton } from '@/components/ClockOutButton';
@@ -426,7 +427,9 @@ function PinnedDocIcon({ icon }: { icon: ResourceDocument['icon'] }) {
 }
 
 function PinnedResourceCard({ doc }: { doc: ResourceDocument }) {
-  const targetUrl = doc.url ?? doc.notionPageUrl;
+  // The Resources link rule (`lib/resourceUrl.ts`): a web address or nothing,
+  // never a relative path into the app.
+  const targetUrl = normaliseResourceUrl(doc.url ?? doc.notionPageUrl ?? '');
 
   const openDoc = () => {
     if (!targetUrl) return;

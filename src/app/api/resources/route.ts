@@ -65,7 +65,15 @@ export const POST = withAuth(async (req: NextRequest, token: DecodedIdToken) => 
       if (!url) return NextResponse.json({ error: RESOURCE_URL_ERROR }, { status: 400 });
     }
 
-    const doc = await createResource({ ...body, groups, url });
+    // The fallback link a page reference opens: held to the same rule.
+    let notionPageUrl: string | undefined;
+    if (typeof body?.notionPageUrl === 'string' && body.notionPageUrl.trim()) {
+      const checked = normaliseResourceUrl(body.notionPageUrl);
+      if (!checked) return NextResponse.json({ error: RESOURCE_URL_ERROR }, { status: 400 });
+      notionPageUrl = checked;
+    }
+
+    const doc = await createResource({ ...body, groups, url, ...(notionPageUrl !== undefined && { notionPageUrl }) });
     return NextResponse.json({ document: doc }, { status: 201 });
   } catch (err) {
     console.error('[resources POST]', err);
