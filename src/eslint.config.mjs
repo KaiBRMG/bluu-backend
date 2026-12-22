@@ -37,9 +37,9 @@ const FINISHED = [
   "app/(main)/(app)/applications/time-tracking/**",
   "app/(main)/(app)/applications/apps-prompt-library/**",
   "app/(main)/onboarding/**",
-  "components/time-tracking/{ShiftRing,TimeInstrument,TodaySessions,SegmentSwatch}.tsx",
+  "components/time-tracking/{BreakButton,ShiftRing,TimeInstrument,TodaySessions,SegmentSwatch}.tsx",
   "components/time-tracking/useTodayModel.ts",
-  "components/timesheet/{DayPicker,DayTimeline,LoadError,ScreenshotViewer,TimesheetView,UserScreenshots,UserTimesheet}.tsx",
+  "components/timesheet/{DayPicker,DayTimeline,ScreenshotViewer,TimesheetView,UserScreenshots,UserTimesheet}.tsx",
   // Phase 3: login and the signed-out screens (one AuthCard).
   "components/Login.tsx",
   "components/auth/**",

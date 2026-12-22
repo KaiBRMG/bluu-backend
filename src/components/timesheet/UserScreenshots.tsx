@@ -9,7 +9,7 @@ import { Card, Skeleton } from '@heroui/react';
 import { Button as RowButton } from 'react-aria-components';
 import { Info } from 'lucide-react';
 import { DayPicker } from './DayPicker';
-import { LoadError } from './LoadError';
+import { LoadError } from '@/components/states/LoadError';
 import { ScreenshotViewer } from './ScreenshotViewer';
 
 function toDateString(date: Date): string {

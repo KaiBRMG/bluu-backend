@@ -19,7 +19,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  AlertDialog,
   Button,
   Chip,
   Drawer,
@@ -41,10 +40,12 @@ import { LlmMarks } from './LlmMark';
 import { DiffLegend, DiffView } from './DiffView';
 import { EditMetaDialog } from './EditMetaDialog';
 import { AccessCount, SharePromptDialog } from './SharePromptDialog';
-import { copyText } from '@/lib/copyText';
+import { useCopied } from '@/hooks/useCopied';
 import { promptShareUrl } from '@/lib/promptShareUrl';
 import { RichPromptEditor, type RichPromptEditorHandle } from '@/components/rich-text/RichPromptEditor';
 import { absoluteDateTime, relativeTime, wordCount } from '../_lib/format';
+import { ConfirmDialog } from '@/components/states/ConfirmDialog';
+import { NO_DRAG } from '@/lib/drawerDrag';
 
 /**
  * One prompt, in a wide drawer over the library it was opened from.
@@ -73,16 +74,14 @@ export function PromptDrawer({ promptId, onClose }: { promptId: string | null; o
         }}
       >
         <Drawer.Content placement="right">
-          <Drawer.Dialog className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-[min(72rem,96vw)] sm:max-w-none">
+          <Drawer.Dialog
+            {...NO_DRAG}
+            className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-[min(72rem,96vw)] sm:max-w-none"
+          >
             {/* Remounted per prompt, so every open starts from a clean draft. */}
-            {/* No drag-to-dismiss: HeroUI starts one anywhere outside the body,
-                and a refused dismiss (unsaved edits) leaves the drawer where it
-                was dragged. `contents`, so the wrapper adds no box. */}
-            <div className="contents" onPointerDown={e => e.stopPropagation()}>
-              {shownId && (
-                <PromptBody key={shownId} promptId={shownId} onClose={onClose} registerGuard={registerGuard} />
-              )}
-            </div>
+            {shownId && (
+              <PromptBody key={shownId} promptId={shownId} onClose={onClose} registerGuard={registerGuard} />
+            )}
           </Drawer.Dialog>
         </Drawer.Content>
       </Drawer.Backdrop>
@@ -130,8 +129,8 @@ function PromptBody({
   const [savingKind, setSavingKind] = useState<'new' | 'current' | null>(null);
   const saving = savingKind !== null;
   const [showDiff, setShowDiff] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
+  const [copied, copyBody] = useCopied();
+  const [linkCopied, copyShareLink] = useCopied();
   const [sharingOpen, setSharingOpen] = useState(false);
   const [editingMeta, setEditingMeta] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -366,12 +365,7 @@ function PromptBody({
   }, [unsaved, registerGuard]);
 
   const copy = async () => {
-    if (await copyText(draftText)) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } else {
-      toast.danger('Could not copy to the clipboard');
-    }
+    if (!(await copyBody(draftText))) toast.danger('Could not copy to the clipboard');
   };
 
   /**
@@ -381,13 +375,8 @@ function PromptBody({
    */
   const copyLink = async () => {
     if (!prompt?.shareId) return;
-    if (await copyText(promptShareUrl(prompt.shareId))) {
-      setLinkCopied(true);
-      setTimeout(() => setLinkCopied(false), 1600);
-      toast.success('Link copied');
-    } else {
-      toast.danger('Could not copy the link');
-    }
+    if (await copyShareLink(promptShareUrl(prompt.shareId))) toast.success('Link copied');
+    else toast.danger('Could not copy the link');
   };
 
   const toggleArchive = async () => {
@@ -767,7 +756,7 @@ function PromptBody({
         <SharePromptDialog prompt={prompt} open onOpenChange={setSharingOpen} onLostAccess={forceClose} />
       )}
 
-      <Confirm
+      <ConfirmDialog
         open={pendingVersion !== null}
         onCancel={() => setPendingVersion(null)}
         title="Discard your unsaved changes?"
@@ -779,7 +768,7 @@ function PromptBody({
           setPendingVersion(null);
         }}
       />
-      <Confirm
+      <ConfirmDialog
         open={pendingClose}
         onCancel={() => setPendingClose(false)}
         title="Close without saving?"
@@ -791,7 +780,7 @@ function PromptBody({
           forceClose();
         }}
       />
-      <Confirm
+      <ConfirmDialog
         open={confirmDelete}
         onCancel={() => setConfirmDelete(false)}
         title={`Delete “${prompt.title}” permanently?`}
@@ -804,45 +793,5 @@ function PromptBody({
         }}
       />
     </>
-  );
-}
-
-function Confirm({
-  open,
-  title,
-  body,
-  cancelLabel,
-  confirmLabel,
-  onCancel,
-  onConfirm,
-}: {
-  open: boolean;
-  title: string;
-  body: string;
-  cancelLabel: string;
-  confirmLabel: string;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <AlertDialog.Backdrop isOpen={open} onOpenChange={next => !next && onCancel()}>
-      <AlertDialog.Container size="sm">
-        <AlertDialog.Dialog>
-          <AlertDialog.Header>
-            <AlertDialog.Icon status="danger" />
-            <AlertDialog.Heading>{title}</AlertDialog.Heading>
-          </AlertDialog.Header>
-          <AlertDialog.Body>{body}</AlertDialog.Body>
-          <AlertDialog.Footer>
-            <Button variant="tertiary" onPress={onCancel}>
-              {cancelLabel}
-            </Button>
-            <Button variant="danger" onPress={onConfirm}>
-              {confirmLabel}
-            </Button>
-          </AlertDialog.Footer>
-        </AlertDialog.Dialog>
-      </AlertDialog.Container>
-    </AlertDialog.Backdrop>
   );
 }

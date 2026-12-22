@@ -10,6 +10,7 @@ import { compareByDueThenRecent, formatDue, isAssignedTask, isClosed, isOnToday 
 import { todayStr } from '@/lib/utils/timezone';
 import { cn } from '@/lib/utils';
 import type { TaskDocument } from '@/types/task';
+import { undoToast } from '@/lib/undoToast';
 
 const TASKS_HREF = '/applications/apps-tasks';
 /** Rows shown before "+N more" — the widget is a glance, the page is the list. */
@@ -42,18 +43,11 @@ export function TasksHomeWidget() {
     const previous = task.status;
     setStatus(task.id, 'Done').then(
       () => {
-        const id = toast('Marked done', {
-          description: task.title,
-          actionProps: {
-            children: 'Undo',
-            onPress: () => {
-              toast.close(id);
-              void setStatus(task.id, previous).catch(e =>
-                toast.danger(e instanceof Error ? e.message : 'Could not undo'),
-              );
-            },
-          },
-        });
+        undoToast(
+          'Marked done',
+          () => void setStatus(task.id, previous).catch(e => toast.danger(e instanceof Error ? e.message : 'Could not undo')),
+          { description: task.title },
+        );
       },
       e => toast.danger(e instanceof Error ? e.message : 'Could not update the task'),
     );

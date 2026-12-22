@@ -10,7 +10,7 @@ import { validatePersonalInfoForm } from '@/lib/validation';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { FormSkeleton, SaveBar } from './FormSection';
 import {
-  initialFormState, PersonalInfoSections, toFormData, type AddressField, type TopField,
+  initialFormState, PersonalInfoSections, toFormData, toUpdatePayload, type AddressField, type TopField,
 } from './PersonalInfoSections';
 import { useServerDraft } from './useServerDraft';
 
@@ -102,32 +102,13 @@ export default function PersonalInfoForm({ onHasChanges }: PersonalInfoFormProps
       const idToken = await user?.getIdToken();
       if (!idToken) throw new Error('Not authenticated');
 
-      // Prepare data for API
-      const updateData = {
-        displayName: formData.displayName,
-        gender: formData.gender,
-        DOB: formData.DOB || null,
-        address: formData.address,
-        contactInfo: {
-          phoneNumber: formData.phoneNumber,
-          countryCode: formData.countryCode,
-          personalEmail: formData.personalEmail,
-          emergencyContactName: formData.emergencyContactName,
-          emergencyContactNumber: formData.emergencyContactNumber,
-          emergencyContactEmail: formData.emergencyContactEmail,
-        },
-        paymentMethod: formData.paymentMethod,
-        paymentInfo: formData.paymentInfo,
-        userComments: formData.userComments,
-      };
-
       const response = await fetch('/api/user/update', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${idToken}`,
         },
-        body: JSON.stringify(updateData),
+        body: JSON.stringify(toUpdatePayload(formData)),
       });
 
       // A non-JSON error body (an HTML 500, a proxy 502) must not replace the real failure.

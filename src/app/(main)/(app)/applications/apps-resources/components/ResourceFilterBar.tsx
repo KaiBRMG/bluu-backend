@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useRef, type Key } from 'react';
+import { useRef, type Key } from 'react';
 import { ChevronDown } from 'lucide-react';
 import {
   Button, Chip, Dropdown, Kbd, Label, SearchField, Tag, TagGroup, type Selection,
 } from '@heroui/react';
-import { isTypingTarget } from '@/lib/unsavedTyping';
+import { useSlashFocus } from '@/hooks/useSlashFocus';
 
 /** A filter value with the number of rows choosing it would produce. */
 export interface Facet {
@@ -108,15 +108,7 @@ export function ResourceFilterBar({
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
-      e.preventDefault();
-      searchRef.current?.focus();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  useSlashFocus(searchRef);
 
   const typeLabel = (v: string) => typeFacets.find(f => f.value === v)?.label ?? v;
   const groupLabel = (v: string) => groupFacets.find(f => f.value === v)?.label ?? v;

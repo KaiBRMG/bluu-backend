@@ -8,7 +8,7 @@ import { Button, toast } from '@heroui/react';
 import { useAuth } from '@/components/AuthProvider';
 import { FormSection, FormSkeleton } from '@/components/settings/FormSection';
 import {
-  initialFormState, PersonalInfoSections, toFormData, type AddressField, type TopField,
+  initialFormState, PersonalInfoSections, toFormData, toUpdatePayload, type AddressField, type TopField,
 } from '@/components/settings/PersonalInfoSections';
 import { useUserData } from '@/hooks/useUserData';
 import { validateOnboardingProfile, type PersonalInfoFormData } from '@/lib/validation';
@@ -173,23 +173,7 @@ export default function ProfilePage() {
       const profileRes = await fetch('/api/user/update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
-        body: JSON.stringify({
-          displayName: formData.displayName,
-          gender: formData.gender,
-          DOB: formData.DOB || null,
-          address: formData.address,
-          contactInfo: {
-            phoneNumber: formData.phoneNumber,
-            countryCode: formData.countryCode,
-            personalEmail: formData.personalEmail,
-            emergencyContactName: formData.emergencyContactName,
-            emergencyContactNumber: formData.emergencyContactNumber,
-            emergencyContactEmail: formData.emergencyContactEmail,
-          },
-          paymentMethod: formData.paymentMethod,
-          paymentInfo: formData.paymentInfo,
-          userComments: formData.userComments,
-        }),
+        body: JSON.stringify(toUpdatePayload(formData)),
       });
       if (!profileRes.ok) {
         const data = await profileRes.json().catch(() => ({}));

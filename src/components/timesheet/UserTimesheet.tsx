@@ -6,7 +6,8 @@ import { useUserData } from '@/hooks/useUserData';
 import TimesheetView from './TimesheetView';
 import { Card } from '@heroui/react';
 import { DayPicker } from './DayPicker';
-import { LoadError } from './LoadError';
+import { LoadError } from '@/components/states/LoadError';
+import { addCalendarDays } from '@/lib/utils/timezone';
 
 function toDateString(date: Date): string {
   const y = date.getFullYear();
@@ -15,24 +16,17 @@ function toDateString(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-function addDays(dateStr: string, days: number): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const date = new Date(y, m - 1, d);
-  date.setDate(date.getDate() + days);
-  return toDateString(date);
-}
-
 export default function UserTimesheet() {
   const { userData } = useUserData();
   const userTimezone = userData?.timezone || 'UTC';
 
-  const yesterday = useMemo(() => addDays(toDateString(new Date()), -1), []);
+  const yesterday = useMemo(() => addCalendarDays(toDateString(new Date()), -1), []);
   const [selectedDate, setSelectedDate] = useState(yesterday);
 
   // Selected date is the END date (shown at top); show 7 days ending on that date.
   // Today is never included — timesheets are only available from yesterday back.
   const { startDate, endDate } = useMemo(() => ({
-    startDate: addDays(selectedDate, -6),
+    startDate: addCalendarDays(selectedDate, -6),
     endDate: selectedDate,
   }), [selectedDate]);
 

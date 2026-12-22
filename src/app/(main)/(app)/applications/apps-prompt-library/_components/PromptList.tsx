@@ -1,9 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Button, Chip, toast } from '@heroui/react';
 import { Check, Globe, Link2, ShieldCheck, Users } from 'lucide-react';
-import { copyText } from '@/lib/copyText';
+import { useCopied } from '@/hooks/useCopied';
 import { promptShareUrl } from '@/lib/promptShareUrl';
 import type { PromptDocument } from '@/types/promptLibrary';
 import { LlmMarks } from './LlmMark';
@@ -111,15 +111,10 @@ function PromptRow({ prompt, myUid, onOpen }: { prompt: PromptDocument; myUid: s
 
 /** Copies the link that already exists: the token is on the document, so no request is made. */
 function CopyLink({ shareId, title }: { shareId: string; title: string }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, copyShareLink] = useCopied();
 
   const copy = async () => {
-    if (await copyText(promptShareUrl(shareId))) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } else {
-      toast.danger('Could not copy to the clipboard');
-    }
+    if (!(await copyShareLink(promptShareUrl(shareId)))) toast.danger('Could not copy to the clipboard');
   };
 
   return (

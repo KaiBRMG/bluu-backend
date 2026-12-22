@@ -131,9 +131,41 @@ export default function TimeTrackingPage() {
   );
 }
 
-/* Memoised: the page reads the tracking context, which changes every second
-   while clocked in. Without this the tick re-renders the whole body. */
-const TimeTrackingContent = memo(function TimeTrackingContent() {
+/* Memoised: the body reads the tracking context, which changes every second
+   while clocked in. `model` only changes by the minute and on state changes. */
+const TimeTrackingViews = memo(function TimeTrackingViews({
+  model,
+  timezone,
+}: {
+  model: ReturnType<typeof useTodayModel>;
+  timezone: string;
+}) {
+  return (
+    <Tabs>
+      <Tabs.ListContainer className="w-fit max-w-full">
+        <Tabs.List aria-label="Time tracking views" className="*:whitespace-nowrap">
+          <Tabs.Tab id="sessions">
+            Today&apos;s sessions
+            <Tabs.Indicator />
+          </Tabs.Tab>
+          <Tabs.Tab id="history">
+            History
+            <Tabs.Indicator />
+          </Tabs.Tab>
+          <Tabs.Tab id="screenshots">
+            Screenshots
+            <Tabs.Indicator />
+          </Tabs.Tab>
+        </Tabs.List>
+      </Tabs.ListContainer>
+      <Tabs.Panel id="sessions" className="px-0"><TodaySessions model={model} timezone={timezone} /></Tabs.Panel>
+      <Tabs.Panel id="history" className="px-0"><UserTimesheet /></Tabs.Panel>
+      <Tabs.Panel id="screenshots" className="px-0"><UserScreenshots /></Tabs.Panel>
+    </Tabs>
+  );
+});
+
+function TimeTrackingContent() {
   const { userData } = useUserData();
   const timezone = userData?.timezone || 'UTC';
   const model = useTodayModel(timezone);
@@ -141,28 +173,7 @@ const TimeTrackingContent = memo(function TimeTrackingContent() {
   return (
     <div className="flex w-full max-w-5xl flex-col gap-6">
       <TimeInstrument model={model} timezone={timezone} />
-
-      <Tabs>
-        <Tabs.ListContainer className="w-fit max-w-full">
-          <Tabs.List aria-label="Time tracking views" className="*:whitespace-nowrap">
-            <Tabs.Tab id="sessions">
-              Today&apos;s sessions
-              <Tabs.Indicator />
-            </Tabs.Tab>
-            <Tabs.Tab id="history">
-              History
-              <Tabs.Indicator />
-            </Tabs.Tab>
-            <Tabs.Tab id="screenshots">
-              Screenshots
-              <Tabs.Indicator />
-            </Tabs.Tab>
-          </Tabs.List>
-        </Tabs.ListContainer>
-        <Tabs.Panel id="sessions" className="px-0"><TodaySessions model={model} timezone={timezone} /></Tabs.Panel>
-        <Tabs.Panel id="history" className="px-0"><UserTimesheet /></Tabs.Panel>
-        <Tabs.Panel id="screenshots" className="px-0"><UserScreenshots /></Tabs.Panel>
-      </Tabs>
+      <TimeTrackingViews model={model} timezone={timezone} />
     </div>
   );
-});
+}

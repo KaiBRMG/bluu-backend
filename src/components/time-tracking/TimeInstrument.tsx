@@ -1,15 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Coffee, Info, Pause } from 'lucide-react';
+import { Info, Pause } from 'lucide-react';
 import { useTimeTracking } from '@/hooks/useTimeTracking';
 import { useDayTotal } from '@/hooks/useDayTotal';
-import { Button, Card, Tooltip } from '@heroui/react';
+import { Button, Card } from '@heroui/react';
 import { ClockOutButton } from '@/components/ClockOutButton';
 import { STATE_CONFIG } from '@/lib/stateColors';
 import { formatHms } from '@/components/frame/headerTimerMath';
 import { formatClock } from '@/lib/shiftOverview';
-import { BREAK_BLOCKED_TOOLTIP } from '@/lib/shiftBreakPolicy';
 import {
   SEGMENT_KINDS,
   SEGMENT_LABEL,
@@ -20,6 +19,7 @@ import {
 import { ShiftRing } from './ShiftRing';
 import { SegmentSwatch } from './SegmentSwatch';
 import type { TodayModel } from './useTodayModel';
+import { BreakButton } from '@/components/time-tracking/BreakButton';
 
 /** Where today's shift stands, in words. Null when there is no shift today. */
 function shiftStatus(shift: TodayModel['shift'], now: number, tz: string): string | null {
@@ -158,24 +158,7 @@ export function TimeInstrument({ model, timezone }: TimeInstrumentProps) {
                     <Pause aria-hidden className="size-4" />
                     {isLoading ? 'Pausing…' : 'Pause'}
                   </Button>
-                  {breakBlock ? (
-                    // A disabled button takes no hover or focus, so the trigger
-                    // wrapper is what carries the reason.
-                    <Tooltip>
-                      <Tooltip.Trigger aria-label={`Break unavailable. ${BREAK_BLOCKED_TOOLTIP}`} className="rounded-full">
-                        <Button variant="secondary" isDisabled>
-                          <Coffee aria-hidden className="size-4" />
-                          Break
-                        </Button>
-                      </Tooltip.Trigger>
-                      <Tooltip.Content placement="top" className="max-w-[16rem]">{BREAK_BLOCKED_TOOLTIP}</Tooltip.Content>
-                    </Tooltip>
-                  ) : (
-                    <Button variant="secondary" onPress={() => void startBreak()} isDisabled={isLoading}>
-                      <Coffee aria-hidden className="size-4" />
-                      {isLoading ? 'Starting…' : 'Break'}
-                    </Button>
-                  )}
+                  <BreakButton blocked={!!breakBlock} isLoading={isLoading} onStart={startBreak} />
                 </>
               )}
 

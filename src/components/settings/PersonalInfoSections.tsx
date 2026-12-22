@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useMemo, useState } from 'react';
-import { getLocalTimeZone, parseDate, today } from '@internationalized/date';
+import { getLocalTimeZone, today } from '@internationalized/date';
 import { FileTrigger } from 'react-aria-components';
 import {
   Button, Calendar, ComboBox, DateField, DatePicker, Description, FieldError, Input,
@@ -15,6 +15,8 @@ import {
 } from '@/lib/validation';
 import { UserAvatar } from '@/components/people/UserAvatar';
 import { FormSection } from './FormSection';
+import { CalendarBody } from '@/components/states/CalendarBody';
+import { toCalendarDate } from '@/lib/utils/calendarDate';
 
 /**
  * The personal-details fields, shared by Settings → Personal information and
@@ -51,15 +53,6 @@ const GENDERS = ['Male', 'Female', 'Other'];
 
 export type TopField = Exclude<keyof PersonalInfoFormData, 'address'>;
 export type AddressField = keyof PersonalInfoFormData['address'];
-
-/** `YYYY-MM-DD` ↔ a CalendarDate, with no timezone in between: the birthday cron reads the stored string's month and day. */
-function toCalendarDate(value: string) {
-  try {
-    return value ? parseDate(value) : null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * The dial-code picker, searchable by country. A dial code can belong to several
@@ -129,6 +122,27 @@ export function toFormData(userData: NonNullable<ReturnType<typeof useUserData>[
     paymentMethod: userData.paymentMethod || '',
     paymentInfo: userData.paymentInfo || '',
     userComments: userData.userComments || '',
+  };
+}
+
+/** The `/api/user/update` body for the whole form. */
+export function toUpdatePayload(data: PersonalInfoFormData) {
+  return {
+    displayName: data.displayName,
+    gender: data.gender,
+    DOB: data.DOB || null,
+    address: data.address,
+    contactInfo: {
+      phoneNumber: data.phoneNumber,
+      countryCode: data.countryCode,
+      personalEmail: data.personalEmail,
+      emergencyContactName: data.emergencyContactName,
+      emergencyContactNumber: data.emergencyContactNumber,
+      emergencyContactEmail: data.emergencyContactEmail,
+    },
+    paymentMethod: data.paymentMethod,
+    paymentInfo: data.paymentInfo,
+    userComments: data.userComments,
   };
 }
 
@@ -422,20 +436,7 @@ export function PersonalInfoSections({
           <FieldError>{errors.DOB}</FieldError>
           <DatePicker.Popover>
             <Calendar aria-label="Date of birth">
-              <Calendar.Header>
-                <Calendar.YearPickerTrigger>
-                  <Calendar.YearPickerTriggerHeading />
-                  <Calendar.YearPickerTriggerIndicator />
-                </Calendar.YearPickerTrigger>
-                <Calendar.NavButton slot="previous" />
-                <Calendar.NavButton slot="next" />
-              </Calendar.Header>
-              <Calendar.Grid>
-                <Calendar.GridHeader>
-                  {day => <Calendar.HeaderCell>{day}</Calendar.HeaderCell>}
-                </Calendar.GridHeader>
-                <Calendar.GridBody>{date => <Calendar.Cell date={date} />}</Calendar.GridBody>
-              </Calendar.Grid>
+              <CalendarBody />
             </Calendar>
           </DatePicker.Popover>
         </DatePicker>

@@ -8,7 +8,6 @@ import { useAuth } from '@/components/AuthProvider';
 import { PageActions, usePageTitle } from '@/components/frame/PageTitleContext';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { usePromptLibrary } from '@/contexts/PromptLibraryContext';
-import { isTypingTarget } from '@/lib/unsavedTyping';
 import type { LlmType } from '@/types/promptLibrary';
 import { LlmMark } from './LlmMark';
 import { AddModelDialog } from './AddModelDialog';
@@ -17,6 +16,7 @@ import { PromptDrawer } from './PromptDrawer';
 import { PromptList } from './PromptList';
 import { SearchResults, usePromptSearch } from './PromptSearch';
 import { pluralise } from '../_lib/format';
+import { useSlashFocus } from '@/hooks/useSlashFocus';
 
 type Scope = 'all' | 'mine' | 'shared';
 const BASE = '/applications/apps-prompt-library';
@@ -75,18 +75,7 @@ export function LibraryView({ initialModel, initialPromptId }: { initialModel?: 
     window.history.replaceState(window.history.state, '', next ? `${BASE}/${next}` : BASE);
   };
 
-  // `/` puts the cursor in search, unless something is open over the page.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || isTypingTarget(e.target)) return;
-      // Not `alertdialog`: a toast is one, and it covers nothing.
-      if (document.querySelector('[role="dialog"]')) return;
-      e.preventDefault();
-      searchRef.current?.focus();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  useSlashFocus(searchRef);
 
   const inModel = useMemo(
     () => (model ? prompts.filter(p => p.llmTypes.includes(model)) : prompts),

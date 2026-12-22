@@ -1,10 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { parseDate } from '@internationalized/date';
 import { ListTodo, LogOut, Pencil, Repeat } from 'lucide-react';
 import {
-  AlertDialog, Button, Calendar, DateField, DatePicker, Description, Drawer, FieldError, Input, Label,
+  Button, Calendar, DateField, DatePicker, Description, Drawer, FieldError, Input, Label,
   ListBox, Select, Switch, TextField, ToggleButton, ToggleButtonGroup, toast,
 } from '@heroui/react';
 import { RICH_TEXT_MARK_CLASSES, RichPromptEditor } from '@/components/rich-text/RichPromptEditor';
@@ -24,20 +23,15 @@ import {
   type TaskStatus,
 } from '@/types/task';
 import { EMPTY_RECURRENCE, RecurrenceFields } from './RecurrenceFields';
+import { CalendarBody } from '@/components/states/CalendarBody';
+import { toCalendarDate } from '@/lib/utils/calendarDate';
+import { ConfirmDialog } from '@/components/states/ConfirmDialog';
+import { NO_DRAG } from '@/lib/drawerDrag';
 
 export interface AssigneeOption {
   uid: string;
   name: string;
   photoURL: string | null;
-}
-
-/** `YYYY-MM-DD` ↔ a CalendarDate, with no timezone in between (a due date is a calendar date). */
-function toCalendarDate(value: string) {
-  try {
-    return value ? parseDate(value) : null;
-  } catch {
-    return null;
-  }
 }
 
 /** A read-only field: its label above, its value below. */
@@ -280,14 +274,11 @@ export function TaskDrawer({
         <Drawer.Backdrop isOpen={open} onOpenChange={o => (o ? onOpenChange(true) : requestClose())}>
           <Drawer.Content placement="right">
             {/* Wider than the default 24rem: the body editor needs the room. */}
-            <Drawer.Dialog aria-label={heading} className="sm:w-[40rem]">
+            <Drawer.Dialog {...NO_DRAG} aria-label={heading} className="sm:w-[40rem]">
               {/* Cmd/Ctrl+S saves from anywhere in the drawer. `contents`, so the
                   wrapper adds no box between the dialog and its parts. */}
               <div
                 className="contents"
-                // No drag-to-dismiss: a dismiss refused by the discard guard
-                // leaves the drawer where it was dragged.
-                onPointerDown={e => e.stopPropagation()}
                 onKeyDown={e => {
                   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
                     e.preventDefault();
@@ -407,20 +398,7 @@ export function TaskDrawer({
                       <Description>Optional.</Description>
                       <DatePicker.Popover>
                         <Calendar aria-label="Due date">
-                          <Calendar.Header>
-                            <Calendar.YearPickerTrigger>
-                              <Calendar.YearPickerTriggerHeading />
-                              <Calendar.YearPickerTriggerIndicator />
-                            </Calendar.YearPickerTrigger>
-                            <Calendar.NavButton slot="previous" />
-                            <Calendar.NavButton slot="next" />
-                          </Calendar.Header>
-                          <Calendar.Grid>
-                            <Calendar.GridHeader>
-                              {day => <Calendar.HeaderCell>{day}</Calendar.HeaderCell>}
-                            </Calendar.GridHeader>
-                            <Calendar.GridBody>{date => <Calendar.Cell date={date} />}</Calendar.GridBody>
-                          </Calendar.Grid>
+                          <CalendarBody />
                         </Calendar>
                       </DatePicker.Popover>
                     </DatePicker>
@@ -558,56 +536,37 @@ export function TaskDrawer({
         </Drawer.Backdrop>
       </Drawer>
 
-      <AlertDialog>
-        <AlertDialog.Backdrop isOpen={confirmDiscard !== null} onOpenChange={o => { if (!o) setConfirmDiscard(null); }}>
-          <AlertDialog.Container size="sm">
-            <AlertDialog.Dialog>
-              <AlertDialog.Header>
-                <AlertDialog.Icon status="warning" />
-                <AlertDialog.Heading>Discard your changes?</AlertDialog.Heading>
-              </AlertDialog.Header>
-              <AlertDialog.Body>What you have written has not been saved.</AlertDialog.Body>
-              <AlertDialog.Footer>
-                <Button variant="tertiary" onPress={() => setConfirmDiscard(null)}>Keep editing</Button>
-                <Button
-                  variant="danger"
-                  onPress={() => {
-                    const then = confirmDiscard;
-                    setConfirmDiscard(null);
-                    if (then === 'edit') setEditing(false);
-                    else onOpenChange(false);
-                  }}
-                >
-                  Discard
-                </Button>
-              </AlertDialog.Footer>
-            </AlertDialog.Dialog>
-          </AlertDialog.Container>
-        </AlertDialog.Backdrop>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmDiscard !== null}
+        status="warning"
+        title="Discard your changes?"
+        body="What you have written has not been saved."
+        cancelLabel="Keep editing"
+        confirmLabel="Discard"
+        onCancel={() => setConfirmDiscard(null)}
+        onConfirm={() => {
+          const then = confirmDiscard;
+          setConfirmDiscard(null);
+          if (then === 'edit') setEditing(false);
+          else onOpenChange(false);
+        }}
+      />
 
-      <AlertDialog>
-        <AlertDialog.Backdrop isOpen={confirmDelete} onOpenChange={o => { if (!o && !saving) setConfirmDelete(false); }}>
-          <AlertDialog.Container size="sm">
-            <AlertDialog.Dialog>
-              <AlertDialog.Header>
-                <AlertDialog.Icon status="danger" />
-                <AlertDialog.Heading>Delete this {task?.kind === 'role' ? 'recurring task' : 'task'}?</AlertDialog.Heading>
-              </AlertDialog.Header>
-              <AlertDialog.Body>
-                <span className="font-medium text-foreground">“{task?.title}”</span> will be removed for{' '}
-                {task && task.assigneeUid !== actor.uid ? 'its assignee too' : 'good'}. This cannot be undone.
-              </AlertDialog.Body>
-              <AlertDialog.Footer>
-                <Button variant="tertiary" onPress={() => setConfirmDelete(false)} isDisabled={saving}>Cancel</Button>
-                <Button variant="danger" onPress={() => void remove()} isDisabled={saving} isPending={saving}>
-                  {saving ? 'Deleting…' : 'Delete'}
-                </Button>
-              </AlertDialog.Footer>
-            </AlertDialog.Dialog>
-          </AlertDialog.Container>
-        </AlertDialog.Backdrop>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmDelete}
+        title={<>Delete this {task?.kind === 'role' ? 'recurring task' : 'task'}?</>}
+        body={
+          <>
+            <span className="font-medium text-foreground">“{task?.title}”</span> will be removed for{' '}
+            {task && task.assigneeUid !== actor.uid ? 'its assignee too' : 'good'}. This cannot be undone.
+          </>
+        }
+        cancelLabel="Cancel"
+        confirmLabel={saving ? 'Deleting…' : 'Delete'}
+        pending={saving}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => void remove()}
+      />
     </>
   );
 }

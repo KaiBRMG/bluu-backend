@@ -22,7 +22,7 @@ import {
 import { Check, Copy, Globe, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { promptShareUrl } from '@/lib/promptShareUrl';
-import { copyText } from '@/lib/copyText';
+import { useCopied } from '@/hooks/useCopied';
 import { grantedRole } from '@/lib/promptAccess';
 import { useAuth } from '@/components/AuthProvider';
 import { UserAvatar } from '@/components/people/UserAvatar';
@@ -36,6 +36,7 @@ import {
   type PromptRole,
 } from '@/types/promptLibrary';
 import { relativeTime } from '../_lib/format';
+import { undoToast } from '@/lib/undoToast';
 
 const key = (t: Target) => `${t.kind}:${t.id}`;
 
@@ -151,7 +152,7 @@ export function SharePromptDialog({
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ message: string; run: () => void } | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
+  const [linkCopied, copyShareLink] = useCopied();
 
   const usersById = useMemo(() => new Map(users.map(u => [u.uid, u])), [users]);
   const groupsById = useMemo(() => new Map(groups.map(g => [g.id, g])), [groups]);
@@ -223,15 +224,7 @@ export function SharePromptDialog({
   };
 
   const undoable = (message: string, undo: AccessChangeInput) => {
-    const id = toast.success(message, {
-      actionProps: {
-        children: 'Undo',
-        onPress: () => {
-          toast.close(id);
-          void apply(undo, null);
-        },
-      },
-    });
+    undoToast(message, () => void apply(undo, null), { success: true });
   };
 
   const addStaged = async () => {
@@ -319,12 +312,7 @@ export function SharePromptDialog({
 
   const copyLink = async () => {
     if (!prompt.shareId) return;
-    if (await copyText(promptShareUrl(prompt.shareId))) {
-      setLinkCopied(true);
-      setTimeout(() => setLinkCopied(false), 1600);
-    } else {
-      toast.danger('Could not copy the link');
-    }
+    if (!(await copyShareLink(promptShareUrl(prompt.shareId)))) toast.danger('Could not copy the link');
   };
 
   const stagedLabel = (t: Target) =>

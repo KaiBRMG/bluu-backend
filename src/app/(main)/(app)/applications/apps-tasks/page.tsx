@@ -10,7 +10,6 @@ import { useBasicUsers } from '@/hooks/useBasicUsers';
 import { useUserData } from '@/hooks/useUserData';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
 import { isAssignableUser, isClosed, isClosedStatus } from '@/lib/taskAccess';
-import { isTypingTarget } from '@/lib/unsavedTyping';
 import { readUrlParams, writeUrlParams } from '@/lib/urlParams';
 import { cn } from '@/lib/utils';
 import { todayStr } from '@/lib/utils/timezone';
@@ -19,6 +18,8 @@ import { PeopleRail, type PersonLoad } from './components/PeopleRail';
 import { TaskList } from './components/TaskList';
 import { TaskRow, type TaskPerson } from './components/TaskRow';
 import { TaskDrawer, type AssigneeOption } from './components/TaskDrawer';
+import { useSlashFocus } from '@/hooks/useSlashFocus';
+import { undoToast } from '@/lib/undoToast';
 
 /** Completed rows are capped so a long history never buries the live work. */
 const CLOSED_CAP = 24;
@@ -80,16 +81,7 @@ export default function TasksPage() {
     writeUrlParams(params);
   }, [query, person, showClosed]);
 
-  // `/` focuses search from anywhere on the page (REDESIGN.md §4.7).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
-      e.preventDefault();
-      searchRef.current?.focus();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  useSlashFocus(searchRef);
 
   const today = todayStr(timezone);
   const all = useMemo(() => tasks ?? [], [tasks]);
@@ -168,16 +160,11 @@ export default function TasksPage() {
     const before = all.find(t => t.id === id);
     return setStatus(id, status).then(() => {
       if (!before || !isClosedStatus(status)) return;
-      const toastId = toast(status === 'Done' ? 'Marked done' : 'Recurring task ended', {
-        description: before.title,
-        actionProps: {
-          children: 'Undo',
-          onPress: () => {
-            toast.close(toastId);
-            void setStatus(id, before.status).catch(reportFailure);
-          },
-        },
-      });
+      undoToast(
+        status === 'Done' ? 'Marked done' : 'Recurring task ended',
+        () => void setStatus(id, before.status).catch(reportFailure),
+        { description: before.title },
+      );
     }, reportFailure);
   };
 

@@ -1,13 +1,12 @@
 'use client';
 
-import { Coffee } from 'lucide-react';
-import { Button, Card, Tooltip } from '@heroui/react';
+import { Button, Card } from '@heroui/react';
 import { useTimeTracking } from '@/hooks/useTimeTracking';
 import { useBootPhase } from '@/contexts/BootLoaderContext';
 import { STATE_CONFIG } from '@/lib/stateColors';
-import { BREAK_BLOCKED_TOOLTIP } from '@/lib/shiftBreakPolicy';
 import { ClockOutButton } from '@/components/ClockOutButton';
 import { formatHms } from '@/components/frame/headerTimerMath';
+import { BreakButton } from '@/components/time-tracking/BreakButton';
 
 /**
  * The shift on Home: state (icon and word, never colour alone), the time, and
@@ -55,24 +54,7 @@ export function ShiftCard() {
 
           {displayState === 'working' && (
             <>
-              {breakBlock ? (
-                // A disabled button takes no hover or focus, so the trigger
-                // wrapper is what carries the reason.
-                <Tooltip>
-                  <Tooltip.Trigger aria-label={`Break unavailable. ${BREAK_BLOCKED_TOOLTIP}`} className="rounded-full">
-                    <Button variant="secondary" isDisabled>
-                      <Coffee className="size-4" aria-hidden />
-                      Break
-                    </Button>
-                  </Tooltip.Trigger>
-                  <Tooltip.Content placement="top" className="max-w-[16rem]">{BREAK_BLOCKED_TOOLTIP}</Tooltip.Content>
-                </Tooltip>
-              ) : (
-                <Button variant="secondary" onPress={() => void startBreak()} isDisabled={isLoading}>
-                  <Coffee className="size-4" aria-hidden />
-                  {isLoading ? 'Starting…' : 'Break'}
-                </Button>
-              )}
+              <BreakButton blocked={!!breakBlock} isLoading={isLoading} onStart={startBreak} />
               <ClockOutButton stoppingLabel="Stopping…" />
             </>
           )}
