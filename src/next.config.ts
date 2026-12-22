@@ -60,6 +60,10 @@ const nextConfig: NextConfig = {
 
   // Experimental optimizations for package imports
   experimental: {
+    // Tells Next's upgrade tooling which kind of upgrade to offer: security
+    // patches only.
+    agentUpgrade: 'security',
+
     // How long the App Router client may reuse a route's payload before
     // considering it stale.
     //
