@@ -1,8 +1,10 @@
 'use client';
 
+import { useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { Breadcrumbs } from '@heroui/react';
 import { getRoute, resolveRoute, type RouteAccess } from '@/lib/routes';
+import { usePublishPageHeaderEdge } from '@/hooks/usePageHeaderEdge';
 import GoTo from './GoTo';
 import HeaderTimer from './HeaderTimer';
 import NotificationsButton from './NotificationsButton';
@@ -21,10 +23,13 @@ import { usePageTitleState } from './PageTitleContext';
  *           The timer and bell never shrink.
  *
  * It never shows back, reload or a version: those belong to the native embed bar.
+ * Its lower edge is where the navigation progress line draws (`usePageHeaderEdge`).
  */
 export default function PageHeader({ access }: { access: RouteAccess }) {
   const pathname = usePathname();
   const { record, headingRef, setActionsTarget } = usePageTitleState();
+  const headerRef = useRef<HTMLElement>(null);
+  usePublishPageHeaderEdge(headerRef);
 
   const entry = resolveRoute(pathname);
   const parent = entry?.parentId ? getRoute(entry.parentId) : undefined;
@@ -37,7 +42,7 @@ export default function PageHeader({ access }: { access: RouteAccess }) {
   );
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-separator px-6">
+    <header ref={headerRef} className="flex h-12 shrink-0 items-center gap-3 border-b border-separator px-6">
       <div className="flex min-w-0 shrink items-center">
         {parent ? (
           // The record is the trail's last item, so React Aria treats IT as the

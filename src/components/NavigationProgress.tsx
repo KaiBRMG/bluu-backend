@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { RotateCw, WifiOff } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
 import { Button } from '@/components/ui/button';
+import { onPageHeaderEdge } from '@/hooks/usePageHeaderEdge';
 import {
   getNavigationState,
   notifyNavigationCommitted,
@@ -51,9 +52,11 @@ import {
  *     hand-off. Never leave the user with a bar that spins forever and no way
  *     to act.
  *
- * Per DESIGN.md this is chrome, not layout: a hairline bar and one quiet line,
- * no spinner dropped into the middle of the page and no modal. It sits on
- * `--z-banner` alongside the other persistent app banners.
+ * This is chrome, not layout: a hairline bar and one quiet line, no spinner
+ * dropped into the middle of the page and no modal. The bar lies on the page
+ * header's lower edge (REDESIGN.md §4.2) — or along the top of the window where
+ * there is no frame (onboarding, auth) — and the whole thing sits on
+ * `--z-banner` with the other persistent app banners, above every overlay.
  */
 
 /** Below this, a navigation is "instant" and gets no indicator at all. */
@@ -67,6 +70,9 @@ const TRICKLE_TAU_MS = 2500;
 
 /** Clock granularity while a navigation is outstanding. */
 const TICK_MS = 150;
+
+/** The bar's thickness (`h-0.5`) — it lies on the header's edge, not under it. */
+const BAR_PX = 2;
 
 const SERVER_SNAPSHOT: NavigationState = { phase: 'idle', since: 0, to: null };
 
@@ -121,14 +127,15 @@ export default function NavigationProgress() {
 
   return (
     <div
-      className="fixed inset-x-0 top-0 z-[var(--z-banner)] flex flex-col items-center pointer-events-none"
+      className="fixed z-[var(--z-banner)] flex flex-col items-center pointer-events-none"
+      style={onPageHeaderEdge(BAR_PX)}
       aria-live="polite"
     >
       {showBar && (
         <Progress
           value={value}
           aria-label="Loading page"
-          className="h-0.5 w-full rounded-none bg-transparent [&>[data-slot=progress-indicator]]:bg-[#3b82f6]"
+          className="h-0.5 w-full rounded-none bg-transparent [&>[data-slot=progress-indicator]]:bg-accent"
         />
       )}
 
