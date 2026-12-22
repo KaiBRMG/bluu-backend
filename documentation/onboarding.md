@@ -16,7 +16,8 @@
 | `src/app/(main)/onboarding/name/page.tsx` | A freelancer's one form: display name |
 | `src/app/api/user/onboarding/freelancer/route.ts` | Writes that name and completes onboarding, in one update |
 | `src/app/(main)/onboarding/resume.ts` | Per-step **resume** (localStorage, per uid) + the screen step's per-machine state: the remembered prompt and the once-per-machine TCC reset claim |
-| `src/app/(main)/onboarding/_components/OnboardingCard.tsx` | Shared step chrome: progress dots, identity strip, card surface, optional footer. Also exports `UserAvatar` |
+| `src/app/(main)/onboarding/_components/OnboardingCard.tsx` | Shared step chrome: logo, Sign out, step label and progress bar, identity, scrolling body, footer |
+| `src/components/settings/PersonalInfoSections.tsx` | The personal-details fields, shared with Settings → Personal information |
 | `src/app/(main)/onboarding/layout.tsx` | Centering shell on the near-black canvas |
 | `src/app/(main)/onboarding/welcome/page.tsx` | Step 1 — terms of use acceptance |
 | `src/app/(main)/onboarding/permissions/page.tsx` | Step 2 — explainer for the two OS permissions about to be requested |
@@ -137,12 +138,12 @@ A freelancer ([user-management.md](user-management.md#0c-freelancers)) has their
 - **`name` completes onboarding.** `POST /api/user/onboarding/freelancer` stores the display name and `hasCompletedOnboarding` together. `PATCH /api/user/onboarding` refuses that flag from a freelancer, so the name cannot be skipped.
 - **No terms step.** Signing in records acceptance and `Login` says so. The permissions step links to the monitoring terms (Part B) instead.
 - **`hasCompletedTrackingSetup`** marks the permission steps done. It is separate because clock-in can be switched on weeks later: the guard then sends them through those steps once.
-- A flow of one step shows no progress dots.
+- A flow of one step shows no progress bar.
 - Converting to an employee sets `hasCompletedOnboarding: false`, which starts the six steps below.
 
 ## 4. The six steps (employees)
 
-`getOnboardingFlow` in `steps.ts` returns the ordered list; each page passes its own `path` to `OnboardingCard`, which finds its place in the flow and draws the progress rail. **Adding a step means adding one entry there** — nothing else reads the order.
+`getOnboardingFlow` in `steps.ts` returns the ordered list; each page passes its own `path` to `OnboardingCard`, which finds its place in the flow and shows "Step n of N · label" with a progress bar. **Adding a step means adding one entry there** — nothing else reads the order.
 
 | # | Route | Writes | Advances to |
 |---|---|---|---|
@@ -154,14 +155,14 @@ A freelancer ([user-management.md](user-management.md#0c-freelancers)) has their
 | 5 | `/onboarding/done` | — | `/` |
 
 ### Shared chrome (`OnboardingCard`)
-Every step renders inside it, so the flow reads as one object: the Bluu wordmark centred at the top, a **progress dot rail** (filled behind you, Action Blue ringed on you, hairline ahead — one dot per step in the user's flow, none for a single step), and an **identity strip** (the user's full name + `Avatar`) on the right, over the DESIGN.md overlay surface recipe. Props: `path`, `width` (`default` | `wide` — the form step is wide), `identity` (`strip` | `none`), and `footer` for a pinned action bar.
+Every step renders inside it, so the flow reads as one object, a HeroUI `Card` over the login backdrop: the wordmark and **Sign out** at the top, the step label beside the user's name and avatar, a `ProgressBar` (none for a single step), the body (which scrolls if the window is short) and the step's actions in a pinned footer. Props: `path`, `width` (`default` | `wide` — the form step is wide), `identity` (`strip` | `none`) and `footer`. Onboarding sits outside the app frame, so its layout mounts its own toast region (`OnboardingToasts`, at the top so a message never covers the buttons).
 
 Also exports two hooks that must not be confused:
 
 - **`useFullName()`** — `firstName lastName`, falling back to `displayName`. For **display text only**. Use it rather than reading `displayName` directly: `ensureUserExists` sets `displayName` to the **first name only**, so it renders as a partial name.
-- **`useAvatarSeed()`** — `displayName || auth displayName || 'User'`, byte-identical to `AppFrame`'s `userData.name`. **Every avatar seeds from this.** `getAvatarColor` hashes its argument, so seeding from the full name instead produced different initials *and* a different colour, and the user visibly changed avatar crossing from onboarding into the app. See DESIGN.md's *Avatar Seed Rule*.
+- **`useAvatarSeed()`** — `displayName || auth displayName || 'User'`, byte-identical to `AppFrame`'s `userData.name`. **Every avatar seeds from this.** `getAvatarColor` hashes its argument, so seeding from the full name instead produced different initials *and* a different colour, and the user visibly changed avatar crossing from onboarding into the app.
 
-`UserAvatar` holds a `Skeleton` until the user doc arrives, so no step flashes a `?` avatar or reflows when the name lands.
+Avatars are the shared [`UserAvatar`](../src/components/people/UserAvatar.tsx), with a `Skeleton` until the user doc arrives, so no step flashes a `?` avatar or reflows when the name lands.
 
 A **Sign out** control sits at the top-right of the header on **every** step (absolutely positioned so the wordmark stays optically centred). Onboarding is the only authenticated surface with no sidebar, so without it a user who signed in with the wrong account has no way out.
 
@@ -200,7 +201,7 @@ The progress bar is the only visible indication — the helper text under it is 
 
 Every step sits on `/backgrounds/2_blur.png` — the same ground as `Login`, so signing in and setting up read as one surface. `bg-background` stays underneath as the fallback if the image fails.
 
-Because of that photo the card surface is **opaque `#171717`**, not DESIGN.md's translucent overlay recipe: at 2.5% white the image showed through and pushed body text under the 4.5:1 contrast floor. Interior overlays (the permission rows, the compliance note) still use the overlay recipe — they sit on the opaque card, so they behave normally.
+The card is HeroUI's opaque surface, so the photo never shows through body text.
 
 ### Step 0 — `welcome` (terms of use)
 Sets `identity="none"` and renders identity itself, as the heading **"Welcome to Bluu Backend"** with the user's avatar inline, name underneath — so there is exactly one avatar on the step, not two.
@@ -280,11 +281,11 @@ Reads the platform via `electronAPI.app.getPlatform()`. **macOS only, TEMPORARY*
 `permissions.requestNotification()` shows a real silent OS notification, which is what triggers the macOS permission prompt on first fire. Prompting unlocks **Next** → `profile`.
 
 ### Step 4 — `profile` (personal details) — **completes onboarding**
-Collects every field the Settings → Personal Information form holds (profile photo, nickname, DOB, gender, personal email, phone + dialling code, full address, emergency contact ×3, payment method/info, comments), grouped into titled sections that scroll inside the card under a pinned footer. It opens with a short compliance rationale — the company keeps personnel records for payroll, tax, and compliance — because we are asking for more here than the app otherwise would.
+Renders the same fields as Settings → Personal information (`PersonalInfoSections`, so the two cannot drift apart), stacked in the card and scrolling above a pinned footer. Passing its `onboarding` prop marks the required fields, adds the read-only login email, renames the personal email to *Alternative email*, and limits the date picker to ages 16–100. The fields render only once the user doc has arrived: the read-through latch is one-way, and measuring a loading placeholder would open it at once. It opens with one line on why the company keeps personnel records.
 
 Validation is `validateOnboardingProfile` (`src/lib/validation.ts`), which layers a required-field pass over `validatePersonalInfoForm`:
 
-- **Required:** nickname, phone, DOB, full address (street/city/state/zip/country), emergency contact name + number.
+- **Required:** nickname, phone, DOB, full address (street/city/state/zip/country), emergency contact name + email.
 - **Optional but format-validated:** gender, **alternative email**, emergency contact email, payment method/info, comments, photo.
 
 **Its own "Link Telegram" section, separate from the required-field form.** Duplicates the mint-and-`window.open` flow from `AnnouncementCard`/`AppSettingsForm` (see [telegram.md](telegram.md#employees-an-extra-channel)) rather than sharing it, and has its own "Skip for now" — it never gates the step's Submit button. That holds for chat agents too, though linking is compulsory for them: the blocking dialog from `announcementConfig.ts` appears once onboarding is done. On submit, `hasCompletedOnboarding` and `telegramPromptedAtOnboarding` are set together on `/api/user/onboarding`, whether the user linked or skipped: either way they've been asked, so `announcementConfig.ts`'s optional telegram card must not repeat the ask later — see `announcementConditionMet`.
@@ -308,11 +309,11 @@ Terminal confirmation: "Your information has been received!" `Go to my workspace
 | Group assigned (normal) | "You're all set up and your workspace is ready." | *Details submitted* (green) · *Team assigned* (green, names the group) |
 | Still `unassigned` | The original "an admin will review you" copy | *Details submitted* (green) · *Admin review* (orange, in progress) |
 
-**This is the only place the full waiting message lives.** Home states the fact in one warning line ("You are not in a group yet", v2.0 — the old orange group card is gone and the group name is in the user menu), shown only while the user is unassigned and only once their doc has loaded. The "Admin review" row notes that managers have been notified, which is true in exactly this case: `adminNewUserAlert` fires on the first login of a user with no group. The orange dot carries the app's only looping animation.
+**This is the only place the full waiting message lives.** Home states the fact in one warning line ("You are not in a group yet", v2.0 — the old orange group card is gone and the group name is in the user menu), shown only while the user is unassigned and only once their doc has loaded. The "Admin review" row notes that managers have been notified, which is true in exactly this case: `adminNewUserAlert` fires on the first login of a user with no group. The warning-coloured dot carries this screen's only looping animation.
 
 **Do not add a "Workspace access — pending" row.** The user can reach their workspace immediately; group assignment only affects what's *in* it. Listing access as pending would state something false and imply a block that does not exist.
 
-This is also the app's **one celebratory moment** — a success seal and a drawn tick, ~660ms total, reduced-motion safe. The motion vocabulary is documented in [DESIGN.md](../DESIGN.md) under *Stepped Flows*; it is deliberately scoped to this screen and must not be reused elsewhere.
+This is also the app's **one celebratory moment** — a success seal and a drawn tick, ~660ms total, reduced-motion safe. The motion is the `onboard-*` classes in `globals.css`; it is deliberately scoped to this screen and must not be reused elsewhere.
 
 Reloading here drops the user into the app, which is correct: the flag is already set and the screen is informational, not a gate.
 

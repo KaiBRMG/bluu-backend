@@ -2,10 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Megaphone } from 'lucide-react';
-import { toast } from 'sonner';
+import { Button, toast } from '@heroui/react';
 import { useAuth } from '@/components/AuthProvider';
-import { Button } from '@/components/ui/button';
 import { useUserData } from '@/hooks/useUserData';
 import { isFreelancer } from '@/lib/userAccess';
 import OnboardingCard from '../../_components/OnboardingCard';
@@ -43,7 +41,7 @@ export default function NotificationsPermissionPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
     } catch (err) {
       console.error('[NotificationsPermissionPage] Could not finish setup:', err);
-      toast.error("Couldn't finish setup. Check your connection and try again.");
+      toast.danger("Couldn't finish setup. Check your connection and try again.");
       setFinishing(false);
     }
   };
@@ -79,40 +77,28 @@ export default function NotificationsPermissionPage() {
     : 'Allow notifications when the system prompt appears.';
 
   return (
-    <OnboardingCard path="/onboarding/permission/notifications">
-      <div className="flex items-center gap-2.5">
-        <Megaphone className="shrink-0 text-zinc-400" size={18} aria-hidden="true" />
-        <h1 className="text-lg font-semibold text-white">Notifications</h1>
-      </div>
+    <OnboardingCard
+      path="/onboarding/permission/notifications"
+      footer={
+        <div className="flex justify-between gap-3">
+          <Button variant="tertiary" onPress={() => router.push('/onboarding/permission/screen')}>
+            Back
+          </Button>
+          <Button onPress={goNext} isDisabled={!prompted} isPending={finishing}>
+            {freelancer ? (finishing ? 'Finishing…' : 'Finish') : 'Next'}
+          </Button>
+        </div>
+      }
+    >
+      <h1 className="text-lg font-semibold">Notifications</h1>
+      <p className="mt-2 max-w-[65ch] text-sm leading-relaxed text-muted">{instructions}</p>
 
-      <p className="mt-3 max-w-[65ch] text-sm leading-relaxed text-zinc-400">{instructions}</p>
-
-      <Button variant="secondary" onClick={handleRequestAccess} className="mt-6 w-full">
+      <Button variant="secondary" onPress={handleRequestAccess} className="mt-6 self-start">
         Prompt notification
       </Button>
-
-      <p className="mt-2.5 text-xs text-zinc-400" aria-live="polite">
-        {prompted
-          ? 'Once you have enabled it, continue.'
-          : 'Prompt for access to continue.'}
+      <p className="mt-2 text-xs text-muted" aria-live="polite">
+        {prompted ? 'Once you have enabled it, continue.' : 'Prompt for access to continue.'}
       </p>
-
-      <div className="mt-6 flex gap-3">
-        <Button
-          variant="ghost"
-          onClick={() => router.push('/onboarding/permission/screen')}
-          className="text-zinc-400"
-        >
-          Back
-        </Button>
-        <Button
-          onClick={goNext}
-          disabled={!prompted || finishing}
-          className="flex-1"
-        >
-          {freelancer ? (finishing ? 'Finishing…' : 'Finish') : 'Next'}
-        </Button>
-      </div>
     </OnboardingCard>
   );
 }

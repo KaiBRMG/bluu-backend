@@ -1,10 +1,12 @@
 import LockPageScroll from './_components/LockPageScroll';
+import OnboardingToasts from './_components/OnboardingToasts';
 
 export default function OnboardingLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
       {/* Holds html/body at overflow:hidden while onboarding is mounted. */}
       <LockPageScroll />
+      <OnboardingToasts />
 
       {/* The same blurred ground the login screen uses, so signing in and setting
           up read as one continuous surface. `bg-background` stays underneath as

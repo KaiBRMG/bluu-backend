@@ -36,6 +36,7 @@ const FINISHED = [
   // until Phase 4: it opens inside Shift Management's Radix sheet.
   "app/(main)/(app)/applications/time-tracking/**",
   "app/(main)/(app)/applications/apps-prompt-library/**",
+  "app/(main)/onboarding/**",
   "components/time-tracking/{ShiftRing,TimeInstrument,TodaySessions,SegmentSwatch}.tsx",
   "components/time-tracking/useTodayModel.ts",
   "components/timesheet/{DayPicker,DayTimeline,LoadError,ScreenshotViewer,TimesheetView,UserScreenshots,UserTimesheet}.tsx",

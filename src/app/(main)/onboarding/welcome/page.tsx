@@ -3,11 +3,10 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/AuthProvider';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
-import { toast } from 'sonner';
-import OnboardingCard, { UserAvatar, useFullName } from '../_components/OnboardingCard';
+import { Button, Checkbox, Link, Skeleton, toast } from '@heroui/react';
+import { UserAvatar } from '@/components/people/UserAvatar';
+import { useUserData } from '@/hooks/useUserData';
+import OnboardingCard, { useAvatarSeed, useFullName } from '../_components/OnboardingCard';
 
 export default function WelcomePage() {
   const { user } = useAuth();
@@ -16,6 +15,8 @@ export default function WelcomePage() {
   const [loading, setLoading] = useState(false);
 
   const name = useFullName();
+  const seed = useAvatarSeed();
+  const { userData } = useUserData();
 
   const handleNext = async () => {
     if (!accepted || !user || loading) return;
@@ -34,61 +35,63 @@ export default function WelcomePage() {
       router.push('/onboarding/permissions');
     } catch (err) {
       console.error('[WelcomePage] Failed to accept terms:', err);
-      toast.error("Couldn't save your acceptance. Check your connection and try again.");
+      toast.danger("Couldn't save your acceptance. Check your connection and try again.");
       setLoading(false);
     }
   };
 
   return (
-    // The header strip is suppressed: this step presents identity itself, below
+    // The header identity is suppressed: this step presents it itself, below
     // the heading, so there is never a second avatar on screen.
-    <OnboardingCard path="/onboarding/welcome" identity="none">
-      <h1 className="text-center text-lg font-semibold text-balance text-white">
-        Welcome to Bluu Backend
-      </h1>
+    <OnboardingCard
+      path="/onboarding/welcome"
+      identity="none"
+      footer={
+        <Button fullWidth onPress={handleNext} isDisabled={!accepted} isPending={loading}>
+          {loading ? 'Saving…' : 'Next'}
+        </Button>
+      }
+    >
+      <h1 className="text-balance text-center text-lg font-semibold">Welcome to Bluu Backend</h1>
 
       <div className="mt-4 flex flex-col items-center gap-2">
-        <UserAvatar size="lg" />
-        {/* Reserve the line while the user doc loads so the copy below doesn't jump. */}
-        {name ? (
-          <p className="text-sm font-medium text-white">{name}</p>
+        {/* Held as a skeleton until the doc arrives, or a placeholder identity flashes. */}
+        {userData ? (
+          <>
+            <UserAvatar name={seed} photoURL={userData.photoURL} className="size-12" />
+            <p className="text-sm font-medium">{name}</p>
+          </>
         ) : (
-          <Skeleton className="h-4 w-32" />
+          <>
+            <Skeleton className="size-12 rounded-full" />
+            <Skeleton className="h-4 w-32 rounded-md" />
+          </>
         )}
       </div>
 
-      <p className="mx-auto mt-6 max-w-[60ch] text-center text-sm leading-relaxed text-pretty text-zinc-400">
+      <p className="mx-auto mt-6 max-w-[60ch] text-pretty text-center text-sm leading-relaxed text-muted">
         Bluu Backend is the internal management platform for Bluu Rock MGMT. Before you
         start, please review and accept the terms of use. Part B explains exactly what the
         app records while you are clocked in, and Part D is our privacy policy.
       </p>
 
-      <div className="mt-7 flex items-start justify-center gap-3">
-        <Checkbox
-          id="terms"
-          checked={accepted}
-          onCheckedChange={(checked) => setAccepted(checked === true)}
-          className="mt-0.5"
-        />
-        <label htmlFor="terms" className="cursor-pointer text-sm text-zinc-400 select-none">
-          I accept the{' '}
-          <a
-            /* Opens in the system browser: Electron's setWindowOpenHandler routes
-               target=_blank through shell.openExternal. /terms is allowlisted in
-               middleware.ts so it resolves outside the desktop app. */
-            href="/terms"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-white underline underline-offset-2 transition-colors hover:text-zinc-300"
-          >
-            terms of use &amp; privacy policy
-          </a>
-        </label>
+      {/* The link sits outside the checkbox: inside its label a press would tick it. */}
+      <div className="mt-6 flex flex-col items-center gap-3">
+        <Checkbox isSelected={accepted} onChange={setAccepted}>
+          <Checkbox.Content>
+            <Checkbox.Control>
+              <Checkbox.Indicator />
+            </Checkbox.Control>
+            I accept the terms of use and privacy policy
+          </Checkbox.Content>
+        </Checkbox>
+        {/* Opens in the system browser: Electron's setWindowOpenHandler routes
+            target=_blank through shell.openExternal. /terms is allowlisted in
+            middleware.ts so it resolves outside the desktop app. */}
+        <Link href="/terms" target="_blank" rel="noopener noreferrer" className="text-sm underline">
+          Read the terms of use &amp; privacy policy
+        </Link>
       </div>
-
-      <Button onClick={handleNext} disabled={!accepted || loading} className="mt-7 w-full">
-        {loading ? 'Saving…' : 'Next'}
-      </Button>
     </OnboardingCard>
   );
 }

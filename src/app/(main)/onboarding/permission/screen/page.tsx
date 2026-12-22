@@ -2,10 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Focus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { SURFACE } from '@/lib/surfaces';
-import { cn } from '@/lib/utils';
+import { Alert, Button, Link } from '@heroui/react';
 import OnboardingCard from '../../_components/OnboardingCard';
 import {
   claimOnboardingTccReset,
@@ -81,69 +78,51 @@ export default function ScreenPermissionPage() {
     : 'Allow screen recording when the system prompt appears.';
 
   return (
-    <OnboardingCard path="/onboarding/permission/screen">
-      <div className="flex items-center gap-2.5">
-        <Focus className="shrink-0 text-zinc-400" size={18} aria-hidden="true" />
-        <h1 className="text-lg font-semibold text-white">Screen capturing</h1>
-      </div>
-
-      <p className="mt-3 max-w-[65ch] text-sm leading-relaxed text-zinc-400">{instructions}</p>
+    <OnboardingCard
+      path="/onboarding/permission/screen"
+      footer={
+        <div className="flex justify-between gap-3">
+          <Button variant="tertiary" onPress={() => router.push('/onboarding/permissions')}>
+            Back
+          </Button>
+          <Button onPress={goNext} isDisabled={!prompted}>
+            Next
+          </Button>
+        </div>
+      }
+    >
+      <h1 className="text-lg font-semibold">Allow screen capture</h1>
+      <p className="mt-2 max-w-[65ch] text-sm leading-relaxed text-muted">{instructions}</p>
 
       {/* The one place the user is asked for this permission, so it is also the
           place we say plainly what it is for. Keep it true to Part B, clause 11. */}
-      <div className={cn('mt-4 max-w-[65ch] rounded-lg p-3.5', SURFACE)}>
-        <p className="text-sm font-medium text-white">When your screen is captured</p>
-        <ul className="mt-2 space-y-1.5 text-sm leading-relaxed text-zinc-400">
-          <li>Only while you are clocked in and working. Never at any other time.</li>
-          <li>Only to check that work is done as your agreement requires.</li>
-          <li>Nothing else from your screen is collected.</li>
-        </ul>
-        <a
-          href="/terms#part-b"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-2.5 inline-block text-xs text-zinc-400 underline underline-offset-2 transition-colors hover:text-white"
-        >
-          Read the full terms
-        </a>
-      </div>
+      <Alert className="mt-4 shrink-0">
+        <Alert.Content>
+          <Alert.Title>When your screen is captured</Alert.Title>
+          <Alert.Description>
+            <ul className="mt-1 flex flex-col gap-1">
+              <li>Only while you are clocked in and working. Never at any other time.</li>
+              <li>Only to check that work is done as your agreement requires.</li>
+              <li>Nothing else from your screen is collected.</li>
+            </ul>
+            <Link href="/terms#part-b" target="_blank" rel="noopener noreferrer" className="mt-2 text-xs underline">
+              Read the full terms
+            </Link>
+          </Alert.Description>
+        </Alert.Content>
+      </Alert>
 
-      <Button
-        variant="secondary"
-        onClick={handleRequestAccess}
-        className="mt-6 w-full"
-      >
+      <Button variant="secondary" onPress={handleRequestAccess} className="mt-5 shrink-0 self-start">
         Prompt screen capture
       </Button>
-
-      <p className="mt-2.5 text-xs text-zinc-400" aria-live="polite">
-        {prompted
-          ? 'Once you have enabled it, continue.'
-          : 'Prompt for access to continue.'}
+      <p className="mt-2 text-xs text-muted" aria-live="polite">
+        {prompted ? 'Once you have enabled it, continue.' : 'Prompt for access to continue.'}
       </p>
-
-      <div className="mt-6 flex gap-3">
-        <Button
-          variant="ghost"
-          onClick={() => router.push('/onboarding/permissions')}
-          className="text-zinc-400"
-        >
-          Back
-        </Button>
-        <Button onClick={goNext} disabled={!prompted} className="flex-1">
-          Next
-        </Button>
-      </div>
 
       {/* Escape hatch: the grant is never verified anyway, and a machine where
           the prompt misbehaves must not strand the user on a locked Next. */}
-      <Button
-        variant="link"
-        size="xs"
-        onClick={goNext}
-        className="mx-auto mt-4 h-auto p-0 text-xs font-normal text-zinc-400 hover:text-zinc-200"
-      >
-        Having issues?
+      <Button variant="ghost" size="sm" onPress={goNext} className="mt-3 shrink-0 self-start text-muted">
+        Having issues? Skip this step
       </Button>
     </OnboardingCard>
   );

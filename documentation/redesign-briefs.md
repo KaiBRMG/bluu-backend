@@ -249,7 +249,7 @@ Management's Radix sheet, where a HeroUI modal could not take clicks.
 | 7 | Terms step: avatar heading, `/terms` opens in the system browser, writes `hasAcceptedTerms` | `welcome` |
 | 8 | Screen step: disclosure true to clause 11; macOS TCC reset at most once per machine, claimed before it runs; real capture then `requestScreenAccess`; prompting unlocks Next, remembered per machine; "Having issues?" skip | `permission/screen`, `resume.ts` |
 | 9 | Notifications step: real silent notification triggers the prompt; prompting unlocks Next | `permission/notifications` |
-| 10 | Details: every Settings field; required set (nickname, phone, DOB, address, emergency name + number); DOB range bound to the picker; login email read-only; alternative email optional | `profile`, `validateOnboardingProfile` |
+| 10 | Details: every Settings field; required set (nickname, phone, DOB, address, emergency name + email; corrected at build to match the code); DOB range bound to the picker; login email read-only; alternative email optional | `profile`, `validateOnboardingProfile` |
 | 11 | Read-through gate: Submit locked until scrolled to the end (one-way latch, ignores unlaid-out measurements, Enter re-checked); sr-only reason | `profile` |
 | 12 | Telegram link block, skippable, never gates Submit; `telegramPromptedAtOnboarding` set with completion | `profile` |
 | 13 | Done: two variants (team assigned / still unassigned, "Admin review" in progress); the one celebratory motion, reduced-motion safe | `done` |
