@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { ChevronDownIcon, RefreshCcw } from 'lucide-react';
 import { toast } from 'sonner';
-import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/components/AuthProvider';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
 import { useAssignableAccounts, useCreatorMap } from '@/hooks/useCreators';
@@ -98,7 +97,7 @@ export default function ShiftCalendarPage() {
   const isCurrentWeek = weekStart === getMondayOfWeek(today);
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-[90rem]">
         <h1 className="mb-2 text-2xl font-bold tracking-tight">Shift Calendar</h1>
         <p className="text-sm text-zinc-400">
@@ -243,6 +242,6 @@ export default function ShiftCalendarPage() {
           onClose={() => setModal(null)}
         />
       )}
-    </AppLayout>
+    </>
   );
 }

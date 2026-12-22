@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import AppLayout from '@/components/AppLayout';
 import { SalarySummaryCard } from '@/components/salary/SalarySummaryCard';
 import { RecentPayoutCard } from '@/components/salary/RecentPayoutCard';
 import { useSalaryMonth } from '@/hooks/useSalaryMonth';
@@ -26,7 +25,7 @@ import { useViewerTimezone } from '@/hooks/useViewerTimezone';
  *
  * Only the salary card links onward, and only to a sub-route of this page's own
  * permission. A dashboard card must not link to a page the viewer may not hold
- * — `AppLayout` redirects an inaccessible route to the home page, which is
+ * — the app frame (`components/AppLayout.tsx`) redirects an inaccessible route to the home page, which is
  * exactly what the leave card used to do. The disputes column obeys the same
  * rule the hard way: it has no onward link at all, because everything it could
  * link to is now a dialog on this page.
@@ -83,7 +82,7 @@ export default function CaDashboardPage() {
   const recentPayout = salary.data?.recentlyFinalized ?? null;
 
   return (
-    <AppLayout>
+    <>
       {/* The left track keeps the measure the salary card and the calendar were
           built for; the right one is fixed, because a dispute row is a fixed
           amount of information and a column that grew with the window would
@@ -140,6 +139,6 @@ export default function CaDashboardPage() {
           timezone={timezone}
         />
       </div>
-    </AppLayout>
+    </>
   );
 }

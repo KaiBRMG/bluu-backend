@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/components/AuthProvider';
 import { cn } from '@/lib/utils';
 import { SURFACE } from '@/lib/surfaces';
@@ -51,7 +50,7 @@ export default function ChatterAnalyticsPage() {
   const presetData = period !== 'custom' && data?.period === period ? data : null;
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-7xl space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -88,7 +87,7 @@ export default function ChatterAnalyticsPage() {
           <ChatterBody data={data} range={range} />
         ) : null}
       </div>
-    </AppLayout>
+    </>
   );
 }
 

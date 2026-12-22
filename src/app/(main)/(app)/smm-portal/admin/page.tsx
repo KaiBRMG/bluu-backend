@@ -1,7 +1,6 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import AppLayout from '@/components/AppLayout';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AccountDatabaseTab } from '@/components/smm/admin/AccountDatabaseTab';
 import { ContentScheduleTab } from '@/components/smm/admin/ContentScheduleTab';
@@ -43,7 +42,7 @@ export default function SmmAdminPage() {
   };
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-7xl">
         <Tabs value={tab} onValueChange={requestTab}>
           <TabsList className="mb-4">
@@ -74,6 +73,6 @@ export default function SmmAdminPage() {
         onDiscard={proceedDiscard}
         onSave={proceedSave}
       />
-    </AppLayout>
+    </>
   );
 }

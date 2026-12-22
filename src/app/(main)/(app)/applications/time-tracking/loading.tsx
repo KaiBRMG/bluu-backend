@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 /** Shaped to the page: title, the ring + side panel, the tab strip and rows. */
 export default function TimeTrackingLoading() {
   return (
-    <div className="w-full max-w-5xl p-8">
+    <div className="w-full max-w-5xl">
       <Skeleton className="h-8 w-44" />
       <Skeleton className="mt-2 h-4 w-56" />
       <div className={cn("mt-8 flex items-center gap-10 rounded-xl p-8", SURFACE)}>

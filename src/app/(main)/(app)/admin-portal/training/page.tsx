@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import AppLayout from '@/components/AppLayout';
 import RefreshButton from '@/components/admin/training/RefreshButton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,7 +21,7 @@ export default function AdminTrainingPage() {
   const { modules, error, refreshing, refetch, refresh } = useTrainingModules();
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-6xl">
         <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -79,6 +78,6 @@ export default function AdminTrainingPage() {
           </ul>
         )}
       </div>
-    </AppLayout>
+    </>
   );
 }

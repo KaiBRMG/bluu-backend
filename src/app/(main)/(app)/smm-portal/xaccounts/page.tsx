@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { PlusIcon } from 'lucide-react';
-import AppLayout from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { ViralAccountsTable } from '@/components/smm/xaccounts/ViralAccountsTable';
 import { LinkUsageChecker } from '@/components/smm/xaccounts/LinkUsageChecker';
@@ -19,7 +18,7 @@ export default function SmmViralAccountsPage() {
   const [suggestOpen, setSuggestOpen] = useState(false);
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-7xl space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -44,6 +43,6 @@ export default function SmmViralAccountsPage() {
         onOpenChange={setSuggestOpen}
         accounts={accounts}
       />
-    </AppLayout>
+    </>
   );
 }

@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, Plus } from 'lucide-react';
-import AppLayout from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
@@ -57,7 +56,7 @@ export function LlmPromptsView({
   // stale bookmark actually needs.
 
   return (
-    <AppLayout>
+    <>
       <div className="flex max-w-5xl flex-col gap-6">
         <Link
           href="/applications/apps-prompt-library"
@@ -152,6 +151,6 @@ export function LlmPromptsView({
         promptId={openPromptId}
         onOpenChange={open => !open && setOpenPromptId(null)}
       />
-    </AppLayout>
+    </>
   );
 }

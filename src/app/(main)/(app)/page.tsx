@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import AppLayout from "@/components/AppLayout";
 import { useAuth } from "@/components/AuthProvider";
 import { useUserData } from "@/hooks/useUserData";
 import { useTimeTracking } from "@/hooks/useTimeTracking";
@@ -625,7 +624,7 @@ export default function Home() {
   );
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-5xl">
         <h1 className="text-2xl font-bold tracking-tight mb-2">
           Welcome, {firstName}
@@ -657,6 +656,6 @@ export default function Home() {
           </div>
         </div>
       </div>
-    </AppLayout>
+    </>
   );
 }

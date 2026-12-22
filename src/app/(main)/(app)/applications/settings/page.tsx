@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import AppLayout from "@/components/AppLayout";
 import PersonalInfoForm from "@/components/settings/PersonalInfoForm";
 import AppSettingsForm from "@/components/settings/AppSettingsForm";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -42,7 +41,7 @@ export default function Settings() {
   };
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-5xl">
         <h1 className="text-2xl font-bold tracking-tight mb-2">
           Settings
@@ -97,6 +96,6 @@ export default function Settings() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </AppLayout>
+    </>
   );
 }

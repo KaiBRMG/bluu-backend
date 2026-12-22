@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useAuth } from "@/components/AuthProvider";
-import AppLayout from "@/components/AppLayout";
 import { useCreators } from "@/hooks/useCreators";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -870,7 +869,7 @@ export default function CACampaignsPage() {
   };
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-7xl">
         <h1 className="text-2xl font-bold tracking-tight mb-2">Campaigns</h1>
         <p className="text-zinc-400">
@@ -919,6 +918,6 @@ export default function CACampaignsPage() {
           ))}
         </div>
       </div>
-    </AppLayout>
+    </>
   );
 }

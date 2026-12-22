@@ -2,7 +2,6 @@
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftIcon, SettingsIcon, TriangleAlertIcon } from 'lucide-react';
-import AppLayout from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -406,7 +405,7 @@ export default function GrowthTrackingPage() {
   }, [posts.posts, openAccountDoc]);
 
   return (
-    <AppLayout>
+    <>
       <GrowthCategoriesProvider categories={categories} createCategory={createCategory}>
       <div ref={mainRef} className="max-w-7xl space-y-4">
         {view.name === 'posts' ? (
@@ -685,7 +684,7 @@ export default function GrowthTrackingPage() {
         />
       </div>
       </GrowthCategoriesProvider>
-    </AppLayout>
+    </>
   );
 }
 

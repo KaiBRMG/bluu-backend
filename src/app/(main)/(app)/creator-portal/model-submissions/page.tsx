@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from 'react';
 import { IconSearch } from '@tabler/icons-react';
-import AppLayout from '@/components/AppLayout';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -80,7 +79,7 @@ export default function ModelSubmissionsAdminPage() {
   const loading = submissions === null;
 
   return (
-    <AppLayout>
+    <>
       <div className="flex flex-col gap-6">
         {/* ── Header ──────────────────────────────────────────────────── */}
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -213,6 +212,6 @@ export default function ModelSubmissionsAdminPage() {
           }}
         />
       )}
-    </AppLayout>
+    </>
   );
 }

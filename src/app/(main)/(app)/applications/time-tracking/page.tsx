@@ -2,7 +2,6 @@
 
 import dynamic from "next/dynamic";
 import { memo, useEffect, useRef, useState } from "react";
-import AppLayout from "@/components/AppLayout";
 import { useTimeTracking } from "@/hooks/useTimeTracking";
 import { useUserData } from "@/hooks/useUserData";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -131,9 +130,9 @@ export default function TimeTrackingPage() {
   );
 
   return (
-    <AppLayout>
+    <>
       <TimeTrackingContent key={refreshKey} />
-    </AppLayout>
+    </>
   );
 }
 

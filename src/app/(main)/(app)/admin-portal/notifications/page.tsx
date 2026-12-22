@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import AppLayout from "@/components/AppLayout";
 import { Loader } from "@/components/ui/loader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useBasicUsers } from "@/hooks/useBasicUsers";
@@ -25,7 +24,7 @@ export default function AdminNotificationsPage() {
   const [tab, setTab] = useState("sent");
 
   return (
-    <AppLayout>
+    <>
       <div className={tab === "logs" ? "max-w-7xl" : "max-w-5xl"}>
         <div className="flex items-center justify-between mb-6">
           <h1 className="text-2xl font-bold tracking-tight">System Notifications</h1>
@@ -85,6 +84,6 @@ export default function AdminNotificationsPage() {
           onDelete={deleteBatch}
         />
       </div>
-    </AppLayout>
+    </>
   );
 }

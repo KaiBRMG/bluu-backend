@@ -1,5 +1,4 @@
 import { Suspense } from 'react';
-import AppLayout from '@/components/AppLayout';
 import { FanReportSkeleton, FanReportView } from './FanReportView';
 
 /**
@@ -13,11 +12,11 @@ import { FanReportSkeleton, FanReportView } from './FanReportView';
  */
 export default function FanReportPage({ params }: { params: Promise<{ fanKey: string }> }) {
   return (
-    <AppLayout>
+    <>
       <Suspense fallback={<FanReportSkeleton />}>
         <ResolvedReport params={params} />
       </Suspense>
-    </AppLayout>
+    </>
   );
 }
 

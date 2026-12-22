@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo } from "react";
-import AppLayout from "@/components/AppLayout";
 import { useAdminData } from "@/hooks/useAdminData";
 import PermissionTable from "@/components/admin/sharing/PermissionTable";
 import EffectivePermissionsPreview from "@/components/admin/sharing/EffectivePermissionsPreview";
@@ -83,7 +82,7 @@ export default function SharingPage() {
 
   if (loading) {
     return (
-      <AppLayout>
+      <>
         <div className="max-w-6xl">
           {header}
           <SharingSkeleton />
@@ -91,7 +90,7 @@ export default function SharingPage() {
             Loading sharing settings…
           </span>
         </div>
-      </AppLayout>
+      </>
     );
   }
 
@@ -99,7 +98,7 @@ export default function SharingPage() {
     // A 403 is an authorization problem, not a transient one — retrying won't help.
     const isForbidden = /admin access required/i.test(error);
     return (
-      <AppLayout>
+      <>
         <div className="max-w-6xl">
           {header}
           <div
@@ -123,12 +122,12 @@ export default function SharingPage() {
             )}
           </div>
         </div>
-      </AppLayout>
+      </>
     );
   }
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-6xl">
         {header}
 
@@ -158,6 +157,6 @@ export default function SharingPage() {
           />
         </div>
       </div>
-    </AppLayout>
+    </>
   );
 }

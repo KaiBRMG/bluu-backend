@@ -5,7 +5,6 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Lock, RotateCcw } from 'lucide-react';
-import AppLayout from '@/components/AppLayout';
 import { cn } from '@/lib/utils';
 import { SURFACE } from '@/lib/surfaces';
 import { Button } from '@/components/ui/button';
@@ -58,7 +57,7 @@ const SalesReport = dynamic(() => import('@/components/salary/SalesReport').then
 
 export default function SalaryPage() {
   return (
-    <AppLayout>
+    <>
       {/* `useSearchParams` suspends, and the fallback is the same skeleton the
           month itself loads behind — so the boundary is invisible in practice. */}
       <Suspense
@@ -70,7 +69,7 @@ export default function SalaryPage() {
       >
         <SalaryPageContent />
       </Suspense>
-    </AppLayout>
+    </>
   );
 }
 

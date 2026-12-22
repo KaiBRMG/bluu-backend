@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import AppLayout from '@/components/AppLayout';
 import { WeekCalendar, weekRange } from '@/components/smm/dashboard/WeekCalendar';
 import { AccountsKanban } from '@/components/smm/dashboard/AccountsKanban';
 import { ShowAllPostsDialog } from '@/components/smm/dashboard/ShowAllPostsDialog';
@@ -111,7 +110,7 @@ export default function SmmDashboardPage() {
   }, [openBonus, handleDelete]);
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-7xl space-y-6">
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           {/* Left ~75%: upload schedule */}
@@ -224,6 +223,6 @@ export default function SmmDashboardPage() {
         hideCancel
         onConfirm={() => setNotBonusAccount(null)}
       />
-    </AppLayout>
+    </>
   );
 }

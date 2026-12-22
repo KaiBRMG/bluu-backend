@@ -3,7 +3,6 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Plus, RefreshCw, Search, Users } from 'lucide-react';
-import AppLayout from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -207,7 +206,7 @@ export default function TasksPage() {
   );
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-7xl">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -343,6 +342,6 @@ export default function TasksPage() {
           onSetStatus={changeStatus}
         />
       )}
-    </AppLayout>
+    </>
   );
 }

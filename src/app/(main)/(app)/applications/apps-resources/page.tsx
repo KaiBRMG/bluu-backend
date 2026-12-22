@@ -2,7 +2,6 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Plus, Search, SlidersHorizontal, X } from 'lucide-react';
-import AppLayout from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -280,7 +279,7 @@ export default function ResourcesPage() {
   const hasFacets = typeFacets.length > 0 || groupFacets.length > 1 || canManage;
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-6xl">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -447,6 +446,6 @@ export default function ResourcesPage() {
           />
         </>
       )}
-    </AppLayout>
+    </>
   );
 }

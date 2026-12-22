@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useCallback } from "react";
-import AppLayout from "@/components/AppLayout";
 import { useContentCreators } from "@/hooks/useCreators";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -1139,7 +1138,7 @@ export default function ContentPlanningPage() {
   };
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-7xl min-w-0">
         <h1 className="text-2xl font-bold tracking-tight mb-2">Content Planning</h1>
 
@@ -1180,6 +1179,6 @@ export default function ContentPlanningPage() {
           ))}
         </div>
       </div>
-    </AppLayout>
+    </>
   );
 }

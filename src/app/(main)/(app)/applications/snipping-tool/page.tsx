@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ImageUpscale, Upload } from 'lucide-react';
 import { toast } from 'sonner';
-import AppLayout from '@/components/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { auth } from '@/firebase-config';
@@ -466,7 +465,7 @@ export default function SnippingToolPage() {
     // grid — so resolving the version swaps content in rather than reflowing
     // the whole page around a lone bar.
     return (
-      <AppLayout>
+      <>
         <div className="max-w-6xl">
           <Skeleton className="h-8 w-48 rounded-md" />
           <Skeleton className="mt-2 h-4 w-80 rounded-md" />
@@ -477,20 +476,20 @@ export default function SnippingToolPage() {
             ))}
           </div>
         </div>
-      </AppLayout>
+      </>
     );
   }
 
   if (tooOld) {
     return (
-      <AppLayout>
+      <>
         <UpdateRequired version={version} />
-      </AppLayout>
+      </>
     );
   }
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-6xl">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -709,6 +708,6 @@ export default function SnippingToolPage() {
         onOpenChange={open => { if (!open) setEditing(null); }}
         onSave={saveDetails}
       />
-    </AppLayout>
+    </>
   );
 }

@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
-import AppLayout from '@/components/AppLayout';
 import { cn } from '@/lib/utils';
 import { SURFACE } from '@/lib/surfaces';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -53,7 +52,7 @@ export default function FanAnalyticsPage() {
   const { data, loading, error, reload } = useAnalytics<FanAnalytics>(url);
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-7xl space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -236,7 +235,7 @@ export default function FanAnalyticsPage() {
           </TabsContent>
         </Tabs>
       </div>
-    </AppLayout>
+    </>
   );
 }
 

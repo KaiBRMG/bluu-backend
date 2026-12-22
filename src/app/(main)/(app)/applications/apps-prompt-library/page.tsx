@@ -4,7 +4,6 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Globe, Plus } from 'lucide-react';
-import AppLayout from '@/components/AppLayout';
 import { useAuth } from '@/components/AuthProvider';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -145,7 +144,7 @@ function PromptLibraryBoard() {
   const busiest = Math.max(1, ...models.map(l => counts[l.id] ?? 0));
 
   return (
-    <AppLayout>
+    <>
       {/*
         A container query, not a breakpoint. The split below depends on how wide
         this COLUMN is, and the column's width depends on whether the sidebar is
@@ -315,6 +314,6 @@ function PromptLibraryBoard() {
         promptId={openPromptId}
         onOpenChange={open => !open && setOpenPromptId(null)}
       />
-    </AppLayout>
+    </>
   );
 }

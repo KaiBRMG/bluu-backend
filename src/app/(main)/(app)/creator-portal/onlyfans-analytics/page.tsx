@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { addDays, endOfMonth, format, startOfMonth, subMonths } from 'date-fns';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from 'recharts';
-import AppLayout from '@/components/AppLayout';
 import { cn } from '@/lib/utils';
 import { SURFACE } from '@/lib/surfaces';
 import { Button } from '@/components/ui/button';
@@ -102,7 +101,7 @@ export default function OnlyFansAnalyticsPage() {
   const { data, loading, error, reload } = useAnalytics<CreatorAnalytics>(url);
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-7xl space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -151,7 +150,7 @@ export default function OnlyFansAnalyticsPage() {
           <Body data={data} basis={basis} selected={creatorId} onSelect={setCreatorId} />
         ) : null}
       </div>
-    </AppLayout>
+    </>
   );
 }
 

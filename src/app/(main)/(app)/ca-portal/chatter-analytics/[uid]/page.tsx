@@ -1,5 +1,4 @@
 import { Suspense } from 'react';
-import AppLayout from '@/components/AppLayout';
 import { ReportSkeleton, ReportView } from './ChatterReportView';
 
 /**
@@ -15,11 +14,11 @@ import { ReportSkeleton, ReportView } from './ChatterReportView';
  */
 export default function ChatterReportPage({ params }: { params: Promise<{ uid: string }> }) {
   return (
-    <AppLayout>
+    <>
       <Suspense fallback={<ReportSkeleton />}>
         <ResolvedReport params={params} />
       </Suspense>
-    </AppLayout>
+    </>
   );
 }
 

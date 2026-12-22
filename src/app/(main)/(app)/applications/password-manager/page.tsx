@@ -1,10 +1,9 @@
 "use client";
 
-import AppLayout from "@/components/AppLayout";
 
 export default function PasswordManagerPage() {
   return (
-    <AppLayout>
+    <>
       <div className="max-w-5xl">
         <h1 className="text-2xl font-bold tracking-tight mb-2">
           Password Manager
@@ -25,6 +24,6 @@ export default function PasswordManagerPage() {
           </div>
         </div>
       </div>
-    </AppLayout>
+    </>
   );
 }

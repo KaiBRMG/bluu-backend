@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, ListFilter, Search, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
-import AppLayout from "@/components/AppLayout";
 import { useAdminUsers, type AdminFullUser } from "@/hooks/useAdminUsers";
 import { EmployeeIndex, type IndexSection } from "@/components/admin/user-management/EmployeeIndex";
 import { RegistryRail, type Facet } from "@/components/admin/user-management/RegistryRail";
@@ -319,7 +318,7 @@ export default function UserManagementPage() {
     (filters.stage ? 1 : 0) + (filters.account ? 1 : 0) + filters.groups.length + filters.employment.length;
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-6xl">
         {header}
 
@@ -469,7 +468,7 @@ export default function UserManagementPage() {
         onAddGroupMembers={addGroupMembers}
         onRemoveGroupMember={removeGroupMember}
       />
-    </AppLayout>
+    </>
   );
 }
 

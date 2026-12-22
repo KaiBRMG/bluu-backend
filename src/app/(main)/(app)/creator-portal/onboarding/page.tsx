@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from 'react';
 import { IconSearch } from '@tabler/icons-react';
-import AppLayout from '@/components/AppLayout';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -98,7 +97,7 @@ export default function CreatorOnboardingPage() {
   const loading = onboardings === null;
 
   return (
-    <AppLayout>
+    <>
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -191,6 +190,6 @@ export default function CreatorOnboardingPage() {
         detail={detail}
         loading={detailLoading}
       />
-    </AppLayout>
+    </>
   );
 }

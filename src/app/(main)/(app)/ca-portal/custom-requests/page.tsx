@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useAuth } from "@/components/AuthProvider";
-import AppLayout from "@/components/AppLayout";
 import { useContentCreators } from "@/hooks/useCreators";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -1421,7 +1420,7 @@ export default function CACustomRequestsPage() {
   }, [userNames, creators]);
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-7xl">
         <h1 className="text-2xl font-bold tracking-tight mb-2">Custom Requests</h1>
         <p className="text-zinc-400">
@@ -1466,6 +1465,6 @@ export default function CACustomRequestsPage() {
           ))}
         </div>
       </div>
-    </AppLayout>
+    </>
   );
 }

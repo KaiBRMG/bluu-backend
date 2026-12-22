@@ -2,7 +2,6 @@
 
 import { Fragment, useState, useEffect, useRef, useCallback } from 'react';
 import { getAuth } from 'firebase/auth';
-import AppLayout from "@/components/AppLayout";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -969,7 +968,7 @@ export default function CreatorManagementPage() {
   };
 
   return (
-    <AppLayout>
+    <>
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -1144,6 +1143,6 @@ export default function CreatorManagementPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </AppLayout>
+    </>
   );
 }

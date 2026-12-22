@@ -2,7 +2,6 @@
 
 import { useState, useCallback, useEffect, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
-import AppLayout from "@/components/AppLayout";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
@@ -164,7 +163,7 @@ export default function CaAdminPage() {
   }, [setAgent]);
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-7xl">
         <h1 className="text-2xl font-bold tracking-tight">CA Admin</h1>
         <p className="mt-1 text-sm text-zinc-400">
@@ -205,6 +204,6 @@ export default function CaAdminPage() {
           </Tabs>
         </div>
       </div>
-    </AppLayout>
+    </>
   );
 }

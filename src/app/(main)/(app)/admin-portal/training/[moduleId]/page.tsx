@@ -1,6 +1,5 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
-import AppLayout from '@/components/AppLayout';
 import ModuleAdmin from '@/components/admin/training/ModuleAdmin';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getModule, type TrainingModuleId } from '@/lib/training/modules';
@@ -15,11 +14,11 @@ import { getModule, type TrainingModuleId } from '@/lib/training/modules';
  */
 export default function AdminTrainingModulePage({ params }: { params: Promise<{ moduleId: string }> }) {
   return (
-    <AppLayout>
+    <>
       <Suspense fallback={<ModuleFallback />}>
         <ResolvedModule params={params} />
       </Suspense>
-    </AppLayout>
+    </>
   );
 }
 

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
-import AppLayout from "@/components/AppLayout";
 import { useActiveUsers } from "@/hooks/useActiveUsers";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -119,7 +118,7 @@ export default function ShiftManagementPage() {
   }, []);
 
   return (
-    <AppLayout>
+    <>
       <div className="max-w-[90rem]">
         <h1 className="text-2xl font-bold tracking-tight mb-2">Shift Management</h1>
         <p className="text-sm text-zinc-400">
@@ -163,6 +162,6 @@ export default function ShiftManagementPage() {
         onSectionChange={section => setPerson(person ? { ...person, section } : null)}
         onClose={() => setPerson(null)}
       />
-    </AppLayout>
+    </>
   );
 }
