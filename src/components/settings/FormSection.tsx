@@ -19,14 +19,17 @@ const COLUMNS = 'grid gap-x-10 gap-y-4 lg:grid-cols-[15rem_minmax(0,1fr)]';
 export function FormSection({
   title,
   description,
+  stacked = false,
   children,
 }: {
   title: string;
   description?: ReactNode;
+  /** Heading above the fields, for a container narrower than the page. */
+  stacked?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section className={`${COLUMNS} border-t border-separator py-8 first:border-t-0 first:pt-0`}>
+    <section className={`${stacked ? 'flex flex-col gap-4' : COLUMNS} border-t border-separator py-8 first:border-t-0 first:pt-0`}>
       <div className="flex flex-col gap-1">
         <h2 className="text-sm font-medium text-foreground">{title}</h2>
         {description && <div className="text-sm text-muted">{description}</div>}

@@ -127,7 +127,7 @@ export function validatePersonalInfoForm(data: PersonalInfoFormData): Validation
  * `onboarding/profile/page.tsx` — and is never blocking either: it has its
  * own "Skip for now".
  */
-const ONBOARDING_REQUIRED_FIELDS: ReadonlyArray<{
+export const ONBOARDING_REQUIRED_FIELDS: ReadonlyArray<{
   key: keyof Omit<PersonalInfoFormData, 'address'>;
   label: string;
 }> = [
@@ -143,7 +143,7 @@ const ONBOARDING_REQUIRED_FIELDS: ReadonlyArray<{
   { key: 'emergencyContactEmail', label: 'Emergency contact email' },
 ];
 
-const ONBOARDING_REQUIRED_ADDRESS: ReadonlyArray<{
+export const ONBOARDING_REQUIRED_ADDRESS: ReadonlyArray<{
   key: keyof PersonalInfoFormData['address'];
   label: string;
 }> = [
