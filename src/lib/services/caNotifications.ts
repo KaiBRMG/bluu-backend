@@ -12,7 +12,7 @@
  *
  * `CA_LEAVE_ALERT_RECIPIENT_UID` breaks the usual "iterate `groups/admin.members`,
  * never hardcode a uid" rule on purpose, the same way `OPS_ALERT_RECIPIENT_UID`
- * does for the OF Manager diagnostics. That rule exists to stop a notification
+ * does for the OnlyMonster sync alert. That rule exists to stop a notification
  * *meant for all admins* silently reaching one person whose id somebody typed.
  * These two are the opposite: leave requests and withdrawals are a single
  * person's queue, and fanning them out to every admin would be noise for

@@ -52,7 +52,6 @@ let savedScrollTop = 0;
  * with the sidebar rendered around it — while the fleet updates.
  */
 const SATELLITE_PAGES: Record<string, { route: string; key: string; minVersion?: string }> = {
-  "apps-ofmanager": { route: "/of-manager", key: "of-manager" },
   // GoLogin has no in-window fallback: it needs main-process code that no
   // earlier build has — the Orbita downloader and the session lock's lease. A
   // pre-0.12.0 shell renders the page fine and then cannot launch anything,
@@ -152,11 +151,7 @@ function SatelliteButton({
       }
     }
 
-    // `onlyfans.openWindow` is the legacy channel, kept for builds that predate
-    // the generalised one. It reaches the same handler in main.js.
-    const openSatellite =
-      api?.openSatellite ??
-      (pageId === "apps-ofmanager" ? window.electronAPI?.onlyfans?.openWindow : undefined);
+    const openSatellite = api?.openSatellite;
     if (!openSatellite) {
       router.push(target.route);
       return;
@@ -189,7 +184,7 @@ function SatelliteButton({
     } catch {
       toast.error(`Could not open ${title}.`);
     }
-  }, [pageId, router, target, title]);
+  }, [router, target, title]);
 
   return (
     <SidebarMenuButton onClick={open} tooltip={title}>

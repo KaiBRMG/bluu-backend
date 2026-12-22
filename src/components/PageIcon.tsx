@@ -89,7 +89,6 @@ export const ICON_MAP: Record<string, LucideIcon> = {
 // Same escape hatch the sidebar logo already uses — everything else stays in
 // ICON_MAP so the icon set remains lucide-only.
 export const SVG_ICONS: Record<string, string> = {
-  OnlyFans: "/Icons/onlyfans.svg",
   GoLogin: "/Icons/gologin.svg",
 };
 

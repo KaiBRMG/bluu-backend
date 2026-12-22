@@ -409,30 +409,13 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // 22. OnlyFans CRM (OF Manager)
-    // `onlyfans-chats` is a MIRROR of the third-party provider's chat list, kept
-    // fresh by the provider webhook and the sync route. The OF Manager window
-    // reads it with onSnapshot — that is what makes the inbox realtime without
-    // polling a billed API — so it needs a client-readable rule.
-    //
-    // Reads are gated on the 'apps-ofmanager' page permission rather than on
-    // isSignedIn(): these documents contain fans' names, avatars and message
-    // text, and a staff member without the page must not be able to read them
-    // straight out of Firestore. Writes are Admin-SDK-only (sync route + webhook).
-    match /onlyfans-chats/{chatId} {
-      allow read: if hasPagePermission('apps-ofmanager');
-      allow write: if false;
-
-      // Live messages only — history is never mirrored (see onlyfansService.ts).
-      match /messages/{messageId} {
-        allow read: if hasPagePermission('apps-ofmanager');
-        allow write: if false;
-      }
-    }
-
-    // Sync bookkeeping (the chat-list freshness marker). Server-only: no client
-    // reads it, and it must not be writable or the provider rate limit is moot.
-    match /onlyfans-meta/{accountId} {
+    // 22. Ops bookkeeping (formerly the OnlyFans CRM / OF Manager mirror)
+    // The OF Manager and its `onlyfans-chats` mirror were removed on 2026-12-21.
+    // `onlyfans-meta` survives for one reason: `ops-alerts` — the once-per-incident
+    // latch behind the one-time operator alerts (services/opsAlerts.ts, used by the
+    // OnlyMonster sync) — still lives there. Server-only: no client reads or
+    // writes it, or a client could re-arm or silence an alert.
+    match /onlyfans-meta/{docId} {
       allow read, write: if false;
     }
 

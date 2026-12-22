@@ -10,8 +10,7 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
  * read Firestore itself. Main sends the renderer's ID token here and only
  * creates the window on a 200, so the permission is enforced server-side rather
  * than by hiding a sidebar item. Every GoLogin data route re-checks
- * independently — this is the door, not the lock. Mirrors
- * `/api/onlyfans/access`.
+ * independently — this is the door, not the lock.
  */
 export const GET = withAuth(async (_req, token: DecodedIdToken) => {
   // Both gates: the page permission, and a GoLogin workspace seat. The second

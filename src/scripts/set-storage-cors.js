@@ -11,8 +11,8 @@
  * `setCorsConfiguration` is the same API call the CLI makes, and the Admin SDK
  * service account this repo already uses is credential enough for it.
  *
- * **Why the policy matters at all.** Both signed-URL upload paths (Snipping Tool
- * captures and OnlyFans media) have the renderer `PUT` bytes straight to
+ * **Why the policy matters at all.** The browser-side signed-URL upload paths (Snipping Tool
+ * stills and time-tracking screenshots) have the renderer `PUT` bytes straight to
  * `storage.googleapis.com`, so the megabytes never cross Vercel (rule 9i). A
  * `PUT` is never a "simple" CORS request, so the browser sends a preflight
  * `OPTIONS` first — every time, regardless of headers. A bucket with no CORS

@@ -47,8 +47,6 @@
 | `usePermissions` | permission map | localStorage (no TTL) via `permissionsCache.ts` | |
 | `useSmmAccounts` / `useSmmBonus` / `useSmmUsers` | SMM API routes | sessionStorage, 5 min | see [smm-portal.md](smm-portal.md#client-hooks--caching) |
 | `useSmmPosts` | SMM posts API | in-memory per-week only (high churn) | cleared on any post mutation |
-| `useOnlyFansChats` | `onlyfans-chats` via `onSnapshot` | account id in sessionStorage (30 min) | Realtime chat list; the API route only warms the mirror. see [onlyfans-crm.md](onlyfans-crm.md) |
-| `useOnlyFansMessages` | provider API + live subcollection | sessionStorage, 60s (newest page) | Merges paged history with the live tail, de-duped by message id |
 | `useAuthFetch` | — | — | Shared bearer-token fetch helper (extracted from `useDisputesData`) |
 | `usePromptLibrary` | `/api/prompt-library` via `PromptLibraryProvider` | sessionStorage, 5 min, key `bluu_prompt_library_v1` | One provider for the whole `apps-prompt-library` subtree; mutations patch state + cache in place (never re-read). Version histories fetched per prompt, memoised for the session. see [prompt-library.md](prompt-library.md) |
 
@@ -79,8 +77,7 @@
 | `twitterx-accounts/{id}` | SMM Twitter/X accounts | see [smm-portal.md](smm-portal.md) |
 | `twitterx-content-schedule/{accountId}/posts/{postId}` | SMM scheduled posts (**subcollection**) | see [smm-portal.md](smm-portal.md) |
 | `twitterx-bonus/{roundId}/submissions/{id}` | SMM bonus rounds + submissions (**subcollection**) | see [smm-portal.md](smm-portal.md) |
-| `onlyfans-chats/{accountId}__{chatId}` (+ `/messages/{id}` **subcollection**) | Mirror of the OnlyFans chat list + live messages | see [onlyfans-crm.md](onlyfans-crm.md) |
-| `onlyfans-meta/{accountId}` | OnlyFans sync freshness marker (server-only) | see [onlyfans-crm.md](onlyfans-crm.md) |
+| `onlyfans-meta/ops-alerts` | The once-per-incident **latch** behind the one-time operator alerts ([`opsAlerts.ts`](../src/lib/services/opsAlerts.ts), used by the OnlyMonster sync). Server-only; denied to every client. **The collection name is historical** (it began as the OF Manager's) — it is kept so the live latch is not dropped | see [notifications.md](notifications.md) |
 | `prompt-library/{id}` (+ `/versions/{n}` **subcollection**) | Prompt heads (current text + metadata) and their edit history | see [prompt-library.md](prompt-library.md) |
 | `prompt-library-meta/taxonomy` | Managed category/tag lists for the Prompt Library | see [prompt-library.md](prompt-library.md) |
 | `snips/{shareId}` | Snipping Tool captures. **The doc id IS the public share token**, so a snip id is a secret — never log one or return one to a caller you have not authorised as the owner | see [snipping-tool.md](snipping-tool.md) |
@@ -118,7 +115,6 @@ Currently exempted (all write-only payload — nothing filters or orders on them
 | `time_entries` | `eventLog`, `modifications`, `originalData` |
 | `prompt-library` + `versions` | `text`, `textHtml` |
 | `analytics_daily` | `segments`, `sessionBounds`, `hourBuckets`, `sessionIds`, `groupsSnapshot` |
-| `onlyfans-chats` + `messages` | `lastMessageText`, `fan`, `profile`, `text`, `attachments` |
 | `model-submission-sessions`, `model-submission-rate` | `expiresAt` (TTL fields — the TTL policy maintains its own index) |
 | `users` | `lastActiveAt` (presence stamp — the highest-frequency write on the user doc, and nothing queries it; see [user-management.md](user-management.md#last-seen-vs-last-sign-in)) |
 | `users` | `timezoneSource`, `timezoneDetectedAt` (IP timezone detection — read off the doc, never queried; see [user-management.md](user-management.md#0b-timezone--detected-not-declared)) |

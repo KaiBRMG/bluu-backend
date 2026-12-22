@@ -1,7 +1,7 @@
 /**
  * GoLogin domain model + the client contract.
  *
- * Same seam as `src/lib/onlyfans/types.ts`: nothing above this file may know a
+ * The provider seam: nothing above this file may know a
  * GoLogin URL, header or payload shape. The only implementation lives in
  * `providers/gologinApi.ts`; swapping it is a second file plus one line in
  * `index.ts`.

@@ -1,24 +1,24 @@
 # REDESIGN.md — Bluu v2.0
 
-**Status:** requirements gathering (iteration 8). This document grows by iteration: each iteration appends requirements and records decisions. Nothing here is built yet.
+**Status:** final review done (iteration 15). This is the build plan for v2.0. Nothing is built yet. Building starts once the open decisions in §0.4 are settled. Until then, any decision still open is built to its proposed default, and the default is written into the delivery notes.
+**How to use it:** follow the order in §0.3. Before each step, read the section it names and the spokes listed in §0.2. A step is done when its "Done when" line or acceptance criteria pass and its simplify pass has run (§0.1).
 **Related:** [`DESIGN.md`](DESIGN.md) (visual system of record, to be revised alongside this), [`documentation/electron.md`](documentation/electron.md) (the shell this redesign changes).
 
 ---
 
 ## 0. Overall goal
 
-Bluu becomes **v2.0**: a major release whose focus is the move from an internal tool to a **better SaaS product on an industry-grade architecture**.
+Bluu evolves into **v2.0**: a major release focused on transforming an internal tool into a **more mature, scalable SaaS product built on an industry-grade architecture**.
 
-What "industry-grade" has to mean in practice is not yet decided. Candidate areas, each to be pinned down by a requirement in a later iteration:
+This build covers five requirements:
 
 - Shell and navigation (§1)
 - Time tracking owned by the shell (§2)
 - Visual language and component library (§3)
 - Information architecture: the app frame and page patterns (§4)
-- Data, auth and tenancy boundaries
-- Observability, release and update mechanics
+- Critical processes owned by the shell: notifications, snips, presence, session (§5)
 
-Until a requirement exists for one of these, it is a candidate and not a commitment.
+**Out of scope for this build:** data, auth and tenancy boundaries, and observability, release and update mechanics. Each becomes a requirement in a later iteration (§5 onward) before any work on it starts. Work in §1 to §4 does not change them.
 
 **Standing constraints that every requirement is checked against** (they come from [`CLAUDE.md`](CLAUDE.md), and the redesign does not suspend them):
 
@@ -26,6 +26,117 @@ Until a requirement exists for one of these, it is a candidate and not a commitm
 - The renderer a user runs may be **weeks old** (rule 9c). Nothing new may depend on a compiled-in constant.
 - **Exactly one time-tracking engine runs per machine.** Today that is the main window's page; under §2 it is an engine the shell owns. Nothing in the redesign may start a second one.
 - UI is built from **HeroUI** components on the §3 theme. Pages that have not been migrated yet stay on `src/components/ui`, and no page mixes the two.
+- **The relevant spoke in [`documentation/`](documentation/) is read before any code is touched** (§0.2), as `CLAUDE.md` rule 12 already requires.
+- **Functionality is preserved** (§0.2). A redesign changes how things look and are arranged, never what they do.
+- **A simplify pass closes every critical iteration** (§0.1). The next iteration does not start until it is done.
+
+### 0.1 The simplify pass
+
+A redesign this size leaves duplicated styles, one-off wrappers and half-migrated code behind it. Cleaning up at the end would be too late, because the next iteration copies whatever the last one left. So each critical iteration ends with a **simplify pass**: the `/simplify` skill (`CLAUDE.md` rule 17) run over the iteration's changes, with the fixes applied.
+
+**What counts as a critical iteration**
+
+| Where | The iteration |
+|---|---|
+| §1 | The embed bar build (§1.8) |
+| §2 | Each rollout step that changes code: steps 1, 2 and 5 (§2.8) |
+| §5 | Build A (with §2 step 2), and each service moved to the host (§5.8) |
+| §3, §4 | Each phase in §3.8. Phase 1 includes the frame from §4.2 |
+
+Step 3 of §2.8 is a configuration change and step 4 is a decision, so neither needs one.
+
+**The rules for the pass**
+
+- **It is a separate commit** after the iteration's own work, so it can be reviewed or reverted alone.
+- **It must not change behaviour.** It looks for reuse, duplication, needless wrappers and wasted work. It does not hunt for bugs; `/code-review` does that, and a bug it finds becomes its own fix.
+- **It ends on the iteration's own checks.** Type-check and lint pass, and the iteration's "Done when" or acceptance criteria are re-checked. For anything touching pay or hours, the figures are compared again before and after the pass.
+- **It checks against this plan.** It removes custom components that are not in the register (§3.6), wrappers that rebuild a shadcn API on HeroUI (§3.1), palette classes and raw `<button>` or `<table>` elements that slipped in, and styles that two pages now share and should become one (§3.3, principle 10).
+- **Electron changes are simplified before the tag**, so the build that ships is the cleaned-up one (§1.8, §2.8).
+- **Visual review stays with a person.** The pass does not use a headless browser to check the result.
+- **The log records it.** Each iteration's line in the delivery notes says what the pass removed, even if the answer is "nothing".
+
+### 0.2 Three working rules
+
+**Rule 1: read the documentation first.** Before touching any code in an area, read the spoke for it in [`documentation/`](documentation/), through the index in [`CLAUDE.md`](CLAUDE.md). The spokes record rules and past failures that the code does not show, and several of them (time tracking, the salary engine, permissions) carry invariants that a layout change can break without anyone noticing. Starting points:
+
+| Work | Read first |
+|---|---|
+| Embed bar, window, tray (§1) | `electron.md`, `boot-loading-screen.md` |
+| Shell-owned time tracking (§2) | `time-tracking.md`, `electron.md`, `auth.md`, `notifications.md` |
+| Shell-owned services (§5) | `electron.md`, `notifications.md`, `snipping-tool.md`, `auth.md`, `user-management.md`, `telegram.md` |
+| App frame, sidebar, header (§3 Phase 1, §4) | `architecture-overview.md`, `permissions.md`, `notifications.md`, `boot-loading-screen.md`, `user-management.md` |
+| Any page | That page's own spoke: `tasks.md`, `resources.md`, `ca-salary.md`, `onlymonster.md`, `snipping-tool.md`, `gologin.md` and the others in the index |
+| Public pages, Mini App (§3 Phases 8, 9) | `model-submissions.md`, `creator-onboarding.md`, `training.md`, `telegram.md`, and `DESIGN.md` §7 |
+
+If the code and its spoke disagree, **the code is right**: correct the spoke in the same change (rule 11). Reading the spoke is not optional for a "small" change, and it is a step of each page's checklist (§3.8).
+
+**Rule 2: functionality must be preserved.** §3.1 already says behaviour, permissions and data rules carry over, and this makes it a rule for every section. In practice:
+
+- **Before a page is redesigned, list what it does**: every action, permission check, keyboard shortcut, deep link, query parameter, empty and error state, and rule from its spoke. This is the page's **behaviour inventory**, and it goes in the page's brief.
+- **After the redesign, check every line of the inventory** against the new page. A page is done when each line still works, not when it looks right.
+- **Nothing is removed silently.** If a control, figure or route is to go, the page's brief names it and gives the reason, and the user approves it before the work starts. Merging two controls into one is fine; losing what either did is not.
+- **Data and rules stay as they are.** No change to API contracts, Firestore rules or indexes, pay calculations or permission checks comes in through a redesign (§3.7). A need for one becomes its own requirement.
+- **Old shells and old renderers keep working** (§0, standing constraints).
+- **Simplify passes obey the same rule** (§0.1).
+
+**Rule 3: ignore `DESIGN.md` completely.** For all work under this plan, [`DESIGN.md`](DESIGN.md) does not exist.
+
+- **Do not read it, follow it, quote it or cite it.** Its palette, typography, surfaces, component conventions, widget pattern and per-surface sections (including §7 for the Mini App and §8–11 for the public pages) are not a source for any decision. Design comes from this plan (§3, §4) and the HeroUI theme.
+- **Do not update it.** Every instruction in this document to revise, rewrite or keep `DESIGN.md` current (the Phase 2 rewrite, the embed bar note, the Phase 8 and 9 endings) is **suspended**, and so is the `CLAUDE.md` rule to read it before touching UI.
+- **Where this plan sends you to it, use the plan.** A reference to `DESIGN.md` here is not a gap to fill from that file. If the plan lacks a rule you need, raise it as an open decision (§0.4) rather than looking it up there.
+- **It overrides every other mention of it**, in this file and in `CLAUDE.md`, because this rule is the later and the more specific one.
+
+### 0.3 Build order
+
+The four requirements share files and depend on each other, so they are built in this order. A **web** step is a Vercel deploy. A **shell** step is a new Electron build released in two pushes (rule 14). Web steps can carry on while a shell step's release waits.
+
+| # | Step | Kind | Needs | Section |
+|---|---|---|---|---|
+| 1 | **Phase 0, Foundation.** Theme, Inter, token rename, route list, lint rule, overlay test, dead code. `CLAUDE.md` UI rules updated | Web | – | §3.8, §3.4, §3.5, §4.3 |
+| 2 | **Phase 1, App frame.** `AppLayout` moves into a shared layout; header, sidebar, *Go to* | Web | 1 | §3.8, §4.2, §4.8 |
+| 3 | **Tracking step 1.** Engine and view split, `appendEvent` fix | Web | – | §2.8 |
+| 4 | **Shell build A: the service host, the broker and the channel reroutes**, with tracking as the first service (tracking step 2). Built generic, so later services need no native build. The checks in §2.10 and §5.11 come first | Shell | 3 | §2.4–§2.6, §5.6, §5.7 |
+| 5 | **Tracking step 3.** Enable by cohort: one user, one group, everyone. Runs alongside the steps below | Config | 4 released | §2.8 |
+| 6 | **Phase 2, Shared parts and pilot** (Settings, Resources). `DESIGN.md` rewritten | Web | 2 | §3.8 |
+| 7 | **Shell build B: embed bar**, with back, forward, reload and version. Starts with a single tab. Uses the bundled HeroUI CSS | Shell | 1 | §1, §3.9 |
+| 8 | **Phases 3 to 6**, one pattern's first page approved before the rest (§4.8) | Web | 6 | §3.8, §4.4 |
+| 5a | **Move the other services to the host**, one switch each: notifications, session, presence and snips, then prompts and routing | Web, then config | 4 released | §5.5, §5.8 |
+| 9 | **Tracking step 4: a second tab is allowed.** Only after steps 5 and 5a have run fleet-wide without problems. If build B already holds multi-tab support behind a switch read over HTTP, this is a configuration change. Otherwise it is another shell build | Config or shell | 5, 5a, 7 | §1.5, §2.8, §5 |
+| 10 | **Phase 7, GoLogin.** Redesigned as a window. It becomes a tab only once step 9 is live | Web | 6, and 9 for the tab | §1.7 Q7, §3.8 |
+| 11 | **Phases 8 and 9**, public pages and the Mini App | Web | 6 | §3.8, §3.8a |
+| 12 | **Tracking step 5.** Remove the in-page engine once no shell older than build A remains | Web | 5 | §2.8 |
+| 13 | **Phase 10, Finish** | Web | 8, 10, 11 | §3.8, §3.10 |
+
+Builds A and B are kept apart on purpose. Each one reworks how the main window is put together. Shipping them separately means a regression can be traced to one of them.
+
+### 0.4 Decisions open at the start of the build
+
+Each open question has a **proposed default**. Where a decision is still open when its step starts, the step builds the default and records it. Decisions marked **user** change the architecture, so they are settled before their step starts.
+
+| # | Question | Proposed default | Blocks step |
+|---|---|---|---|
+| D1 | §1.7 Q1: what the bar is, and one webContents per tab or client-side tabs | **Decided (iteration 14):** the bar is part of the Electron shell and replicates the reference's look and function (§1.2, §1.6), with the app's renderer directly below it. Implementation: one `WebContentsView` per tab, so a tab can crash or reload alone and keeps its own scroll and state. §2 makes this safe | 7 |
+| D2 | §1.7 Q8: Windows chrome **User** | A custom frame with `titleBarOverlay`, so the caption buttons sit in the bar, as §1.4 assumes | 7 |
+| D3 | §1.7 Q2: what opens a tab? | **Decided (iteration 14) for the sidebar:** a sidebar click opens the page in a new tab, or switches to its tab if it is already open (§1.3). Proposed default for the rest: notification actions and deep links follow the same rule. Links inside a page navigate their own tab | 9 |
+| D15 | §1.3: what `+` and `Cmd/Ctrl+T` open | *Go to* (§4.2) in the active tab. The page chosen there follows the open-or-switch rule, so `+` never makes a duplicate | 7 |
+| D16 | §1.2: the utility icon at the far right of the reference | The slot is kept and left empty. The shift timer stays in the page header (§4.2) | 7 |
+| D17 | §1.6: how many tabs may be open | No limit in v2.0. §2.10's memory check is repeated with ten tabs open; if it fails, a limit is set before step 9 | 9 |
+| D18 | §5.3: one host for every service, or tracking in its own window? **User** | One host. Each service is isolated in its own error boundary; a process crash is covered by the restart (§2.6). A service that proves unstable can move to its own window behind the same interface | 4 |
+| D19 | §5.5: which services move in v2.0 | All seven in §5.5: tracking, notifications, snips, presence, session, routing, prompts | 5a |
+| D20 | §5.5: where the notifications tray gets its list | From the host's published state (unread count and the latest 50), so tabs open no notifications listener of their own | 5a |
+| D4 | §1.7 Q3: which pages can be tabs? | Every page in the internal frame (§4.2). Onboarding and the sign-in result pages cannot be tabs | 7 |
+| D5 | §1.7 Q4: are tabs restored on relaunch? | No. The app opens on one Home tab. Reopening a closed tab is not offered in v2.0 | 7 |
+| D6 | §1.7 Q5 and §2.11 Q2: the last tab | Closing the last tab replaces it with Home, so the window never has no tabs. Closing the **window** works as it does today on each platform, including the clock-out on Windows | 7 |
+| D7 | §1.7 Q6: login and onboarding | The login window has no bar. During onboarding the bar shows back, forward, reload and the version, with a single tab and no `+` | 7 |
+| D8 | §1.7 Q9: tab overflow | Tabs shrink to a minimum width, then the strip scrolls sideways. There is no tab-list menu | 7 |
+| D9 | §1.3: final key bindings | As listed in §1.3 and §4.7 | 7 |
+| D10 | §2.11 Q1: can tracking start offline? | No. Option B stands | 4 |
+| D11 | §2.11 Q3: do satellites get clock controls? | No, they stay read-only. Once GoLogin is a tab there is no satellite left | – |
+| D12 | §3.11 Q1: does JetBrains Mono go? | Yes, in Phase 10. Codes use the system monospace font | 13 |
+| D13 | §4.9 Q1: does *Go to* find people, creators and fans? | No, for v2.0 | – |
+| D14 | §3.4: tooltip delay | 500ms, against HeroUI's 1.5s, so collapsed-sidebar names show promptly | 1 |
+
+**Gates that are not decisions.** The checks in §2.10 and §5.11 must pass before build A is tagged.
 
 ---
 
@@ -37,18 +148,19 @@ Until a requirement exists for one of these, it is a candidate and not a commitm
 
 ### 1.2 Reference
 
-The reference is the OnlyMonster desktop browser (screenshot attached to the request; a different product, used for layout only). One row of window chrome contains, left to right:
+The reference is the OnlyMonster desktop browser: [`documentation/redesign/embed-bar-reference.png`](documentation/redesign/embed-bar-reference.png), a different product. **The bar replicates its look and function** (decided in iteration 14, §0.4 D1). One row of window chrome contains, left to right:
 
 | Zone | Contents in the reference |
 |---|---|
 | Window controls | The native traffic lights, sitting in the bar rather than above it |
 | Navigation | Back, forward, reload |
-| Tabs | One tab per open page: icon, title, a close button on the active tab, and a `+` after the last tab. The active tab is raised and outlined; inactive tabs sit flat |
-| Status (far right) | The app version (`3.119.0`), then a utility icon |
+| Tabs | One tab per open page: a rounded-square app icon, then the title, truncated with an ellipsis, then a `+` after the last tab. Tabs are rounded rectangles of equal width. The active tab has a lighter fill and a 1px outline; inactive tabs have a faint fill and no outline. No close button shows at rest |
+| Status (far right) | The app version (`3.119.0`) in muted grey, then a utility icon |
+| Navigation states | Back and forward are dimmed when there is nothing in that direction. Reload is always full strength |
 
 Below the bar the page begins with its own sidebar and content. **The bar is shell chrome and the sidebar is app chrome; they coexist.** Bluu keeps its sidebar.
 
-What is taken from the reference: the single-row layout, the control order, tabs-as-pages, version on the right. What is **not** taken: its branding, its icons and its palette. Bluu's bar is drawn in Bluu's own visual language (§1.6).
+What is taken from the reference: **everything that makes up its look and behaviour**. That means the single row, the control order, the proportions, tab shape and states, truncation, the muted version, and tabs-as-pages. Only its **branding** is not taken. Bluu's app icon stands where OnlyMonster's logo is, and tab titles are Bluu's page names (§4.3).
 
 ### 1.3 Behaviour
 
@@ -56,11 +168,15 @@ What is taken from the reference: the single-row layout, the control order, tabs
 
 - **Back / Forward** step through the active tab's history. Each is disabled when there is nothing in that direction.
 - **Reload** reloads the active tab. It must work mid-shift: a reload never ends a time-tracking session, because the session survives a page load. The `NavigationWatchdog` already reloads mid-shift for the same reason.
-- Keyboard: `Cmd/Ctrl+[` and `Cmd/Ctrl+]` for back/forward, `Cmd/Ctrl+R` for reload, `Cmd/Ctrl+T` / `Cmd/Ctrl+W` for new/close tab. Final bindings to be confirmed in a later iteration.
+- Keyboard: `Cmd/Ctrl+[` and `Cmd/Ctrl+]` for back/forward, `Cmd/Ctrl+R` for reload, `Cmd/Ctrl+T` / `Cmd/Ctrl+W` for new/close tab. Final bindings: §0.4 D9.
 
 **Tabs**
 
-- Each tab is a **page** (a route), titled with the page name and carrying that page's icon.
+- Each tab is a **page** (a route), titled with the page's full name (§4.3) and carrying Bluu's app icon, as the reference does.
+- **A sidebar click opens or switches (decided in iteration 14).** If the page is already open in a tab, that tab is activated, keeping its own URL, filters and scroll. Otherwise a new tab opens on that page and becomes active. "Already open" is matched on the route-list entry (§4.3), not the full URL, so `/ca-portal/fan-analytics/abc` counts as Fan Analytics being open. Links inside a page navigate their own tab.
+- **Until a second tab is allowed (§0.3 step 9)** there is only one tab, and a sidebar click navigates it, as it does today. On a shell without the bar, the sidebar works exactly as it does today.
+- The sidebar lives inside each tab's renderer, so a click is sent to the shell (a new `shellTabs.open(pageId)`, feature-detected). The shell accepts only a page id that resolves to an app path on the app's own origin.
+- Hovering a tab shows its close button. Closing follows D6 (§0.4).
 - Exactly one tab is active. Selecting a tab shows it. Closing the active tab activates its neighbour. The last tab cannot be closed (or closing it replaces it with Home); to be decided (§1.7).
 - The tab strip scrolls or compresses when it overflows; tabs never wrap onto a second row.
 
@@ -91,6 +207,7 @@ Consequences of A, to be designed in the iteration that builds it:
 - Window sizing (`1430×870` default, `1024×720` floor, the work-area clamp) is expressed in outer size and keeps working, but the content area is now the window minus the bar height.
 - macOS traffic lights move into the bar (`titleBarStyle: 'hidden'` with a traffic-light position). **Windows** needs its own decision: a custom frame with `titleBarOverlay` so the caption buttons sit in the bar. The two platforms must be specified separately.
 - The bar's own page is **local and sandboxed**, with a preload exposing only what it needs (tab list in, tab actions out, no URL strings it can navigate to). It never loads remote content.
+- **Every tab is a full renderer, so app-wide work would multiply with the tab count.** Each tab would otherwise run its own copy of everything `(main)/layout.tsx` mounts (§4.8): N toasts per notification, N presence pings, N snip controllers, N copies of every prompt. **§5 solves this.** Notifications, snips, presence, the session checks, deep-link routing and the prompt decisions move into the shell's service host before a second tab is allowed (§0.3 step 5a). Each tab's own `users/{uid}` listener stays per tab in v2.0, and its cost is measured (§0.4 D17).
 
 ### 1.5 The constraint that shapes "pages as tabs"
 
@@ -102,8 +219,9 @@ Consequences of A, to be designed in the iteration that builds it:
 
 ### 1.6 Visual treatment
 
-- The bar follows the HeroUI theme in §3.4: its palette, typography and surfaces, not the reference's. It uses the bundled HeroUI stylesheet (§3.9).
-- One row, fixed height, the same height on both platforms.
+- **It is a replica of the reference** (§1.2): the same layout, proportions, tab shape, states and truncation, measured from the screenshot.
+- **Colours come from the §3.4 dark theme**, the tokens nearest the reference: `--background` for the bar, `--surface` for inactive tabs, `--surface-secondary` with a `--border` outline for the active tab, `--muted` for the version and dimmed controls. The reference's near-black is warmer than Bluu's blue-tinted one. Matching its exact hue would put two different blacks on one window, so the bar takes the app's own. It uses the bundled HeroUI stylesheet (§3.9).
+- One row, fixed height, the same height on both platforms: about 44px, measured from the reference (§4.5).
 - Active tab is distinguished by surface and outline, not by colour alone (accessibility).
 - The bar is draggable in empty space so it still moves the window, and tabs and controls are the only non-drag regions.
 - The version is low-emphasis text, never a button, and never wraps.
@@ -111,25 +229,33 @@ Consequences of A, to be designed in the iteration that builds it:
 
 ### 1.7 Open questions
 
-1. **Tabs per page, or a single view?** One webContents per tab, or one webContents with client-side tabs. §2 makes the first safe for time tracking; what remains is memory per tab against keeping each tab's live state and scroll position.
-2. **What opens a tab?** Does a sidebar click navigate the current tab or open a new one? Does a notification action, a shared link, or a deep link open a new tab? Middle-click and Cmd/Ctrl-click are the usual answer for "new tab".
+1. ~~**Tabs per page, or a single view?**~~ **Decided (iteration 14, §0.4 D1):** the bar is shell chrome that replicates the reference, with one view per tab. Every tab is then a full renderer, and the consequences are listed in §1.4.
+2. ~~**What opens a tab?**~~ **Decided (iteration 14) for the sidebar:** a click opens the page in a new tab, or switches to it if it is already open (§1.3). Notification actions and deep links have a proposed default in §0.4 D3.
 3. **Which pages can be tabs at all?** With §2 in place, time tracking no longer limits this. Is there any other reason to exclude a page?
 4. **Persistence.** Are open tabs restored on relaunch? Reopening a closed tab?
 5. **The last tab.** Can the user close it? What is shown with no tabs?
 6. **The login and onboarding screens.** The login window is fixed-size and un-resizable. Is the bar shown there, shown with controls disabled, or hidden until sign-in?
-7. **Satellites.** OF Manager and GoLogin are separate windows today. Do they stay separate windows, become tabs, or both (pop-out)?
+7. **Satellites.** ~~GoLogin is the only separate window today (OF Manager was removed on 2026-12-21). Does it stay a separate window, become a tab, or both (pop-out)?~~ **Decided (iteration 12): GoLogin becomes a tab** in the embed bar, and is no longer a separate window. No pop-out is offered. Consequences to design in the bar's iteration:
+   - **It needs the bar and a second tab.** As a tab, GoLogin is a second app tab with the full frame and timer, which §1.5 allows only after §2 step 4. Until both the bar and §2 step 4 are live (§0.3 step 9), nothing changes: GoLogin stays its own window on every shell. Shells older than the bar keep the window after that too.
+   - **Closing the tab must keep the close guard.** Today `guardGoLoginWindowClose` in `electron/main.js` stops the window closing while a profile is still committing its session back to GoLogin. A tab close, the last-tab rule (question 5) and quitting the app must all go through the same check.
+   - **Its own layout goes, but only when it becomes a tab.** `/gologin` skips `(main)`'s layout so it never runs a second time-tracking engine (`documentation/gologin.md`). Under §2 every tab is an equal view of one clock, so that reason falls away. As a tab it uses the frame from §4.2. As a window, before then, it keeps its own frame (§4.1).
+   - **The minimum shell version (0.12.0) still applies.** GoLogin needs main-process code (the Orbita downloader, the session lock's lease) that older shells lack, so the refusal stays. Today the gate is `SATELLITE_PAGES["apps-gologin"].minVersion` in `Sidebar.tsx` (`documentation/gologin.md`). Phase 1 rewrites that file, so the gate moves with the sidebar entry: GoLogin's route-list entry (§4.3) carries the minimum version, and the sidebar refuses below it as it does now.
+   - **The satellite mechanism** (`SATELLITE_PREFIXES`, `openSatellite`) has no user once GoLogin leaves it. Whether it is removed or kept for a future window is left to the bar's build.
 8. **Windows chrome.** Custom frame with `titleBarOverlay`, or keep the native frame and put the bar beneath it?
 9. **Overflow.** Scroll arrows, shrinking tabs, or a tab-list menu?
+
+Questions 3 to 6, 8 and 9 have proposed defaults in §0.4 (D2 and D4 to D8).
 10. **Tab titles.** ~~Where does each page's title come from?~~ **Answered in §4.3:** a route list the renderer owns.
 
 ### 1.8 Delivery notes
 
+- **Simplify before tagging.** The simplify pass (§0.1) runs on the bar's code before the tag in step 2 of rule 14, so the shipped build is the cleaned-up one.
 - **Rule 14 applies.** Because the bar needs a native build, ship it in the two-push order: push the code with `appUpdateConfig.ts` entries still `null`, tag, **wait for both release builds**, verify the release, and only then arm the config.
 - **Feature-detect everything.** The renderer must not assume the bar exists. On a shell without it, the app behaves as today.
 - **Docs.** [`documentation/electron.md`](documentation/electron.md) (Files, IPC surface, window sizing, multi-window) and `DESIGN.md` both become inaccurate on delivery and are updated in the same change (rule 11).
 - A new IPC surface means new rows in the `electron.md` IPC table and new optional entries in [`src/types/electron.d.ts`](src/types/electron.d.ts).
 
-### 1.9 Acceptance criteria (draft)
+### 1.9 Acceptance criteria
 
 - A top bar is present on the main window on macOS and Windows, containing back, forward, reload, a tab strip and the shell version.
 - Back and forward reflect the active tab's real history and are disabled at the ends.
@@ -138,6 +264,9 @@ Consequences of A, to be designed in the iteration that builds it:
 - There is never more than one time-tracking engine, whatever tabs are open (§2.9).
 - On a shell older than the bar, the app loads and behaves exactly as before.
 - The version shown equals `app.getVersion()` of the running shell.
+- Side by side with the reference screenshot, the bar matches it in layout, proportions, tab shape and states. Only the branding and the theme colours differ (§1.6). A person checks this from screenshots.
+- Once a second tab is allowed, a sidebar click opens a page in a new tab, or switches to its tab if it is already open. No page is ever open in two tabs from the sidebar.
+- With several tabs open, each notification produces one OS toast, and presence, global shortcuts and deep links act once (§1.4).
 
 ---
 
@@ -166,7 +295,7 @@ The shell already does the sensing and the server already does the pay arithmeti
 | What it is | The tracker rewritten as Node code in `electron/` | A hidden window, created and supervised by the shell, that loads a UI-less route and runs today's tracker |
 | Independent of tabs | Yes | Yes |
 | Survives an engine crash | An engine crash takes the whole app down | The shell restarts the engine and tells it which session to resume |
-| Sign-in | Needs a way to obtain and refresh tokens outside Firebase's client | Shares the app's sign-in (same origin), as OF Manager and GoLogin already do |
+| Sign-in | Needs a way to obtain and refresh tokens outside Firebase's client | Shares the app's sign-in (same origin), as GoLogin already does |
 | Event log | Must migrate from IndexedDB to disk | Same IndexedDB log, no migration |
 | Fixing a tracking bug | New native build, installed only when each user updates | Vercel deploy, picked up at the next engine reload |
 | Older shells | Two implementations of the same rules, kept in step by hand | One implementation, mounted in one of two places |
@@ -179,7 +308,7 @@ The trade-off is that the engine's code is still served from Vercel, so a cold s
 ### 2.4 Design
 
 ```
- Tab 1   Tab 2   OF Manager …          views: show the clock, send commands
+ Tab 1   Tab 2   GoLogin …            views: show the clock, send commands
     \      |      /
      ▼     ▼     ▼
    Electron main process               broker: one engine, last known state,
@@ -190,6 +319,8 @@ The trade-off is that the engine's code is still served from Vercel, so a cold s
      the only writer of the event log ──► existing /api/time-tracking/* routes
 ```
 
+**The engine is the first service of the service host in §5.** The route `/shell/tracker` below becomes `/shell/host`, and the `tracker.*` and `trackerHost.*` channels in §2.5 are the tracking service's use of the generic `services.*` and `host.*` channels in §5.6.
+
 **Engine (hidden window).**
 - Loads a new route with its own minimal layout: sign-in, user settings and the tracker. No sidebar, notifications or onboarding.
 - Uses a hidden `BrowserWindow` with `backgroundThrottling: false`. The macOS app already tracks this way when its window is closed to the dock.
@@ -199,7 +330,7 @@ The trade-off is that the engine's code is still served from Vercel, so a cold s
 - Creates the engine when a signed-in page asks for it, and destroys it after sign-out.
 - **Decides which engine runs, not the page.** On load, a page asks the broker first. If an engine is alive the page uses it, whatever the rollout switch says. The choice is held here until the next clock-out, so a page reloaded mid-shift cannot start a second tracker.
 - Keeps the last published state, so a new tab shows the right clock at once.
-- Accepts state **only from the engine's own window**, and commands only from Bluu app tabs. Satellites are read-only, because OF Manager renders content supplied by fans.
+- Accepts state **only from the engine's own window**, and commands only from Bluu app tabs. Satellites are read-only: least privilege, since a satellite has no need to command the clock. (The reason first given, that OF Manager rendered content supplied by fans, no longer applies because that window was removed on 2026-12-21. The rule stays.)
 - Sends power, lock and window-focus events to the engine. While the engine is restarting it holds them, with their original timestamps, and then delivers them.
 - Feeds the tray / HUD timer from the engine's state.
 
@@ -252,6 +383,8 @@ Commands run one at a time and are safe to repeat. Two tabs pressing Clock Out p
 4. **Allow a second tab (§1)** once the engine has run fleet-wide without problems.
 5. **Remove the in-page engine** once no older shell remains.
 
+**Simplify passes (§0.1).** After steps 1, 2 and 5. Step 1 is where the engine and view split is easiest to leave half-done. Step 2 runs before the tag, so the shipped shell is the cleaned-up one. Step 5 is itself a removal, and its pass checks that nothing still refers to the in-page engine.
+
 | Shell | Page | Which engine runs |
 |---|---|---|
 | Old | Any | In-page, as today |
@@ -263,7 +396,7 @@ Commands run one at a time and are safe to repeat. Two tabs pressing Clock Out p
 
 **No parallel shadow run is proposed.** A shadow engine would need its own session and log, and would double the screenshots. The rules are the same code in both modes, so the risk is in lifecycle, which a small cohort tests directly.
 
-### 2.9 Acceptance criteria (draft)
+### 2.9 Acceptance criteria
 
 - With several tabs open, there is one heartbeat, one screenshot schedule and one event log.
 - Closing, reloading or crashing any tab, including the last, leaves the session running and its hours unchanged.
@@ -281,6 +414,8 @@ Commands run one at a time and are safe to repeat. Two tabs pressing Clock Out p
 3. That a sign-out in one tab reaches the engine promptly, and that the engine refreshes its own sign-in over a full shift.
 
 ### 2.11 Open questions
+
+Proposed defaults are in §0.4: question 1 is D10, question 2 is D6 and question 3 is D11.
 
 1. Should tracking ever be able to start **offline**? It cannot today. A yes is the main argument for option A.
 2. If the last tab is closed on Windows, does the app quit and clock out as it does now, or keep tracking in the tray?
@@ -327,7 +462,7 @@ Measured on 2026-12-21 in `src/app` and `src/components`, excluding `components/
 | Raw `<button>` / `<input>` / `<table>` | 243 / 83 / 23 | Custom controls that HeroUI should replace |
 | `onClick` / `asChild` | 956 / 170 | HeroUI uses `onPress`, and most parts take `render` instead of `asChild` (§3.7) |
 
-HeroUI **3.2.9** is the current release and is already in `src/package.json` (uncommitted). It needs React 19 and Tailwind 4, which the app has. It needs no provider, and styling is plain CSS variables.
+HeroUI **3.2.9** is the current release and is already in `src/package.json` (uncommitted). It needs React 19 and Tailwind 4, which the app has. Its styling needs no provider and is plain CSS variables. The app adds `I18nProvider`, `RouterProvider` and the toast region for its own reasons (§3.5, §3.7). Every component in §3.6 was checked against the installed 3.2.9 on 2026-12-22.
 
 This is a **web-only change**: it ships through Vercel, with no Electron build. The one exception is the shell's own local pages (§3.9).
 
@@ -415,7 +550,7 @@ The CSS below is the theme's source of truth. It goes in `globals.css` after `@i
   --accent-foreground: oklch(15% 0.0246 241.02);
   --background: oklch(12.00% 0.0135 241.02);
   --border: oklch(28.00% 0.0135 241.02);
-  --danger: oklch(59.40% 0.2020 23.09);
+  --danger: oklch(58.50% 0.2020 23.09); /* supplied 59.40%; approved contrast change */
   --danger-foreground: oklch(99.11% 0 0);
   --default: oklch(27.40% 0.0135 241.02);
   --default-foreground: oklch(99.11% 0 0);
@@ -442,8 +577,23 @@ The CSS below is the theme's source of truth. It goes in `globals.css` after `@i
   --surface-tertiary-foreground: oklch(99.11% 0.0135 241.02);
   --warning: oklch(82.03% 0.1425 74.80);
   --warning-foreground: oklch(21.03% 0.0059 74.80);
+
+  /* Additions to the supplied theme (§3.4 notes) */
+  --scrollbar-thumb: var(--scrollbar);
+  --tooltip-delay: 500ms; /* HeroUI default 1.5s; proposed value */
+}
+
+/* Danger used as text reads --danger-soft-foreground (approved contrast change).
+   Phase 0 finds the selectors for required marks and destructive menu items
+   in @heroui/styles and adds them here. */
+.field-error,
+.error-message,
+.date-input-group__segment[data-invalid="true"] {
+  color: var(--danger-soft-foreground);
 }
 ```
+
+The light block is kept exactly as supplied. Its approved changes, in the table below, apply only when light mode is built (§3.12). **Nothing applies the light values today, but they sit on `:root`.** Any surface that does not set `.dark` therefore renders light, so the app's `<html>` and the shell's local pages (§3.9) must always carry `class="dark"`.
 
 **Contrast changes (approved 2026-12-21).** Some pairs in the supplied theme measure below AA, which principle 2 requires. These changes are approved. Rows marked *light* are recorded for when light mode is built (§3.12) and are not applied now:
 
@@ -456,15 +606,15 @@ The CSS below is the theme's source of truth. It goes in `globals.css` after `@i
 | `--focus` (light), the focus ring | 2.51:1 on the background | 3.0 | *Light:* lightness 68.97% → **61.5%** |
 | Accent text on a soft accent chip (light) | 4.22:1 | 4.5 | *Light:* darken `--accent-soft-foreground` slightly |
 
-The dark-mode changes apply in Phase 0. Dark mode is otherwise sound: body text 17:1 and muted text 6.8:1 on a surface, and 7.2:1 for button text on the accent. When light mode is built, `--accent`, `--success` and `--warning` are **fill colours only** there (at most 2.7:1 as text). Coloured text uses HeroUI's `*-soft-foreground` tokens.
+The dark-mode changes are already in the CSS above and apply in Phase 0. Dark mode is otherwise sound: body text 17:1 and muted text 6.8:1 on a surface, and 7.2:1 for button text on the accent. When light mode is built, `--accent`, `--success` and `--warning` are **fill colours only** there (at most 2.7:1 as text). Coloured text uses HeroUI's `*-soft-foreground` tokens.
 
 **Notes on using the theme:**
 
 - **Inter must be loaded** with `next/font` as `--font-inter`, set on `<html>`. It replaces Google Sans, and self-hosting removes a third-party request at start-up. The existing `--font-sans` line in `@theme inline` must be removed, or it wins.
-- **Set `--scrollbar-thumb` to the same value as `--scrollbar`.** Page scrollbars read `--scrollbar`, but tables, menus and drawers read `--scrollbar-thumb`, so otherwise the two differ.
+- **`--scrollbar-thumb` follows `--scrollbar`** (in the CSS above). Page scrollbars read `--scrollbar`, but tables, menus and drawers read `--scrollbar-thumb`, so otherwise the two differ.
 - **Do not add a `border` to a Card or field.** HeroUI 3.2.9 already draws a 1px edge in the shadow, so a border shows twice.
 - **Fields inside a Card use `variant="secondary"`.** In dark mode the field and surface colours are identical.
-- **Tooltips wait 1.5 seconds by default.** Set `--tooltip-delay` once in the theme.
+- **Tooltips wait 1.5 seconds by default.** `--tooltip-delay` is set once in the theme (above). Collapsed-sidebar tooltips (§4.2) depend on it.
 
 ### 3.5 Running both libraries during the migration
 
@@ -487,6 +637,8 @@ shadcn and HeroUI use **the same variable names for different things**, so they 
 
 - A file imports from HeroUI **or** from `components/ui`, never both.
 - **Overlays on one page move together.** Radix and React Aria each trap focus and block outside clicks. A HeroUI Select inside a Radix Dialog is expected to misbehave; Phase 0 tests this.
+- **The frame is the one exception, and it is tested for.** From Phase 1 until each page is redesigned, the HeroUI frame's overlays (*Go to*, the notifications tray, the user menu) sit around pages that still use Radix. Phase 0's overlay test covers these pairings: `Cmd/Ctrl+K` while a Radix Dialog is open, a Radix Dialog opened from a HeroUI Dropdown, and `Esc` closing only the top layer. If a pairing fails, the frame's overlay waits for the page's Radix overlay to close, and the fault goes in the delivery notes.
+- **Both toast systems run until Phase 10.** 116 files call Sonner's `toast` directly, and its `Toaster` is mounted once in the root layout. Phase 2 adds HeroUI's toast region **beside** it. Sonner's `Toaster` stays in the root layout, for every surface, until the last Sonner import is gone in Phase 10. A page moves to HeroUI's toast when it is redesigned. Otherwise a page still waiting for its phase, such as the Sharing page's Undo toasts, would show no toasts at all.
 - A lint rule blocks `components/ui`, hex colours and palette classes in finished folders, so they cannot slip back.
 
 ### 3.6 Component mapping
@@ -506,7 +658,12 @@ shadcn and HeroUI use **the same variable names for different things**, so they 
 | Accordion, Collapsible | Accordion, Disclosure | |
 | Tabs, Breadcrumb, Separator, Tooltip, Popover, Skeleton, Alert, Card, Avatar | Same names (Breadcrumbs) | Creators and staff keep one shared avatar component each |
 | Progress, Loader | ProgressBar, ProgressCircle, Meter, Spinner | |
-| Sonner (108 files) | Toast | `toast.error` → `toast.danger` |
+| Sonner (116 files) | Toast | `toast.error` → `toast.danger`. Both run until Phase 10 (§3.5) |
+| Hand-built empty states | EmptyState | The empty states in §4.6 |
+| 6-digit code boxes | InputOTP | Training's emailed sign-in code |
+| Keyboard hints | Kbd | `Cmd/Ctrl+K`, `/` and the shortcuts in *Go to* |
+| Tag lists, avatar stacks | TagGroup, AvatarGroup | Filter chips that can be removed; stacks of assignees |
+| Hand-built option lists | ListBox | The list inside *Go to* |
 | Hand-written headings and text sizes | Typography | |
 | Tabler icons (44 imports) | Lucide | Replaced page by page. Check that each Lucide icon keeps the same meaning |
 
@@ -522,13 +679,13 @@ shadcn and HeroUI use **the same variable names for different things**, so they 
 | Shift calendar | CA and Admin portals | Custom, on theme tokens |
 | Rich text editor | Prompts, tasks | Keep the current editor, with a HeroUI Toolbar |
 | Onboarding steps | First run, `/join` | ProgressBar and Typography |
-| File upload | Snips, training, applications, OF Manager | React Aria's DropZone (already installed with HeroUI), styled with tokens |
+| File upload | Snips, training, applications | React Aria's DropZone (already installed with HeroUI), styled with tokens |
 | Hover card | 6 files | Popover on press, which also works by keyboard and touch |
 | Carousel | 1 page | Redesign without one |
 
 HeroUI's docs and agent tools also mention Pro components. **Do not import them, and do not rebuild them one for one.** Start from what the page needs.
 
-**Register of approved custom components.** Starts empty. Expected entries: the Mini App's time axis and completion animation, the chart wrapper, the shift coverage grid, the session evidence timeline, the rich text editor and the OF Manager message composer. The sidebar, stat card and kanban board are shared compositions of HeroUI parts, so they do not count as custom. Anything else needs a reason recorded here.
+**Register of approved custom components.** Starts empty. Expected entries: the Mini App's time axis and completion animation, the chart wrapper, the shift coverage grid, the session evidence timeline, and the rich text editor. The sidebar, stat card and kanban board are shared compositions of HeroUI parts, so they do not count as custom. Anything else needs a reason recorded here.
 
 ### 3.7 Rules that protect existing behaviour
 
@@ -548,17 +705,17 @@ Every phase ships on its own and leaves the app usable. Sizes are current `.tsx`
 
 | Phase | Scope | Size | Done when |
 |---|---|---|---|
-| **0. Foundation** | Theme, Inter, token rename, toast and locale set-up, lint rule, overlay test. Route list (§4.3). Delete dead code: the `/dashboard` demo and its 8 components, the 9 unused shadcn files, unused CSS. That also frees `@tanstack/react-table` and `@dnd-kit` | Whole app, mechanical | Old pages look nearly the same, apart from blue primary buttons and Inter |
-| **1. App shell** | Sidebar, page header, *Go to*, notifications, user menu, timer, update and system dialogs, as shaped in §4.2. `AppLayout` moves into a shared layout (§4.8) | 44 files use `AppLayout` | The shell renders once and no longer remounts on navigation |
-| **2. Shared parts and pilot** | Avatars, chips, people / creator / fan pickers, page header, filter bar, empty and loading states. Proven on **Settings** (forms) and **Resources** (list, filters, dialogs) | 2 pages | Both pages are approved as the new reference, and `DESIGN.md` is rewritten from them |
-| **3. Everyday apps** | Home, tasks, time tracking and timesheet, snipping tool, prompt library, password manager; login and onboarding | 78 files, 17k lines | |
-| **4. Admin and SMM portals** | Users, sharing, shifts, notifications, training admin; accounts, growth, bonuses | 127 files, 29k lines | |
+| **0. Foundation** | Theme (§3.4), Inter, token rename (§3.5), locale set-up (`I18nProvider`, §3.7), lint rule, overlay test including the frame pairings (§3.5). Route list (§4.3). `CLAUDE.md` UI rules updated (§3.9). Delete dead code: the `/dashboard` demo and its 8 components, the 9 unused shadcn files, unused CSS. `components/data-table.tsx` is the only user of `@tanstack/react-table` and `@dnd-kit`, and only `/dashboard` imports it, so both packages go too | Whole app, mechanical | Old pages look nearly the same, apart from blue primary buttons and Inter. The overlay test results are recorded |
+| **1. App shell** | Sidebar, page header, *Go to*, notifications, user menu, timer, update and system dialogs, as shaped in §4.2. `AppLayout` moves into a shared layout (§4.8) | 41 page files import `AppLayout` (45 files in all) | The shell renders once and no longer remounts on navigation. Every app-wide mount listed in §4.8 still runs |
+| **2. Shared parts and pilot** | Avatars, chips, people / creator / fan pickers, page header, filter bar, empty and loading states. HeroUI's toast region is added beside Sonner's (§3.5). Proven on **Settings** (forms) and **Resources** (list, filters, dialogs) | 2 pages | Both pages are approved as the new reference, and `DESIGN.md` is rewritten from them |
+| **3. Everyday apps** | Home, tasks, time tracking and timesheet, snipping tool, prompt library; login and onboarding. The Password Manager placeholder is not redesigned. It leaves the sidebar in Phase 1 (§4.2) | 78 files, 17k lines | Every page's behaviour inventory passes. Home keeps its `TEMP ANALYTICS` lines until `CLAUDE.md` says to remove them |
+| **4. Admin and SMM portals** | Users, sharing, shifts, notifications, training admin; accounts, growth, bonuses | 127 files, 29k lines | Every page's behaviour inventory passes. Access and permission changes behave as before |
 | **5. Creator portal (staff side)** | Custom requests, content planning, creator management, submissions, onboarding, analytics | 14 files, 7k lines | The 2,331-line custom requests page is split up |
 | **6. CA portal** | Dashboard, salary, sales, disputes, campaigns, customs, shift calendar, analytics | 58 files, 21k lines | Every pay figure matches the old page for the same month |
-| **7. Satellite windows** | GoLogin, OF Manager | 29 files, 9k lines | |
+| **7. Satellite windows** | GoLogin (OF Manager was removed on 2026-12-21, which took this phase from 29 files and 9k lines to 18 and 5.7k). Redesigned as a window, keeping its own frame. It becomes a tab once the embed bar and §2 step 4 are both live (§0.3 step 9, §1.7 question 7) | 18 files, 5.7k lines | Launch, the close guard, the session lock and the 0.12.0 refusal behave as before |
 | **8. Public pages** | `/join`, `/model-submissions`, `/training`, `/download`, the front door (`/desktop-only`), share pages (`/p`, `/s`), terms, raffle | 57 files, 12k lines | Each page works on a phone and in an ordinary browser, and saved or in-progress forms and tests still open |
 | **9. Creator Mini App** | `/creator`: dashboard, customs, content requests, welcome guide, the shell and its sign-in screens, the time axis (spine), dialogs and both navigation bars | 18 files, 2.7k lines, plus a 4k-line data layer, theme and stylesheet that mostly stay | Tested inside Telegram on iOS and Android (§3.8a). The rules in §3.8a still hold |
-| **10. Finish** | Delete `components/ui`, shadcn, Radix, cmdk, vaul, sonner, react-day-picker, `@tabler/icons-react`, Google Sans, JetBrains Mono (if §3.11 says so) and the temporary token names. Remove the theme switch | – | §3.10 is met |
+| **10. Finish** | Delete `components/ui`, shadcn, Radix, cmdk, vaul, sonner, react-day-picker, `@tabler/icons-react`, Google Sans, JetBrains Mono (if §3.11 says so) and the temporary token names. No theme switch exists to remove. `next-themes` (root layout, `defaultTheme="dark"`) is replaced by `class="dark"` on `<html>` | – | §3.10 is met |
 
 **Why this order.** The shell comes first because it frames every page, and moving `AppLayout` also fixes two known problems: the sidebar hang and the prefetch cost (`CLAUDE.md`). The pilot comes before the portals so the pattern is agreed on two pages, not repeated across forty. The CA portal is late because it shows pay, and by then the patterns are proven.
 
@@ -567,16 +724,18 @@ Every phase ships on its own and leaves the app usable. Sizes are current `.tsx`
 **The Mini App while it waits.** It shares the root layout, `globals.css` and six shadcn components (Avatar, Button, Dialog, Popover, Sidebar, Loader), so Phases 0 to 8 touch it even though its own redesign is Phase 9:
 
 - **Phase 0:** it takes the new font and the renamed tokens with everything else. Its own colours come from `theme.ts` and do not change. Compare every screen before and after, including dialogs and popovers, which render outside the page's own wrapper.
-- **Phase 2:** the shared toast changes to HeroUI, but two Mini App files still call Sonner. Keep Sonner's `Toaster` on `/creator` only, until Phase 9.
+- **Phase 2:** HeroUI's toast region is added beside Sonner's (§3.5). The two Mini App files that call Sonner keep working, because Sonner's `Toaster` stays in the root layout until Phase 10. They move to HeroUI's toast in Phase 9.
 - **Phases 1 to 8:** no other change to `/creator`.
 
 **Steps for each page:**
 
-1. Write down what the page is for, its main action, who uses it, and its pattern (§4.4).
+1. Read the page's spoke in `documentation/` (§0.2). Write down what the page is for, its main action, who uses it, its pattern (§4.4), and its behaviour inventory (§0.2).
 2. Redesign it from HeroUI components, with a short mockup for approval on larger pages.
 3. Build it with its overlays, empty, loading and error states.
-4. Check behaviour against the old page: permissions, every action, keyboard use. Visual review is by screenshots from a person, not a headless browser.
+4. Check behaviour against the old page and the inventory from step 1: permissions, every action, keyboard use. Visual review is by screenshots from a person, not a headless browser.
 5. Delete the old components, then add the folder to the lint rule.
+
+**Closing a phase.** When every page in the phase has been through those steps, run the simplify pass (§0.1) over the whole phase before the next one starts. It runs on the phase's diff, not page by page, because duplication between pages only shows up across them. Shared compositions are extracted at that point, which is when a second page makes them worth extracting (§3.3, principle 10).
 
 ### 3.8a The Creator Mini App (Phase 9)
 
@@ -599,13 +758,12 @@ Creators open it **inside Telegram**, on a phone, to answer one question: what d
 
 ### 3.9 Effect on other requirements and documents
 
-- **§1 (embed bar).** The bar, `loading.html` and `offline.html` are local pages with no React. They can use the prebuilt `@heroui/styles` CSS, **bundled in the app and not loaded from a CDN**, because they must work offline. That part needs an Electron build (rule 14).
+- **§1 (embed bar).** The bar, `loading.html` and `offline.html` are local pages with no React. They can use the prebuilt `@heroui/styles` CSS plus the §3.4 theme, **bundled in the app and not loaded from a CDN**, because they must work offline. Each sets `class="dark"` on its `<html>`, or it renders the light half of the theme (§3.4). That part needs an Electron build (rule 14).
 - **§2 (time tracking).** Independent. The timer reads `useTimeTrackingContext()`, whose shape does not change.
 - **`DESIGN.md`** is rewritten in Phase 2. These rules end: Google Sans only, no shadows, white overlays instead of greys, Action Blue, and `custom-requests/page.tsx` as the reference. The separate looks for the application form, installer page, front door and training (§8–11) end in Phase 8, and the Mini App's section (§7) in Phase 9. §7's rules, listed in §3.8a, move into the new `DESIGN.md`. The email style stays, because HeroUI does not render email. Still valid: colour carries meaning, numbers use `tabular-nums`, and the avatar seed.
 - **`CLAUDE.md`** changes when Phase 0 ships: the UI rule in Context, rules 7 and 13, and the UI stack in `architecture-overview.md`. **Until then the current shadcn rules still apply.**
 
-### 3.10 Acceptance criteria (draft)
-
+### 3.10 Acceptance criteria
 
 - No imports from `@tabler/icons-react`, `components/ui`, `radix-ui`, `@radix-ui/*`, `cmdk`, `vaul`, `sonner` or `react-day-picker`. 
 - No `@heroui-pro` package.
@@ -617,10 +775,11 @@ Creators open it **inside Telegram**, on a phone, to answer one question: what d
 - All text and focus rings meet AA in dark mode, and every flow works by keyboard alone.
 - Moving between pages does not remount the shell.
 - Pay, hours and permissions are identical before and after.
+- Every line of each page's behaviour inventory (§0.2) still works, and nothing was removed without an approved entry in the page's brief.
 
 ### 3.11 Open questions
 
-1. **Does JetBrains Mono go in Phase 10?** Codes such as CR0001 can use the system monospace font instead (§3.5).
+1. **Does JetBrains Mono go in Phase 10?** Codes such as CR0001 can use the system monospace font instead (§3.5). Proposed default: §0.4 D12.
 
 ### 3.12 Future work
 
@@ -640,7 +799,7 @@ Creators open it **inside Telegram**, on a phone, to answer one question: what d
 
 - This round covers the frame and the patterns. Each page still gets its own short redesign when its phase arrives (§3.8, "Steps for each page").
 - **The in-app top bar stays, and becomes the page header.** It is the same on every shell, so old and new builds share one layout.
-- **The "Cloudsync" mockups in `REDESIGN/` are dropped.** The only visual direction is HeroUI with the §3.4 theme.
+- **The "Cloudsync" mockups are dropped**, and their `REDESIGN/` folder has been deleted. The only visual direction is HeroUI with the §3.4 theme.
 
 **Who it is for.** Chat agents, social media managers and admins, in this window for a whole shift. They come back to the same few pages many times a day, so a steady layout matters more to them than explanation.
 
@@ -689,7 +848,7 @@ On an old shell the embed bar is absent and nothing else moves. **The header nev
 - An admin has about 30 destinations, so the list scrolls and portal groups stay collapsible.
 - **Every portal gets its own icon.** Admin and Creator Portal share one today, and so do CA and SMM Portal.
 - **When collapsed, tooltips show the full name.** "Admin", "Dashboard" and "Custom Requests" each exist in two portals with the same icon, so the icon rail cannot tell them apart.
-- GoLogin and OF Manager are marked as opening their own window.
+- GoLogin is marked as opening its own window until the embed bar and §2 step 4 are both live. After that it opens as a tab (§1.7 question 7) and the mark goes. Its 0.12.0 minimum shell version moves to its route-list entry (§4.3).
 - All links use `prefetch={false}` (rule 9i).
 - **Password Manager is removed from the sidebar** until it exists. The page is an empty placeholder.
 
@@ -763,7 +922,7 @@ Each pattern has a fixed order of regions, so someone who knows one page knows t
 **HeroUI's default sizes are used everywhere**, including its 45px table row (today's is 37px), so no size override is needed (§3.3, principle 9).
 
 - **Page header 48px, content padding 24px.** Content starts 72px below the top of the app view, against 168px on the CA Dashboard today. These are CSS pixels inside the app view, which runs at 90% zoom.
-- **The embed bar is at most 40 real pixels**, so the two bars together still take less height than today's top bar and title block.
+- **The embed bar is about 44 real pixels**, measured from the reference (§1.6). The two bars together still take less height than today's top bar and title block.
 - **Tables and schedules use the full width.** Text and forms keep a readable maximum.
 
 ### 4.6 States
@@ -802,6 +961,9 @@ This adds no phase. It changes what §3.8 delivers:
 - **Phase 1** builds the frame. Moving `AppLayout` out of the pages already touches each of those files, so **the same change removes each page's own title**, which the header now shows. Page buttons and descriptions stay where they are until the page is redesigned.
   - **Onboarding and the sign-in result pages share `(main)/layout.tsx` but have no frame.** The frame therefore goes in a nested route group, not in `(main)/layout.tsx` itself. Otherwise the sidebar would appear during onboarding.
   - Growth Tracking moves keyboard focus to its `<h1>` when its view changes. That must still work once the title is in the header.
+  - **What `AppLayout` does besides drawing, and must keep doing in the new layout:** it redirects a page the user cannot open back to `/` (the "No access" state in §4.6), it holds the `app-data` boot phase (`useBootPhase`), and it mounts `TimezoneNotice` app-wide (rule 9g). Each is a line in the frame's behaviour inventory.
+  - **`(main)/layout.tsx` keeps every mount it has today**, outside the frame's route group: `NavigationWatchdog`, `NavigationProgress`, `DeepLinkRouter`, `SnipController`, the presence, timezone and version reporters, `DeploymentRefresher`, `TermsUpdateSignOut`, `EmailMigrationDialog`, the update banner and the announcement card. Onboarding depends on several of them too.
+  - The module-scope `savedScrollTop` in `Sidebar.tsx` exists only because the sidebar remounted. It goes once the sidebar no longer remounts.
 - **Phase 2** proves Form (Settings) and Index (Resources).
 - **Later phases:** the first page of each remaining pattern is approved before the others of that pattern start. Today starts with Home (Phase 3), Schedule with Shift Management (Phase 4), Queue with Custom Requests (Phase 5) and Report with the first analytics page built.
 
@@ -811,9 +973,9 @@ The frame needs no Electron build. It ships before or after the embed bar.
 
 ### 4.9 Open questions
 
-1. **Should *Go to* also find people, creators and fans?** It would need a search route and has a read cost. Assumed no for v2.0.
+1. **Should *Go to* also find people, creators and fans?** It would need a search route and has a read cost. Assumed no for v2.0 (§0.4 D13).
 
-### 4.10 Acceptance criteria (draft)
+### 4.10 Acceptance criteria
 
 - Every internal page uses the shared frame and is listed with a pattern in §4.4.
 - Content starts at most 72px below the top of the app view.
@@ -822,6 +984,146 @@ The frame needs no Electron build. It ships before or after the embed bar.
 - Moving between pages does not remount the frame, and onboarding and sign-in pages do not show it.
 - *Go to* makes no network request.
 - Every page has all the states in §4.6 that can occur on it.
+
+---
+
+## 5. Requirement: critical processes run in the shell, not in a tab
+
+### 5.1 Statement
+
+> Work that must happen **exactly once per machine**, whatever pages are open, moves out of the page and into a process the Electron shell owns. That covers time tracking, notifications, the Snipping Tool's capture handling and upload, presence, and the session checks. A tab only draws the interface and sends commands.
+
+§2 already does this for time tracking. This section turns §2's design into the rule for every critical process, so the app scales to many tabs, many machines and many organisations without each new tab adding listeners, pings or duplicate alerts.
+
+**Why it matters for the overall goal (§0):**
+
+- **Correctness with many tabs.** Each tab is a full renderer (§1.4). Without this, N tabs means N OS toasts per notification, N presence pings, N snip shortcuts competing, and N listeners on the same documents.
+- **Cost grows with users, not tabs.** Firestore reads and Vercel origin traffic (rules 9 and 9i) stay at one set per machine, however many tabs are open.
+- **Reliability.** A crashed or reloaded tab no longer stops tracking, drops a notification or loses a snip mid-upload. The shell supervises and restarts the process that does the work.
+- **Same-day fixes.** The rules stay in web code served from Vercel, so a bug in notifications or snips is fixed with a deploy, not a native release that each user must install.
+
+### 5.2 Where each process runs today
+
+The page does far more than draw. `(main)/layout.tsx` and `LazyProviders` mount, in every main window:
+
+| Process | Today | Problem with several tabs |
+|---|---|---|
+| Time tracking | `TimeTrackingProvider` | Several writers on one session (§1.5). Solved by §2 |
+| Notifications | `NotificationsProvider` (`useNotifications`): a Firestore listener, the OS toast via `notifications.show`, the sound, the unread badge | One toast, one sound and one listener **per tab** |
+| Snipping Tool | `SnipController`: configures the shortcut and tray item, receives captures (`snip:captured`, `snip:recorded`), uploads, copies the link, notifies | Main sends captures to `mainWindow` only. Several controllers would each re-configure the shortcut |
+| Presence, version, timezone | `PresenceReporter`, `AppVersionReporter`, `TimezoneReporter` | One ping per tab. The cost figures in `CLAUDE.md` count windows from presence pings |
+| Session checks | `useUserData` detects displacement by another device. `TermsUpdateSignOut` signs out stale sessions | Each tab reacts on its own, and a sign-out can race the clock-out (§2.6) |
+| Deep links | `DeepLinkRouter`, fed by `deeplink:route` to `mainWindow` | Which tab gets the link? |
+| Update and announcement prompts | `UpdateAvailableBanner`, `AnnouncementCard`, `EmailMigrationDialog`, `InputMonitoringPrompt` | The same prompt in every tab |
+| Per-page by nature | `NavigationWatchdog`, `NavigationProgress`, `DeploymentRefresher`'s reload, analytics | None. These belong to each tab |
+
+### 5.3 Options
+
+| | A. Main process (Node) | B. Service host: one hidden window the shell owns (recommended) | C. One hidden window per process |
+|---|---|---|---|
+| What it is | Each process rewritten as Node code in `electron/` | §2's engine window, generalised. It loads `/shell/host` and runs every shell-owned service | §2's engine window repeated for each process |
+| Sign-in, Firestore | Needs its own token handling, and no IndexedDB | Shares the app's sign-in and Firestore cache (same origin) | Same as B |
+| Fixing a bug | New native build, installed when each user updates | Vercel deploy | Vercel deploy |
+| Processes | None extra | One | One per service |
+| A bug in one service | Can take the whole app down | Can crash the host, and so every service, until the shell restarts it | Contained to its window |
+
+**Recommendation: B.** It is the pattern large Electron apps use: a supervised background process beside the windows (VS Code's shared process, for example). It keeps §2's split: **the main process owns capability, the host owns stateful work and rules, tabs own the interface.** A is rejected for the reason §2.3 gives: no web sign-in, and each fix would need a native build. C costs a process per service on the lowest-spec machines (§2.10).
+
+**Isolation inside the one host** (§0.4 D18). Each service runs in its own error boundary and its own async context, so an exception in one never reaches another. A crash of the whole process is covered by the shell's restart (§2.6), and tracking resumes from its log. If a service turns out to crash the host, it can move into its own window behind the same interface, without changing any tab.
+
+**Later, behind the same interface.** If a service ever has to run with no network at cold start (§2.11 question 1), or without a DOM, it can move to an Electron `utilityProcess`, as VS Code later did with its shared process. Nothing in this section rules that out, and no tab would change.
+
+### 5.4 The three layers
+
+| Layer | Holds | Does not hold |
+|---|---|---|
+| **Main process** | Native capability: idle and input sensing, screen capture, power events, the tray and HUD, global shortcuts, OS toast display, badges, deep-link receipt, the clipboard, downloads. Supervision of the host. Routing between host and tabs | Firebase, business rules, anything that changes with a deploy |
+| **Service host** (`/shell/host`) | Every service in §5.5: the Firestore listeners and API calls they need, their rules, their state. Exactly one per shell, created after sign-in and destroyed after sign-out | Any visible interface |
+| **Tabs** | Pages, dialogs, banners and toasts. Per-page work: the navigation watchdog and progress line, the tab's own deploy reload, analytics | A second copy of any service |
+
+### 5.5 Services
+
+| Service | Moves to the host | Main gains | Stays in the tab | Switch |
+|---|---|---|---|---|
+| **Tracking** (§2) | All of §2.4's engine | §2's broker | The clock display and commands | `tracking` |
+| **Notifications** | The Firestore listener, unread count, the sound, the decision to show an OS toast | Toast clicks go to the broker, which opens or switches to the action's tab (§0.4 D3). Badges set from host state | The tray list, which reads the host's published state (§0.4 D20) | `notifications` |
+| **Snips** | Configuring the shortcut and tray item from the user's settings, receiving captures and recordings, uploading, finalising, copying the link, the "copied" notice | `snip:*` events go to the host once it has claimed the service. The clipboard and OS toasts are reachable from the host | The Snipping Tool page | `snips` |
+| **Presence** | Presence, app version and timezone reporting | – | – | `presence` |
+| **Session** | Displacement by another device, the terms sign-out, and the order of every sign-out: clock-out first, then sign-out (§2.6) | Sign-out reaches every tab and then the host | The sign-out button, which sends a command | `session` |
+| **Routing** | Deciding which tab a deep link, notification action or snip link opens in | Deep links go to the broker, not `mainWindow` | – | (part of the bar) |
+| **Prompts** | Deciding whether an update, announcement, migration or input-monitoring prompt is due, and whether it is safe to show (clocked out, not updating) | – | Drawing the prompt, in the **active tab only** | `prompts` |
+
+**Not moved in v2.0:** each tab's own `users/{uid}` listener. Every page's permissions read it, so moving it means broadcasting the user document to every tab, which is a much larger change. Its cost with ten tabs is measured under §0.4 D17. Firestore already runs with `persistentMultipleTabManager`, so tabs and the host share one local cache.
+
+**The order services move in.** Tracking first (§2.8 steps 1 to 3). Then notifications, session, presence and snips, which together remove every duplication listed in §1.4. Prompts and routing follow. **All of these are live before a second tab is allowed** (§0.3 step 9).
+
+### 5.6 The interface
+
+§2.5's channels become generic, so **a new service is a web deploy, not a native build.** Main routes messages by service name and does not need to know what a service does.
+
+| Channel | Direction | Purpose |
+|---|---|---|
+| `services.status()` / `onStatus()` | Shell → tabs | Which services the host has claimed, their health, and the host's contract version |
+| `services.getState(name)` / `onState(name)` | Shell → tabs | The service's last published state, replayed at once to a new tab |
+| `services.command(name, op, args)` | Tab → host | Resolves with the host's answer. Commands run one at a time per service and are safe to repeat |
+| `services.onNotice()` | Shell → active tab | Messages for the user, shown as toasts or prompts |
+| `host.claim(name, version, capabilities)` | Host → shell | Claims a service. Main refuses a second claim and anything not from the host window |
+| `host.publish(name, state)` / `host.onCommand(name)` | Host ↔ shell | State out, commands in. State has a size limit |
+| `host.native.*` | Host → shell | The native capabilities the services need: OS toasts, badges, the clipboard, snip configuration, capture. Accepted only from the host |
+
+**Rules for the interface**
+
+- **The host's own preload is the only one with `host.*`.** Tabs' preload has `services.*` and never `host.*`. Main checks the sender of every `host.*` message against the host window. This follows the shell's existing posture: separate preloads per surface, nothing trusted by origin alone.
+- **Main does not allowlist commands.** A command can do nothing that the tab could not already do with the user's own token against the same API, so routing it widens nothing. The host validates every command, as an API route validates its body. Native capabilities are the opposite: each one is a named channel in main, checked against the host window.
+- **Each host channel has exactly one subscriber.** Today's preload removes listeners with `removeAllListeners` (`power:event`, `snip:captured`, `notification:*` and others). That works only while one component listens, and `CLAUDE.md` already records two failures from it. The host is the one subscriber for every channel it claims.
+- **Both sides announce what they support.** The host and the shell are updated separately, so either can be older. The snip bridge's `supportsRecording` and `acceptsBinaryCapture` flags are the pattern: the host's `claim` names its capabilities, and the shell answers with its own. Neither side may assume the other's version.
+- **Old shells.** On a shell without the host, `services.*` is absent and every service runs in the page exactly as today. Each service is written once and can mount in either place, as §2.8 does for tracking.
+
+### 5.7 Hardwired channels that build A must reroute
+
+These main-process channels send only to `mainWindow` today. If build A (§0.3 step 4) does not make each one routable to the host or to a chosen tab, moving notifications or snips would need another native build.
+
+| Channel | Goes to, once the service is claimed |
+|---|---|
+| `snip:captured`, `snip:recorded`, `snip:failed`, `snip:shutter`, `snip:rec-started`, `snip:upload-progress`, `snip:pending-changed`, `snip:audio-prefs` | Host |
+| `snip:navigate` | Broker, which opens or switches to the Snipping Tool tab |
+| `notification:activated`, `notification:navigate`, `notification:action`, `notification:reply`, `notifications:play-sound` | Host decides, then the broker routes to a tab |
+| `deeplink:route` | Broker |
+| `power:event`, `app-closing` | Host (tracking), plus each tab where it already listens |
+| `updater:*` | Host decides if it is safe, the active tab draws it |
+| `oauth-callback`, `oauth-error` | Unchanged. Sign-in happens before the host exists |
+
+Each reroute is **conditional**: until the host claims the service, the channel goes to `mainWindow` as it does today. So build A changes nothing until a switch is turned on.
+
+### 5.8 Rollout
+
+- **Build A is the host, the broker and the reroutes in §5.7**, with tracking as its first service (§2.8 step 2). It does nothing until a page asks for the host.
+- **Each later service is a web deploy** with its own switch, read over HTTP (rule 9c). It is enabled by cohort, as tracking is in §2.8 step 3: one user, one group, everyone.
+- **The shell decides where a service runs, and holds that until a safe point**, the same rule as §2.4. For tracking the safe point is clock-out. For the others it is the next host restart. A page never starts its own copy of a service the host has claimed.
+- **Removing the in-page copies** happens with §2.8 step 5, once no shell older than build A remains.
+- **Simplify pass (§0.1)** after build A, before the tag, and after each service moves.
+
+### 5.9 What does not change
+
+- **API routes, Firestore rules and indexes** (§0.2). The host calls the same endpoints with the same payloads.
+- **Notification content and delivery rules** (`notifications.md`, rules 5 and 15). Only where the listener runs changes. Telegram delivery is server-side and is untouched.
+- **The Snipping Tool's capture design** (`snipping-tool.md`): the transparent surface, main's crop, the recorder window, the signed upload slot. Only the renderer side of the hand-off moves.
+- **Presence semantics.** **Presence now means one ping per machine, not per window.** The cost section in `CLAUDE.md` estimates open windows from presence pings, so it needs a new method once presence moves. Note this in `CLAUDE.md` in the same change.
+
+### 5.10 Acceptance criteria
+
+- With five tabs open: one notifications listener, one OS toast and one sound per notification, one presence ping per interval, one snip upload per capture, one heartbeat.
+- Closing, reloading or crashing any tab, including the one that started a snip upload, loses no notification, snip or tracked time.
+- Killing the host restarts it. While it is down, tabs show which services are interrupted, with Retry once the restart limit is reached. Nothing fails silently.
+- A notification click opens or switches to the action's tab.
+- A shell older than build A, and a host older than the shell, both behave as specified in §5.6.
+- No service's switch, turned off, takes effect mid-shift for tracking or mid-upload for snips.
+
+### 5.11 To verify before building
+
+1. **A hidden window can play the notification sound** without a user gesture. Electron's `autoplayPolicy` on the host's `webPreferences` should allow it.
+2. **Firestore with the host and several tabs.** How `persistentMultipleTabManager` picks its primary client when the host is one of them, and what the reads cost with ten tabs open.
+3. **Memory** of the host with every service running, on the lowest-spec machine (extends §2.10 item 2).
 
 ---
 
@@ -837,5 +1139,12 @@ The frame needs no Electron build. It ships before or after the embed bar.
 | 6 | 2026-12-21 | §3: contrast changes approved; dark mode only, light mode moved to future work (§3.12) |
 | 7 | 2026-12-21 | §3: Lucide is the only icon set; Tabler removed page by page and in Phase 10 |
 | 8 | 2026-12-21 | §4 app frame and page patterns: the top bar becomes the page header, six page patterns, HeroUI default sizes. §1.7 question 10 answered; §3.8 Phases 0 and 1 adjusted; missing §3.11 and §3.12 written |
+| 9 | 2026-12-21 | §0.1: a simplify pass closes every critical iteration (the embed bar, §2 code rollout steps, each §3.8 phase); §1.8, §2.8 and §3.8 point to it |
+| 10 | 2026-12-21 | §0.2: read the relevant `documentation/` spoke before touching code, and preserve functionality (behaviour inventory per page, no silent removals); linked from §0, §3.8 and §3.10 |
+| 11 | 2026-12-22 | Refreshed after OF Manager was removed from the codebase: §1.7 question 7, §2.3, §2.4 and its diagram, §3.6 (upload row and custom-component register), §3.8 Phase 7 (recounted: 18 files, 5.7k lines), §4.2 sidebar note. No new requirements |
+| 12 | 2026-12-22 | §1.7 question 7 decided: GoLogin becomes a tab in the embed bar, not a separate window, with the consequences listed there. §3.8 Phase 7 and §4.2 note that it stays a window until the bar ships |
+| 13 | 2026-12-22 | Final review before the build. Status changed to build plan; out-of-scope areas named (§0). Added §0.3 (build order) and §0.4 (open decisions with proposed defaults). GoLogin-as-tab now also needs §2 step 4, and its 0.12.0 gate has a named home. §3.4 CSS made final for dark mode (danger 58.5%, `--scrollbar-thumb`, `--tooltip-delay`, danger-as-text selectors), and `class="dark"` made required. §3.5: both toast systems run until Phase 10; the frame's overlays over Radix pages are tested. §3.6 gains EmptyState, InputOTP, Kbd, TagGroup, AvatarGroup, ListBox. §3.8: Done-when filled in, Password Manager out of Phase 3, Phase 10's theme-switch line corrected, counts refreshed. §4.8 lists what `AppLayout` and `(main)/layout.tsx` must keep doing. Acceptance criteria no longer drafts |
+| 14 | 2026-12-22 | §0.4 D1 decided: the embed bar is part of the shell and replicates the reference (`documentation/redesign/embed-bar-reference.png`) in look and function, with the renderer below. One view per tab. D3 decided for the sidebar: a click opens the page in a new tab, or switches to it if open. §1.2, §1.3, §1.6, §1.7 and §4.5 updated, and the bar is about 44px tall. §1.4 adds the per-tab duplication that must run once per shell. New defaults: D15 (`+`), D16 (utility icon), D17 (tab limit) |
+| 15 | 2026-12-22 | §5 added: critical processes (notifications, snips, presence, session checks, deep-link routing, prompt decisions) move into one shell-owned service host, generalising §2's engine. Three layers: main holds capability, the host holds stateful work and rules, tabs hold the interface. Generic `services.*` / `host.*` interface so later services ship as web deploys; §5.7 lists the `mainWindow`-only channels build A must reroute. §1.4's lead-tab idea replaced by §5. §0.3 build A widened and step 5a added. New decisions D18 to D20 |
 
 Future iterations append numbered sections (§5, §6, …) above this log and add a row to it.

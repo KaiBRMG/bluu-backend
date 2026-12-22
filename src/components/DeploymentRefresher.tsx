@@ -81,8 +81,8 @@ import LoadingScreen from '@/components/LoadingScreen';
  * place without touching client state.
  *
  * Only the main window mounts this (it lives in `(main)/layout.tsx`); the
- * OF Manager satellite has its own layout and must never reload underneath an
- * operator mid-conversation.
+ * satellite windows have their own layouts and must never reload underneath an
+ * operator mid-task.
  */
 
 const CHECK_INTERVAL_MS = 30 * 60 * 1000; // deployment backstop for a window that never blurs

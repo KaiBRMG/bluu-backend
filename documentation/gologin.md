@@ -1,6 +1,6 @@
 # GoLogin
 
-> The browser-profile console. Runs in its **own Electron window** — the second satellite after OF Manager — and reads GoLogin's REST API through a single adapter. Every operator holds a **paid GoLogin workspace seat** granted by an admin; an admin assigns them profiles; the app enforces one-at-a-time access with a lock GoLogin does not have.
+> The browser-profile console. Runs in its **own Electron window** — the one satellite — and reads GoLogin's REST API through a single adapter. Every operator holds a **paid GoLogin workspace seat** granted by an admin; an admin assigns them profiles; the app enforces one-at-a-time access with a lock GoLogin does not have.
 
 ## Dependencies / Interacting Files
 
@@ -145,7 +145,7 @@ GoLogin documents 300 requests/minute on free and trial plans, 1200 on paid, and
 - **`GET /user` is memoised 60s too**, and invalidated on every folder mutation. It answers "what folders exist and what is in them" in one request — cheaper than `GET /folders` plus a walk.
 - **Nothing polls.** Live session state comes from **Firestore**, not from GoLogin's `isRunning` flag, precisely so that nothing has to.
 
-> Same standing rule as the OnlyFans provider (CLAUDE.md rule 9b), for a different reason: **do not `curl` `api.gologin.com`.** There the hazard is billing; here it is a request budget whose overrun is unrecoverable.
+> Same standing principle as Apify (rule 9d) and OnlyMonster (9l), for a different reason: **do not `curl` `api.gologin.com`.** There the hazard is billing; here it is a request budget whose overrun is unrecoverable.
 
 ## The adapter seam
 
@@ -203,7 +203,7 @@ So `main.js` replaces **only** `downloadBrowserArchive` on the SDK's `BrowserChe
 
 ## The window
 
-`/gologin` is **not** inside `(main)`, and that is load-bearing for the same reason `/of-manager` is not: `(main)`'s layout mounts `TimeTrackingProvider`, and a second copy in a second window would run a second heartbeat, screenshot scheduler and clock-out flush against one session. The layout mounts only `AuthProvider` + `NetworkStatusProvider` + `UserDataProvider`.
+`/gologin` is **not** inside `(main)`, and that is load-bearing for a reason that applies to any satellite window: `(main)`'s layout mounts `TimeTrackingProvider`, and a second copy in a second window would run a second heartbeat, screenshot scheduler and clock-out flush against one session. The layout mounts only `AuthProvider` + `NetworkStatusProvider` + `UserDataProvider`.
 
 It inherits every satellite property from `openSatelliteWindow` — co-equal with the main window (never `parent:`), resizable with a 900px minimum, one window per `key`, closed with the main window, and the shared `attachWindowBehaviour`.
 
@@ -419,7 +419,7 @@ Create, edit and delete update the list **in place** from the write's own respon
 
 **GoLogin requires the desktop app at v0.12.0 or newer, and refuses below it.** `SATELLITE_PAGES["apps-gologin"].minVersion` in [`Sidebar.tsx`](../src/components/Sidebar.tsx) is the gate: clicking the sidebar item on an older build shows a `toast.error("Access denied")` and opens nothing.
 
-This is the one satellite with a floor, and it does **not** follow OF Manager's pattern of falling back into the main window. That fallback exists because OF Manager's page works perfectly well without a dedicated window. GoLogin's does not: the Orbita downloader, the progress reporting and the session lock's lease all live in `main.js`, so a pre-0.12.0 shell would render the list and then fail on the first Launch. A clean refusal is better than a surface that looks fine and cannot do the one thing it is for.
+This is the one satellite with a floor, and it deliberately has **no** fallback into the main window (the OF Manager, removed 2026-12-21, had one, because its page worked perfectly well without a dedicated window). GoLogin's does not: the Orbita downloader, the progress reporting and the session lock's lease all live in `main.js`, so a pre-0.12.0 shell would render the list and then fail on the first Launch. A clean refusal is better than a surface that looks fine and cannot do the one thing it is for.
 
 Three properties of the check are deliberate:
 

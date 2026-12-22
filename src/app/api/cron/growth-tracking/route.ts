@@ -52,7 +52,7 @@ export async function GET() {
   // static and every cron invocation would receive a cached copy of the
   // build-time 404, so the scrape would silently never run. `headers()` is a
   // dynamic API, so awaiting it is both how the secret is read and what keeps
-  // the route live. (Same reasoning as /api/cron/onlyfans-media-usage.)
+  // the route live.
   const authorization = (await headers()).get('authorization');
 
   // Fail closed when CRON_SECRET is unset: an open endpoint that spends money on

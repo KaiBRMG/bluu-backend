@@ -51,7 +51,7 @@ They are two different facts, and the registry used to conflate them. The row me
 
 **What counts as online: having the app open in any capacity.** Not "clocked in", and not "interacting".
 
-- `PresenceReporter` is mounted in all three authenticated layouts — `(main)`, `/of-manager`, `/gologin` — because each of those windows being open is the app being open. Duplicate pings from someone running more than one are collapsed server-side.
+- `PresenceReporter` is mounted in both authenticated layouts — `(main)` and `/gologin` — because each of those windows being open is the app being open. Duplicate pings from someone running more than one are collapsed server-side.
 - In `(main)` it sits **outside `LazyProviders`**, deliberately: presence is true before those providers load and stays true while clocked out, so it must not sit behind anything that reads clock state.
 - It does **not** gate on `document.visibilityState` — a minimised window is still open, and `backgroundThrottling` is off on every Electron window so the interval holds its cadence. A sleeping machine handles itself: timers do not fire, so nothing is stamped.
 - **`active_sessions` cannot substitute for this.** That doc exists only while the user is clocked in and is deleted at clock-out, and the time-tracking heartbeat only runs in the `working` state. Being clocked out is not being away.

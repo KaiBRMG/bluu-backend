@@ -42,7 +42,7 @@ import {
 } from '../onlymonster/constants';
 import { serializeTimestamp } from '../middleware/apiHelpers';
 import { notifications } from '../notificationContent';
-import { clearOpsAlert, sendOpsAlertOnce } from './onlyfansOpsAlerts';
+import { clearOpsAlert, sendOpsAlertOnce } from './opsAlerts';
 import { syncLinkUsersStage } from './onlymonsterLinkUsersService';
 import { syncDirectory } from './onlymonsterMappingService';
 import { derivePayStage } from './onlymonsterPayService';

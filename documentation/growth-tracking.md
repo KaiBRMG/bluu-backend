@@ -23,7 +23,7 @@ Not a shared id, not a join, not a lookup, not a shared normalizer. The accounts
 3. **One run per platform per night**, batching every account. Never one run per account.
 4. **`MAX_TRACKED_ACCOUNTS` (100) is a circuit breaker.** Past it the cron logs loudly and scrapes nothing, and the add route refuses with an explanation. Raise it deliberately, with the bill in mind — never to clear an error. It was 60; it moved to 100 for the 72-account roster import, with the ~5× bill above accepted as part of that change, and the headroom is for hand-added accounts rather than for another bulk import.
 
-**Never call the Apify API by hand** to explore a payload or verify a field name — the same rule as 9b for the OnlyFans provider. Use the actor pages, or ask the user for a payload; write the parse defensively instead (`num()` / `str()` in the service already probe for string-vs-number).
+**Never call the Apify API by hand** to explore a payload or verify a field name — the same principle as rules 9e (GoLogin) and 9l (OnlyMonster). Use the actor pages, or ask the user for a payload; write the parse defensively instead (`num()` / `str()` in the service already probe for string-vs-number).
 
 Both actors return extra fields **inside the same billed result**, so these cost nothing additional and are stored and shown: Facebook `likes` / `rating` / `ratingCount`; X `following` / `statusesCount` / `mediaCount` / `favouritesCount` / `isBlueVerified`. Anything needing a *separate* query is out of scope.
 
@@ -112,7 +112,7 @@ The cost of that choice is paid in `firestore.indexes.json`: **`series.days` is 
 `GET /api/cron/growth-tracking`, scheduled `0 0 * * *` in `src/vercel.json`. Vercel Cron rather than a Cloud Function so it can import the service, the parser and the shared types instead of carrying a second copy in `functions/index.js`.
 
 - `maxDuration = 300`. The actors take 10–30s; `run-sync-get-dataset-items` blocks and returns the items in one call, so there is no polling or run-id bookkeeping.
-- `CRON_SECRET` bearer, **fail-closed** when unset. Read via `headers()` — with `cacheComponents` on, a route touching no request-scoped API prerenders and every invocation would receive the build-time 404. Same reasoning as `/api/cron/onlyfans-media-usage`.
+- `CRON_SECRET` bearer, **fail-closed** when unset. Read via `headers()` — with `cacheComponents` on, a route touching no request-scoped API prerenders and every invocation would receive the build-time 404. Same reasoning as the other cron routes.
 - **`Promise.allSettled`, not `all`.** A Facebook outage must not discard X readings already paid for.
 - **A failed account keeps its old `latest`.** A night with no reading is a *gap*, which is true; overwriting with 0 would draw a collapse that never happened. A run can also succeed while omitting individual accounts (renamed, private, deleted) — those are stamped `failed` with a reason the manage tab shows.
 

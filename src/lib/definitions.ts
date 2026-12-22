@@ -140,10 +140,6 @@ export const PAGES: PageDef[] = [
   { pageId: 'apps-password-manager', title: 'Password Manager', teamspaceId: 'apps', href: '/applications/password-manager', icon: 'KeyRound', order: 2 },
   // Resources left this teamspace on 2026-08-26 — it is org-wide now, so it
   // lives in UNIVERSAL_PAGES above and has no page permission at all.
-  // OF Manager opens in its own Electron window rather than navigating in-app,
-  // so it deliberately has no href — the sidebar special-cases this pageId.
-  // Its icon is the brand SVG at /Icons/onlyfans.svg (no lucide equivalent).
-  { pageId: 'apps-ofmanager', title: 'OF Manager', teamspaceId: 'apps', href: null, icon: 'OnlyFans', order: 4 },
   { pageId: 'apps-prompt-library', title: 'Prompt Library', teamspaceId: 'apps', href: '/applications/apps-prompt-library', icon: 'Astroid', order: 5 },
   // The page is the *library* — capture itself happens natively, from the tray
   // item or the global shortcut, with no page open. Holding this page is what
@@ -151,7 +147,7 @@ export const PAGES: PageDef[] = [
   // `permittedPageIds` contains it), so revoking it genuinely disarms the tool
   // rather than just hiding the list. See documentation/snipping-tool.md.
   { pageId: 'apps-snipping-tool', title: 'Snipping Tool', teamspaceId: 'apps', href: '/applications/snipping-tool', icon: 'ImageUpscale', order: 8 },
-  // GoLogin opens in its own Electron window (like OF Manager), so it has no
+  // GoLogin opens in its own Electron window, so it has no
   // href — the sidebar special-cases it via SATELLITE_PAGES. Its icon is the
   // brand SVG at /Icons/gologin.svg (no lucide equivalent).
   { pageId: 'apps-gologin', title: 'GoLogin', teamspaceId: 'apps', href: null, icon: 'GoLogin', order: 6 },

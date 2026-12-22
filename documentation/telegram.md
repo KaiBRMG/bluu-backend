@@ -215,7 +215,7 @@ Three surfaces reach it, all duplicating the same mint-and-`window.open` logic r
 
 ### What actually gets delivered
 
-Two paths push to Telegram: **manual admin broadcasts** (the Create Notification dialog's "Also send as a Telegram alert" checkbox) and **automated notifications** — every event in the table in [notifications.md](notifications.md#notification-events--factory-functions) except Onboarding and OF Manager also pushes to Telegram, for whichever recipients have linked their account. The Automated tab of `/admin-portal/notifications` marks each wired entry with a Telegram chip. See [notifications.md](notifications.md#telegram-alerts).
+Two paths push to Telegram: **manual admin broadcasts** (the Create Notification dialog's "Also send as a Telegram alert" checkbox) and **automated notifications** — every event in the table in [notifications.md](notifications.md#notification-events--factory-functions) except Onboarding also pushes to Telegram, for whichever recipients have linked their account. The Automated tab of `/admin-portal/notifications` marks each wired entry with a Telegram chip. See [notifications.md](notifications.md#telegram-alerts).
 
 **Creators are a separate case, in both automated and manual sends.** They have no in-app notification tray at all, so Telegram is not an *additional* channel for them — it is the only one.
 

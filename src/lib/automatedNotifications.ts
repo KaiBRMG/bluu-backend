@@ -16,7 +16,7 @@ import { notifications, telegramMessages, type NotificationContent } from '@/lib
  * `telegramEnabled` marks an entry that is also pushed to Telegram (in
  * addition to the in-app notification, for every recipient who has linked
  * their account) — see telegram.md and notifications.md#telegram-alerts.
- * Onboarding and OF Manager entries are deliberately left unset.
+ * Onboarding entries are deliberately left unset.
  *
  * ── Creators ──────────────────────────────────────────────────────────────
  * `AUTOMATED_CREATOR_NOTIFICATIONS` below is a second, separate catalogue for
@@ -49,7 +49,6 @@ export type AutomatedNotificationCategory =
   | 'Disputes'
   | 'Content Planning'
   | 'Model Submissions'
-  | 'OF Manager'
   | 'Integrations';
 
 export interface AutomatedNotification {
@@ -218,8 +217,8 @@ export const AUTOMATED_NOTIFICATIONS: AutomatedNotification[] = [
   // ─── Coverage ─────────────────────────────────────────────────────────────
   // The absence pipeline, restored after the deliberate silence documented in
   // ca-salary.md §11. The two leave entries go to ONE named uid rather than to
-  // the admin group — same carve-out as the OF Manager alerts below, and for the
-  // same reason: leave approval is one person's queue, not an announcement.
+  // the admin group — same carve-out as the OnlyMonster sync alert below, and for
+  // the same reason: leave approval is one person's queue, not an announcement.
   {
     id: 'leaveRequested',
     category: 'Coverage',
@@ -444,41 +443,12 @@ export const AUTOMATED_NOTIFICATIONS: AutomatedNotification[] = [
     telegramEnabled: true,
   },
 
-  // ─── OF Manager ───────────────────────────────────────────────────────────
-  // Both of these are operational diagnostics rather than workflow events, and
-  // both are addressed to a single named maintainer rather than to a group —
-  // see the note on OPS_ALERT_RECIPIENT_UID for why that is deliberate here and
-  // not a violation of "never hardcode a uid". They are catalogued anyway: rule
-  // 15 asks for a record of everything the system sends on its own, and an
-  // admin looking at this tab should be able to see that these exist.
-  {
-    id: 'ofMediaCacheCritical',
-    category: 'OF Manager',
-    event: 'Media cache reached its size threshold',
-    trigger:
-      'The daily Vercel Cron reading of the onlyfans-media/ Cloud Storage prefix finds it at or above 50 GB. Sent once ever — the condition persists until someone sets a lifecycle rule, so repeating it would add nothing.',
-    recipients: 'One named maintainer (OPS_ALERT_RECIPIENT_UID)',
-    sources: [
-      'src/app/api/cron/onlyfans-media-usage/route.ts',
-      'src/lib/services/onlyfansMediaUsage.ts',
-    ],
-    content: notifications.ofMediaCacheCritical('{size}', '{period}'),
-  },
-  {
-    id: 'ofVideoSourceHostUnrecognised',
-    category: 'OF Manager',
-    event: 'Video renditions served from an unrecognised host',
-    trigger:
-      'Normalising a message page finds the provider serving its 240p/720p video renditions from a host CDN_URL_PATTERN rejects, so every video falls back to the billed-by-the-megabyte source file. Sent once ever, from `after()` on the message-history route.',
-    recipients: 'One named maintainer (OPS_ALERT_RECIPIENT_UID)',
-    sources: [
-      'src/app/api/onlyfans/chats/[chatId]/messages/route.ts',
-      'src/lib/services/onlyfansOpsAlerts.ts',
-    ],
-    content: notifications.ofVideoSourceHostUnrecognised('{host}'),
-  },
-
   // ─── Integrations ──────────────────────────────────────────────────────────
+  // Operational diagnostics rather than workflow events, addressed to a single
+  // named maintainer rather than to a group — see the note on
+  // OPS_ALERT_RECIPIENT_UID (services/opsAlerts.ts) for why that is deliberate
+  // and not a violation of "never hardcode a uid". Catalogued anyway: rule 15
+  // asks for a record of everything the system sends on its own.
   {
     id: 'onlymonsterSyncFailing',
     category: 'Integrations',
@@ -510,7 +480,6 @@ export const AUTOMATED_NOTIFICATION_CATEGORIES: AutomatedNotificationCategory[] 
   'Disputes',
   'Content Planning',
   'Model Submissions',
-  'OF Manager',
   'Integrations',
 ];
 

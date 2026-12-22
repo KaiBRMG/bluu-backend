@@ -38,7 +38,7 @@ import { hasUnsavedTyping } from '@/lib/unsavedTyping';
  *     downloading, the machine is online, nothing typed would be lost, and the
  *     time-tracking provider has finished hydrating (its default `clocked-out`
  *     means nothing until it has asked the server).
- *     Also: no satellite window (OF Manager, GoLogin) is open — they share this
+ *     Also: no satellite window (GoLogin) is open — they share this
  *     origin's Firebase session and their input never reaches this window.
  *  4. The published version is newer than the user's stamp (below).
  *  5. It has not already signed this user out for this version on this device
@@ -192,7 +192,7 @@ export default function TermsUpdateSignOut() {
       const uid = uidRef.current;
       if (!uid || !eligible()) return;
 
-      // A satellite window (OF Manager, GoLogin) shares this origin's Firebase
+      // A satellite window (GoLogin) shares this origin's Firebase
       // session, so signing out here would end it under an operator whose input
       // this window cannot see. Any open satellite means someone may be working.
       // `listSatellites` is absent on older shells — then there is no signal, and

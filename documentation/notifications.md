@@ -12,7 +12,7 @@
 | `src/components/NotificationTray.tsx` | UI surface. Its visual + motion contract (the type/read dot, the bell strike, the badge ink) is documented in [DESIGN.md](../DESIGN.md#the-notification-tray) — read it before changing the tray's look. |
 | `src/hooks/useAdminNotifications.ts` | Admin broadcast/announcement management |
 | `src/lib/automatedNotifications.ts` | **Display-only catalogue** of every *automated* notification (trigger, recipients, source route). Derives its copy by calling the real factories with `{token}` placeholders — it never retypes a title or message. |
-| `src/lib/services/onlyfansOpsAlerts.ts` | `sendOpsAlertOnce` + the single-maintainer recipient uid, for the two OF Manager diagnostics |
+| `src/lib/services/opsAlerts.ts` | `sendOpsAlertOnce` / `clearOpsAlert` + the single-maintainer recipient uid, for operational diagnostics (today: the OnlyMonster sync alert) |
 | `src/lib/notificationTypeBadge.ts` | Two maps, one per ground. `notificationTypeBadge(type)` — badge label/colour for the three **admin** surfaces (light chips, `-600` inks). `notificationTypeDot(type)` — the `-400` semantic hue for the **tray's** leading dot on the near-black panel. Import the one that matches the surface; never re-map a type to a hex inline. |
 | `src/components/admin/notifications/AutomatedNotificationsList.tsx` | Renders the catalogue on the **Automated** tab of `/admin-portal/notifications` |
 | `src/components/admin/notifications/NotificationLogsList.tsx` + `src/hooks/useNotificationLogs.ts` | The **Logs** tab — the delivery log, one row per `notifications` doc. See "The admin notifications page" below. |
@@ -102,28 +102,26 @@ Every row below is **automated** — fired by a handler on an event, never sent 
 | Model application received | `notifications.modelSubmissionReceived(applicantName, location)` | every user whose `permittedPageIds` contains `apps-model-submissions` | `model-submissions/submit` |
 | Creator onboarding completed | `notifications.creatorOnboardingCompleted(name, stageName)` | every user whose `permittedPageIds` contains `creators-onboarding` (+ Telegram) | `join/[token]/complete` |
 | Desktop app updated | `notifications.releaseNote(version)` | each user as they reach `APP_UPDATE.releaseNote.version` | `user/app-version` |
-| OF media cache hit its size threshold | `notifications.ofMediaCacheCritical(sizeLabel, periodLabel)` | **one named maintainer** — see below | `cron/onlyfans-media-usage` |
-| OF video renditions on an unrecognised host | `notifications.ofVideoSourceHostUnrecognised(host)` | **one named maintainer** — see below | `onlyfans/chats/[chatId]/messages` (via `after()`) |
 | OnlyMonster sync failing | `notifications.onlymonsterSyncFailing(reason)` | **one named maintainer** (`OPS_ALERT_RECIPIENT_UID`) — **once per incident**; never while `ONLYMONSTER_API_KEY` is unset | `cron/onlymonster-sync` via `onlymonsterSyncService` — see [onlymonster.md](onlymonster.md#alerting) |
 
-### The two OF Manager alerts — one recipient, once ever
+### Operational alerts — one recipient, once ever (or once per incident)
 
-These two are operational diagnostics, not workflow events, and they break the "iterate `groups/admin.members`, never hardcode a uid" rule on purpose. That rule exists to stop a notification **meant for all admins** silently reaching only the one whose id someone typed. These are the opposite: they name a Cloud Storage prefix and a regex constant, and they are addressed to the person who maintains that subsystem. Broadcasting them would be noise for everyone who cannot act.
+The OnlyMonster sync alert is an operational diagnostic, not a workflow event, and it breaks the "iterate `groups/admin.members`, never hardcode a uid" rule on purpose. That rule exists to stop a notification **meant for all admins** silently reaching only the one whose id someone typed. This is the opposite: it names a key and a job, and it is addressed to the person who maintains that integration. Broadcasting it would be noise for everyone who cannot act.
 
-The uid is a single named constant, `OPS_ALERT_RECIPIENT_UID` in [`src/lib/services/onlyfansOpsAlerts.ts`](../src/lib/services/onlyfansOpsAlerts.ts), with exactly one definition. **Change it there when ownership moves** — nothing else refers to it.
+The uid is a single named constant, `OPS_ALERT_RECIPIENT_UID` in [`src/lib/services/opsAlerts.ts`](../src/lib/services/opsAlerts.ts), with exactly one definition. **Change it there when ownership moves** — nothing else refers to it.
 
-`sendOpsAlertOnce(key, content)` is what makes them once-ever, with two guards that fail differently:
+`sendOpsAlertOnce(key, content)` is what makes an alert once-ever, with two guards that fail differently:
 
-- a **latch document** (`onlyfans-meta/ops-alerts`, already denied to every client by the existing rule, so no rules change was needed) survives lambdas, deploys, and the recipient dismissing the notification;
+- a **latch document** (`onlyfans-meta/ops-alerts`, denied to every client by the Firestore rule) survives lambdas, deploys, and the recipient dismissing the notification. **The collection name is a historical accident** — this module began as the OF Manager's alerting (removed 2026-12-21) — and it is kept so the live `onlymonster-sync-failing` latch is not dropped;
 - a **deterministic doc id** (`{uid}__ops-{key}`) means two instances reading the latch in the same instant write one document rather than two.
 
-Both conditions persist until a human fixes them and neither can un-fire, so a repeat would restate a fact the reader already has. They are catalogued on the Automated tab regardless — an admin should be able to see that they exist.
+`clearOpsAlert(key)` re-arms a latch for a condition that recovers on its own, which makes that alert once-per-*incident* rather than once-ever (the OnlyMonster sync alert does this). It is catalogued on the Automated tab — an admin should be able to see that it exists.
 
 ### Chat-agent coverage & salary — the two mechanisms worth knowing
 
 Eight of the rows above belong to the CA subsystem, restored after the deliberate silence documented in [ca-salary.md](ca-salary.md#11-notifications). Two things about them are not like any other notification in the app.
 
-**The two leave alerts — and the overtime-claimed alert — go to one named uid**, `CA_LEAVE_ALERT_RECIPIENT_UID` in [`services/caNotifications.ts`](../src/lib/services/caNotifications.ts) — the same carve-out as the OF Manager diagnostics above, and for the same reason. "Never hardcode a uid" exists so a notification *meant for all admins* cannot silently reach one person; leave approval is genuinely one person's queue, and fanning it out would be noise for every admin who does not approve leave. One definition, changed there when the responsibility moves.
+**The two leave alerts — and the overtime-claimed alert — go to one named uid**, `CA_LEAVE_ALERT_RECIPIENT_UID` in [`services/caNotifications.ts`](../src/lib/services/caNotifications.ts) — the same carve-out as the operational alerts above, and for the same reason. "Never hardcode a uid" exists so a notification *meant for all admins* cannot silently reach one person; leave approval is genuinely one person's queue, and fanning it out would be noise for every admin who does not approve leave. One definition, changed there when the responsibility moves.
 
 **The two coverage alerts are coalesced, not sent inline.** One absence releases *every* creator the agent was covering, and an admin assigns them one at a time down the board — so sending per assignment would message the same person four times in a minute. `POST /api/ca-coverage/assign` therefore **queues** into `ca-coverage-notices`, one document per `(kind, agent, day)`, merging creator names with `arrayUnion` as they arrive. `/api/cron/ca-notifications` (every 5 minutes) sends each queue once it has been quiet for 3 minutes and deletes it; there is no "sent" flag, so a notice either exists (owed) or does not (delivered). Withdrawing approved leave queues the mirror-image `cancelled` notice through the same path.
 
@@ -206,7 +204,7 @@ The recipient list is a narrow, `admin-notifications`-gated projection (`GET /ap
 
 The One-Time Notifications tab's recipients dialog only ever reads `notifications` docs (in-app only), so a creator recipient never appears in its per-row read/dismiss table; it shows the gap as "+N creators notified via Telegram" instead, computed from `batch.recipientCount` minus the fetched row count.
 
-**Automated notifications.** Every event in the table above **except Onboarding and OF Manager** also calls `sendTelegramNotification` with the same recipients and the same `NotificationContent`, right after the in-app batch commits — same order-matters rule, same never-throws contract. The Automated tab marks each wired entry with a Telegram chip (`AutomatedNotification.telegramEnabled`). Onboarding is excluded because a user who has never used the app has nothing to have linked yet; OF Manager's two alerts are excluded because they already have one named recipient and no fan-out to widen.
+**Automated notifications.** Every event in the table above **except Onboarding** also calls `sendTelegramNotification` with the same recipients and the same `NotificationContent`, right after the in-app batch commits — same order-matters rule, same never-throws contract. The Automated tab marks each wired entry with a Telegram chip (`AutomatedNotification.telegramEnabled`). Onboarding is excluded because a user who has never used the app has nothing to have linked yet; OF Manager's two alerts are excluded because they already have one named recipient and no fan-out to widen.
 
 **`actionUrl` handling is shared by both paths**, in `resolveActionLine()` inside `telegramService.ts`:
 - An **external** URL (per `classifyNotificationAction`, [`notificationActionUrl.ts`](../src/lib/notificationActionUrl.ts)) is linked directly: `<a href="…">Open link</a>`.
@@ -229,7 +227,7 @@ Account linking, the bot webhook and the creator Mini App are all documented in 
 1. Add a factory function to `src/lib/notificationContent.ts`.
 2. Call `addNotificationToBatch(batch, uid, notifications.yourNew(...))` in the relevant handler; `await batch.commit()`.
 3. For admin fan-out, iterate `groups/admin.members` — **never hardcode a uid**.
-4. Immediately after the commit, call `await sendTelegramNotification(uids, content)` with the same recipients and the same content object — unless the event is Onboarding or an OF Manager diagnostic, which stay in-app only (see "Automated notifications" under Telegram alerts, above).
+4. Immediately after the commit, call `await sendTelegramNotification(uids, content)` with the same recipients and the same content object — unless the event is Onboarding or an operational diagnostic, which stay in-app only (see "Automated notifications" under Telegram alerts, above).
 5. Add an entry to `AUTOMATED_NOTIFICATIONS` in `src/lib/automatedNotifications.ts` (call your factory with `{token}` placeholders — **never retype the copy** — and set `telegramEnabled: true` if you did step 4) and a row to the table above, so the Automated tab and these docs stay complete.
 
 A creator-facing event (no in-app tray) is different: add the copy to `telegramMessages.*` instead, send with `sendTelegramToCreator`, and add the entry to `AUTOMATED_CREATOR_NOTIFICATIONS` — see [Creator notifications](#creator-notifications-telegram-only) above.

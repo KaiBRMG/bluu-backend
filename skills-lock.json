@@ -1,29 +1,50 @@
 {
-  "version": 1,
   "skills": {
     "design-taste-frontend": {
-      "source": "Leonxlnx/taste-skill",
-      "sourceType": "github",
+      "computedHash": "44f5bbbf437a1d5d08f2540a3db55c2e930395cbdc029276819e942dc158217b",
       "skillPath": "skills/taste-skill/SKILL.md",
-      "computedHash": "6d838b246d0e35d0b53f4f23f98ba7a1dd561937e64f7d0c7553b0928e376c3e"
+      "source": "Leonxlnx/taste-skill",
+      "sourceType": "github"
     },
     "emil-design-eng": {
-      "source": "emilkowalski/skill",
-      "sourceType": "github",
+      "computedHash": "2e5e59a85c38f9be5051dcf785a6de8035e3707afe747b9b5a981e69c2a96573",
       "skillPath": "skills/emil-design-eng/SKILL.md",
-      "computedHash": "8bdf9e4e6de7a4969147bf4828a4ad2c5aacd9fba4b690b250a85e0467ca387d"
+      "source": "emilkowalski/skill",
+      "sourceType": "github"
     },
     "frontend-design": {
-      "source": "anthropics/claude-code",
-      "sourceType": "github",
+      "computedHash": "7ff394fbece9847af1110afc9f53346412290f2a77f5bab8f5da2af9b489cc85",
       "skillPath": "plugins/frontend-design/skills/frontend-design/SKILL.md",
-      "computedHash": "3e0be122a3db8206b6d0d6b07cca898b5c75fb9b7b2101abe143fb2851734d2e"
+      "source": "anthropics/claude-code",
+      "sourceType": "github"
+    },
+    "heroui-migration": {
+      "commit": "205d4277714ee292c46179270c557d616852790d",
+      "computedHash": "1a55aad318178c063c663dd724842567560d9b8e6b967559968ebfe03ac98e3b",
+      "skillPath": "skills/heroui-migration/SKILL.md",
+      "source": "heroui-inc/heroui",
+      "sourceType": "github"
+    },
+    "heroui-react": {
+      "commit": "205d4277714ee292c46179270c557d616852790d",
+      "computedHash": "92d0ba29cb5e866f9174f780a452d874ed8ec890c594772664ba38ce1e61c505",
+      "skillPath": "skills/heroui-react/SKILL.md",
+      "source": "heroui-inc/heroui",
+      "sourceType": "github"
+    },
+    "heroui-theming": {
+      "commit": "205d4277714ee292c46179270c557d616852790d",
+      "computedHash": "21366e2a4c287d5f6e9991238d43c85cb18987fc649528fbbe60144f1579ea48",
+      "skillPath": "skills/heroui-theming/SKILL.md",
+      "source": "heroui-inc/heroui",
+      "sourceType": "github"
     },
     "shadcn": {
-      "source": "shadcn/ui",
-      "sourceType": "github",
+      "computedHash": "16815e6ceee4fcc0e8b4e6d14df37ad82e8cd88d0c25afa1d49b4ce8e328e654",
       "skillPath": "skills/shadcn/SKILL.md",
-      "computedHash": "d81caa0f86aabab65b25e302d454f23a3328760386ed9078345584c0d5c8058e"
+      "source": "shadcn/ui",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

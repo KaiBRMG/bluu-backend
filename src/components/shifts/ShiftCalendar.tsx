@@ -417,7 +417,7 @@ export function ShiftCalendar({
    * rail where each item is a deliberate target. It is wrong here: the month
    * grid packs up to four triggers into a ~90px cell, so a mouse crossing a week
    * opens a chain of tooltips over the content the agent is reading. 300ms is
-   * the value OF Manager's composer already uses for the same reason.
+   * a deliberate pause before a tooltip opens, so a passing cursor stays quiet.
    */
   const withTooltipPolicy = (children: ReactNode) => (
     <TooltipProvider delayDuration={300}>{children}</TooltipProvider>

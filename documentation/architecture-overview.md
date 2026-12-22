@@ -57,9 +57,6 @@ NEXT_PUBLIC_FIREBASE_APP_ID
 NEXT_PUBLIC_GOOGLE_CLIENT_ID
 GOOGLE_CLIENT_SECRET
 FIREBASE_SERVICE_ACCOUNT   # JSON string of service account key
-ONLYFANSAPI_API_KEY        # OnlyFans provider bearer token — see onlyfans-crm.md
-ONLYFANSAPI_WEBHOOK_SECRET # path secret + HMAC key for /api/onlyfans/webhook/[secret]
-ONLYFANS_ACCOUNT_ID        # optional; pins the operated account (required once a 2nd is linked)
 TELEGRAM_BOT_TOKEN         # the bot: employee alerts, the creator Mini App — see telegram.md
 TELEGRAM_WEBHOOK_SECRET    # authenticates every /api/telegram/webhook delivery; unset = refuse all
 GL_API_TOKEN               # GoLogin MASTER workspace token — folder/share admin only, never leaves the server
@@ -76,7 +73,7 @@ GOOGLE_DRIVE_ROOT_ID       # the id of the shared drive "Bluu-Backend" — its r
 - `GOOGLE_DRIVE_SERVICE_ACCOUNT` and `GOOGLE_DRIVE_ROOT_ID` describe **one shared Google Drive, "Bluu-Backend", for every subsystem** — not a Training setting. The generic client is [`src/lib/google/drive.ts`](../src/lib/google/drive.ts) (server-only; it knows no subsystem), and each subsystem owns a **top-level folder** in the drive and its own paths on top of that client. Today that is Training (`Training/…`, see [training.md](training.md#google-drive)); other subsystems add their own folder beside it. `GOOGLE_DRIVE_ROOT_ID` is both the parent of those top-level folders and the `driveId` every list is scoped to. The service account must be a **Manager** of the drive and the **Drive API** enabled in the `bluu-backend` Cloud project; both variables must also be set on Vercel. Never print the service-account key, and never use it for anything but the Drive API.
 - The `TELEGRAM_*` pair is read **only** by `src/lib/services/telegramService.ts` and `telegramLinkService.ts` (server). Never import either from a client component — `src/lib/telegramConfig.ts` holds the public names a component may need. `TG_BOT_TEST_ID` was retired when real account linking landed; see [telegram.md](telegram.md).
 - `GL_API_TOKEN` and `GL_TOKEN_ENC_KEY` are read **only** under `src/lib/gologin/` and `src/lib/services/gologin*` (server) — `src/lib/gologin/types.ts` is the client-safe half. The master token **never leaves the server**; what `/api/gologin/launch-token` hands to the Electron main process is the *calling operator's own* GoLogin key, decrypted per launch and never written to disk or sent to a renderer. See [gologin.md](gologin.md#the-token-still-has-to-reach-the-desktop--but-it-is-a-much-smaller-token-now).
-- The `ONLYFANS*` keys are read **only** under `src/lib/onlyfans/` (server). Importing that folder from a client component would leak the key into the bundle — see [onlyfans-crm.md](onlyfans-crm.md).
+- `ONLYFANSAPI_API_KEY`, `ONLYFANSAPI_WEBHOOK_SECRET`, `ONLYFANS_ACCOUNT_ID` and `ONLYFANS_DEBUG_TIPS` are **no longer read** — the OF Manager was removed (2026-12-21). Remove them from Vercel (every environment), and unregister the webhook / revoke the key at the OnlyFans provider.
 - The `RESEND_*` keys are read **only** by `src/lib/email/resend.ts` and `src/app/api/email/inbound/route.ts` (server). Two keys on purpose: the sending-only key is the one most code paths hold, and the full-access key lives in exactly one — see [creator-onboarding.md](creator-onboarding.md#email).
 - `ONLYMONSTER_API_KEY` is read **only** by `src/lib/onlymonster/client.ts` (`server-only`, GET only). Create it in OnlyMonster with the read permissions listed in [onlymonster.md](onlymonster.md#environment) and nothing else. Until it is set, the OnlyMonster cron skips without alerting.
 - `BUDDYX_API_KEY` is **no longer read** — BuddyX is retired ([buddyx.md](buddyx.md)). Remove it from Vercel (every environment) and revoke it in BuddyX.

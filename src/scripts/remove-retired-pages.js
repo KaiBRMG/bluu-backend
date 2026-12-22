@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
- * One-off cleanup for pages retired from src/lib/definitions.ts (2026-08-26).
+ * One-off cleanup for pages retired from src/lib/definitions.ts
+ * (2026-08-26, and apps-ofmanager on 2026-12-21).
  *
+ *   apps-ofmanager             — OF Manager was removed entirely
  *   admin-resource-management  — merged into the Resources page
  *   apps-resources             — moved out of the Apps teamspace into
  *                                UNIVERSAL_PAGES; org-wide, so it now has no
@@ -26,7 +28,7 @@ const fs = require('fs');
 const path = require('path');
 const admin = require('firebase-admin');
 
-const PAGE_IDS = ['admin-resource-management', 'apps-resources'];
+const PAGE_IDS = ['admin-resource-management', 'apps-resources', 'apps-ofmanager'];
 
 // ─── Load env ──────────────────────────────────────────────────────────────
 

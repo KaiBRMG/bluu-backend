@@ -87,7 +87,7 @@ All renderer↔main communication goes through `preload.js` → `window.electron
 | `window.onUserResized(cb)` | main→renderer | `window:user-resized` | **user-initiated** resize/maximize only — never the programmatic auto-size (optional; absent pre-fix) |
 | `window.onFocusChange(cb)` | main→renderer | `window:focus-changed` | focus/blur of *this* window — decide whether a message deserves a notification (v0.10.0+) |
 | `window.openSatellite(idToken, opts)` | invoke | `window:open-satellite` | the generalised spawner (v0.10.0+). `closeSatellite(key)` / `listSatellites()` alongside it |
-| `onlyfans.openWindow(idToken, opts?)` | invoke | `onlyfans:open-window` | Same handler, legacy name. Spawns an OF satellite; **verifies the page permission server-side first**; one window per `key`; **not** an Electron child window. Optional — feature-detect. See [Multi-window](#multi-window-the-main-window-and-its-satellites) and [onlyfans-crm.md](onlyfans-crm.md#the-window) |
+| `onlyfans.openWindow(idToken, opts?)` | invoke | `onlyfans:open-window` | **Dead — retained only until the next native build.** The legacy name of `window:open-satellite`, left over from the OF Manager (removed 2026-12-21). Nothing in the renderer calls it. See [Multi-window](#multi-window-the-main-window-and-its-satellites) |
 | `gologin.launch(idToken, profileId, deviceId)` | invoke | `gologin:launch` | Runs the GoLogin SDK **in main** to open a profile in **Orbita — a separate application window, not an Electron one**. In order: claims the server-side session lock (refuses with `in-use` + the holder if someone else has it), fetches **the caller's own** API token from `/api/gologin/launch-token`, instruments the Orbita downloader, then starts. Heartbeats the lock every 60s. Idempotent per profile; capped at 5 live sessions. **v0.12.0+** |
 | `gologin.stop(profileId)` | invoke | `gologin:stop` | Two-step teardown: kill Orbita, **then** commit the profile back to GoLogin. The SDK's `stop()` does NOT close the browser — see [gologin.md](gologin.md). Bounded, re-entrant, and shared with the manual-close watcher and the quit path |
 | `gologin.getSession(id)` / `listSessions()` | invoke | `gologin:get-session` · `gologin:list-sessions` | Serialisable snapshot only — never the SDK instance, never the token |
@@ -173,12 +173,12 @@ The only other refresh path is Next's own: the App Router hard-navigates (`doMpa
 | **Never reloads** | over a desktop update that is downloading/installing ([`updateInFlight.ts`](../src/lib/updateInFlight.ts), set by `UpdateAvailableBanner`), while the focused input/textarea/contenteditable **holds unsaved text** (an empty focused field loses nothing — blocking on it let an autofocused search box pin a stale page forever), anywhere under `/onboarding`, or while the network is not usable — `navigator.onLine` false, **or a live probe of `/api/deployment` (8s timeout) failing** (an offline reload lands on the shell's offline screen instead of the user's page). `navigator.onLine` alone is not enough: right after a wake it is true while Wi-Fi/DNS are not up, and that background resume-reload is what stranded the window on the offline screen. A failed probe keeps the staleness latched and does not write the reload stamp; `online`, the 30s tick, focus and blur re-try. |
 | **Rate limit** | Resume reloads are capped at one per 30 min, stamped in `sessionStorage` so the cap survives the reload itself. A reload is a burst of origin requests (rule 9i); no combination of timer behaviour may turn this into a poll. |
 | **Fail-safe** | `/api/deployment` returns `{ id: null }` when it can't determine one (local dev). Null is treated as "don't know", never as "changed" — a per-request-varying id would put every client into a reload loop. |
-| **Main window only** | It lives in `(main)/layout.tsx`; the OF Manager satellite has its own layout and must never reload under an operator mid-conversation. |
+| **Main window only** | It lives in `(main)/layout.tsx`; a satellite window has its own layout and must never reload under an operator mid-task. |
 | **Renderer-only** | Nothing under `electron/` is involved, so it reaches every shell version with a plain deploy — once a user's renderer has loaded the new bundle. |
 
 ## Multi-window: the main window and its satellites
 
-The shell owns **one main window and zero or more satellites**. A satellite is a co-equal top-level window loading an app route (today: OF Manager); it is *not* an Electron child window — a parented window is pinned above its parent on macOS forever, which makes the main window unusable.
+The shell owns **one main window and zero or more satellites**. A satellite is a co-equal top-level window loading an app route (today: GoLogin); it is *not* an Electron child window — a parented window is pinned above its parent on macOS forever, which makes the main window unusable.
 
 **The rule that makes this work: no handler may close over `mainWindow`.** Every window-scoped IPC resolves its target with `BrowserWindow.fromWebContents(event.sender)`. Before v0.10.0 they were all hardwired to the main window, so a satellite calling `setSize` silently resized the *main* window. Per-window state (geometry floors, remembered zoom, offline backoff, crash counters) lives on a record in the `winRecords` map keyed by `win.id`, not in module-level variables.
 
@@ -190,12 +190,14 @@ The shell owns **one main window and zero or more satellites**. A satellite is a
 
 ```js
 const SATELLITE_PREFIXES = [
-  { prefix: '/of-manager', accessPath: '/api/onlyfans/access', title: 'OF Manager' },
+  { prefix: '/of-manager', accessPath: '/api/onlyfans/access', title: 'OF Manager' }, // DEAD — see below
   { prefix: '/gologin',    accessPath: '/api/gologin/access',  title: 'GoLogin' },
 ];
 ```
 
-So `/of-manager`, `/of-manager/chat/abc`, `/of-manager/vault` all work — a popped-out chat window, a media viewer or a vault browser ships as a **renderer-only change**. Adding a whole new *prefix* is the only thing that needs a native build, because each prefix names the access route that guards it.
+So `/gologin` and `/gologin/session/abc` both work — a popped-out console or a viewer ships as a **renderer-only change**. Adding a whole new *prefix* is the only thing that needs a native build, because each prefix names the access route that guards it.
+
+> **The `/of-manager` entry (and the `onlyfans:open-window` IPC, and the `onlyfans` preload bridge) are dead code, deliberately left in.** The OF Manager was removed on 2026-12-21, but deleting them is a change under `electron/`, which forces a native build released in two pushes (CLAUDE.md rule 14) — not worth shipping on its own. They are inert: `/api/onlyfans/access` no longer exists, so main's access check gets a 404, maps it to a refusal, and no window opens (fail-closed); and no renderer calls the IPC. **Remove all three in the next native release** — and when you do, note that `normalizeSatelliteTarget` defaults a missing `path` to `SATELLITE_PREFIXES[0]`, so make GoLogin first (or require `path`) rather than leaving the default pointing nowhere.
 
 The path is treated as untrusted input: same origin, under a prefix, no `..`, no `\`, no protocol-relative host. `key` identifies the window instance (defaults to the path) — a repeat call with the same key **focuses** the existing window rather than spawning a second. Capped at `SATELLITE_MAX` (8) windows.
 
@@ -346,7 +348,7 @@ OAuth runs in the system browser (native `signInWithCustomToken` flow, not `sign
 
 The cold path then relies on `pendingDeepLinkRoute`, not on the IPC event: the replay happens at the **splash screen's** `did-finish-load`, long before the app renderer exists, so the send lands nowhere and the parked payload is what `DeepLinkRouter` collects on mount.
 
-**Any other `bluu://` URL is a routing request the shell deliberately does not interpret.** It is parsed into `{ url, host, pathname, params }` and handed to the main window on `deeplink:route`; the renderer owns routing policy and can, for example, turn `bluu://of/chat/123` into `openSatellite(token, { path: '/of-manager/chat/123' })`. New deep-link routes therefore never need a native build. The payload is also cached and readable once via `app.getPendingDeepLink()` — same pattern as `updater:getPending`, because the URL can arrive before React mounts and the event alone would be missed.
+**Any other `bluu://` URL is a routing request the shell deliberately does not interpret.** It is parsed into `{ url, host, pathname, params }` and handed to the main window on `deeplink:route`; the renderer owns routing policy and can, for example, turn `bluu://gologin/session/123` into `openSatellite(token, { path: '/gologin/session/123' })`. New deep-link routes therefore never need a native build. The payload is also cached and readable once via `app.getPendingDeepLink()` — same pattern as `updater:getPending`, because the URL can arrive before React mounts and the event alone would be missed.
 
 **The renderer-side consumer is [`DeepLinkRouter`](../src/components/DeepLinkRouter.tsx)**, mounted in `(main)/layout.tsx` outside `LazyProviders` (a link can launch a cold app, and must be honoured before the lazily-imported providers arrive). It reads the pending payload on mount **and** subscribes — both intakes are required, for the reason above.
 

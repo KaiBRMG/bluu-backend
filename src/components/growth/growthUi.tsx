@@ -24,7 +24,7 @@ import { useGrowthCategories } from './categoryContext';
  * voice, which here marks the highlighted account.
  *
  * The marks themselves are image assets, not Tabler glyphs — the `SVG_ICONS`
- * escape hatch in DESIGN.md § Navigation, taken for the same reason OF Manager
+ * escape hatch in DESIGN.md § Navigation, taken for the same reason GoLogin
  * takes it: these are real third-party brand marks with no lucide equivalent,
  * and Tabler's interpretations read as a generic "f" in a box rather than as
  * Facebook. They render through `next/image` exactly as `PageIcon` does.

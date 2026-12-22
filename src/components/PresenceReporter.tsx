@@ -24,7 +24,7 @@ import { useAuth } from '@/components/AuthProvider';
  * Having the app open **in any capacity**. So:
  *
  *  • Every authenticated window mounts this — the main window's `(main)` layout
- *    and both satellites (`/of-manager`, `/gologin`). Duplicate pings from a
+ *    and the satellite (`/gologin`). Duplicate pings from a
  *    user running more than one are collapsed server-side.
  *  • It does **not** gate on `document.visibilityState`. A minimised or
  *    backgrounded window is still the app being open, and `backgroundThrottling`

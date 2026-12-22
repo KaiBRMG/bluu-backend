@@ -90,9 +90,10 @@ export interface GoLoginOrbitaState {
 /** Options for opening a satellite window. All geometry is clamped in main. */
 export interface SatelliteOptions {
   /**
-   * App-relative route, e.g. `/of-manager` or `/of-manager/chat/abc`. Must sit
+   * App-relative route, e.g. `/gologin` or `/gologin/session/abc`. Must sit
    * under an allowlisted prefix in `main.js` (`SATELLITE_PREFIXES`); anything
-   * else is rejected with `invalid-path`. Defaults to `/of-manager`.
+   * else is rejected with `invalid-path`. Always pass it — older shells default
+   * to a retired prefix.
    */
   path?: string;
   /** Window identity. A repeat call with the same key focuses the open window
@@ -251,12 +252,6 @@ interface ElectronAPI {
     openSatellite?: (idToken: string, options?: SatelliteOptions) => Promise<SatelliteResult>;
     closeSatellite?: (key: string) => Promise<{ success: boolean }>;
     listSatellites?: () => Promise<Array<{ key: string; focused: boolean; title: string }>>;
-  };
-  // Optional: absent on builds predating the OF Manager window. The renderer
-  // feature-detects and falls back to in-window navigation. `options` is ignored
-  // by pre-multi-window builds, which always open `/of-manager`.
-  onlyfans?: {
-    openWindow: (idToken: string, options?: SatelliteOptions) => Promise<SatelliteResult>;
   };
   /**
    * GoLogin profile launching. Optional — absent on every build before v0.11.0,

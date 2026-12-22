@@ -43,8 +43,7 @@ import { ALLOWED_IMAGE_FORMATS } from '../modelSubmissions';
  * A week, and `immutable`, because the download URL carries a token regenerated
  * on every upload — replacing a photo yields a *different* URL, so no cache can
  * be holding stale bytes for a live URL. `private` rather than `public` because
- * these sit behind a download token and are staff-facing, matching
- * `onlyfansMediaCache.ts`.
+ * these sit behind a download token and are staff-facing.
  */
 export const CREATOR_PHOTO_CACHE_CONTROL = 'private, max-age=604800, immutable';
 

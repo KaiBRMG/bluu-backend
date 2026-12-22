@@ -5,8 +5,8 @@ import PresenceReporter from '@/components/PresenceReporter';
 import GoLoginGuard from './_components/GoLoginGuard';
 
 /**
- * GoLogin runs in its **own Electron window**, so — exactly like `/of-manager`,
- * and for the same reason — it deliberately does not use `(main)`'s layout: no
+ * GoLogin runs in its **own Electron window**, so it deliberately does not use
+ * `(main)`'s layout: no
  * sidebar, no top bar, and critically no `TimeTrackingProvider`. A second
  * time-tracking context in a second window would run a second heartbeat, a
  * second screenshot scheduler and a second clock-out flush against the same
@@ -32,7 +32,7 @@ export default function GoLoginLayout({ children }: { children: React.ReactNode 
             `100vw`/`100vh` shell oscillates: 100vw exceeds the client width the
             moment any vertical scrollbar exists, the horizontal scrollbar that
             follows eats height, and the two flip each other on and off forever.
-            See documentation/onlyfans-crm.md § The window.
+            See DESIGN.md § The satellite-window shell.
           */}
           <div className="fixed inset-0 overflow-hidden">
             <GoLoginGuard>{children}</GoLoginGuard>

@@ -393,20 +393,6 @@
       ]
     },
     {
-      "collectionGroup": "onlyfans-chats",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "accountId",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "lastMessageAtMs",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
       "collectionGroup": "growth-posts",
       "queryScope": "COLLECTION",
       "fields": [
@@ -1670,21 +1656,6 @@
     {
       "collectionGroup": "model-submissions",
       "fieldPath": "whatsapp",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "onlyfans-chats",
-      "fieldPath": "fan",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "onlyfans-chats",
-      "fieldPath": "lastMessageText",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "onlyfans-chats",
-      "fieldPath": "profile",
       "indexes": []
     },
     {

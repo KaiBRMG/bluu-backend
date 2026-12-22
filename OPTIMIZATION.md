@@ -71,7 +71,7 @@ Verified unused before removing: `getAllGroups()` has five callers so the **serv
 
 **Problem.** `POST /api/time-tracking/screenshots/upload` runs **874×/day**. Each request body is *N* full-resolution PNGs encoded as base64 inside a JSON payload — base64 is a flat 33% inflation — and the function's entire job is to decode them and hand the buffer to Cloud Storage. Every one of those megabytes is billed as incoming Fast Origin Transfer to move bytes that never needed to touch Vercel.
 
-**Do.** Invert it to a signed-slot upload. **The pattern already exists in this repo and should be copied, not reinvented:** [`/api/onlyfans/media/upload-url`](src/app/api/onlyfans/media/upload-url/route.ts) signs a write slot, the renderer PUTs straight to the bucket, and [`/api/onlyfans/media/upload`](src/app/api/onlyfans/media/upload/route.ts) then acts on the object by path.
+**Do.** Invert it to a signed-slot upload. **The pattern already exists in this repo and should be copied, not reinvented:** [`/api/time-tracking/screenshots/upload-url`](src/app/api/time-tracking/screenshots/upload-url/route.ts) signs a write slot, the renderer PUTs straight to the bucket, and [`/api/time-tracking/screenshots/finalize`](src/app/api/time-tracking/screenshots/finalize/route.ts) then acts on the object by path. (The OnlyFans-media routes this once pointed at were removed with the OF Manager on 2026-12-21.)
 
 1. `POST /api/time-tracking/screenshots/upload-url` → authorize (`withAuth` + the existing `enableScreenshots` check), derive the storage path server-side, return *N* signed PUT URLs.
 2. The renderer PUTs each capture directly to Cloud Storage.

@@ -80,7 +80,7 @@ Three origins are allowed: `app.bluurock.com` (the official domain, loaded by th
 
 `uploadSnip` translates that specific `TypeError` into a message naming CORS rather than passing "Failed to fetch" through, because it is a bucket misconfiguration that no retry will fix and the generic wording sends people looking at their network.
 
-**The OnlyFans media upload ([`/api/onlyfans/media/upload-url`](../src/app/api/onlyfans/media/upload-url/route.ts)) depends on the same policy** — it is the same bucket, the same signed-`PUT` shape and the same preflight. It has no CORS documentation of its own, so if snips were the first thing to exercise this path, that upload was broken in exactly the same way and this fixes both.
+**The time-tracking screenshot upload ([`/api/time-tracking/screenshots/upload-url`](../src/app/api/time-tracking/screenshots/upload-url/route.ts)) depends on the same policy** — it is the same bucket, the same signed-`PUT` shape and the same preflight, so if snips were the first thing to exercise this path, that upload was broken in exactly the same way and this fixes both.
 
 **A recording's upload does not touch CORS at all**, and that is worth knowing when one fails. It is PUT by the **main process** over Node's `https`, which has no origin and sends no preflight — so a recording that will not upload is never the bucket policy, however much it looks like the same failure. Stills still go from the renderer and still depend on the policy above.
 

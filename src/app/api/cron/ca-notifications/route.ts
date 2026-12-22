@@ -62,8 +62,7 @@ export async function GET() {
   // Read through `headers()` rather than off a `NextRequest`: `cacheComponents`
   // is on, and a route handler touching no request-scoped API prerenders — which
   // would serve every cron invocation a cached copy of the build-time 404 and
-  // the tick would silently never run. Same reasoning as
-  // /api/cron/onlyfans-media-usage.
+  // the tick would silently never run.
   const authorization = (await headers()).get('authorization');
 
   // Fail **closed** when CRON_SECRET is unset: this endpoint writes

@@ -57,7 +57,7 @@ export interface UserDocument {
    * therefore months stale for anyone who never quits the Electron shell
    * (rule 9c). Written by `POST /api/user/presence` from `PresenceReporter`,
    * which every authenticated window mounts, so having the app open in any
-   * capacity — main window, OF Manager, GoLogin, clocked in or out, minimised —
+   * capacity — main window, GoLogin, clocked in or out, minimised —
    * counts. Resolution is ~10 minutes by design; it is not an activity signal
    * (that is `active_sessions`) and it must not be used as one.
    *
