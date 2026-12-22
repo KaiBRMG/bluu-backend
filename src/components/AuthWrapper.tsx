@@ -19,6 +19,9 @@ import {
 import { getOnboardingRedirect } from '@/app/(main)/onboarding/resume';
 import { dateLikeToMs, isAccessBlocked } from '@/lib/userAccess';
 
+/** Set once this view's window has been sized for the signed-in app. */
+const WINDOW_SIZED_KEY = 'windowSized';
+
 export default function AuthWrapper({ children }: { children: React.ReactNode }) {
   const { user, loading, revokedRedirect } = useAuth();
   const { userData, loading: userDataLoading, displaced } = useUserData();
@@ -63,6 +66,12 @@ export default function AuthWrapper({ children }: { children: React.ReactNode })
     }
   }, [loading]);
 
+  // The embed bar draws no controls at sign-in and one fixed tab in onboarding.
+  useEffect(() => {
+    if (loading) return;
+    window.electronAPI?.shellTabs?.setMode({ signedIn: isLoggedIn, onboarding: !!isOnboardingRoute });
+  }, [loading, isLoggedIn, isOnboardingRoute]);
+
   // Redirect to revoked page if AuthProvider detected isActive=false at login time
   useEffect(() => {
     if (revokedRedirect) {
@@ -75,6 +84,8 @@ export default function AuthWrapper({ children }: { children: React.ReactNode })
   // on), or size dynamically to 85%×80% of that work area when there is none. On logout:
   // forget the remembered size so the next login re-runs the dynamic sizing, and re-lock
   // the window for the login page.
+  // Once per sign-in, not per page load: a reload is one click on the embed bar and must
+  // not move the window. sessionStorage is what lasts exactly as long as this page's view.
   useEffect(() => {
     if (prevIsLoggedInRef.current === isLoggedIn) return;
     prevIsLoggedInRef.current = isLoggedIn;
@@ -84,9 +95,11 @@ export default function AuthWrapper({ children }: { children: React.ReactNode })
 
     if (!isLoggedIn) {
       clearSavedSize();
+      sessionStorage.removeItem(WINDOW_SIZED_KEY);
       windowApi.setResizable(false);
       return;
     }
+    if (sessionStorage.getItem(WINDOW_SIZED_KEY)) return;
 
     let cancelled = false;
     (async () => {
@@ -102,6 +115,7 @@ export default function AuthWrapper({ children }: { children: React.ReactNode })
       windowApi.setResizable(true);
       windowApi.setSize(size.width, size.height);
       if (saved?.maximized) windowApi.maximize?.();
+      sessionStorage.setItem(WINDOW_SIZED_KEY, '1');
     })();
 
     return () => {

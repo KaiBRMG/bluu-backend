@@ -1,0 +1,135 @@
+/* The embed bar (REDESIGN.md §1.6), measured from
+   documentation/redesign/embed-bar-reference.png (a 2x screenshot): 44px tall,
+   28px controls, 175 x 28px tabs, 8px apart. main.js owns the height
+   (SHELL_BAR_HEIGHT) and places the macOS window buttons in the first 76px. */
+@layer components {
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: var(--background);
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    height: 44px;
+    /* On the right, the reference's utility slot: kept, and empty (D16). */
+    padding: 0 52px 0 8px;
+    color: var(--foreground);
+    font: 500 13px/1 var(--font-sans);
+    user-select: none;
+    -webkit-app-region: drag;
+  }
+
+  /* The window's own buttons sit in the bar. macOS hides them in full screen. */
+  .bar[data-platform="darwin"]:not([data-fullscreen="true"]) { padding-left: 82px; }
+  .bar[data-platform="win32"] { padding-right: 190px; }
+
+  /* At sign-in it is only the strip that moves the window. */
+  .bar[data-blank="true"] > * { display: none; }
+
+  .bar button { -webkit-app-region: no-drag; }
+  .bar svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .bar__nav { display: flex; flex: none; }
+
+  .button.bar__button {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+  }
+  .button.bar__button[hidden] { display: none; }
+
+  .bar__tabs {
+    display: flex;
+    min-width: 0;
+    gap: 8px;
+    margin: 0 6px 0 8px;
+    padding: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tab {
+    position: relative;
+    flex: 0 1 auto;
+    width: 175px;
+    min-width: 96px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--surface);
+    -webkit-app-region: no-drag;
+  }
+  .tab:hover { background: color-mix(in oklab, var(--surface) 60%, var(--surface-secondary)); }
+  .tab[data-active="true"] {
+    background: var(--surface-secondary);
+    /* §3.4's edge colour: --border does not reach 3:1 here. */
+    box-shadow: 0 0 0 1px oklch(58% 0.0135 241.02);
+  }
+
+  .tab__select {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 100%;
+    padding: 0 8px 0 5px;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    outline: none;
+  }
+  .tab__icon { flex: none; width: 20px; height: 20px; border-radius: 5px; }
+  .tab__title {
+    overflow: hidden;
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tab__close {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    display: grid;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    place-items: center;
+    border: 0;
+    border-radius: 5px;
+    background: var(--surface-secondary);
+    color: var(--muted);
+    opacity: 0;
+    outline: none;
+  }
+  .tab__close svg { width: 12px; height: 12px; }
+  .tab__close:hover { background: var(--default); color: var(--foreground); }
+  .tab__close[hidden] { display: none; }
+  .tab:hover .tab__close,
+  .tab__close:focus-visible { opacity: 1; }
+
+  .tab__select:focus-visible,
+  .tab__close:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
+
+  .bar__version {
+    flex: none;
+    margin-left: auto;
+    padding-left: 16px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}

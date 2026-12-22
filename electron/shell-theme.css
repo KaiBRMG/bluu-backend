@@ -1,0 +1,54 @@
+/* The dark theme for the shell's own pages (REDESIGN.md §3.4, §3.9). A copy of the
+   `.dark` block in src/app/globals.css, bundled because these pages must work
+   offline. Change it there and copy it here: tests/electron-tabs fails if the two
+   differ. Exact oklch() values, never rounded or converted.
+   heroui.min.css beside it is @heroui/styles' own dist file, unmodified; copy it
+   again after a HeroUI upgrade. */
+@layer theme {
+  :root {
+    --radius: 0.5rem;
+    /* Google Sans is hosted with the web app, so the shell uses the system font. */
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  .dark,
+  [data-theme="dark"] {
+    color-scheme: dark;
+    /* Theme Colors (Dark Mode) */
+    --accent: oklch(68.97% 0.1230 241.02);
+    --accent-foreground: oklch(15% 0.0246 241.02);
+    --background: oklch(12.00% 0.0135 241.02);
+    --border: oklch(28.00% 0.0135 241.02);
+    --danger: oklch(58.50% 0.2020 23.09); /* supplied 59.40%; approved contrast change */
+    --danger-foreground: oklch(99.11% 0 0);
+    --default: oklch(27.40% 0.0135 241.02);
+    --default-foreground: oklch(99.11% 0 0);
+    --field-background: oklch(21.03% 0.0270 241.02);
+    --field-border: transparent;
+    --field-foreground: oklch(99.11% 0.0135 241.02);
+    --field-placeholder: oklch(70.50% 0.0270 241.02);
+    --focus: oklch(68.97% 0.1230 241.02);
+    --foreground: oklch(99.11% 0.0135 241.02);
+    --muted: oklch(70.50% 0.0270 241.02);
+    --overlay: oklch(21.03% 0.0270 241.02);
+    --overlay-foreground: oklch(99.11% 0.0135 241.02);
+    --scrollbar: oklch(70.50% 0.0135 241.02);
+    --segment: oklch(39.64% 0.0135 241.02);
+    --segment-foreground: oklch(99.11% 0.0135 241.02);
+    --separator: oklch(25.00% 0.0135 241.02);
+    --success: oklch(73.29% 0.1987 149.27);
+    --success-foreground: oklch(21.03% 0.0059 149.27);
+    --surface: oklch(21.03% 0.0270 241.02);
+    --surface-foreground: oklch(99.11% 0.0135 241.02);
+    --surface-secondary: oklch(25.70% 0.0203 241.02);
+    --surface-secondary-foreground: oklch(99.11% 0.0135 241.02);
+    --surface-tertiary: oklch(27.21% 0.0203 241.02);
+    --surface-tertiary-foreground: oklch(99.11% 0.0135 241.02);
+    --warning: oklch(82.03% 0.1425 74.80);
+    --warning-foreground: oklch(21.03% 0.0059 74.80);
+
+    /* Addition to the supplied theme: field edge at 3:1 or more (WCAG 1.4.11; §0.4 D21).
+       Never set a shadow token to `none`: it would also remove the focus ring. */
+    --field-shadow: 0 0 0 1px oklch(58.00% 0.0135 241.02), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  }
+}

@@ -27,7 +27,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
 
   // Window control. Every call is scoped in main to the window that made it
-  // (BrowserWindow.fromWebContents), so a satellite resizes itself — never the
+  // (`senderWindow`), so a satellite resizes itself — never the
   // main window. See documentation/electron.md.
   window: {
     setResizable: (resizable) => ipcRenderer.send('window:set-resizable', resizable),
@@ -412,6 +412,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
     inputMonitoringStatus: () => ipcRenderer.invoke('permissions:inputMonitoringStatus'),
     requestInputMonitoring: () => ipcRenderer.invoke('permissions:requestInputMonitoring'),
     relaunchApp: () => ipcRenderer.invoke('permissions:relaunchApp'),
+  },
+
+  // The embed bar (1.2.0+). This page tells the shell what it is showing and who
+  // is signed in; `open` asks for a page in a tab, and `handled: false` means
+  // navigate here instead. See documentation/electron.md "The embed bar".
+  shellTabs: {
+    report: (page) => ipcRenderer.send('shell-tabs:report', page),
+    setMode: (mode) => ipcRenderer.send('shell-tabs:set-mode', mode),
+    open: (target) => ipcRenderer.invoke('shell-tabs:open', target),
+    onGoTo: (callback) => subscribe('shell-tabs:go-to', callback),
   },
 
   // Auto-updater (macOS, and Windows from v1.0.0; the main process no-ops elsewhere)

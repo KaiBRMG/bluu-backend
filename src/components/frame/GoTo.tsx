@@ -70,8 +70,14 @@ export default function GoTo({ access }: { access: RouteAccess }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // The embed bar's `+` and Cmd/Ctrl+T (desktop 1.2.0+).
+  useEffect(
+    () => window.electronAPI?.shellTabs?.onGoTo(() => { if (!isRadixModalOpen()) setIsOpen(true); }),
+    [],
+  );
+
   // Re-read the recent list each time the dialog opens, however it was opened
-  // (the button or Cmd/Ctrl+K) — adjusted during render, not in an effect.
+  // (the button, Cmd/Ctrl+K or the embed bar) — adjusted during render, not in an effect.
   const [recent, setRecent] = useState<string[]>([]);
   const [readOnOpen, setReadOnOpen] = useState(false);
   if (isOpen !== readOnOpen) {

@@ -1,5 +1,5 @@
 // electron/main.js
-const { app, BrowserWindow, session, shell, nativeImage, ipcMain, powerMonitor, powerSaveBlocker, desktopCapturer, Notification, systemPreferences, Menu, Tray, clipboard, dialog, globalShortcut, webContents, screen: electronScreen } = require('electron');
+const { app, BaseWindow, BrowserWindow, WebContentsView, session, shell, nativeImage, ipcMain, powerMonitor, powerSaveBlocker, desktopCapturer, Notification, systemPreferences, Menu, Tray, clipboard, dialog, globalShortcut, webContents, screen: electronScreen } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const fs = require('fs');
@@ -11,6 +11,7 @@ const { execFile } = require('child_process');
 const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
 const { createBroker } = require('./broker');
+const { createTabs } = require('./tabs');
 
 const isDev = process.env.ELECTRON_DEV === 'true' || !app.isPackaged;
 const BASE_URL = isDev ? 'http://localhost:3000' : 'https://app.bluurock.com';
@@ -107,18 +108,45 @@ if (process.defaultApp) {
 // from `event.sender` rather than closing over `mainWindow`, so a satellite that
 // calls window.setSize() resizes *itself* — the single most important property
 // of this file now that more than one window exists. See documentation/electron.md.
-
-// win.id -> per-window record (geometry floors, offline backoff, crash counters)
+//
+// The main window is a `BaseWindow`: it has no page of its own, only views (the
+// embed bar and one per tab), so `mainWindow.webContents` does not exist. Two
+// registries keep that out of the rest of the file:
+//   • `winRecords`: what belongs to a WINDOW (its geometry), by win.id;
+//   • `views`: what belongs to an app PAGE (zoom, offline backoff, crash
+//     counters), by webContents.id. A satellite has one page, the main window one
+//     per tab. The bar, the service host and the snip/HUD windows are in neither.
 const winRecords = new Map();
+const views = new Map();
+
+/** The main window's tabs (tabs.js) and their views, by tab id. */
+let tabs = null;
+const tabViews = new Map(); // tab id -> { view, rec }
+
+/** The record of the tab that is showing, or null. */
+function activeView() {
+  const tab = tabs && tabs.active();
+  return (tab && tabViews.get(tab.id)?.rec) || null;
+}
+
+/** The page a window is showing: a satellite's own, or the main window's active tab. */
+function contentsOf(win) {
+  if (!win || win.isDestroyed()) return null;
+  const wc = win === mainWindow ? activeView()?.wc : win.webContents;
+  return wc && !wc.isDestroyed() ? wc : null;
+}
 
 function sendTo(win, channel, payload) {
-  if (win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
-    win.webContents.send(channel, payload);
-  }
+  contentsOf(win)?.send(channel, payload);
+}
+
+/** The app page that sent this, or null for the bar, the host and native surfaces. */
+function senderView(event) {
+  return views.get(event.sender.id) || null;
 }
 
 function senderWindow(event) {
-  const win = BrowserWindow.fromWebContents(event.sender);
+  const win = senderView(event)?.win || BrowserWindow.fromWebContents(event.sender);
   return win && !win.isDestroyed() ? win : null;
 }
 
@@ -132,8 +160,9 @@ function appWindows() {
   return [...winRecords.values()].map(rec => rec.win).filter(win => win && !win.isDestroyed());
 }
 
+/** Every app page, including tabs that are not showing. */
 function sendToAppWindows(channel, payload) {
-  for (const win of appWindows()) sendTo(win, channel, payload);
+  for (const { wc } of views.values()) if (!wc.isDestroyed()) wc.send(channel, payload);
 }
 
 // ─── Service host ────────────────────────────────────────────────────
@@ -156,8 +185,7 @@ function fromHost(event) {
 
 /** An app tab. Satellites may read service state but never command it. */
 function fromTab(event) {
-  const rec = recordFor(senderWindow(event));
-  return !!rec && rec.isMain;
+  return !!senderView(event)?.isMain;
 }
 
 /**
@@ -248,7 +276,10 @@ const broker = createBroker({
     },
     stopHost: destroyHostWindow,
     toHost: (channel, payload) => sendTo(hostWindow, channel, payload),
-    toTabs: sendToAppWindows,
+    toTabs: (channel, payload) => {
+      sendToAppWindows(channel, payload);
+      if (channel === 'services:status') drawShellBar(); // whether a tab may be added
+    },
     onServiceDown: (name) => RELEASE_NATIVE[name]?.(),
   },
 });
@@ -307,9 +338,8 @@ handleHost('host:open-path', (raw) => {
 const pendingFlushes = new Map(); // ack channel -> { waiting: Set<webContents>, done }
 
 function requestFlush(askChannel, ackChannel, timeoutMs, onDone) {
-  const windows = [mainWindow, broker.hasRunning() ? hostWindow : null]
-    .filter(win => win && !win.isDestroyed() && !win.webContents.isDestroyed());
-  if (!windows.length) {
+  const pages = [contentsOf(mainWindow), contentsOf(broker.hasRunning() ? hostWindow : null)].filter(Boolean);
+  if (!pages.length) {
     onDone();
     return;
   }
@@ -319,8 +349,8 @@ function requestFlush(askChannel, ackChannel, timeoutMs, onDone) {
     onDone();
   };
   const timer = setTimeout(done, timeoutMs);
-  pendingFlushes.set(ackChannel, { waiting: new Set(windows.map(win => win.webContents)), done });
-  for (const win of windows) sendTo(win, askChannel);
+  pendingFlushes.set(ackChannel, { waiting: new Set(pages), done });
+  for (const wc of pages) wc.send(askChannel);
 }
 
 for (const channel of ['app:closing-flushed', 'updater:ready-to-install']) {
@@ -335,7 +365,7 @@ app.on('open-url', (event, url) => {
   event.preventDefault();
   console.log('open-url event received:', url);
 
-  if (mainWindow && mainWindow.webContents) {
+  if (contentsOf(mainWindow)) {
     handleDeepLink(url);
   } else {
     // Store the URL to handle it after window is created
@@ -412,18 +442,18 @@ function handleDeepLink(url) {
 
       console.log('OAuth callback - code:', code ? 'present' : 'missing', 'error:', error || 'none');
 
-      if (mainWindow && mainWindow.webContents) {
+      if (contentsOf(mainWindow)) {
         if (error) {
           console.log('Sending oauth-error to renderer:', error);
-          mainWindow.webContents.send('oauth-error', error);
+          sendTo(mainWindow, 'oauth-error', error);
         } else if (code) {
           console.log('Sending oauth-callback to renderer with code');
-          mainWindow.webContents.send('oauth-callback', code);
+          sendTo(mainWindow, 'oauth-callback', code);
         } else {
           console.error('No code or error in callback URL');
         }
       } else {
-        console.error('mainWindow or webContents not available');
+        console.error('no page to hand the sign-in result to');
       }
       return;
     }
@@ -1202,7 +1232,7 @@ function ensureTimerWidgetSurface(state) {
   // so the pill is solid for exactly as long as the user is pointing at it.
   timerWidgetWin.setIgnoreMouseEvents(true, { forward: true });
 
-  // It renders a static local page and needs none of attachWindowBehaviour's
+  // It renders a static local page and needs none of attachView's
   // navigation/offline/crash policy — but it must still be unable to navigate.
   timerWidgetWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   timerWidgetWin.webContents.on('will-navigate', (e, url) => {
@@ -1924,7 +1954,7 @@ async function startSnip(source) {
       win.setAlwaysOnTop(true, 'screen-saver');
       win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
-      // It renders a static local page and needs none of attachWindowBehaviour's
+      // It renders a static local page and needs none of attachView's
       // navigation/offline/crash policy — but it must still be unable to
       // navigate: it is an invisible, always-on-top window watching the mouse.
       win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -3794,13 +3824,12 @@ ipcMain.handle('dialog:saveFile', async (event, { suggestedName, filters, dataBa
   }
 });
 
-// url -> { id, winId, name } for downloads we initiated, so `will-download` can
+// url -> { id, wc, name } for downloads we initiated, so `will-download` can
 // correlate the item back to the caller.
 const pendingDownloads = new Map();
 
 ipcMain.handle('download:start', async (event, { url, suggestedName, id } = {}) => {
-  const win = senderWindow(event);
-  if (!win) return { success: false, error: 'no-window' };
+  if (!senderWindow(event)) return { success: false, error: 'no-window' };
 
   let parsed;
   try {
@@ -3813,10 +3842,10 @@ ipcMain.handle('download:start', async (event, { url, suggestedName, id } = {}) 
   const downloadId = typeof id === 'string' && id ? id : `dl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   pendingDownloads.set(parsed.href, {
     id: downloadId,
-    winId: win.id,
+    wc: event.sender,
     name: sanitizeFileName(suggestedName || path.basename(parsed.pathname), 'download'),
   });
-  win.webContents.downloadURL(parsed.href);
+  event.sender.downloadURL(parsed.href);
   return { success: true, id: downloadId };
 });
 
@@ -3839,7 +3868,8 @@ function registerDownloadHandler() {
   session.defaultSession.on('will-download', (_event, item, webContents) => {
     const pending = takePendingDownload(item);
 
-    const win = pending ? BrowserWindow.fromId(pending.winId) : BrowserWindow.fromWebContents(webContents);
+    const wc = pending ? pending.wc : webContents;
+    const tell = (channel, payload) => { if (wc && !wc.isDestroyed()) wc.send(channel, payload); };
     const id = pending ? pending.id : null;
     const name = (pending && pending.name) || item.getFilename();
 
@@ -3847,7 +3877,7 @@ function registerDownloadHandler() {
 
     item.on('updated', (_e, state) => {
       if (!id) return;
-      sendTo(win, 'download:progress', {
+      tell('download:progress', {
         id,
         state,
         received: item.getReceivedBytes(),
@@ -3858,7 +3888,7 @@ function registerDownloadHandler() {
     item.once('done', (_e, state) => {
       const filePath = item.getSavePath();
       if (state === 'completed' && filePath) savedPaths.add(filePath);
-      if (id) sendTo(win, 'download:done', { id, state, filePath: state === 'completed' ? filePath : null });
+      if (id) tell('download:done', { id, state, filePath: state === 'completed' ? filePath : null });
     });
   });
 }
@@ -4064,9 +4094,16 @@ function currentWindowState(win) {
   return { width: size.width, height: size.height, isMaximized };
 }
 
+// Sizing belongs to sign-in, which happens in the only tab there is. A further
+// tab mounts already signed in and must not re-size the window it opened in.
+function sizingWindow(event) {
+  const win = senderWindow(event);
+  return win === mainWindow && tabs && tabs.count() > 1 ? null : win;
+}
+
 // IPC handler for window resizability
 ipcMain.on('window:set-resizable', (event, resizable) => {
-  const win = senderWindow(event);
+  const win = sizingWindow(event);
   if (win) win.setResizable(!!resizable);
 });
 
@@ -4075,7 +4112,7 @@ ipcMain.on('window:set-resizable', (event, resizable) => {
 ipcMain.on('window:set-size', (event, width, height) => {
   if (typeof width !== 'number' || typeof height !== 'number') return;
   if (!Number.isFinite(width) || !Number.isFinite(height)) return;
-  const win = senderWindow(event);
+  const win = sizingWindow(event);
   if (win) applyWindowSize(win, width, height);
 });
 
@@ -4093,7 +4130,7 @@ ipcMain.handle('window:get-state', (event) => currentWindowState(senderWindow(ev
 ipcMain.handle('window:get-work-area', (event) => workAreaFor(senderWindow(event)));
 
 ipcMain.on('window:maximize', (event) => {
-  const win = senderWindow(event);
+  const win = sizingWindow(event);
   if (win) win.maximize();
 });
 
@@ -4130,20 +4167,20 @@ ipcMain.handle('window:is-focused', (event) => {
   return !!(win && win.isFocused());
 });
 
-// Zoom is a per-window property. The 90% default is re-asserted on every full page
+// Zoom is a per-page property (never the embed bar's). The 90% default is re-asserted on every full page
 // load; a renderer-set factor is remembered on the record so a reload keeps it.
 ipcMain.on('window:set-zoom', (event, factor) => {
-  const win = senderWindow(event);
-  const rec = recordFor(win);
-  if (!rec || typeof factor !== 'number' || !Number.isFinite(factor)) return;
-  const clamped = Math.min(Math.max(factor, ZOOM_MIN), ZOOM_MAX);
-  rec.zoomFactor = clamped;
-  win.webContents.setZoomFactor(clamped);
+  const rec = senderView(event);
+  if (rec && typeof factor === 'number' && Number.isFinite(factor)) setViewZoom(rec, factor);
 });
 
+function setViewZoom(rec, factor) {
+  rec.zoomFactor = Math.min(Math.max(factor, ZOOM_MIN), ZOOM_MAX);
+  rec.wc.setZoomFactor(rec.zoomFactor);
+}
+
 ipcMain.handle('window:get-zoom', (event) => {
-  const win = senderWindow(event);
-  return win ? win.webContents.getZoomFactor() : null;
+  return senderView(event)?.wc.getZoomFactor() ?? null;
 });
 
 // The renderer only re-sizes on login, so without this a window sized on one display
@@ -4208,7 +4245,7 @@ const LOADING_PAGE = path.join(__dirname, 'loading.html');
 const OFFLINE_PAGE = path.join(__dirname, 'offline.html');
 const LOCAL_PAGE_URLS = new Set([pathToFileURL(LOADING_PAGE).href, pathToFileURL(OFFLINE_PAGE).href]);
 
-// ─── App load + offline fallback (per window) ────────────────────────
+// ─── App load + offline fallback (per page) ────────────────────────
 // The renderer IS the product (hosted on Vercel). If it fails to load we
 // show a branded offline screen and retry with backoff instead of leaving
 // the raw Chrome error page (or a blank window) on screen. Each window carries
@@ -4236,29 +4273,28 @@ function clearOfflineRetry(rec) {
   rec.offline = false;
 }
 
-function scheduleOfflineRetry(win, rec, delay) {
+function scheduleOfflineRetry(rec, delay) {
   cancelOfflineTimer(rec);
   rec.offlineTimer = setTimeout(() => {
     rec.offlineTimer = null;
-    if (!win.isDestroyed()) loadAppUrl(win);
+    loadAppUrl(rec);
   }, delay);
 }
 
-function loadAppUrl(win) {
-  const rec = recordFor(win);
-  if (!rec) return;
+function loadAppUrl(rec) {
+  if (!rec || rec.wc.isDestroyed()) return;
   // Cancel the pending retry but keep the backoff — only a successful load
   // resets it.
   cancelOfflineTimer(rec);
   rec.lastLoadAttemptAt = Date.now();
   // A rejection is the same event as did-fail-load, which already handles it.
-  win.loadURL(rec.appUrl).catch(() => {});
+  rec.wc.loadURL(rec.appUrl).catch(() => {});
   // While parked on the offline screen the retry chain used to depend on
   // did-fail-load firing for every attempt. An attempt that hangs, or ends in
   // ERR_ABORTED (ignored there on purpose), left no timer behind and the
   // window sat on the offline screen forever. Always have one pending.
   if (rec.offline) {
-    scheduleOfflineRetry(win, rec, LOAD_HANG_TIMEOUT_MS);
+    scheduleOfflineRetry(rec, LOAD_HANG_TIMEOUT_MS);
   }
 }
 
@@ -4269,17 +4305,15 @@ function loadAppUrl(win) {
 // still refused, the offline screen just says why.
 const ERR_CERT_AUTHORITY_INVALID = -202;
 
-function showOfflineScreen(win, reason) {
-  const rec = recordFor(win);
-  if (!rec) return;
+function showOfflineScreen(rec, reason) {
   rec.offline = true;
   // Replaces any pending timer — including the hang guard from loadAppUrl — so
   // a real failure retries on the backoff, not at the end of the hang timeout.
   // `reason` only picks the copy on offline.html; no value is trusted from it.
-  win.loadFile(OFFLINE_PAGE, reason ? { query: { reason } } : undefined).catch(() => {});
+  rec.wc.loadFile(OFFLINE_PAGE, reason ? { query: { reason } } : undefined).catch(() => {});
   // Auto-retry with capped exponential backoff; the offline page also has a
   // manual "Try again" button (app:retry-load).
-  scheduleOfflineRetry(win, rec, rec.offlineDelay);
+  scheduleOfflineRetry(rec, rec.offlineDelay);
   rec.offlineDelay = Math.min(rec.offlineDelay * 2, OFFLINE_RETRY_MAX);
 }
 
@@ -4287,23 +4321,22 @@ function showOfflineScreen(win, reason) {
 // backoff. Throttled so a burst of events is one attempt, and skipped while a
 // load we just started is still within its grace period.
 const RETURN_RETRY_MIN_GAP_MS = 3000;
-function retryIfOffline(win, delayMs = 0) {
-  const rec = recordFor(win);
-  if (!rec || !rec.offline || win.isDestroyed()) return;
+function retryIfOffline(rec, delayMs = 0) {
+  if (!rec || !rec.offline) return;
   setTimeout(() => {
-    if (!rec.offline || win.isDestroyed()) return;
+    if (!rec.offline) return;
     if (Date.now() - (rec.lastLoadAttemptAt || 0) < RETURN_RETRY_MIN_GAP_MS) return;
-    loadAppUrl(win);
+    loadAppUrl(rec);
   }, delayMs);
 }
 
 // After a wake the network needs a moment; an immediate attempt just fails and
 // costs the backoff step. Wi-Fi typically associates within a few seconds.
 function retryAllOfflineWindows(delayMs) {
-  for (const rec of winRecords.values()) retryIfOffline(rec.win, delayMs);
+  for (const rec of views.values()) retryIfOffline(rec, delayMs);
 }
 
-ipcMain.on('app:retry-load', (event) => loadAppUrl(senderWindow(event)));
+ipcMain.on('app:retry-load', (event) => loadAppUrl(senderView(event)));
 
 // Renderer-crash reload loop-guard: if the renderer keeps dying we stop
 // auto-reloading and park on the offline/error screen. Counted per window.
@@ -4346,8 +4379,8 @@ app.on('before-quit', (event) => {
 // unless the main process builds the menu — and without a context menu there is no
 // cut/copy/paste either. In a window whose whole job is typing messages to fans,
 // both are table stakes. Built from `params` so it adapts to what was right-clicked.
-function attachContextMenu(win) {
-  win.webContents.on('context-menu', (_event, params) => {
+function attachContextMenu({ win, wc }) {
+  wc.on('context-menu', (_event, params) => {
     const template = [];
 
     if (params.misspelledWord) {
@@ -4356,13 +4389,13 @@ function attachContextMenu(win) {
         template.push({ label: 'No spelling suggestions', enabled: false });
       } else {
         for (const suggestion of suggestions) {
-          template.push({ label: suggestion, click: () => win.webContents.replaceMisspelling(suggestion) });
+          template.push({ label: suggestion, click: () => wc.replaceMisspelling(suggestion) });
         }
       }
       template.push({ type: 'separator' });
       template.push({
         label: 'Add to Dictionary',
-        click: () => win.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord),
+        click: () => wc.session.addWordToSpellCheckerDictionary(params.misspelledWord),
       });
       template.push({ type: 'separator' });
     }
@@ -4374,17 +4407,17 @@ function attachContextMenu(win) {
     }
 
     if (params.mediaType === 'image' && params.srcURL) {
-      template.push({ label: 'Copy Image', click: () => win.webContents.copyImageAt(params.x, params.y) });
+      template.push({ label: 'Copy Image', click: () => wc.copyImageAt(params.x, params.y) });
       if (/^https?:/.test(params.srcURL)) {
         template.push({
           label: 'Save Image As…',
           click: () => {
             pendingDownloads.set(params.srcURL, {
               id: null,
-              winId: win.id,
+              wc,
               name: sanitizeFileName(path.basename(new URL(params.srcURL).pathname), 'image'),
             });
-            win.webContents.downloadURL(params.srcURL);
+            wc.downloadURL(params.srcURL);
           },
         });
       }
@@ -4405,7 +4438,7 @@ function attachContextMenu(win) {
 
     if (isDev) {
       template.push({ type: 'separator' });
-      template.push({ label: 'Inspect Element', click: () => win.webContents.inspectElement(params.x, params.y) });
+      template.push({ label: 'Inspect Element', click: () => wc.inspectElement(params.x, params.y) });
     }
 
     if (template.length === 0) return;
@@ -4414,30 +4447,16 @@ function attachContextMenu(win) {
 }
 
 // ─── Shared window behaviour ─────────────────────────────────────────
-// Navigation posture, offline fallback, crash recovery, unresponsive reporting,
-// manual-resize reporting, focus reporting and the context menu, applied
-// identically to the main window and to every satellite. Before this existed the
+// Two halves, applied identically to the main window and to every satellite.
+// `attachWindow`: geometry, resize and focus reporting, once per window.
+// `attachView`: navigation posture, offline fallback, crash recovery and the
+// context menu, once per app page (so once per tab). Before this existed the
 // satellite had only a zoom handler: a Vercel hiccup or a renderer crash left the
 // operator staring at a blank window with no retry.
-function attachWindowBehaviour(win, { isMain, appUrl, minWidth, minHeight, satelliteKey = null }) {
-  const rec = {
-    win,
-    isMain,
-    appUrl,
-    satelliteKey,
-    minWidth,
-    minHeight,
-    zoomFactor: ZOOM_DEFAULT,
-    lastNormalSize: null,
-    suppressResizedUntil: 0,
-    offlineTimer: null,
-    offlineDelay: OFFLINE_RETRY_BASE,
-    offline: false,
-    lastLoadAttemptAt: 0,
-    reloadCount: 0,
-    reloadWindowStart: Date.now(),
-  };
-  winRecords.set(win.id, rec);
+function attachWindow(win, { isMain, minWidth, minHeight, satelliteKey = null }) {
+  const rec = { win, isMain, minWidth, minHeight, lastNormalSize: null, suppressResizedUntil: 0 };
+  const id = win.id; // unreadable once a BaseWindow has closed
+  winRecords.set(id, rec);
 
   // ─── User-initiated resize → renderer ──────────────────────────────
   // Only a MANUAL resize may be persisted. The DOM `resize` event can't express that:
@@ -4459,25 +4478,75 @@ function attachWindowBehaviour(win, { isMain, appUrl, minWidth, minHeight, satel
   win.on('focus', () => sendTo(win, 'window:focus-changed', { focused: true }));
   // Coming back to a window parked on the offline screen retries at once rather
   // than at the end of whatever backoff step it had reached while nobody looked.
-  win.on('focus', () => retryIfOffline(win));
-  win.on('show', () => retryIfOffline(win));
+  const retryView = () => {
+    const wc = contentsOf(win);
+    if (wc) retryIfOffline(views.get(wc.id));
+  };
+  win.on('focus', retryView);
+  win.on('show', retryView);
   // The host never gains focus itself, and the tracker re-checks for a missed
   // sleep whenever the user comes back to the app.
   win.on('focus', () => broker.event({ event: 'focus', at: Date.now() }, { queue: false }));
   win.on('blur', () => sendTo(win, 'window:focus-changed', { focused: false }));
 
+  win.on('closed', () => {
+    winRecords.delete(id);
+    if (satelliteKey) satelliteWindows.delete(satelliteKey);
+  });
+  return rec;
+}
+
+/**
+ * Drop the splash and the offline screen from a page's history once the app has
+ * loaded, or Back would step onto them. A page left and re-entered through the
+ * offline screen is then in there several times running; one is kept.
+ */
+function forgetLocalPages(wc) {
+  const history = wc.navigationHistory;
+  let removed = false;
+  for (let i = history.length() - 1; i >= 0; i -= 1) {
+    if (i !== history.getActiveIndex() && !isAppUrl(history.getEntryAtIndex(i).url)) {
+      removed = history.removeEntryAtIndex(i) || removed;
+    }
+  }
+  for (let i = history.getActiveIndex() - 1; removed && i >= 0; i -= 1) {
+    if (history.getEntryAtIndex(i).url !== wc.getURL() || !history.removeEntryAtIndex(i)) break;
+  }
+}
+
+function attachView(win, wc, { isMain, appUrl, label = 'main' }) {
+  const rec = {
+    win,
+    wc,
+    isMain,
+    appUrl,
+    zoomFactor: ZOOM_DEFAULT,
+    offlineTimer: null,
+    offlineDelay: OFFLINE_RETRY_BASE,
+    offline: false,
+    lastLoadAttemptAt: 0,
+    reloadCount: 0,
+    reloadWindowStart: Date.now(),
+  };
+  const id = wc.id;
+  views.set(id, rec);
+  wc.once('destroyed', () => {
+    clearOfflineRetry(rec);
+    views.delete(id);
+  });
+
   // Open external links (target=_blank) in default browser
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  wc.setWindowOpenHandler(({ url }) => {
     openExternalSafe(url);
     return { action: 'deny' };
   });
 
   // Prevent navigation to other origins from the electron window
-  win.webContents.on('will-navigate', (e, url) => {
+  wc.on('will-navigate', (e, url) => {
     if (isAppUrl(url) || LOCAL_PAGE_URLS.has(url.split('?')[0])) return;
     e.preventDefault();
     if (url === LEGACY_BASE_URL || url.startsWith(`${LEGACY_BASE_URL}/`)) {
-      win.loadURL(`${BASE_URL}${url.slice(LEGACY_BASE_URL.length)}`);
+      wc.loadURL(`${BASE_URL}${url.slice(LEGACY_BASE_URL.length)}`);
       return;
     }
     openExternalSafe(url);
@@ -4485,7 +4554,7 @@ function attachWindowBehaviour(win, { isMain, appUrl, minWidth, minHeight, satel
 
   // On a real load failure of the app URL, show the offline screen and retry
   // with backoff. Ignore sub-frame failures and user-aborted loads (-3).
-  win.webContents.on('did-fail-load', (_e, errorCode, _desc, validatedURL, isMainFrame) => {
+  wc.on('did-fail-load', (_e, errorCode, _desc, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return;
     if (isAppUrl(validatedURL)) {
       console.log(`[main] did-fail-load (${errorCode}) for ${validatedURL} — showing offline screen`);
@@ -4493,17 +4562,18 @@ function attachWindowBehaviour(win, { isMain, appUrl, minWidth, minHeight, satel
       // otherwise keep counting up against a session nobody is holding. It comes
       // back on its own: the provider pushes fresh state when the app reloads.
       if (isMain && !broker.isHosted('tracking')) teardownTimerWidget();
-      showOfflineScreen(win, errorCode === ERR_CERT_AUTHORITY_INVALID ? 'network-intercepted' : undefined);
+      showOfflineScreen(rec, errorCode === ERR_CERT_AUTHORITY_INVALID ? 'network-intercepted' : undefined);
     }
   });
 
   // Successful app load — reset the offline backoff.
-  win.webContents.on('did-finish-load', () => {
-    if (!win.isDestroyed() && isAppUrl(win.webContents.getURL())) {
+  wc.on('did-finish-load', () => {
+    if (isAppUrl(wc.getURL())) {
       clearOfflineRetry(rec);
+      forgetLocalPages(wc);
       // Default the app to 90% zoom — screenshots showed users' screens overly
       // zoomed in. A renderer-chosen factor (window:set-zoom) wins.
-      win.webContents.setZoomFactor(rec.zoomFactor);
+      wc.setZoomFactor(rec.zoomFactor);
     }
 
     if (!isMain) return;
@@ -4521,8 +4591,8 @@ function attachWindowBehaviour(win, { isMain, appUrl, minWidth, minHeight, satel
   // ─── Renderer crash recovery ───────────────────────────────────────
   // The renderer is the whole product; a crash otherwise leaves a blank
   // window. Auto-reload with a loop-guard.
-  win.webContents.on('render-process-gone', (_e, details) => {
-    console.error(`[main] render-process-gone (${satelliteKey || 'main'}):`, details.reason, details.exitCode);
+  wc.on('render-process-gone', (_e, details) => {
+    console.error(`[main] render-process-gone (${label}):`, details.reason, details.exitCode);
     // Same reasoning as did-fail-load: a dead renderer's anchor is stale, so
     // stop the widget rather than let it tick on by itself.
     if (isMain && !broker.isHosted('tracking')) teardownTimerWidget();
@@ -4538,31 +4608,25 @@ function attachWindowBehaviour(win, { isMain, appUrl, minWidth, minHeight, satel
 
     if (rec.reloadCount > RELOAD_MAX) {
       console.error('[main] renderer crashed too many times — parking on offline screen');
-      showOfflineScreen(win);
+      showOfflineScreen(rec);
       return;
     }
-    setTimeout(() => loadAppUrl(win), 500);
+    setTimeout(() => loadAppUrl(rec), 500);
   });
 
-  win.webContents.on('child-process-gone', (_e, details) => {
+  wc.on('child-process-gone', (_e, details) => {
     console.error('[main] child-process-gone:', details.type, details.reason);
   });
 
   // ─── Unresponsive detection ────────────────────────────────────────
-  win.on('unresponsive', () => {
-    console.warn(`[main] window became unresponsive (${satelliteKey || 'main'})`);
+  wc.on('unresponsive', () => {
+    console.warn(`[main] page became unresponsive (${label})`);
   });
-  win.on('responsive', () => {
-    console.log('[main] window became responsive again');
+  wc.on('responsive', () => {
+    console.log('[main] page became responsive again');
   });
 
-  attachContextMenu(win);
-
-  win.on('closed', () => {
-    clearOfflineRetry(rec);
-    winRecords.delete(win.id);
-    if (satelliteKey) satelliteWindows.delete(satelliteKey);
-  });
+  attachContextMenu(rec);
 
   return rec;
 }
@@ -4709,13 +4773,8 @@ async function openSatelliteWindow(options = {}) {
   });
 
   satelliteWindows.set(key, win);
-  attachWindowBehaviour(win, {
-    isMain: false,
-    appUrl: `${BASE_URL}${target.relative}`,
-    minWidth,
-    minHeight,
-    satelliteKey: key,
-  });
+  attachWindow(win, { isMain: false, minWidth, minHeight, satelliteKey: key });
+  attachView(win, win.webContents, { isMain: false, appUrl: `${BASE_URL}${target.relative}`, label: key });
 
   // A GoLogin window must not be closed while a profile is still committing its
   // session back to the provider — see guardGoLoginWindowClose.
@@ -4745,7 +4804,7 @@ ipcMain.handle('window:list-satellites', () => (
 // binary — on this machine. Three consequences shape everything below:
 //
 //   • **The browser is not an Electron window.** Orbita owns its own OS window;
-//     `attachWindowBehaviour` never touches it and we cannot restyle, embed or
+//     `attachView` never touches it and we cannot restyle, embed or
 //     position it. The satellite at /gologin/session/<id> is the *console* for a
 //     session (status, stop, errors), not the browser itself.
 //   • **Only main can do this.** It is the sole Node context on the user's
@@ -5484,6 +5543,259 @@ async function stopAllGoLoginSessions() {
   gologinSessions.clear();
 }
 
+// ─── The embed bar and the tabs under it ─────────────────────────────
+// One row of our own chrome at the top of the main window: back, forward,
+// reload, the open pages and the shell version. It is a separate local view, not
+// part of the page, so it still works when the page is the thing that failed.
+// `tabs.js` holds the rules; this is the Electron half. See
+// documentation/electron.md "The embed bar".
+const SHELL_BAR_HEIGHT = 44; // real pixels: the 90% zoom applies to pages only
+const SHELL_BAR_PAGE = path.join(__dirname, 'shell-bar.html');
+const SHELL_BACKGROUND = '#002333'; // loading.html's own, behind a tab until it paints
+// `--background` and `--foreground` of shell-theme.css. Native options take no oklch().
+const BAR_BACKGROUND = '#03060a';
+const BAR_FOREGROUND = '#f5feff';
+
+let shellBar = null;
+
+function layoutViews(win) {
+  const { width, height } = win.contentView.getBounds();
+  shellBar?.setBounds({ x: 0, y: 0, width, height: SHELL_BAR_HEIGHT });
+  const page = { x: 0, y: SHELL_BAR_HEIGHT, width, height: Math.max(0, height - SHELL_BAR_HEIGHT) };
+  for (const { view } of tabViews.values()) view.setBounds(page);
+}
+
+function mountShellBar(win) {
+  shellBar = new WebContentsView({
+    webPreferences: {
+      preload: path.join(__dirname, 'shell-bar-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  shellBar.setBackgroundColor(BAR_BACKGROUND);
+  win.contentView.addChildView(shellBar);
+
+  const wc = shellBar.webContents;
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.on('will-navigate', (e) => e.preventDefault());
+  wc.on('render-process-gone', (_e, details) => {
+    console.error('[bar] render-process-gone:', details.reason, details.exitCode);
+    if (details.reason === 'clean-exit') return;
+    // Delayed, so a bar that dies on load cannot spin.
+    setTimeout(() => { if (!wc.isDestroyed()) wc.loadFile(SHELL_BAR_PAGE).catch(() => {}); }, 1000);
+  });
+  wc.loadFile(SHELL_BAR_PAGE).catch(() => {});
+
+  win.contentView.on('bounds-changed', () => layoutViews(win));
+  win.on('enter-full-screen', drawShellBar);
+  win.on('leave-full-screen', drawShellBar);
+  // The keyboard belongs to the page, not to the bar or to nothing.
+  win.on('focus', () => contentsOf(win)?.focus());
+}
+
+function drawShellBar() {
+  const wc = shellBar?.webContents;
+  if (!wc || wc.isDestroyed() || !tabs || !mainWindow || mainWindow.isDestroyed()) return;
+  const rec = activeView();
+  const active = tabs.active();
+  const history = rec && !rec.wc.isDestroyed() ? rec.wc.navigationHistory : null;
+  wc.send('shell-bar:state', {
+    platform: process.platform,
+    fullscreen: mainWindow.isFullScreen(),
+    version: app.getVersion(),
+    // No bar at sign-in, only the strip that moves the window — unless the page
+    // could not load, when Reload is the control that is needed.
+    blank: tabs.mode() === 'login' && !rec?.offline,
+    canGoBack: !!history && history.canGoBack(),
+    canGoForward: !!history && history.canGoForward(),
+    canAdd: tabs.canAdd(),
+    closable: tabs.mode() === 'full',
+    tabs: tabs.list().map(tab => ({ id: tab.id, title: tab.title, active: tab === active })),
+  });
+}
+
+const tabEffects = {
+  changed: drawShellBar,
+  // A second page must never run a second tracker, so tabs wait for the host.
+  canAddTab: () => broker.isHosted('tracking'),
+  create: (tab, target) => {
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,     // important for security
+        nodeIntegration: false,     // important for security
+        sandbox: true,              // harden the renderer (preload only uses contextBridge + ipcRenderer)
+        spellcheck: true,           // suggestions surface through the context menu (attachContextMenu)
+        backgroundThrottling: false, // keep renderer timers (heartbeat, idle checks, screenshot scheduler) running when minimized
+        v8CacheOptions: 'code',  // Enable V8 code caching for faster startup
+      },
+    });
+    view.setBackgroundColor(SHELL_BACKGROUND);
+    const rec = attachView(mainWindow, view.webContents, { isMain: true, appUrl: BASE_URL, label: `tab ${tab.id}` });
+    tabViews.set(tab.id, { view, rec });
+    for (const event of ['did-navigate', 'did-navigate-in-page', 'did-finish-load', 'did-fail-load', 'render-process-gone']) {
+      rec.wc.on(event, drawShellBar);
+    }
+    mainWindow.contentView.addChildView(view);
+    layoutViews(mainWindow);
+
+    if (target) {
+      rec.wc.loadURL(`${BASE_URL}${target}`).catch(() => {});
+    } else if (isDev) {
+      loadAppUrl(rec);
+    } else {
+      // Show local loading screen instantly, then navigate to the hosted app once it's ready
+      rec.wc.once('did-finish-load', () => loadAppUrl(rec));
+      rec.wc.loadFile(LOADING_PAGE).catch(() => {});
+    }
+  },
+  show: (tab) => {
+    for (const [id, { view }] of tabViews) view.setVisible(id === tab.id);
+    if (mainWindow?.isFocused()) contentsOf(mainWindow)?.focus();
+  },
+  destroy: (tab) => {
+    const { view, rec } = tabViews.get(tab.id);
+    tabViews.delete(tab.id);
+    mainWindow.contentView.removeChildView(view);
+    rec.wc.close();
+  },
+  // The last tab stands in for a new one, so it starts with no history.
+  goHome: (tab) => {
+    const { rec } = tabViews.get(tab.id);
+    rec.wc.once('did-finish-load', () => {
+      rec.wc.navigationHistory.clear();
+      drawShellBar();
+    });
+    loadAppUrl(rec);
+  },
+};
+
+/** What the bar's buttons and the menu's shortcuts do, for one app page. */
+const viewActions = {
+  back: (rec) => stepHistory(rec, 'goBack', 'canGoBack'),
+  forward: (rec) => stepHistory(rec, 'goForward', 'canGoForward'),
+  reload: (rec) => {
+    // A splash, offline or crashed page has nothing of its own to reload.
+    if (rec.offline || rec.wc.isCrashed() || !isAppUrl(rec.wc.getURL())) loadAppUrl(rec);
+    else rec.wc.reload();
+  },
+};
+
+function stepHistory(rec, go, canGo) {
+  const history = rec.wc.navigationHistory;
+  if (!history[canGo]()) return;
+  // Off the offline screen: keep one retry pending in case this load hangs too.
+  if (rec.offline) scheduleOfflineRetry(rec, LOAD_HANG_TIMEOUT_MS);
+  history[go]();
+}
+
+/** `+` and Cmd/Ctrl+T: the page draws *Go to*, and what is chosen there opens. */
+function openGoTo() {
+  if (tabs?.mode() === 'full') sendTo(mainWindow, 'shell-tabs:go-to');
+}
+
+function fromShellBar(event) {
+  return !!shellBar && event.sender === shellBar.webContents;
+}
+
+ipcMain.on('shell-bar:ready', (event) => { if (fromShellBar(event)) drawShellBar(); });
+
+ipcMain.on('shell-bar:action', (event, action, tabId) => {
+  if (!fromShellBar(event) || !tabs) return;
+  const rec = activeView();
+  if (action === 'activate') tabs.activate(tabId);
+  else if (action === 'close') tabs.close(tabId);
+  else if (action === 'add') openGoTo();
+  else if (rec && Object.hasOwn(viewActions, action)) viewActions[action](rec);
+  contentsOf(mainWindow)?.focus();
+});
+
+// Pages → tabs. Only a tab may speak for itself; a satellite is not one.
+function senderTab(event) {
+  for (const [id, { rec }] of tabViews) if (rec.wc === event.sender) return { id, rec };
+  return null;
+}
+
+ipcMain.on('shell-tabs:report', (event, page) => {
+  const tab = senderTab(event);
+  if (tab) tabs.report(tab.id, page);
+});
+
+ipcMain.on('shell-tabs:set-mode', (event, mode) => {
+  const tab = senderTab(event);
+  // The next person at this machine must not step back into the last one's pages.
+  if (tab && tabs.setMode(tab.id, mode || {})) {
+    tab.rec.wc.navigationHistory.clear();
+    drawShellBar();
+  }
+});
+
+ipcMain.handle('shell-tabs:open', (event, { pageId, path: raw } = {}) => {
+  const target = senderTab(event) && normalizeAppPath(raw);
+  return target ? tabs.open({ pageId, path: target.relative }) : { handled: false };
+});
+
+// ─── Application menu ────────────────────────────────────────────────
+// Electron's default menu drives a BrowserWindow's own page, which the main
+// window no longer has, and on macOS its Cmd+W would hide the window. This is
+// that menu with the page items pointed at the page in the focused window.
+function installAppMenu() {
+  const onPage = (fn) => (_item, win) => {
+    const wc = winRecords.has(win?.id) ? contentsOf(win) : null;
+    const rec = wc && views.get(wc.id);
+    if (rec) fn(rec);
+  };
+  const page = (label, accelerator, fn) => ({ label, accelerator, click: onPage(fn) });
+  const zoomBy = (levels) => (rec) => setViewZoom(rec, rec.wc.getZoomFactor() * 1.2 ** levels);
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
+    {
+      label: 'File',
+      submenu: [
+        { label: 'Go to Page…', accelerator: 'CmdOrCtrl+T', click: (_item, win) => { if (win && win === mainWindow) openGoTo(); } },
+        {
+          label: 'Close Tab',
+          accelerator: 'CmdOrCtrl+W',
+          click: (_item, win) => {
+            // Any other window, and the sign-in window, closes as it always did.
+            if (win && win === mainWindow && tabs.mode() !== 'login') tabs.close(tabs.active().id);
+            else win?.close();
+          },
+        },
+        ...(process.platform === 'darwin' ? [] : [{ type: 'separator' }, { role: 'quit' }]),
+      ],
+    },
+    { role: 'editMenu' },
+    {
+      label: 'View',
+      submenu: [
+        page('Back', 'CmdOrCtrl+[', viewActions.back),
+        page('Forward', 'CmdOrCtrl+]', viewActions.forward),
+        page('Reload', 'CmdOrCtrl+R', viewActions.reload),
+        page('Force Reload', 'CmdOrCtrl+Shift+R', (rec) => (rec.offline ? loadAppUrl(rec) : rec.wc.reloadIgnoringCache())),
+        page('Toggle Developer Tools', process.platform === 'darwin' ? 'Alt+Command+I' : 'Ctrl+Shift+I', (rec) => rec.wc.toggleDevTools()),
+        { type: 'separator' },
+        page('Actual Size', 'CmdOrCtrl+0', (rec) => setViewZoom(rec, 1)),
+        page('Zoom In', 'CmdOrCtrl+Plus', zoomBy(0.5)),
+        page('Zoom Out', 'CmdOrCtrl+-', zoomBy(-0.5)),
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+      ],
+    },
+    {
+      label: 'Window',
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        ...(process.platform === 'darwin' ? [{ type: 'separator' }, { role: 'front' }] : []),
+      ],
+    },
+  ]));
+}
+
 // ─── Main window ─────────────────────────────────────────────────────
 function createWindow() {
   // Set app icon for macOS dock
@@ -5498,7 +5810,7 @@ function createWindow() {
   // Windows) opens larger than the screen with no way for the user to shrink it.
   const workArea = electronScreen.getPrimaryDisplay().workAreaSize;
 
-  mainWindow = new BrowserWindow({
+  mainWindow = new BaseWindow({
     width: Math.min(LOGIN_W, workArea.width),
     height: Math.min(LOGIN_H, workArea.height),
     // Floor so a resized window can't break the UI (only applies once resizable),
@@ -5507,38 +5819,20 @@ function createWindow() {
     minHeight: Math.min(WINDOW_MIN_H, workArea.height),
     resizable: false,  // Start with window locked (login page)
     show: true,
-    backgroundColor: '#002333',     // Match your logo's dark background
+    backgroundColor: SHELL_BACKGROUND,
     icon: iconPath,  // App icon for window
     title: `Bluu Backend (${app.getVersion()})`,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,     // important for security
-      nodeIntegration: false,     // important for security
-      sandbox: true,              // harden the renderer (preload only uses contextBridge + ipcRenderer)
-      spellcheck: true,           // suggestions surface through the context menu (attachContextMenu)
-      backgroundThrottling: false, // keep renderer timers (heartbeat, idle checks, screenshot scheduler) running when minimized
-      v8CacheOptions: 'code',  // Enable V8 code caching for faster startup
-    },
+    // The bar is the title bar: the window's own buttons sit inside it.
+    titleBarStyle: 'hidden',
+    ...(process.platform === 'darwin'
+      ? { trafficLightPosition: { x: 19, y: 15 } }
+      : { titleBarOverlay: { color: BAR_BACKGROUND, symbolColor: BAR_FOREGROUND, height: SHELL_BAR_HEIGHT } }),
   });
 
-  attachWindowBehaviour(mainWindow, {
-    isMain: true,
-    appUrl: BASE_URL,
-    minWidth: WINDOW_MIN_W,
-    minHeight: WINDOW_MIN_H,
-  });
-
-  // In dev, load local Next.js
-  if (isDev) {
-    mainWindow.loadURL(BASE_URL);
-    // mainWindow.webContents.openDevTools();
-  } else {
-    // Show local loading screen instantly, then navigate to the hosted app once it's ready
-    mainWindow.loadFile(LOADING_PAGE);
-    mainWindow.webContents.once('did-finish-load', () => {
-      loadAppUrl(mainWindow);
-    });
-  }
+  attachWindow(mainWindow, { isMain: true, minWidth: WINDOW_MIN_W, minHeight: WINDOW_MIN_H });
+  mountShellBar(mainWindow);
+  tabs = createTabs({ effects: tabEffects });
+  tabs.start();
 
   // ─── Flush time-tracking before the window closes ──────────────────
   // The window `close` event is the single choke-point that fires for BOTH the
@@ -5574,9 +5868,6 @@ function createWindow() {
       return;
     }
 
-    const wc = mainWindow.webContents;
-    if (!wc || wc.isDestroyed()) return;
-
     e.preventDefault();
 
     const finish = () => {
@@ -5599,6 +5890,13 @@ function createWindow() {
   // survives the flush veto above — and without it `window-all-closed` would never
   // fire and the app would never quit.
   mainWindow.on('closed', () => {
+    // A BaseWindow does not take its views' pages down with it.
+    for (const wc of [shellBar?.webContents, ...[...tabViews.values()].map(({ rec }) => rec.wc)]) {
+      if (wc && !wc.isDestroyed()) wc.close();
+    }
+    shellBar = null;
+    tabViews.clear();
+    tabs = null;
     closeAllSatellites();
     broker.shutdown();
     // A live Tray keeps the app alive on macOS, so this is also what lets
@@ -6037,6 +6335,7 @@ app.whenReady().then(() => {
   registerPowerListeners();
   registerAutoUpdater();
   registerDisplayListeners();
+  installAppMenu();
   createWindow();
   // Dock-icon click / Cmd+Tab. On macOS the main window is usually only hidden,
   // not gone, so reveal it rather than testing for zero windows — a live

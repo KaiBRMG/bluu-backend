@@ -254,6 +254,18 @@ export interface ServicesAPI {
   onNavigate: (callback: (path: string) => void) => Unsubscribe;
 }
 
+/** `window.electronAPI.shellTabs` — what a page tells the embed bar above it. */
+export interface ShellTabsAPI {
+  /** The page showing now. `pageId` is its route-list id, `title` its `tabName`. */
+  report: (page: { pageId: string; title: string }) => void;
+  /** `maxTabs` is left out until a second tab is allowed; the shell then keeps one. */
+  setMode: (mode: { signedIn: boolean; onboarding: boolean; maxTabs?: number }) => void;
+  /** Open `path` in a tab, or switch to the one showing `pageId`. `handled: false` = navigate here. */
+  open: (target: { pageId: string; path: string }) => Promise<{ handled: boolean }>;
+  /** `+` or Cmd/Ctrl+T was pressed: show *Go to*. */
+  onGoTo: (callback: () => void) => Unsubscribe;
+}
+
 export interface WantedService {
   name: string;
   /** A new value means "mount a fresh copy". */
@@ -662,6 +674,8 @@ interface ElectronAPI {
   };
   /** Absent before 1.1.0: run every service in the page. */
   services?: ServicesAPI;
+  /** Absent before 1.2.0: there is no embed bar, and nothing to tell it. */
+  shellTabs?: ShellTabsAPI;
   power?: {
     /** `replayed`: held by the shell while the service host was restarting. */
     onEvent: (callback: (data: { event: PowerEventName; at: number; replayed?: boolean }) => void) => void;

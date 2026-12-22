@@ -45,6 +45,9 @@ Rules:
 | `electron/main.js` | Main process: window creation, IPC handlers, deep-link OAuth, crash recovery, offline fallback, power events, lifecycle. |
 | `electron/preload.js` | `contextBridge` — exposes `window.electronAPI` to the app's windows. |
 | `electron/broker.js` | Where each service runs, and supervision of the hidden host. See [The service host](#the-service-host). |
+| `electron/tabs.js` | The main window's tabs, as plain state. See [The embed bar](#the-embed-bar). |
+| `electron/shell-bar.*`, `shell-bar-preload.js` | The embed bar's own local page and bridge. |
+| `electron/shell-theme.css`, `heroui.min.css` | Theme and component styles for the shell's local pages, bundled so they work offline. |
 | `electron/host-preload.js` | `window.bluuHost`, for the hidden service host **only**. |
 | `electron/loading.html` | Local splash shown instantly on launch (logo inlined as data-URI), then the app navigates to Vercel. |
 | `electron/offline.html` | Local retry screen shown when the Vercel app can't load (logo data-URI + "Try again" button → `app:retry-load`). |
@@ -71,7 +74,7 @@ All renderer↔main communication goes through `preload.js` → `window.electron
 
 > **Every IPC handler checks its sender (0.16.2+).** `ipcMain.handle/handleOnce/on/once` are wrapped at the top of `main.js`, before any handler is registered, so a handler cannot be added without the check: the sending frame must be the app's origin (official or legacy) or one of our bundled `file:` pages. Anything else — a foreign page that got into a window — gets a rejected promise (`handle`) or a dropped message (`on`). The preload hands a page desktop screenshots, input events, the clipboard and the GoLogin launcher, so this is the second guard behind `will-navigate`, at the point the capability is used. Nothing uses `sendSync`; if something ever does, its dropped message would hang the renderer, so return a value instead.
 
-> **Everything under `window.*` is sender-scoped** — see [Multi-window](#multi-window-the-main-window-and-its-satellites). A handler resolves its window from `BrowserWindow.fromWebContents(event.sender)`, so a satellite that calls `setSize` resizes *itself*.
+> **Everything under `window.*` is sender-scoped** — see [Multi-window](#multi-window-the-main-window-and-its-satellites). A handler resolves its window with `senderWindow(event)`, so a satellite that calls `setSize` resizes *itself*.
 
 | `electronAPI.*` | Direction | Main handler | Notes |
 |---|---|---|---|
@@ -94,6 +97,10 @@ All renderer↔main communication goes through `preload.js` → `window.electron
 | `services.command(name, op, args)` / `retry(name)` | invoke | `services:command` / `services:retry` | run an action in the host; resolves `{ ok, value?, error? }` when it has finished |
 | `services.report(name, { hold })` | send | `services:report` | the page's own copy says whether it is mid-something |
 | `services.onStatus/onState/onNotice/onNavigate(cb)` | main→renderer | `services:*` | each returns its own unsubscribe function |
+| `shellTabs.report({ pageId, title })` | send | `shell-tabs:report` | names this page's tab (v1.2.0+, like the three below). Main window only |
+| `shellTabs.setMode({ signedIn, onboarding, maxTabs? })` | send | `shell-tabs:set-mode` | what the bar shows; see [The embed bar](#the-embed-bar) |
+| `shellTabs.open({ pageId, path })` | invoke | `shell-tabs:open` | open or switch to a tab. `path` is validated like a satellite's. `{ handled: false }` = navigate here |
+| `shellTabs.onGoTo(cb)` | main→renderer | `shell-tabs:go-to` | `+` or Cmd/Ctrl+T; returns its own unsubscribe function |
 | `bluuHost.*` | both | `host:*` | the host's side: claim, publish, commands, events. Refused from every other window |
 | `gologin.launch(idToken, profileId, deviceId)` | invoke | `gologin:launch` | Runs the GoLogin SDK **in main** to open a profile in **Orbita — a separate application window, not an Electron one**. In order: claims the server-side session lock (refuses with `in-use` + the holder if someone else has it), fetches **the caller's own** API token from `/api/gologin/launch-token`, instruments the Orbita downloader, then starts. Heartbeats the lock every 60s. Idempotent per profile; capped at 5 live sessions. **v0.12.0+** |
 | `gologin.stop(profileId)` | invoke | `gologin:stop` | Two-step teardown: kill Orbita, **then** commit the profile back to GoLogin. The SDK's `stop()` does NOT close the browser — see [gologin.md](gologin.md). Bounded, re-entrant, and shared with the manual-close watcher and the quit path |
@@ -187,9 +194,9 @@ The only other refresh path is Next's own: the App Router hard-navigates (`doMpa
 
 The shell owns **one main window and zero or more satellites**. A satellite is a co-equal top-level window loading an app route (today: GoLogin); it is *not* an Electron child window — a parented window is pinned above its parent on macOS forever, which makes the main window unusable.
 
-**The rule that makes this work: no handler may close over `mainWindow`.** Every window-scoped IPC resolves its target with `BrowserWindow.fromWebContents(event.sender)`. Before v0.10.0 they were all hardwired to the main window, so a satellite calling `setSize` silently resized the *main* window. Per-window state (geometry floors, remembered zoom, offline backoff, crash counters) lives on a record in the `winRecords` map keyed by `win.id`, not in module-level variables.
+**The rule that makes this work: no handler may close over `mainWindow`.** Every window-scoped IPC resolves its target with `senderWindow(event)`. Before v0.10.0 they were all hardwired to the main window, so a satellite calling `setSize` silently resized the *main* window. Per-window state (geometry) lives in the `winRecords` map by `win.id`, and per-page state (remembered zoom, offline backoff, crash counters) in `views` by `webContents.id`, not in module-level variables.
 
-`attachWindowBehaviour(win, …)` applies one identical posture to every window: navigation (app origin in-window, everything else to the system browser), `did-fail-load` → offline screen with backoff, `render-process-gone` → auto-reload with a 3-per-60s loop guard, unresponsive reporting, manual-resize reporting, focus reporting, the 90% zoom default, and the context menu. Each window's offline screen retries **its own route**, not the app root.
+`attachWindow(win, …)` and `attachView(win, wc, …)` apply one identical posture to every window and every page in it: navigation (app origin in-window, everything else to the system browser), `did-fail-load` → offline screen with backoff, `render-process-gone` → auto-reload with a 3-per-60s loop guard, unresponsive reporting, manual-resize reporting, focus reporting, the 90% zoom default, and the context menu. Each window's offline screen retries **its own route**, not the app root.
 
 ### Routes are a prefix allowlist, not an enum
 
@@ -208,6 +215,36 @@ The path is treated as untrusted input: same origin, under a prefix, no `..`, no
 **Permission is verified server-side before the window is created:** main POSTs the renderer's Firebase ID token to the prefix's `accessPath` and only proceeds on a 200. Hiding the sidebar item is a convenience; this is the gate a determined renderer cannot skip.
 
 Satellites are destroyed on the main window's `closed` (hooked to `closed`, not `close`, so the clock-out flush veto still runs). Without that, `window-all-closed` never fires and the app never quits. Satellites themselves have **no** close flush — they hold no time-tracking state.
+
+## The embed bar
+
+One 44px row of the shell's own chrome at the top of the **main window** (build **1.2.0+**): back, forward, reload, the open pages as tabs, and the shell version. Satellites keep their native title bar.
+
+**Structure.** The main window is a `BaseWindow`, which has no page of its own. It holds one local view for the bar and one `WebContentsView` per tab.
+
+- `mainWindow.webContents` **does not exist**. Use `sendTo(mainWindow, …)` or `contentsOf(mainWindow)`, which mean the active tab.
+- `winRecords` holds what belongs to a window (geometry). `views` holds what belongs to a page (zoom, offline backoff, crash counters), by `webContents.id`.
+- A `BaseWindow` does not close its views' pages, and its `id` cannot be read after `closed`. Both are handled where the window is created.
+
+| Piece | Job |
+|---|---|
+| [`electron/tabs.js`](../electron/tabs.js) | The rules: open or switch, close, sign-in modes. No Electron import; tests: `cd tests/electron-tabs && npm test` |
+| `electron/main.js`, "The embed bar" | The views, layout, history, shortcuts, sender checks |
+| `electron/shell-bar.{html,css,js}` + `shell-bar-preload.js` | The bar page. Local and sandboxed; it receives what to draw and sends a named action, never a URL |
+| `electron/shell-theme.css` | A copy of the `.dark` theme in `globals.css`. **Change both**: a test fails if they differ |
+| `electron/heroui.min.css` | `@heroui/styles`' own dist file. Copy it again after a HeroUI upgrade |
+
+**Rules.**
+
+- **One tab, until a page says otherwise.** `shellTabs.setMode({ maxTabs })` raises the limit, so allowing a second tab is a web change. Even then none opens unless the host runs time tracking, because each page would otherwise run its own tracker. Nothing in the web app sends `maxTabs` or calls `open` yet.
+- **Sign-in shows no bar**, only the empty strip that moves the window; onboarding shows the controls and one tab that cannot be closed. `AuthWrapper` reports this. A web version that never reports gets the full bar.
+- **Reload on the splash, the offline screen or a crashed page loads the app** instead of reloading that page. Those local pages are removed from history once the app loads, so Back never reaches them. Signing in or out clears history.
+- **Closing the last tab goes Home.** It never hides or closes the window.
+- **Zoom applies to pages, never to the bar.** Window sizes are outer sizes, so a page is 44px shorter than its window.
+- **Keyboard focus returns to the page** after any click on the bar and whenever the window gains focus.
+- **macOS** puts the traffic lights in the bar (`titleBarStyle: 'hidden'`). **Windows** uses a custom frame with the caption buttons over the bar (`titleBarOverlay`) and shows no menu bar; the shortcuts still come from the application menu.
+
+**Shortcuts** (application menu, both platforms): `Cmd/Ctrl+[` and `]` back and forward, `R` reload, `T` *Go to*, `W` close the tab. In a satellite, `R` reloads it and `W` closes it.
 
 ## The service host
 
@@ -349,6 +386,8 @@ Sizing **policy lives in the renderer** — [`src/lib/windowSize.ts`](../src/lib
 - **On a manual resize** (logged in), `window:user-resized` arrives from main and is saved to the single `localStorage` key `bluu_window_size` as `{ width, height, maximized }`.
 - **On logout**, the key is cleared, so the next login re-runs the dynamic 85/80 sizing. The key is intentionally **not** per-uid: forgetting on logout is the spec, and a shared key cleared at logout is the exact implementation (this also covers the `revoked`/`displaced` forced sign-outs, which flip login state through the same effect).
 
+**Sizing runs once per sign-in, not per page load.** A `sessionStorage` flag (`windowSized`) lasts as long as the page's view, so the embed bar's Reload does not move the window.
+
 **The presence of the key is the entire "has the user chosen a size?" signal**, so it must only ever be written by a *genuine user resize*. Do **not** persist from the DOM `resize` event: it also fires for the auto-size itself, which writes the auto-sized value to storage and permanently disables auto-sizing (a relaunch then replays a stale hard number instead of fitting the current display). Main gates this with the window's `resized` / `maximize` / `unmaximize` events plus a short suppression window around its own `setSize` calls (`applyWindowSize`), and `setSize` passes `animate:false` because an animated setSize on macOS emits `resized` when it finishes.
 
 Save and restore both use the **outer** window size (`getSize`/`setSize`), so no title-bar drift accumulates across launches. Only size is persisted, not position.
@@ -398,8 +437,8 @@ Two rules for adding a host:
 
 ## Robustness (crash recovery, unresponsive)
 
-The renderer *is* the product, so a renderer crash must not leave a blank window. All of this is applied by `attachWindowBehaviour` to **every** window, satellites included — before v0.10.0 the OF window had none of it and a Vercel hiccup left the operator with a blank window and no retry:
-- `render-process-gone` → logged, then auto-reload. A **per-window loop-guard** (max 3 reloads / 60s) parks on the offline screen if it keeps crashing. `clean-exit` is ignored.
+The renderer *is* the product, so a renderer crash must not leave a blank window. All of this is applied by `attachView` to **every** app page, satellites included — before v0.10.0 the OF window had none of it and a Vercel hiccup left the operator with a blank window and no retry:
+- `render-process-gone` → logged, then auto-reload. A **per-page loop-guard** (max 3 reloads / 60s) parks on the offline screen if it keeps crashing. `clean-exit` is ignored.
 - `unresponsive`/`responsive` and `child-process-gone` are logged.
 - Main-process `uncaughtException`/`unhandledRejection` are logged. **The handlers must stay** even though nothing is reported any more (the `/api/bugs` pipeline was removed in 0.16.2) — without an `uncaughtException` listener a stray main-process error kills the app with a native dialog.
 
@@ -632,7 +671,7 @@ The reset repairs the **next** scheduled capture, not the one that just failed. 
 - [ ] A new satellite **route** is renderer-only (any path under an allowlisted prefix). A new **prefix** needs a native build, because the prefix names the server-side access route that guards it.
 - [ ] Sending to "every window" → iterate `appWindows()`, never `BrowserWindow.getAllWindows()`, which includes the hidden service host.
 - [ ] A channel that belongs to a service goes through `sendToService(name, …)`, never straight to `mainWindow`. If it switches something on natively, add it to `RELEASE_NATIVE`.
-- [ ] New satellite window → it inherits crash/offline handling from `attachWindowBehaviour`. Don't hand-roll a second copy.
+- [ ] New satellite window → it inherits crash/offline handling from `attachWindow` + `attachView`. Don't hand-roll a second copy.
 - [ ] A notification raised from a satellite must carry `target` (or default to the sender) — routing it to `'main'` drags the operator out of the window they were working in.
 - [ ] Anything that must survive app close → route it through the `close`-event flush (`closingFlushed()`), not `before-quit`.
 - [ ] **A new kill switch / gate must be read over HTTP, not from a compiled-in constant.** A renderer that is never closed executes the bundle it launched with — see [Renderer staleness](#renderer-staleness-the-app-that-is-never-closed). `DeploymentRefresher` shortens that window; it does not close it, and it deliberately never fires mid-shift.

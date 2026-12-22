@@ -67,6 +67,11 @@ This file guides Claude Code (claude.ai/code) when working in this repository. I
  window (spawned)   │                                               │   (NO TimeTrackingProvider)
                     └───────────────────────────────────────────────┘   satellite prefixes in main.js
                     ┌───────────────────────────────────────────────┐
+ Main window     ─►  Embed bar (no route)                        ─► build 1.2.0+: back, forward, reload,
+ (main.js only)                                                        tabs (one, until step 9), version. A
+                                                                        local view above the page, which is now
+                                                                        a view too: `mainWindow` has no
+                                                                        webContents — see electron.md
  Hidden window   ─►│  Service host      /shell/host                │─► one per machine, build 1.1.0+, OFF
  (main.js only)     └───────────────────────────────────────────────┘   until shellServicesConfig.ts names
                                                                         someone. Runs time tracking for every

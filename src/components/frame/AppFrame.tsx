@@ -10,7 +10,7 @@ import { usePermissions, getHighestGroupName } from '@/hooks/usePermissions';
 import { universalPagesFor } from '@/lib/definitions';
 import { isFreelancer } from '@/lib/userAccess';
 import { avatarSeed } from '@/lib/utils/avatar';
-import type { RouteAccess } from '@/lib/routes';
+import { resolveRoute, type RouteAccess } from '@/lib/routes';
 import { TimezoneNotice } from '@/components/TimezoneNotice';
 import AppSidebar from './AppSidebar';
 import PageHeader from './PageHeader';
@@ -87,6 +87,12 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
     const hasAccess = accessiblePages.some(p => p.href && pathname.startsWith(p.href));
     if (!hasAccess) router.replace('/');
   }, [pathname, accessiblePages, teamspaces, permissionsLoading, freelancer, router]);
+
+  // The embed bar's tab is named after the page (REDESIGN.md §4.3).
+  useEffect(() => {
+    const route = resolveRoute(pathname);
+    if (route) window.electronAPI?.shellTabs?.report({ pageId: route.id, title: route.tabName });
+  }, [pathname]);
 
   // The sidebar no longer remounts, and neither does <main>, so a new page would
   // inherit the last one's scroll offset. Start each page at the top.

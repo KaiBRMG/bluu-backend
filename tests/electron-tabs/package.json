@@ -1,0 +1,9 @@
+{
+  "name": "electron-tabs-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The desktop shell's tabs (electron/tabs.js) and its copy of the theme. Plain Node, no dependencies.",
+  "scripts": {
+    "test": "node --test"
+  }
+}

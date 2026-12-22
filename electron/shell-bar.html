@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <!-- Local files only: nothing here may load or reach anything remote. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'" />
+  <title>Bluu Backend</title>
+  <link rel="stylesheet" href="heroui.min.css" />
+  <link rel="stylesheet" href="shell-theme.css" />
+  <link rel="stylesheet" href="shell-bar.css" />
+</head>
+<body>
+  <header class="bar" id="bar">
+    <nav class="bar__nav" aria-label="Page">
+      <button class="button button--ghost button--icon-only button--sm bar__button" id="back" type="button" aria-label="Back" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg>
+      </button>
+      <button class="button button--ghost button--icon-only button--sm bar__button" id="forward" type="button" aria-label="Forward" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+      </button>
+      <button class="button button--ghost button--icon-only button--sm bar__button" id="reload" type="button" aria-label="Reload">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /></svg>
+      </button>
+    </nav>
+    <div class="bar__tabs" id="tabs" role="tablist" aria-label="Open pages"></div>
+    <button class="button button--ghost button--icon-only button--sm bar__button" id="add" type="button" aria-label="Open a page" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+    </button>
+    <span class="bar__version" id="version"></span>
+  </header>
+
+  <template id="tab">
+    <div class="tab">
+      <button class="tab__select" type="button" role="tab">
+        <img class="tab__icon" src="public/logo/icon.ico" alt="" draggable="false" />
+        <span class="tab__title"></span>
+      </button>
+      <button class="tab__close" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+      </button>
+    </div>
+  </template>
+  <script src="shell-bar.js"></script>
+</body>
+</html>
