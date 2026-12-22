@@ -1,8 +1,7 @@
 'use client';
 
-import { UserAvatarLabel } from '@/components/UserAvatarLabel';
-import { FacetButton } from '@/components/facets/Facet';
-import { cn } from '@/lib/utils';
+import { ListBox, type Selection } from '@heroui/react';
+import { UserAvatar } from '@/components/people/UserAvatar';
 
 export interface PersonLoad {
   uid: string;
@@ -12,9 +11,11 @@ export interface PersonLoad {
   overdue: number;
 }
 
+const EVERYONE = '__everyone';
+
 /**
  * Who is carrying what: every person with open work, how much, and how much of it
- * is late. Picking one narrows the board to them (and pre-fills Assign task);
+ * is late. Picking one narrows the list to them (and pre-fills Assign task);
  * picking them again goes back to everyone.
  */
 export function PeopleRail({
@@ -28,33 +29,38 @@ export function PeopleRail({
   selected: string | null;
   onSelect: (uid: string | null) => void;
 }) {
+  const onSelectionChange = (keys: Selection) => {
+    const key = keys === 'all' ? null : (Array.from(keys)[0] as string | undefined) ?? null;
+    onSelect(!key || key === EVERYONE || key === selected ? null : key);
+  };
+
   return (
-    <nav aria-label="Filter by person" className="flex flex-col gap-px">
-      <FacetButton label="Everyone" count={total} active={selected === null} onClick={() => onSelect(null)} />
+    <ListBox
+      aria-label="Filter by person"
+      selectionMode="single"
+      selectedKeys={new Set([selected ?? EVERYONE])}
+      onSelectionChange={onSelectionChange}
+      className="p-0"
+    >
+      <ListBox.Item id={EVERYONE} textValue="Everyone">
+        <span className="flex-1 text-sm font-medium">Everyone</span>
+        <span className="text-xs tabular-nums text-muted">{total}</span>
+      </ListBox.Item>
       {people.map(p => {
-        const active = p.uid === selected;
+        const name = p.name || 'Deleted user';
         return (
-          <button
-            key={p.uid}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onSelect(active ? null : p.uid)}
-            className={cn(
-              'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors',
-              'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50',
-              active ? 'bg-action-blue/15 font-semibold text-white' : 'font-medium text-zinc-400 hover:bg-white/[0.055] hover:text-zinc-100'
-            )}
-          >
-            <UserAvatarLabel name={p.name} photoURL={p.photoURL} className="flex-1 [&>span:last-child]:text-sm" />
+          <ListBox.Item key={p.uid} id={p.uid} textValue={name}>
+            <UserAvatar name={name} photoURL={p.photoURL} className="size-6 text-[10px]" />
+            <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
             {p.overdue > 0 && (
-              <span className="shrink-0 text-xs font-medium tabular-nums text-red-400">{p.overdue} late</span>
+              <span className="shrink-0 text-xs font-medium tabular-nums text-danger">{p.overdue} late</span>
             )}
-            <span className="shrink-0 text-xs tabular-nums text-zinc-400">
+            <span className="shrink-0 text-xs tabular-nums text-muted">
               {p.open}<span className="sr-only"> open</span>
             </span>
-          </button>
+          </ListBox.Item>
         );
       })}
-    </nav>
+    </ListBox>
   );
 }

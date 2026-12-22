@@ -26,6 +26,10 @@ const FINISHED = [
   "components/growth/GrowthHomeWidget.tsx",
   "components/ClockOutButton.tsx",
   "hooks/useClockOutGuard.tsx",
+  // Phase 3: Tasks (Index) and the rich-text editor it shares with Prompt Library.
+  "app/(main)/(app)/applications/apps-tasks/**",
+  "components/rich-text/**",
+  "lib/taskStatus.ts",
 ];
 
 const PALETTE =

@@ -15,9 +15,8 @@
 | `src/app/api/tasks/blocking/route.ts` | GET — the caller's outstanding clock-out-blocking tasks |
 | `src/hooks/useTasks.ts` | Client state: sessionStorage cache (60 s, **keyed by uid**), a manual `refresh()`, optimistic status, patches state from each write's response |
 | `src/hooks/useClockOutGuard.tsx` | The clock-out prompt — see below |
-| `src/app/(main)/(app)/applications/apps-tasks/` | The page: `TaskCard`, `TaskBoards` (`AssigneeBoard` / `AdminBoard`), `PeopleRail`, `TaskDialog`, `RecurrenceFields` |
-| `src/components/rich-text/RichPromptEditor.tsx` | The body editor, **shared with the Prompt Library** (moved here from its route folder) |
-| `src/components/facets/Facet.tsx` | Facet-rail primitives shared with Resources (the people rail's *Everyone* row) |
+| `src/app/(main)/(app)/applications/apps-tasks/` | The page (HeroUI, v2.0 Phase 3): `TaskRow`, `TaskList`, `PeopleRail`, `TaskDrawer`, `RecurrenceFields` |
+| `src/components/rich-text/RichPromptEditor.tsx` | The body editor, **shared with the Prompt Library** (moved here from its route folder). A registered custom component: its toolbar buttons are plain buttons and its colour picker is an in-place panel, so a press never takes focus (and the selection) from the editor, and nothing renders outside the dialog that holds it |
 
 ## Firestore
 
@@ -56,21 +55,19 @@ reassign / blocksClockOut yes          no                 —
 - **No Cache-Control caching on the list** (`no-store`): the page patches its own state after each write, and a browser-cached list would hand a refetch the pre-write copy.
 - The body is sanitised on write and again on read (`promptHtml.ts`). Highlights are the Prompt Library's palette (DESIGN §2).
 
-## The page: two views, one card
+## The page: one list, grouped by status
 
-`TaskCard` is the unit of both: kind chip (greyscale attribute chip), status chip (coloured, and the control), title, one date line, the clock-out marker, and the creator as a small avatar. An admin's card also names who holds it. **Recurring** always comes first, in its own raised band — due today, then (admins) no day set, then by next occurrence; a task that is on today sits an overlay step higher.
+The Index pattern (REDESIGN.md §4.4). A filter bar — search (`/` focuses it), the person filter on narrow windows, and *Show completed* — sits over the open tasks, and a task opens in a drawer. Search, person and *Show completed* are kept in the URL (`?q=`, `?person=`, `?completed=1`). **New task** / **Assign task** and Refresh are in the page header.
 
-- **Assignee — `AssigneeBoard`: when.** Once-off columns *Due now* (overdue + today) · *Next 7 days* · *Later* (incl. undated), each sorted by date, then status.
-- **Admin — `AdminBoard`: who and where.** Once-off columns *To do* · *In progress* · *Blocked*, each soonest due first, beside `PeopleRail` — everyone with open work, their count, and how many are late. Picking a person narrows the board and pre-fills **Assign task**. The recurring band shows six (never hiding one due today), then *Show all*.
-- Done and Ended leave the board (toast with **Undo**) and sit under *Show completed*, capped at 24.
-
-## Home widget
-
-`TasksHomeWidget` (`src/components/tasks/`) sits in Home's main column under the shift card, for every user. It shows **your own** outstanding once-off tasks (soonest due first, overdue leading, capped at five with "+N more") and the recurring tasks that are **on today** as neutral chips — always the viewer's own, even for an admin, whose `useTasks` also carries everyone's. The one action is a check-off button that sets the task **Done** (optimistic, with an Undo toast); the row is otherwise a link to the Tasks page. It gates boot with `useBootPhase('home-tasks')` (rule 8).
+- **Groups.** **Recurring** always comes first — due today, then (admins) no day set, then by next occurrence, paused last; a task that is on today is raised a step. Then **To do**, **In progress** and **Blocked**, each soonest due first (overdue leads, undated last). An empty group is left out. An admin's recurring group shows six (never hiding one due today), then *Show all*.
+- **A row** is the kind icon, the title, one date line (overdue in danger, no day set in warning), the clock-out marker, the assignee (admins, from `sm`), the creator's avatar (from `md`) and the **status chip, which is a menu** — the most frequent action, done in place without opening the task.
+- **People (admins).** A list of everyone with open work, their count and how many are late, beside the tasks on wide windows and behind a *Everyone* button on narrow ones. Picking a person narrows the list and pre-fills **Assign task**; picking them again goes back to everyone. Counted against the search.
+- Done and Ended leave the list (toast with **Undo**) and sit under *Show completed*, capped at 24.
+- **Changed in v2.0:** an assignee's work used to be arranged by *when* (Due now / Next 7 days / Later); it is now grouped by status like an admin's, sorted by due date inside each group.
 
 ## Opening a task
 
-An existing task **always opens read-only**. **Edit** appears only where `canEditTask` allows (an admin, or the assignee of a task they made themselves); an admin-assigned task never offers it to its assignee. Creating opens straight into the form. While reading, the status select is live and saves as it changes, so moving a task along never needs Edit. Cancel leaves edit mode (with a discard confirm if dirty); Escape / the X close the dialog through the same guard.
+A task opens in a **drawer** from the right. An existing task **always opens read-only**. **Edit** appears only where `canEditTask` allows (an admin, or the assignee of a task they made themselves); an admin-assigned task never offers it to its assignee. Creating opens straight into the form. While reading, the status select is live and saves as it changes, so moving a task along never needs Edit. Cancel leaves edit mode (with a discard confirm if dirty); Escape, the backdrop and the X close the drawer through the same guard. Cmd/Ctrl+S saves.
 
 ## The clock-out prompt (`blocksClockOut`)
 

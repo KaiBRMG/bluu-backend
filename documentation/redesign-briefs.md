@@ -46,3 +46,55 @@ anything removed is listed under **Removed, by decision**.
 - The state-coloured tint behind the shift card; state is the icon and word.
 - The "About pinned resources" tooltip with a link inside it (interactive
   content in a tooltip); the card has a **Manage** link instead.
+
+---
+
+## Tasks — Index pattern
+
+- **Spoke:** tasks.md. **Purpose:** what is on my plate (assignee); who is
+  carrying what (admin). **Main action:** move a task's status; an admin's is
+  Assign task. **Users:** every employee (universal page).
+- **Shape:** header actions (Refresh, New/Assign task) → filter bar (search,
+  person on narrow windows, Show completed) → Recurring, To do, In progress,
+  Blocked → Completed (on request). Admins: people list beside it. A task
+  opens in a drawer.
+
+### Inventory
+
+| # | Behaviour | Where now |
+|---|---|---|
+| 1 | Assignee sees own tasks; admin sees everyone's (server decides) | `useTasks`, unchanged |
+| 2 | Admin list waits for the user directory; its failure is the list's | `page.tsx` |
+| 3 | Search title + details, deferred | `page.tsx`, now in the URL |
+| 4 | People list: open count, late count, counted against search, selection never vanishes, re-pick clears; pre-fills Assign task | `PeopleRail` (HeroUI ListBox), `defaultAssignee` |
+| 5 | Recurring first: today, no-day (admin), next occurrence, paused last; admin cap 6 never hiding today's; Show all | `TaskList` |
+| 6 | Status chip is a menu of the kind's statuses, acts in place | `TaskRow` `StatusMenu` |
+| 7 | Done / Ended: toast with Undo; focus returns to the moved row or the list; screen-reader announcement | `page.tsx` `changeStatus` / `moveRow` |
+| 8 | Show completed, newest first, cap 24 with the "search to find older" note | `page.tsx`, now in the URL |
+| 9 | Refresh (and re-fetch the directory if it failed) with toasts | Header action |
+| 10 | Open read-only; Edit only where `canEditTask`; locked tasks say who assigned them; status live while reading | `TaskDrawer` |
+| 11 | Create / edit: title, kind (status remaps), status, due date, assignee (admins, assignable only, not self unless already theirs), recurrence, blocks-clock-out (admins), rich body; validation marks every problem and focuses the first | `TaskDrawer`, `RecurrenceFields` |
+| 12 | Dirty check uses the editor's first echo as the baseline; discard confirm on close and on cancel-edit | `TaskDrawer` |
+| 13 | Admin-only keys never sent by a non-admin | `TaskDrawer.save` |
+| 14 | Delete confirm names the task and who loses it; no Undo (by design) | `TaskDrawer` |
+| 15 | Cmd/Ctrl+S saves | `TaskDrawer` |
+| 16 | Empty states: none yet (with the create action), filtered to nothing (Clear filters), failed (Retry) | `page.tsx` on `PageEmptyState` |
+
+### Changed, by decision
+
+- An assignee's tasks were columns by *when* (Due now / Next 7 days /
+  Later); they are now grouped by status (REDESIGN.md §4.4, "Grouped by
+  status"), soonest due first inside each group.
+- Cards became rows; the task opens in a drawer instead of a dialog.
+- The rich-text editor's colour picker is an in-place panel, not a portalled
+  popover (it must work inside React Aria modals).
+
+---
+
+## Register of approved custom components (REDESIGN.md §3.6)
+
+Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
+
+| Component | Reason |
+|---|---|
+| `components/rich-text/RichPromptEditor.tsx` | HeroUI has no rich-text editor. A `contentEditable` body with a toolbar whose buttons must never take focus (the selection would collapse before the mark applies), so they are plain buttons; the colour picker is an in-place panel so it stays inside whatever modal holds the editor |

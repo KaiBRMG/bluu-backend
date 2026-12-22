@@ -1,11 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Bold, Check, Highlighter, Italic, List, Underline } from 'lucide-react';
-import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   HIGHLIGHT_COLORS,
   highlightCss,
@@ -14,6 +12,9 @@ import {
   sanitizePromptHtml,
   type HighlightId,
 } from '@/lib/promptHtml';
+
+/** The platform never changes while the page is open, so nothing to subscribe to. */
+const noSubscribe = () => () => {};
 
 export interface RichPromptEditorHandle {
   /** Replaces the body without going through React — see the note below. */
@@ -28,7 +29,7 @@ export interface RichPromptEditorHandle {
  * text-stroke are on the editor's className below.
  */
 export const RICH_TEXT_MARK_CLASSES =
-  '[&_b]:font-black [&_b]:text-white [&_b]:[-webkit-text-stroke:0.4px_currentColor] [&_strong]:font-black [&_strong]:text-white [&_strong]:[-webkit-text-stroke:0.4px_currentColor] ' +
+  '[&_b]:font-black [&_b]:text-foreground [&_b]:[-webkit-text-stroke:0.4px_currentColor] [&_strong]:font-black [&_strong]:text-foreground [&_strong]:[-webkit-text-stroke:0.4px_currentColor] ' +
   '[&_li]:ml-5 [&_li]:list-disc [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5';
 
 type Mark = 'bold' | 'italic' | 'underline' | 'insertUnorderedList';
@@ -179,12 +180,22 @@ export function RichPromptEditor({
   // Which toolbar button currently holds the toolbar's single tab stop.
   const [toolbarIndex, setToolbarIndex] = useState(0);
   const [colorsOpen, setColorsOpen] = useState(false);
-  // Resolved after mount, never during render: the server has no idea what the
-  // viewer is typing on, and branching on it in render would hydrate mismatched.
-  const [isMac, setIsMac] = useState(false);
+  // The picker closes on a press anywhere outside the toolbar.
   useEffect(() => {
-    setIsMac(/mac/i.test(navigator.platform || navigator.userAgent));
-  }, []);
+    if (!colorsOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (!toolbarRef.current?.contains(e.target as Node)) setColorsOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [colorsOpen]);
+  // The server has no idea what the viewer is typing on, so its snapshot is
+  // `false` and hydration matches; the client then reads the real platform.
+  const isMac = useSyncExternalStore(
+    noSubscribe,
+    () => /mac/i.test(navigator.platform || navigator.userAgent),
+    () => false,
+  );
 
   const [active, setActive] = useState<Record<Mark, boolean>>({
     bold: false,
@@ -200,7 +211,9 @@ export function RichPromptEditor({
   // Held in a ref so the seed effect and the imperative handle always call the
   // caller's CURRENT handler without either needing to re-run.
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
+  useLayoutEffect(() => {
+    onChangeRef.current = onChange;
+  });
 
   const publish = useCallback(() => {
     if (bodyRef.current) onChangeRef.current(toStorageHtml(bodyRef.current));
@@ -365,6 +378,18 @@ export function RichPromptEditor({
   const highlightIndex = MARKS.length;
   const highlightHint = `Highlight (${modLabel(isMac, true, HIGHLIGHT_KEY)})`;
 
+  // The toolbar's own controls are plain buttons, not HeroUI/React Aria ones:
+  // a press there must not move focus out of the editor, or the selection the
+  // mark applies to collapses first (`onMouseDown` preventDefault). For the same
+  // reason the colour picker is a panel inside the toolbar, not a portalled
+  // popover — which also keeps it clickable inside any modal, Radix or React
+  // Aria, since nothing renders outside the dialog's own tree. A registered
+  // custom component (REDESIGN.md §3.6).
+  const toolButton =
+    'relative inline-flex size-7 items-center justify-center rounded-md text-muted outline-none transition-colors ' +
+    'hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-focus ' +
+    'aria-pressed:bg-fill-hover aria-pressed:text-foreground [&_svg]:size-4';
+
   const toolbar = (
     <div
       ref={toolbarRef}
@@ -372,32 +397,33 @@ export function RichPromptEditor({
       aria-label={toolbarLabel}
       aria-controls={id}
       onKeyDown={onToolbarKeyDown}
-      className="flex w-fit items-center gap-0.5 rounded-lg border border-white/[0.07] bg-white/[0.025] p-0.5"
+      className="relative flex w-fit items-center gap-0.5 rounded-lg border border-separator bg-fill p-0.5"
     >
       {MARKS.map((mark, i) => {
         const { cmd, label, icon: Icon } = mark;
         const hint = `${label} (${shortcutLabel(mark, isMac)})`;
         return (
-        <Toggle
-          key={cmd}
-          size="sm"
-          pressed={active[cmd]}
-          // One tab stop for the whole toolbar; the arrows move within it.
-          tabIndex={i === toolbarIndex ? 0 : -1}
-          onFocus={() => setToolbarIndex(i)}
-          // The shortcut is part of the name, not a `title` alone: a tooltip is
-          // unreachable by keyboard and never announced, which is precisely the
-          // audience a keyboard shortcut is for.
-          aria-label={hint}
-          title={hint}
-          // Without this the editor loses its selection before the command
-          // runs, and the mark lands on nothing.
-          onMouseDown={e => e.preventDefault()}
-          onPressedChange={() => apply(cmd)}
-          className="size-7 min-w-0 p-0 text-zinc-300 hover:text-white data-[state=on]:bg-white/[0.1] data-[state=on]:text-white"
-        >
-          <Icon aria-hidden />
-        </Toggle>
+          // eslint-disable-next-line no-restricted-syntax -- registered custom component (redesign-briefs.md)
+          <button
+            key={cmd}
+            type="button"
+            aria-pressed={active[cmd]}
+            // One tab stop for the whole toolbar; the arrows move within it.
+            tabIndex={i === toolbarIndex ? 0 : -1}
+            onFocus={() => setToolbarIndex(i)}
+            // The shortcut is part of the name, not a `title` alone: a tooltip is
+            // unreachable by keyboard and never announced, which is precisely the
+            // audience a keyboard shortcut is for.
+            aria-label={hint}
+            title={hint}
+            // Without this the editor loses its selection before the command
+            // runs, and the mark lands on nothing.
+            onMouseDown={e => e.preventDefault()}
+            onClick={() => apply(cmd)}
+            className={toolButton}
+          >
+            <Icon aria-hidden />
+          </button>
         );
       })}
 
@@ -405,46 +431,50 @@ export function RichPromptEditor({
           rather than toggling. The trigger still shows pressed state, because
           "is the caret inside a highlight" is exactly what the other four
           buttons report about their own marks. */}
-      <Popover open={colorsOpen} onOpenChange={setColorsOpen}>
-        <PopoverTrigger asChild>
-          <Toggle
-            size="sm"
-            pressed={highlight !== null}
-            tabIndex={highlightIndex === toolbarIndex ? 0 : -1}
-            onFocus={() => setToolbarIndex(highlightIndex)}
-            aria-label={highlightHint}
-            title={highlightHint}
-            // Same reason as the marks above: opening the picker must not take
-            // the selection the colour is about to be applied to. Opening is
-            // the trigger's own click handler's job — adding `onPressedChange`
-            // here would toggle the popover a second time on the same click and
-            // cancel it out.
-            onMouseDown={e => e.preventDefault()}
-            className="relative size-7 min-w-0 p-0 text-zinc-300 hover:text-white data-[state=on]:bg-white/[0.1] data-[state=on]:text-white"
-          >
-            <Highlighter aria-hidden />
-            {/* The colour that a bare shortcut press would apply, shown as the
-                pen's own nib rather than as a second icon. */}
-            <span
-              aria-hidden
-              className="absolute inset-x-1 bottom-0.5 h-0.5 rounded-full"
-              style={{ backgroundColor: highlightCss(highlight ?? lastColor) }}
-            />
-          </Toggle>
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          className="w-52 p-1"
-          // The caret is in the editor and must stay there while the picker is
-          // open — a focus move into the popover would collapse the selection.
-          onOpenAutoFocus={e => e.preventDefault()}
+      {/* eslint-disable-next-line no-restricted-syntax -- registered custom component (redesign-briefs.md) */}
+      <button
+        type="button"
+        aria-pressed={highlight !== null}
+        aria-expanded={colorsOpen}
+        aria-haspopup="true"
+        tabIndex={highlightIndex === toolbarIndex ? 0 : -1}
+        onFocus={() => setToolbarIndex(highlightIndex)}
+        aria-label={highlightHint}
+        title={highlightHint}
+        // Same reason as the marks above: opening the picker must not take the
+        // selection the colour is about to be applied to.
+        onMouseDown={e => e.preventDefault()}
+        onClick={() => setColorsOpen(o => !o)}
+        className={toolButton}
+      >
+        <Highlighter aria-hidden />
+        {/* The colour that a bare shortcut press would apply, shown as the
+            pen's own nib rather than as a second icon. */}
+        <span
+          aria-hidden
+          className="absolute inset-x-1 bottom-0.5 h-0.5 rounded-full"
+          style={{ backgroundColor: highlightCss(highlight ?? lastColor) }}
+        />
+      </button>
+
+      {colorsOpen && (
+        <div
+          role="group"
+          aria-label="Highlight colours"
+          // Escape closes the picker only, not the dialog around the editor.
+          onKeyDown={e => {
+            if (e.key === 'Escape') {
+              e.stopPropagation();
+              setColorsOpen(false);
+            }
+          }}
+          className="absolute left-0 top-full z-10 mt-1 w-52 rounded-xl bg-overlay p-1 shadow-overlay"
         >
-          <p className="px-2 py-1.5 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-            Highlight
-          </p>
+          <p className="px-2 py-1.5 text-xs font-medium text-muted">Highlight</p>
           <ul>
             {HIGHLIGHT_COLORS.map(color => (
               <li key={color.id}>
+                {/* eslint-disable-next-line no-restricted-syntax -- registered custom component (redesign-briefs.md) */}
                 <button
                   type="button"
                   onMouseDown={e => e.preventDefault()}
@@ -453,21 +483,20 @@ export function RichPromptEditor({
                     setColorsOpen(false);
                   }}
                   aria-pressed={highlight === color.id}
-                  className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-zinc-200 transition-colors hover:bg-white/[0.055] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+                  className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   <span
                     aria-hidden
-                    className="size-4 shrink-0 rounded-md border border-white/[0.14]"
+                    className="size-4 shrink-0 rounded-md border border-separator"
                     style={{ backgroundColor: highlightCss(color.id) }}
                   />
                   {color.name}
-                  {highlight === color.id && (
-                    <Check className="ml-auto size-3.5 text-zinc-300" aria-hidden />
-                  )}
+                  {highlight === color.id && <Check className="ml-auto size-3.5 text-muted" aria-hidden />}
                 </button>
               </li>
             ))}
             <li>
+              {/* eslint-disable-next-line no-restricted-syntax -- registered custom component (redesign-briefs.md) */}
               <button
                 type="button"
                 onMouseDown={e => e.preventDefault()}
@@ -475,18 +504,15 @@ export function RichPromptEditor({
                   applyHighlight(null);
                   setColorsOpen(false);
                 }}
-                className="mt-0.5 flex w-full items-center gap-2.5 rounded-md border-t border-white/[0.07] px-2 pb-1.5 pt-2 text-left text-sm text-zinc-200 transition-colors hover:bg-white/[0.055] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+                className="mt-0.5 flex w-full items-center gap-2.5 rounded-md border-t border-separator px-2 pb-1.5 pt-2 text-left text-sm outline-none transition-colors hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-focus"
               >
-                <span
-                  aria-hidden
-                  className="size-4 shrink-0 rounded-md border border-white/[0.14] bg-transparent"
-                />
+                <span aria-hidden className="size-4 shrink-0 rounded-md border border-separator bg-transparent" />
                 No highlight
               </button>
             </li>
           </ul>
-        </PopoverContent>
-      </Popover>
+        </div>
+      )}
     </div>
   );
 
@@ -537,12 +563,12 @@ export function RichPromptEditor({
         // spans (see `toStorageHtml`), and `mark.hl-*` in globals.css covers
         // every surface that renders the stored form.
         className={cn(
-          'w-full resize-y overflow-y-auto whitespace-pre-wrap break-words rounded-lg border p-4 font-mono text-sm font-normal leading-relaxed text-zinc-100 outline-none focus-visible:border-zinc-500',
+          'w-full resize-y overflow-y-auto whitespace-pre-wrap break-words rounded-lg border p-4 font-mono text-sm font-normal leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-focus',
           RICH_TEXT_MARK_CLASSES,
-          '[&:empty]:before:text-zinc-400 [&:empty]:before:content-[attr(data-placeholder)]',
-          'min-h-[26rem] border-white/[0.07] bg-white/[0.025]',
+          '[&:empty]:before:text-muted [&:empty]:before:content-[attr(data-placeholder)]',
+          'min-h-[26rem] border-separator bg-fill',
           bodyClassName,
-          invalid && 'border-red-500'
+          invalid && 'border-danger'
         )}
       />
     </div>
