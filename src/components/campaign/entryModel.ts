@@ -91,7 +91,12 @@ export const isEntryArchived = (entry: CampaignEntry) => entry.isArchived || ent
 /** What an entry is called: a custom request by its code, a campaign by its fan. */
 export const titleOf = (entry: CampaignEntry) => entry.CR || entry.fanName;
 export const typeLabel = (type: CRType) => TYPE_LABELS[type];
-export const paidOf = (entry: CampaignEntry) => `${formatAmount(entry.amountPaid)} of ${formatAmount(entry.totalAmount)}`;
+/** A request's code, with its type when it is not an ordinary custom request. */
+export const codeOf = (entry: CampaignEntry) => (entry.type === 'CR' ? entry.CR : `${entry.CR} · ${typeLabel(entry.type)}`);
+
+/** Whole dollars without their cents, so a narrow table holds both figures. */
+const short = (amount: number) => formatAmount(amount).replace(/\.00$/, '');
+export const paidOf = (entry: CampaignEntry) => `${short(entry.amountPaid)} of ${short(entry.totalAmount)}`;
 
 export const STATUS_CHIP: Record<CRStatus, 'warning' | 'danger' | 'accent' | 'success' | 'default'> = {
   'Awaiting Approval': 'warning',

@@ -648,6 +648,23 @@ Inventory (kept unless noted):
 6. New campaign: type, creator, account when there is a choice, fan from the fan base, details, then a check before adding. **Changed:** two steps, not three; Next is always pressable and shows what is missing.
 7. States: skeleton, nothing unpaid, no creator chosen, none for this creator, nothing matches with Clear filters, failed read with Retry (**new**: loading and refused reads both used to look like an empty list).
 
+## Custom Requests (CA Portal) — Index pattern (Resources approved; BUILT)
+
+Spokes: `documentation/campaign-tracking.md`, `documentation/fan-base.md`. Purpose: a chat agent raises requests, answers what a manager sent back, and follows them until they are made and paid. Main action: **New request**. Users: holders of the CA Custom Requests page.
+
+Inventory (kept unless noted):
+
+1. **Changed:** one page instead of a creator menu that swapped it: Needs info, the viewer's own requests across all creators, then one creator's full list (REDESIGN §4.4).
+2. Needs info: the viewer's rejected requests with the manager's comment. **Changed:** a list; the carousel is gone (F3).
+3. Own requests grouped by creator: awaiting, in progress, and completed but unpaid, with status, code and amounts. **Changed:** whole creators show, not nine to a page; most unpaid first. **New:** overdue, judged in the zone the date was quoted in, else the creator's. The donut is the amount beside each creator and one total, which still includes requests that need info.
+4. Requests of archived creators are left out of 2 and 3; campaigns never appear.
+5. Full list: one creator at a time, 20 to a page, by status. Search by code, fan, link or person reaches archived requests; Type; Show completed; Archived only. **Changed:** the filters are real controls and in the address (`creator, type, q, completed, archived`); type also narrows a search and the archived list.
+6. Record: every field by type, manager comment, priority, who created and last edited it. **Changed:** a drawer with an unsaved-changes guard; only edited fields are sent; the call type is shown.
+7. Resubmitting: the agent's own rejected request goes back to Awaiting Approval with `*Resubmitted*` added to the comment. **Changed:** from the full list too, not only from Needs info. A colleague's rejected request is only saved, as before.
+8. Transfer, Archive (the total drops to what was paid, `isArchived: false` written explicitly), Unarchive (back to In Progress, asks first).
+9. New request: type, creator, account when there is a choice, fan, details by type, due date in the creator's timezone to start, then a check that says the account manager approves it first.
+10. States: skeleton, nothing under way, no creator chosen, none, nothing archived, nothing matches with Clear filters, failed read with Retry (**new**: loading and refused reads both used to look like an empty list).
+
 ## Register of approved custom components (REDESIGN.md §3.6)
 
 Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.

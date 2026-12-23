@@ -74,7 +74,7 @@ A creator can run several accounts on different platforms (Cole on OnlyFans, Col
 ### Archived-custom visibility rules
 - Excluded from every **default** view (My Customs, all CR data tables, creators Overview).
 - Data tables **keep** `Archived` in the `status in [...]` subscription filter so it loads alongside active statuses — this lets the destructive **Archived** badge show archived rows and lets search span them **with no re-subscribe**.
-- Toggling the Archived badge greys out the type filters and the *Show Completed* toggle.
+- On the unfinished Creator Portal page, toggling the Archived badge greys out the type filters and the *Show Completed* toggle.
 - Adding `Archived` to the `status in [...]` list needs **no new composite index** (indexes key on fields, not values).
 
 ---
