@@ -189,6 +189,7 @@ function createSidebar({ saved = null, effects }) {
     layout: currentLayout,
     menu: () => (list ? { items: list.menu, user: list.user } : null),
     isCovered: () => covered.has(effects.activeTab()),
+    hasDialog: (tabId) => covered.has(tabId),
     canAsk: () => listens(effects.activeTab()),
     list: () => list, // the same object until it changes
     saved: () => ({ on, layout }),

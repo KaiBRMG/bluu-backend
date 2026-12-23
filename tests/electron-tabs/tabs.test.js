@@ -6,7 +6,7 @@ const { createTabs, DEFAULT_TITLE } = require('../../electron/tabs.js');
 
 function setup({ canAddTab = true, saved } = {}) {
   const log = { created: [], shown: [], destroyed: [], went: [], changed: 0 };
-  const shell = { canAddTab };
+  const shell = { canAddTab, busy: [] };
   const tabs = createTabs({
     effects: {
       create: (tab, p) => { log.created.push([tab.id, p]); return { path: p }; },
@@ -14,6 +14,7 @@ function setup({ canAddTab = true, saved } = {}) {
       go: (tab, p) => log.went.push([tab.id, p]),
       destroy: (tab) => log.destroyed.push(tab.id),
       pathOf: (tab) => tab.page.path,
+      isBusy: (tab) => shell.busy.includes(tab.pageId),
       canAddTab: () => shell.canAddTab,
       changed: () => { log.changed += 1; },
     },
@@ -87,7 +88,6 @@ test('several tabs: open, switch to one already open, close to the neighbour', (
   assert.equal(tabs.active(), first);
   assert.equal(tabs.count(), 2);
   tabs.open({ pageId: 'c', path: '/c' });
-  assert.deepEqual(tabs.open({ pageId: 'd', path: '/d' }), { handled: false }); // full
   const third = tabs.active();
   tabs.activate(second.id);
   tabs.close(second.id);
@@ -218,4 +218,30 @@ test('a screen shown in a tab has no window drag area', () => {
   for (const file of ['electron/loading.html', 'electron/offline.html']) {
     assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../..', file), 'utf8'), /app-region/, file);
   }
+});
+
+test('at the limit a new tab replaces the one longest out of use', () => {
+  const { tabs, log, first, shell } = setup();
+  tabs.setMode(first.id, { ...signedIn, maxTabs: 3 });
+  tabs.report(first.id, { pageId: 'home', title: 'Home' });
+  const open = (id) => { assert.deepEqual(tabs.open({ pageId: id, path: `/${id}` }), { handled: true }); return pageIds(tabs); };
+  open('a');
+  assert.deepEqual(open('b'), ['home', 'a', 'b']);
+  assert.equal(tabs.canAdd(), true); // so the bar keeps its +
+  open('home'); // used again, which leaves `a` the oldest
+  assert.equal(log.destroyed.length, 0);
+  assert.deepEqual(open('c'), ['home', 'b', 'c']);
+  assert.equal(log.destroyed.length, 1);
+  shell.busy = ['b']; // a dialog is open in the oldest
+  assert.deepEqual(open('d'), ['b', 'c', 'd']);
+  shell.busy = ['b', 'c'];
+  assert.deepEqual(open('e'), ['c', 'd', 'e']); // every other one is busy: the oldest goes
+});
+
+test('restored tabs never opened are replaced first, without a page to destroy', () => {
+  const { tabs, log, first } = setup({ saved });
+  tabs.setMode(first.id, { ...signedIn, maxTabs: 3 });
+  tabs.open({ pageId: 'new', path: '/new' });
+  assert.deepEqual(pageIds(tabs), ['tasks', 'users', 'new']);
+  assert.deepEqual(log.destroyed, []);
 });

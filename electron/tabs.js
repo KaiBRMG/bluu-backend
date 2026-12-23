@@ -24,6 +24,7 @@ function cleanText(value, max) {
  * @param effects.go(tab, path)     move a tab's page to `path`, in place
  * @param effects.destroy(tab)
  * @param effects.pathOf(tab)        the app path its page is on, or null
+ * @param effects.isBusy(tab)        true while closing it would lose something (a dialog is open)
  * @param effects.canAddTab()        false while a second page would run a second time tracker
  * @param effects.changed()          something the bar draws has changed
  */
@@ -31,6 +32,7 @@ function createTabs({ effects }) {
   let tabs = [];
   let activeId = null;
   let nextId = 1;
+  let uses = 0; // counts up; a tab's `used` is where it stood when last in front
   let maxTabs = 1;
   let limitGiven = false; // whether a page has said how many
   // `full` until a page says otherwise: a web version that never reports still
@@ -43,10 +45,11 @@ function createTabs({ effects }) {
   const active = () => find(activeId);
   // The window always has a page, so a single tab cannot be closed.
   const canClose = () => mode === 'full' && tabs.length > 1;
-  const canAdd = () => mode === 'full' && tabs.length < maxTabs && !!effects.canAddTab();
+  // At the limit a new tab takes the place of an old one, so being full is no obstacle.
+  const canAdd = () => mode === 'full' && maxTabs > 1 && !!effects.canAddTab();
 
   const makeTab = ({ path = null, pageId = null, title = DEFAULT_TITLE } = {}) => (
-    { id: nextId++, pageId, parentId: null, title, path, page: null }
+    { id: nextId++, pageId, parentId: null, title, path, page: null, used: 0 }
   );
 
   function add(entry, options) {
@@ -62,6 +65,8 @@ function createTabs({ effects }) {
     if (!tab) return false;
     tab.page ??= effects.create(tab, tab.path, { splash });
     const previous = active();
+    if (previous) previous.used = ++uses; // it was in use until now
+    tab.used = ++uses;
     activeId = id;
     effects.show(tab, previous);
     effects.changed();
@@ -74,6 +79,15 @@ function createTabs({ effects }) {
     tabs = tabs.filter(other => other !== tab);
     if (tab.page) effects.destroy(tab);
     effects.changed();
+  }
+
+  /** Closes the tabs longest out of use until one more fits. The one showing always stays. */
+  function makeRoom() {
+    while (tabs.length >= maxTabs) {
+      const others = tabs.filter(tab => tab.id !== activeId);
+      const idle = others.filter(tab => !tab.page || !effects.isBusy(tab));
+      remove((idle.length ? idle : others).reduce((oldest, tab) => (tab.used < oldest.used ? tab : oldest)));
+    }
   }
 
   /** Puts last run's other tabs back around the one that opened at launch. */
@@ -152,6 +166,7 @@ function createTabs({ effects }) {
         return { handled: activate(existing.id) };
       }
       if (!canAdd()) return { handled: false };
+      makeRoom();
       add({ path, pageId: id });
       return { handled: true };
     },

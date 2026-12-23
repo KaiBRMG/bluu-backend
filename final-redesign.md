@@ -273,7 +273,7 @@ Each requirement below is reduced to its deliverables, including the smaller one
   - Reload never ends a session.
   - The bar survives the splash, offline and crash screens.
   - A sidebar click calls `shellTabs.open(pageId)`, which opens the page or switches to its tab. "Already open" is matched on the route-list entry. Links inside a page navigate their own tab.
-  - Tabs overflow by shrinking, then scrolling (D8). There is no tab limit (D17). Tabs are not restored on relaunch (D5).
+  - Tabs overflow by shrinking, then scrolling (D8). At most ten; an eleventh replaces the one longest out of use (D17). Tabs are not restored on relaunch (D5).
   - Closing the last tab replaces it with Home (D6).
   - The login screen has no bar. During onboarding the bar shows a single tab and no `+` (D7).
   - `+` and `Cmd/Ctrl+T` open *Go to* (D15).
@@ -1295,3 +1295,4 @@ app.whenReady().then(async () => {
 | 2026-12-23 | Simplify pass over 5a, 7a, 9 | `d19b13b` | One delivery path for sidebar clicks and addresses given to an open tab, one account-menu list, the sidebar's view made only when needed, the list sent only when it changes, tabs switching on what they depend on. **Left:** snip start and delete go through the host although main could do them; `useServiceOwner` and `useTrackingOwner` share a handshake (time tracking is too risky to touch before the release) |
 | 2026-12-23 | 9 Tabs, page loading | (this commit) | **Built:** the boot animation plays once per launch; a new tab or a reload shows the frame's skeleton from the HTML, then the page's own. **Fixed:** a page with nothing left to load waited 20s for the loader's failsafe. Providers download together; the active-account check is shared by the tabs; the shift card and header timer no longer say "Clocked out" while loading. A new tab's background is the app's, not the splash's (needs the 1.2.0 build). **Measured** (production build, made-up user, 150ms per request): Settings in a new tab 20.7s before, 0.6s after; Tasks and Time Tracking 3.3s before, 0.7s after. **Not run:** the real desktop app signed in |
 | 2026-12-23 | 7a Sidebar in the shell, fix | (this commit) | The sidebar stood beside the start-up animation. It now waits for `shellSidebar.reveal()`, sent when the cover lifts; reloads leave it standing. **1.2.0 must include this.** Run in the real shell against a stub page: hidden until the reveal, and of four saved tabs only the front one loaded |
+| 2026-12-23 | 9 Tabs, limit of ten | (this commit) | **User's decision (D17):** at most ten tabs; opening another closes the one longest out of use, never the one showing, and one with a dialog open only as a last resort. The shell part **must be in 1.2.0**; the number is a web setting |

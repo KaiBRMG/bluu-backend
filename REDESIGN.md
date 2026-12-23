@@ -164,7 +164,7 @@ Each open question has a **proposed default**. Where a decision is still open wh
 | D3 | §1.7 Q2: what opens a tab? | **Decided (iteration 14) for the sidebar:** a sidebar click opens the page in a new tab, or switches to its tab if it is already open (§1.3). Proposed default for the rest: notification actions and deep links follow the same rule. Links inside a page navigate their own tab | 9 |
 | D15 | §1.3: what `+` and `Cmd/Ctrl+T` open | *Go to* (§4.2) in the active tab. The page chosen there follows the open-or-switch rule, so `+` never makes a duplicate | 7 |
 | D16 | §1.2: the utility icon at the far right of the reference | The slot is kept and left empty. The shift timer stays in the page header (§4.2) | 7 |
-| D17 | §1.6: how many tabs may be open | No limit in v2.0. §2.10's memory check is repeated with ten tabs open; if it fails, a limit is set before step 9 | 9 |
+| D17 | §1.6: how many tabs may be open | **Ten** (user, 2026-12-23). Opening an eleventh replaces the tab longest out of use | 9 |
 | D18 | §5.3: one host for every service, or tracking in its own window? **User** | One host. Each service is isolated in its own error boundary; a process crash is covered by the restart (§2.6). A service that proves unstable can move to its own window behind the same interface | 4 |
 | D19 | §5.5: which services move in v2.0 | All seven in §5.5: tracking, notifications, snips, presence, session, routing, prompts | 5a |
 | D20 | §5.5: where the notifications tray gets its list | From the host's published state (unread count and the latest 50), so tabs open no notifications listener of their own | 5a |

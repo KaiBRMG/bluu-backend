@@ -5861,6 +5861,7 @@ const tabEffects = {
   changed: () => { drawShellBar(); drawSidebar(); },
   // A second page must never run a second tracker, so tabs wait for the host.
   canAddTab: () => broker.isHosted('tracking'),
+  isBusy: ({ id }) => !!sidebar?.hasDialog(id),
   pathOf: ({ page }) => {
     if (page.wc.isDestroyed() || !isAppUrl(page.wc.getURL())) return null;
     const { pathname, search } = new URL(page.wc.getURL());

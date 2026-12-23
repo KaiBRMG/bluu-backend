@@ -32,8 +32,8 @@ export const SHELL_SIDEBAR: UpdateCohort = { allUsers: false, uids: [], groups: 
  * otherwise run its own copy.
  */
 export const SHELL_TABS: UpdateCohort = { allUsers: false, uids: [], groups: [] };
-/** No product limit (REDESIGN.md D17); the shell has its own ceiling at the same number. */
-const MAX_TABS = 50;
+/** Opening one more replaces the tab longest out of use (electron/tabs.js). */
+const MAX_TABS = 10;
 
 export type ShellServiceName = keyof typeof SHELL_SERVICES;
 export interface ShellConfig {

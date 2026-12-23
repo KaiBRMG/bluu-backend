@@ -245,6 +245,7 @@ One 44px row of the shell's own chrome at the top of the **main window** (build 
 - **Reload on the splash, the offline screen or a crashed page loads the app** instead of reloading that page. Those local pages are removed from history once the app loads, so Back never reaches them. Signing in or out clears history.
 - **A new tab is a full page load, but not the app starting.** It shows the frame's skeleton, never the boot animation: [boot-loading-screen.md](boot-loading-screen.md#two-kinds-of-page-load).
 - **A tab that is not showing runs at full speed.** It keeps `visibilityState` at `visible`, and `setBackgroundThrottling(true)` was measured to change nothing once the window has been shown. Count its polling before raising `maxTabs`.
+- **At most ten tabs** (`MAX_TABS` in `shellServicesConfig.ts`, so changing it is a web change). Opening another closes the tab longest out of use: the one that was in front longest ago, starting with restored tabs not opened since launch. Never the tab showing, and a tab with a dialog open only if every other one has one too.
 - **A single tab cannot be closed.** It has no close button, and `Cmd/Ctrl+W` does nothing in the main window then. (At sign-in it still closes the window.)
 - **The open tabs come back at the next launch**, once a page has allowed more than one (`maxTabs` ≥ 2). Until then the app opens on Home and saves nothing.
   - Saved in `userData/open-tabs.json`: page id, title and app path, one second after any change and again when the window closes. Paths go through `normalizeAppPath` when read.
