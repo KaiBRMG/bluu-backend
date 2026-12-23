@@ -183,7 +183,7 @@ Management's Radix sheet, where a HeroUI modal could not take clicks.
   permissions, give their personnel details. **Main action:** the step's
   Next. **Users:** every new employee once; a freelancer gets one step (name),
   plus the permission steps if they clock in.
-- **Shape:** the same `AuthCard` backdrop as the login, so signing in and
+- **Shape:** the same flat Midnight ground as the login (`AuthScreen`), so signing in and
   setting up read as one surface. One card: header (logo, Sign out at the
   right, "Step 2 of 6 · Screen capture" with a HeroUI ProgressBar, replacing
   the custom dot rail), body, footer (Back, Next). The details step is the

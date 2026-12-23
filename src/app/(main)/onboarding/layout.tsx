@@ -8,10 +8,7 @@ export default function OnboardingLayout({ children }: { children: React.ReactNo
       <LockPageScroll />
       <OnboardingToasts />
 
-      {/* The same blurred ground the login screen uses, so signing in and setting
-          up read as one continuous surface. `bg-background` stays underneath as
-          the fallback if the image fails to load — the card must never sit on
-          white.
+      {/* The same flat Midnight ground as the signed-out screens.
 
           `fixed inset-0` rather than `h-screen`: a fixed shell is out of normal
           flow, so it contributes no document height and cannot itself cause the
@@ -22,8 +19,7 @@ export default function OnboardingLayout({ children }: { children: React.ReactNo
           internally, since `OnboardingCard` is capped at `max-h-full` and scrolls
           its own body. */}
       <main
-        className="fixed inset-0 flex items-center justify-center overflow-hidden bg-background bg-cover bg-center bg-no-repeat p-4 sm:p-6"
-        style={{ backgroundImage: "url('/backgrounds/2_blur.png')" }}
+        className="fixed inset-0 flex items-center justify-center overflow-hidden bg-background p-4 sm:p-6"
       >
         {children}
       </main>

@@ -42,7 +42,7 @@
 `/download` is a public, browser-accessible page (`BROWSER_ALLOWED_PREFIXES` in `src/middleware.ts` — see [auth.md](auth.md#browser-access-middleware)) with one direct-download button per platform: `/api/download/[platform]` 302s to the newest installer on GitHub Releases (see [electron.md](electron.md#the-download-page-direct-links-to-github-releases)). There is no certificate step — Windows builds are Azure-signed from 1.0. This step is entirely outside the app and outside Firestore.
 
 > **`/download` is the only installer page.** `/update` was deleted on 2026-10-22 (it 307s here): updates install in-app on both platforms from 1.0, and `APP_UPDATE.downloadUrl` — opened only by a pre-1.0 Windows shell — points at `/download`. Hand a new colleague `/download`. Registration (§2) emails them that link automatically, with the setup steps (`staffWelcomeEmail`) — keep those steps in line with the flow below.
- The user installs and opens the Electron app, which lands on `Login` (`src/components/Login.tsx`) since there is no Firebase user yet. Login and every signed-out screen (`/auth/displaced`, `/auth/revoked`, `/auth/terms-updated`, and the system-browser `/auth/google` error and `/auth/callback`) render through one frame, [`AuthCard`](../src/components/auth/AuthCard.tsx) (v2.0, HeroUI); the Google button and the refusal notice are shared from `components/auth/SignInParts.tsx`.
+ The user installs and opens the Electron app, which lands on `Login` (`src/components/Login.tsx`) since there is no Firebase user yet. Login and every signed-out screen (`/auth/displaced`, `/auth/revoked`, `/auth/terms-updated`, and the system-browser `/auth/google` error and `/auth/callback`) render through one frame, [`AuthScreen`](../src/components/auth/AuthScreen.tsx) (v2.0, HeroUI); the Google button and the refusal notice are shared from `components/auth/SignInParts.tsx`.
 
 **Onboarding itself only exists inside Electron.** `/onboarding/*` lives under the `(main)` route group and is *not* in `BROWSER_ALLOWED_PREFIXES`, so a browser hitting it gets rewritten to `/desktop-only`.
 
@@ -199,9 +199,7 @@ The progress bar is the only visible indication — the helper text under it is 
 
 ### Background
 
-Every step sits on `/backgrounds/2_blur.png` — the same ground as `Login`, so signing in and setting up read as one surface. `bg-background` stays underneath as the fallback if the image fails.
-
-The card is HeroUI's opaque surface, so the photo never shows through body text.
+Every step sits on flat Midnight (`bg-background`), the same ground as `Login`. The blurred logo image was retired on 2026-12-23.
 
 ### Step 0 — `welcome` (terms of use)
 Sets `identity="none"` and renders identity itself, as the heading **"Welcome to Bluu Backend"** with the user's avatar inline, name underneath — so there is exactly one avatar on the step, not two.

@@ -6,7 +6,7 @@ import { ArrowUpRight } from 'lucide-react';
 import { Link } from '@heroui/react';
 import { useAuth } from '@/components/AuthProvider';
 import { useGoogleSignIn } from '@/hooks/useGoogleSignIn';
-import { AuthCard } from '@/components/auth/AuthCard';
+import { AuthScreen } from '@/components/auth/AuthScreen';
 import { GoogleSignInButton, SignInErrorNotice } from '@/components/auth/SignInParts';
 
 /**
@@ -41,17 +41,17 @@ export default function TermsUpdatedPage() {
   };
 
   return (
-    <AuthCard
+    <AuthScreen
       title="Our Terms of Use & Privacy Policy have been updated"
       description="You have been signed out. You weren’t clocked in, so nothing was lost."
     >
-      <Link href="/terms" target="_blank" rel="noopener noreferrer" className="mx-auto mb-4 text-sm">
+      <Link href="/terms" target="_blank" rel="noopener noreferrer" className="mb-2 text-sm">
         Read the updated terms
         <ArrowUpRight className="size-4" aria-hidden="true" />
       </Link>
       {error && <SignInErrorNotice error={error} />}
       <GoogleSignInButton loading={loading} onPress={handleSignIn} />
-      <p className="text-center text-xs text-muted">Signing in means you agree to the updated terms.</p>
-    </AuthCard>
+      <p className="text-xs text-muted">Signing in means you agree to the updated terms.</p>
+    </AuthScreen>
   );
 }

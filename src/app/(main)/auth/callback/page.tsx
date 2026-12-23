@@ -2,7 +2,7 @@
 
 import { useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { AuthCard } from '@/components/auth/AuthCard';
+import { AuthScreen } from '@/components/auth/AuthScreen';
 
 function CallbackContent() {
   const searchParams = useSearchParams();
@@ -27,7 +27,7 @@ function CallbackContent() {
   }, [searchParams]);
 
   return (
-    <AuthCard
+    <AuthScreen
       title="Signed in"
       description="Returning you to the Bluu app. If nothing happens, you can close this window."
     />
@@ -36,7 +36,7 @@ function CallbackContent() {
 
 export default function CallbackPage() {
   return (
-    <Suspense fallback={<AuthCard title="Signing in…" />}>
+    <Suspense fallback={<AuthScreen title="Signing in…" />}>
       <CallbackContent />
     </Suspense>
   );

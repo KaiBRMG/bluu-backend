@@ -95,7 +95,7 @@ const FINISHED = [
   // Phase 8: the public pages.
   "components/public/**",
   "app/{desktop-only,download,join,model-submissions,p,s,terms,training,raffle}/**",
-  // Phase 3: login and the signed-out screens (one AuthCard).
+  // Phase 3: login and the signed-out screens (one AuthScreen).
   "components/Login.tsx",
   "components/auth/**",
   "app/(main)/auth/**",
