@@ -9,10 +9,10 @@ export const metadata: Metadata = {
 };
 
 /**
- * `/training` — the public surface for candidates on a trial (DESIGN.md §11).
+ * `/training` — the public surface for candidates on a trial.
  *
  * `NoTranslate` is load-bearing here for the same reason as on the application
- * form: a browser translator rewrites text nodes under React and a Radix
+ * form: a browser translator rewrites text nodes under React and a
  * dialog's unmount then throws, killing the root. On this surface that would
  * kill a live timed task, so the opt-out lives in the layout and covers the
  * error boundary too.

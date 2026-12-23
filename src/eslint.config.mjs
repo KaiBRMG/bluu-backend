@@ -74,7 +74,7 @@ const FINISHED = [
   "hooks/useGoLogin{Pins,Sessions}.ts",
   // Phase 8: the public pages.
   "components/public/**",
-  "app/{desktop-only,download,join,model-submissions,p,s,terms,raffle}/**",
+  "app/{desktop-only,download,join,model-submissions,p,s,terms,training,raffle}/**",
   // Phase 3: login and the signed-out screens (one AuthCard).
   "components/Login.tsx",
   "components/auth/**",

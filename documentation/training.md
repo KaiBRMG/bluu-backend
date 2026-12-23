@@ -78,7 +78,9 @@ Attempt (candidate, while the test is open):
 
 **The masthead is pinned on every `/training` page, the task room included** (`Shell`): the logo and "Name (email)" stay in every frame of the screen recording. In the room it has no Sign out. The email comes from `ModuleResponse.email` (the candidate's own address, from their participant doc).
 
-**Getting in and out of the room** (the details are DESIGN.md §11):
+**How it is built** (HeroUI, REDESIGN.md §3): `Shell` is the frame. `RoomFrame` is everything the two rooms share — the clock's rail (a pinned band below `lg`) with progress, the recording line and Finish, the offline and recording warnings, the finish question, and `ScreenLock`, whose backdrop is solid so the brief cannot be read while nothing is recorded. `EditRoom` and `SequenceRoom` hold only their own work. Every file goes in through `FileDrop`. The clock's looks by time left are in `_lib/clockPhase.ts`.
+
+**Getting in and out of the room:**
 
 - **Home is skipped when a candidate has exactly one module** — they land on it. The module page's "Your training" link goes to `/training/home?list=1`, the only way to see the list.
 - **Start says what is missing.** The button is `aria-disabled` (focusable) and a status line names the next step: share the screen → let the check finish → tick the confirmation. The gate says up front that the tests are timed and need a computer; the code step and the briefing each carry a "contact whoever invited you" line (a line that does not reveal whether an address was approved).

@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect } from 'react';
+import { RotateCw, TriangleAlert } from 'lucide-react';
 import * as Sentry from '@sentry/nextjs';
-import { Button } from '@/components/ui/button';
-import { AZURE, AZURE_INK, TRAINING_GROUND } from './_lib/theme';
+import { Button } from '@heroui/react';
+import { NoticePage } from '@/components/public/NoticePage';
 
 /**
  * Route error boundary. Without it a render crash escapes to the app's global
@@ -16,22 +17,13 @@ export default function TrainingError({ error }: { error: Error & { digest?: str
   }, [error]);
 
   return (
-    <main style={TRAINING_GROUND} className="notranslate flex min-h-dvh items-center justify-center px-5 text-white" translate="no">
-      <div className="w-full max-w-md text-center">
-        <h1 className="text-[2rem] leading-tight font-semibold text-balance sm:text-[2.5rem]">Something went wrong</h1>
-        <p className="mt-3 text-base text-white/75">
-          Your time and your uploads are kept on our side. Reload and you will pick up where you were. If a test was
-          running, you will be asked to share your screen again, and the clock keeps running until you do.
-        </p>
-        <Button
-          size="lg"
-          className="mt-6 h-12 px-6 text-base font-semibold"
-          style={{ backgroundColor: AZURE, color: AZURE_INK }}
-          onClick={() => window.location.reload()}
-        >
-          Reload
-        </Button>
-      </div>
-    </main>
+    <NoticePage
+      icon={<TriangleAlert />}
+      title="Something went wrong"
+      action={<Button size="lg" onPress={() => window.location.reload()}><RotateCw aria-hidden />Reload</Button>}
+    >
+      Your time and your uploads are kept on our side. Reload and you will pick up where you were. If a test was
+      running, you will be asked to share your screen again, and the clock keeps running until you do.
+    </NoticePage>
   );
 }

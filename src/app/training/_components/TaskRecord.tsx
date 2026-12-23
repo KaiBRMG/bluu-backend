@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { TextArea, TextField } from '@heroui/react';
 import { MAX_TEXT_LENGTH } from '@/lib/training/modules';
 import { ApiError, api, isRetryable } from '../_lib/api';
-import { FIELD } from '../_lib/theme';
 
 interface TaskRecordProps {
   base: string;
@@ -13,6 +13,8 @@ interface TaskRecordProps {
   /** True while the latest text has not reached the server (typing, in flight, or failing). The room waits on it. */
   onPending: (pending: boolean) => void;
 }
+
+const clock = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
 const DEBOUNCE_MS = 1500;
 const RETRY_MS = 5000;
@@ -117,58 +119,48 @@ export function TaskRecord({ base, initial, locked, onPending }: TaskRecordProps
     [],
   );
 
+  let line = '';
+  if (status === 'error') line = `Not saved: ${error} Trying again…`;
+  else if (status === 'stopped') {
+    line = lateEdit ? 'Your last change arrived after time was up, so it was not saved.' : `Your last change was not saved: ${error}`;
+    if (savedAt) line += ` Everything up to ${clock(savedAt)} is kept.`;
+  } else if (status === 'saving') line = 'Saving…';
+  else if (status === 'unsaved') line = 'Unsaved changes';
+  else if (savedAt) line = `Saved at ${clock(savedAt)}`;
+
   return (
     <section aria-labelledby="record-heading" className="mt-12">
-      <h2 id="record-heading" className="text-xl font-semibold">
-        Task record
-      </h2>
-      <p className="mt-1 text-sm text-white/70">
+      <h2 id="record-heading" className="text-lg font-semibold">Task record</h2>
+      <p id="record-hint" className="mt-1 text-sm text-muted">
         The tools and models you used, prompts and settings, number of attempts, total spend, and any remaining defects. It
         saves as you type.
       </p>
-      <textarea
-        value={text}
-        maxLength={MAX_TEXT_LENGTH}
-        readOnly={locked}
-        rows={10}
+      <TextField
+        fullWidth
         aria-labelledby="record-heading"
-        onChange={(e) => {
-          setText(e.target.value);
-          latest.current = e.target.value;
+        aria-describedby="record-hint"
+        value={text}
+        isReadOnly={locked}
+        onChange={(value) => {
+          setText(value);
+          latest.current = value;
           // A new edit gets its own chance; only a refusal of IT stops the sending again.
           stopped.current = false;
           setStatus('unsaved');
           schedule(DEBOUNCE_MS);
         }}
         onBlur={() => schedule(0)}
-        className={`${FIELD} mt-3 min-h-52 resize-y leading-relaxed`}
-      />
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm text-white/70">
+        className="mt-3"
+      >
+        <TextArea rows={10} maxLength={MAX_TEXT_LENGTH} className="min-h-52 resize-y leading-relaxed" />
+      </TextField>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
         {/* Typing is silent; a save that keeps failing is said once. */}
         <span className="sr-only" role="alert">
           {failed ? 'Your task record has not been saved yet. Trying again.' : ''}
         </span>
-        <p>
-          {status === 'error' ? (
-            <span className="text-red-300">Not saved — {error} Trying again…</span>
-          ) : status === 'stopped' ? (
-            <span className="text-red-300">
-              {lateEdit ? 'Your last change arrived after time was up, so it was not saved.' : `Your last change was not saved: ${error}`}
-              {savedAt ? ` Everything up to ${new Date(savedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} is kept.` : ''}
-            </span>
-          ) : status === 'saving' ? (
-            'Saving…'
-          ) : status === 'unsaved' ? (
-            'Unsaved changes'
-          ) : savedAt ? (
-            `Saved at ${new Date(savedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
-          ) : (
-            ''
-          )}
-        </p>
-        <p className="tabular-nums">
-          {text.length.toLocaleString()} / {MAX_TEXT_LENGTH.toLocaleString()}
-        </p>
+        <p className={status === 'error' || status === 'stopped' ? 'text-danger-soft-foreground' : undefined}>{line}</p>
+        <p className="tabular-nums">{text.length.toLocaleString()} / {MAX_TEXT_LENGTH.toLocaleString()}</p>
       </div>
     </section>
   );

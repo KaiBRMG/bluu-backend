@@ -1,15 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { IconDownload, IconLoader2 } from '@tabler/icons-react';
+import { Download } from 'lucide-react';
 import { zipSync } from 'fflate';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Button, Modal, Skeleton, Spinner, Tabs, buttonVariants } from '@heroui/react';
+import { LoadError } from '@/components/states/LoadError';
 import { DATASETS, type DatasetId } from '@/lib/training/modules';
 import type { DatasetView, DatasetsResponse } from '@/lib/training/types';
-import { cn } from '@/lib/utils';
 import { api } from '../_lib/api';
-import { AZURE, AZURE_EDGE, AZURE_INK, DIALOG_PANEL, FOCUS, OVERLAY_BUTTON, OUTLINE_BUTTON } from '../_lib/theme';
 
 interface DatasetModalProps {
   open: boolean;
@@ -93,124 +91,111 @@ export function DatasetModal({ open, onOpenChange, base, identities, initial }: 
     setZip({ state: 'done', failed });
   }
 
+  const refetch = () => {
+    setError('');
+    setStale((st) => ({ ...st, [active]: (st[active] ?? 0) + 1 }));
+  };
+
   const failedNames = zip.state === 'done' ? view?.images.filter((i) => zip.failed.includes(i.id)).map((i) => i.name) : [];
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn('flex max-h-[90dvh] w-[calc(100vw-1.5rem)] max-w-5xl flex-col gap-0 rounded-2xl p-0 sm:max-w-5xl', DIALOG_PANEL)}>
-        <DialogHeader className="shrink-0 px-5 pt-5 pb-3 sm:px-6">
-          <DialogTitle className="text-xl">Datasets</DialogTitle>
-          <DialogDescription className="text-white/70">
-            Use only the dataset assigned to each image. Do not mix references between identities.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div role="tablist" aria-label="Identity" className="flex shrink-0 gap-2 overflow-x-auto px-5 pt-1 pb-3 sm:px-6">
-          {identities.map((id) => (
-            <button
-              key={id}
-              role="tab"
-              type="button"
-              aria-selected={active === id}
-              onClick={() => {
-                setActive(id);
+    <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange}>
+      <Modal.Container size="lg" scroll="inside">
+        <Modal.Dialog className="h-full w-5xl max-w-full">
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading>Datasets</Modal.Heading>
+            <p className="text-sm text-muted">
+              Use only the dataset assigned to each image. Do not mix references between identities.
+            </p>
+          </Modal.Header>
+          {/* The tabs and Download all stay put; only the images scroll. */}
+          <Modal.Body className="flex flex-col overflow-hidden pt-4">
+            <Tabs
+              selectedKey={active}
+              onSelectionChange={(key) => {
+                setActive(key as DatasetId);
                 setZip({ state: 'idle' });
+                setError('');
               }}
-              className={cn(
-                'h-11 shrink-0 rounded-full border px-5 text-sm font-medium',
-                FOCUS,
-                active === id ? `${AZURE_EDGE} text-white` : 'border-white/[0.12] text-white/80 hover:bg-white/[0.06]',
-              )}
+              className="min-h-0 flex-1"
             >
-              {DATASETS[id].label}
-            </button>
-          ))}
-        </div>
+              <Tabs.ListContainer className="max-w-lg shrink-0">
+                <Tabs.List aria-label="Identity">
+                  {identities.map((id) => (
+                    <Tabs.Tab key={id} id={id}>{DATASETS[id].label}<Tabs.Indicator /></Tabs.Tab>
+                  ))}
+                </Tabs.List>
+              </Tabs.ListContainer>
+              <Tabs.Panel id={active} className="flex min-h-0 flex-1 flex-col gap-4 pt-2">
+                <div className="flex shrink-0 flex-wrap items-center gap-3">
+                  <Button isDisabled={!view} isPending={zip.state === 'working'} onPress={() => void downloadAll()}>
+                    {zip.state === 'working' ? <Spinner className="activity-spinner" color="current" size="sm" /> : <Download aria-hidden />}
+                    Download all
+                  </Button>
+                  <p className="tabular-nums" role="status">
+                    {zip.state === 'working'
+                      ? `Preparing ${zip.done} / ${zip.total}`
+                      : zip.state === 'done' && zip.failed.length === 0
+                        ? 'Downloaded.'
+                        : view
+                          ? `${view.images.length} images`
+                          : ''}
+                  </p>
+                  {zip.state === 'done' && zip.failed.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-3" role="alert">
+                      <p className="text-warning-soft-foreground">
+                        {zip.failed.length} could not be fetched: {failedNames?.slice(0, 3).join(', ')}
+                        {zip.failed.length > 3 ? '…' : ''}
+                      </p>
+                      <Button variant="secondary" size="sm" onPress={() => void downloadAll(zip.failed)}>Retry</Button>
+                    </div>
+                  )}
+                </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-3 border-y border-white/10 px-5 py-3 sm:px-6">
-          <Button
-            disabled={!view || zip.state === 'working'}
-            onClick={() => void downloadAll()}
-            className="h-11 px-5 font-semibold"
-            style={{ backgroundColor: AZURE, color: AZURE_INK }}
-          >
-            {zip.state === 'working' ? (
-              <IconLoader2 className="activity-spinner size-4 animate-spin" aria-hidden />
-            ) : (
-              <IconDownload className="size-4" aria-hidden />
-            )}
-            Download all
-          </Button>
-          <p className="text-sm text-white/75 tabular-nums" role="status" aria-live="polite">
-            {zip.state === 'working'
-              ? `Preparing ${zip.done} / ${zip.total}`
-              : zip.state === 'done' && zip.failed.length === 0
-                ? 'Downloaded.'
-                : view
-                  ? `${view.images.length} images`
-                  : ''}
-          </p>
-          {zip.state === 'done' && zip.failed.length > 0 && (
-            <div className="flex flex-wrap items-center gap-3 text-sm" role="alert">
-              <p className="text-amber-200">
-                {zip.failed.length} could not be fetched: {failedNames?.slice(0, 3).join(', ')}
-                {zip.failed.length > 3 ? '…' : ''}
-              </p>
-              <Button
-                variant="outline"
-                onClick={() => void downloadAll(zip.failed)}
-                className={`h-11 ${OUTLINE_BUTTON}`}
-              >
-                Retry
-              </Button>
-            </div>
-          )}
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">
-          {error ? (
-            <p role="alert" className="text-sm text-red-300">
-              {error}
-            </p>
-          ) : !view ? (
-            <p className="text-sm text-white/70" role="status">
-              Loading…
-            </p>
-          ) : (
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-              {view.images.map((img) => (
-                <li key={img.id} className="relative overflow-hidden rounded-xl border border-white/[0.10] bg-white/[0.03]">
-                  <span className="block aspect-[3/4] w-full bg-black/40">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={img.thumbUrl}
-                      alt={img.name}
-                      loading="lazy"
-                      decoding="async"
-                      className="size-full object-cover"
-                      // A signed URL that has expired is replaced silently, once per tab.
-                      onError={() => {
-                        if (retried.current.has(active)) return;
-                        retried.current.add(active);
-                        setStale((st) => ({ ...st, [active]: (st[active] ?? 0) + 1 }));
-                      }}
-                    />
-                  </span>
-                  <span className="block truncate px-3 py-2 text-xs text-white/80">{img.name}</span>
-                  <a
-                    href={img.downloadUrl}
-                    data-download
-                    aria-label={`Download ${img.name}`}
-                    className={cn(OVERLAY_BUTTON, FOCUS)}
-                  >
-                    <IconDownload className="size-4" aria-hidden />
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
+                <div className="scrollbar min-h-0 flex-1 overflow-y-auto">
+                  {error ? (
+                    <LoadError message={error} onRetry={refetch} />
+                  ) : (
+                    <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5" aria-busy={!view}>
+                      {!view && Array.from({ length: 10 }, (_, i) => <li key={i}><Skeleton className="aspect-3/4 rounded-xl" /></li>)}
+                      {view?.images.map((img) => (
+                        <li key={img.id} className="relative overflow-hidden rounded-xl border border-border bg-surface">
+                          <span className="block aspect-3/4 w-full bg-background">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={img.thumbUrl}
+                              alt={img.name}
+                              loading="lazy"
+                              decoding="async"
+                              className="size-full object-cover"
+                              // A signed URL that has expired is replaced silently, once per tab.
+                              onError={() => {
+                                if (retried.current.has(active)) return;
+                                retried.current.add(active);
+                                setStale((st) => ({ ...st, [active]: (st[active] ?? 0) + 1 }));
+                              }}
+                            />
+                          </span>
+                          <span className="block truncate px-3 py-2 text-xs">{img.name}</span>
+                          <a
+                            href={img.downloadUrl}
+                            data-download
+                            aria-label={`Download ${img.name}`}
+                            className={`${buttonVariants({ variant: 'secondary', isIconOnly: true })} absolute top-2 right-2`}
+                          >
+                            <Download aria-hidden />
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </Tabs.Panel>
+            </Tabs>
+          </Modal.Body>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }

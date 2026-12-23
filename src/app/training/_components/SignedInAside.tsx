@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { Button } from '@/components/ui/button';
+import { Button } from '@heroui/react';
 import { api } from '../_lib/api';
 
 interface SignedInAsideProps {
@@ -20,17 +20,13 @@ export function SignedInAside({ name, email, signOut = true }: SignedInAsideProp
   const who = name && email ? `${name} (${email})` : (name ?? email);
   return (
     <div className="flex min-w-0 items-center gap-3">
-      {who && (
-        <span className="truncate text-sm text-white/80" title={who}>
-          {who}
-        </span>
-      )}
+      {who && <span className="truncate text-sm text-muted" title={who}>{who}</span>}
       {signOut && (
         <Button
           variant="ghost"
           size="sm"
-          className="h-11 shrink-0 px-3 text-sm text-white/80 hover:text-white"
-          onClick={async () => {
+          className="shrink-0"
+          onPress={async () => {
             await api('/api/training/logout', { method: 'POST' }).catch(() => {});
             router.replace('/training');
           }}

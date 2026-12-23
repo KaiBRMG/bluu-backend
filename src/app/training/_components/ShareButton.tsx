@@ -1,9 +1,7 @@
 'use client';
 
-import { IconLoader2, IconScreenShare } from '@tabler/icons-react';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import { AZURE, AZURE_INK } from '../_lib/theme';
+import { ScreenShare as ScreenShareIcon } from 'lucide-react';
+import { Button, ErrorMessage, Spinner } from '@heroui/react';
 import { SHARE_PROBLEM_TEXT, type ScreenShare } from '../_lib/useScreenShare';
 
 /**
@@ -12,36 +10,22 @@ import { SHARE_PROBLEM_TEXT, type ScreenShare } from '../_lib/useScreenShare';
  */
 export function ShareButton({
   share,
-  onClick,
-  className,
+  onPress,
+  fullWidth,
   autoFocus,
 }: {
   share: ScreenShare;
-  onClick: () => void;
-  className?: string;
+  onPress: () => void;
+  fullWidth?: boolean;
   autoFocus?: boolean;
 }) {
   return (
-    <>
-      {share.problem && (
-        <p role="alert" className="mt-4 text-sm text-red-300">
-          {SHARE_PROBLEM_TEXT[share.problem]}
-        </p>
-      )}
-      <Button
-        autoFocus={autoFocus}
-        onClick={onClick}
-        disabled={share.busy}
-        className={cn('mt-4 h-11 px-5 font-semibold', className)}
-        style={{ backgroundColor: AZURE, color: AZURE_INK }}
-      >
-        {share.busy ? (
-          <IconLoader2 className="activity-spinner size-4 animate-spin" aria-hidden />
-        ) : (
-          <IconScreenShare className="size-4" aria-hidden />
-        )}
+    <div className="flex flex-col items-start gap-3">
+      {share.problem && <ErrorMessage role="alert" className="text-sm">{SHARE_PROBLEM_TEXT[share.problem]}</ErrorMessage>}
+      <Button autoFocus={autoFocus} fullWidth={fullWidth} onPress={onPress} isPending={share.busy}>
+        {share.busy ? <Spinner className="activity-spinner" color="current" size="sm" /> : <ScreenShareIcon aria-hidden />}
         Share your screen
       </Button>
-    </>
+    </div>
   );
 }

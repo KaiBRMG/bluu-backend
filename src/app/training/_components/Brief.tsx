@@ -2,9 +2,9 @@ import { DATASETS, type BriefBlock, type BriefDef, type BriefSection, type TestD
 import { cn } from '@/lib/utils';
 
 /**
- * Renders the copy in `modules.ts`. A block that the code also knows — the
- * which identity goes with which source, a correction — is
- * rendered from the test's slots, so the words cannot disagree with the mechanics.
+ * Renders the copy in `modules.ts`. A block that the code also knows — which
+ * identity goes with which source, a correction — is rendered from the test's
+ * slots, so the words cannot disagree with the mechanics.
  */
 function Block({ block, test, compact }: { block: BriefBlock; test: Pick<TestDef, 'slots'>; compact?: boolean }) {
   if (typeof block === 'string') return <p>{block}</p>;
@@ -30,12 +30,12 @@ function Block({ block, test, compact }: { block: BriefBlock; test: Pick<TestDef
       </ul>
     );
   }
-  if (compact) return <p className="text-white/70">The correction for each image is shown beside it.</p>;
+  if (compact) return <p className="text-muted">The correction for each image is shown beside it.</p>;
   return (
     <ul className="space-y-4">
       {test.slots.map((s) => (
         <li key={s.id}>
-          <p className="font-medium text-white">
+          <p className="font-medium">
             Image {s.code} — {s.correction?.title}
           </p>
           <div className="mt-1 space-y-1.5">
@@ -75,8 +75,8 @@ function Section({
 }) {
   const H = section.sub ? (`h${level + 1}` as 'h3' | 'h4') : (`h${level}` as 'h2' | 'h3');
   return (
-    <section className={section.sub ? 'mt-5' : 'mt-8'}>
-      <H className={cn('font-semibold text-white', section.sub ? 'text-base' : 'text-lg')}>{section.heading}</H>
+    <section className={section.sub ? 'mt-5' : 'mt-8 first:mt-0'}>
+      <H className={cn('font-semibold', section.sub ? 'text-base' : 'text-lg')}>{section.heading}</H>
       {section.body.length > 0 && (
         <div className="mt-2">
           <Blocks blocks={section.body} test={test} compact={compact} />
@@ -99,7 +99,7 @@ export function BriefView({
   level?: Level;
 }) {
   return (
-    <div className="max-w-prose text-base leading-relaxed text-white/80">
+    <div className="max-w-prose text-base leading-relaxed">
       <Blocks blocks={brief.lead} test={test} compact={compact} />
       {brief.sections.map((s, i) => (
         <Section key={`${s.heading}-${i}`} section={s} test={test} compact={compact} level={level} />
@@ -112,7 +112,7 @@ export function BriefView({
 export function ExplainerView({ sections, level = 3 }: { sections: BriefSection[]; level?: Level }) {
   const none = { slots: [] };
   return (
-    <div className="max-w-prose text-base leading-relaxed text-white/80">
+    <div className="max-w-prose text-base leading-relaxed">
       {sections.map((s, i) => (
         <Section key={`${s.heading}-${i}`} section={s} test={none} level={level} />
       ))}

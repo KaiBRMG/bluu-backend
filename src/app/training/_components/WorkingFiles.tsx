@@ -1,16 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { IconCheck, IconLoader2, IconPaperclip, IconRefresh, IconX } from '@tabler/icons-react';
-import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
+import { Check, Paperclip, RotateCw, X } from 'lucide-react';
+import { Button, Card, ErrorMessage, ProgressBar, Spinner } from '@heroui/react';
 import { MAX_WORKING_FILES, MAX_WORKING_FILE_BYTES } from '@/lib/training/modules';
 import type { WorkingFileView } from '@/lib/training/types';
-import { cn } from '@/lib/utils';
 import { ApiError } from '../_lib/api';
-import { AZURE_EDGE, AZURE_TEXT, PANEL, PROGRESS_AZURE, OUTLINE_BUTTON } from '../_lib/theme';
 import { WORK_CONTENT_TYPE, fmtBytes, uploadFile } from '../_lib/upload';
-import { DROPZONE_ATTR } from '../_lib/useRoomGuards';
+import { FileDrop } from './FileDrop';
 
 interface Item {
   key: string;
@@ -21,6 +18,13 @@ interface Item {
   error: string;
   /** The upload itself failed and the file is still held, so Retry has something to send. */
   retryable: boolean;
+}
+
+/** One word for each state, in the row's right-hand corner. */
+function stateWord(state: Item['state'], expired: boolean): string {
+  if (state === 'queued') return 'Waiting';
+  if (state === 'uploading') return expired ? 'Still arriving…' : 'Uploading';
+  return state === 'done' ? 'Saved' : 'Failed';
 }
 
 interface WorkingFilesProps {
@@ -48,8 +52,6 @@ export function WorkingFiles({ base, initial, locked, expired, onBusy }: Working
   // A file whose upload failed stays here, so Retry does not make the candidate find it again.
   const failed = useRef(new Map<string, File>());
   const running = useRef(false);
-  const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
 
   const count = items.filter((i) => i.state === 'done' || i.state === 'uploading' || i.state === 'queued').length;
   const busy = items.filter((i) => i.state === 'uploading' || i.state === 'queued').length;
@@ -92,11 +94,11 @@ export function WorkingFiles({ base, initial, locked, expired, onBusy }: Working
     setItems((prev) => prev.filter((i) => i.key !== key));
   }
 
-  function add(files: FileList | File[]) {
+  function add(files: File[]) {
     if (locked) return;
     const next: Item[] = [];
     let room = MAX_WORKING_FILES - count;
-    for (const file of Array.from(files)) {
+    for (const file of files) {
       const key = crypto.randomUUID();
       if (file.size === 0) {
         next.push({ key, name: file.name, bytes: 0, state: 'error', progress: 0, error: 'That file is empty.', retryable: false });
@@ -117,104 +119,58 @@ export function WorkingFiles({ base, initial, locked, expired, onBusy }: Working
   return (
     <section aria-labelledby="work-heading" className="mt-12">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="work-heading" className="text-xl font-semibold">
-          Working files
-        </h2>
-        <p className="text-sm text-white/70 tabular-nums">
-          {count} / {MAX_WORKING_FILES}
-        </p>
+        <h2 id="work-heading" className="text-lg font-semibold">Working files</h2>
+        <p className="text-sm text-muted tabular-nums">{count} / {MAX_WORKING_FILES}</p>
       </div>
-      <p className="mt-1 text-sm text-white/70">
-        Rejected attempts, project files, prompts — anything of yours, any type, up to {fmtBytes(MAX_WORKING_FILE_BYTES)} each.
+      <p className="mt-1 text-sm text-muted">
+        Rejected attempts, project files, prompts: anything of yours, any type, up to {fmtBytes(MAX_WORKING_FILE_BYTES)} each.
       </p>
-      <input
-        ref={input}
-        type="file"
+      <FileDrop
+        label="Working files: drop files here"
+        isDisabled={locked || count >= MAX_WORKING_FILES}
         multiple
-        className="sr-only"
-        tabIndex={-1}
-        onChange={(e) => {
-          if (e.target.files) add(e.target.files);
-          e.target.value = '';
-        }}
-      />
-      <div
-        {...{ [DROPZONE_ATTR]: locked ? 'off' : 'on' }}
-        onDragOver={(e) => {
-          if (locked) return;
-          e.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setOver(false);
-          if (!locked) add(e.dataTransfer.files);
-        }}
-        className={cn(
-          'mt-3 flex min-h-20 items-center gap-4 rounded-xl border border-dashed p-3 transition-colors',
-          over ? AZURE_EDGE : 'border-white/20',
-        )}
+        onFiles={add}
+        action={<><Paperclip aria-hidden />Add files</>}
+        className="mt-3 min-h-20"
       >
-        <p className="min-w-0 flex-1 text-sm text-white/70">Drop files here, or choose them.</p>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={locked || count >= MAX_WORKING_FILES}
-          onClick={() => input.current?.click()}
-          className={`h-11 shrink-0 ${OUTLINE_BUTTON}`}
-        >
-          <IconPaperclip className="size-4" aria-hidden />
-          Add files
-        </Button>
-      </div>
+        <p className="min-w-0 flex-1 text-sm text-muted">Drop files here, or choose them.</p>
+      </FileDrop>
 
       {items.length > 0 && (
         <ul className="mt-3 flex flex-col gap-2">
           {items.map((i) => (
-            <li key={i.key} className={`${PANEL} flex flex-col gap-2 rounded-xl px-4 py-3`}>
-              <div className="flex items-center gap-3">
-                <p className="min-w-0 flex-1 truncate text-sm text-white">{i.name}</p>
-                <p className="shrink-0 text-xs text-white/70 tabular-nums">{fmtBytes(i.bytes)}</p>
-                <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-white/80">
-                  {i.state === 'done' && <IconCheck className={cn('size-3.5', AZURE_TEXT)} aria-hidden />}
-                  {i.state === 'uploading' && <IconLoader2 className="activity-spinner size-3.5 animate-spin" aria-hidden />}
-                  {i.state === 'queued' ? 'Waiting' : i.state === 'uploading' ? (expired ? 'Still arriving…' : 'Uploading') : i.state === 'done' ? 'Saved' : 'Failed'}
-                </span>
-              </div>
-              {i.state === 'uploading' && (
-                <Progress value={i.progress * 100} aria-label={`Uploading ${i.name}`} className={cn('h-1.5 bg-white/10', PROGRESS_AZURE)} />
-              )}
-              {i.state === 'error' && (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <p role="alert" className="min-w-0 flex-1 text-sm text-red-300">
-                    {i.error}
-                  </p>
-                  {i.retryable && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={locked}
-                      onClick={() => retry(i.key)}
-                      aria-label={`Retry ${i.name}`}
-                      className={`h-11 ${OUTLINE_BUTTON}`}
-                    >
-                      <IconRefresh className="size-4" aria-hidden />
-                      Retry
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => dismiss(i.key)}
-                    aria-label={`Remove ${i.name} from the list`}
-                    className="h-11 px-3 text-sm text-white/80 hover:text-white"
-                  >
-                    <IconX className="size-4" aria-hidden />
-                    Remove
-                  </Button>
+            <li key={i.key}>
+              <Card className="gap-2 px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <p className="min-w-0 flex-1 truncate text-sm">{i.name}</p>
+                  <p className="shrink-0 text-xs text-muted tabular-nums">{fmtBytes(i.bytes)}</p>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted">
+                    {i.state === 'done' && <Check className="size-3.5 text-success" aria-hidden />}
+                    {i.state === 'uploading' && <Spinner className="activity-spinner" size="sm" />}
+                    {stateWord(i.state, expired)}
+                  </span>
                 </div>
-              )}
+                {i.state === 'uploading' && (
+                  <ProgressBar aria-label={`Uploading ${i.name}`} value={i.progress * 100} size="sm">
+                    <ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track>
+                  </ProgressBar>
+                )}
+                {i.state === 'error' && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <ErrorMessage role="alert" className="min-w-0 flex-1 text-sm">{i.error}</ErrorMessage>
+                    {i.retryable && (
+                      <Button variant="secondary" size="sm" isDisabled={locked} onPress={() => retry(i.key)} aria-label={`Retry ${i.name}`}>
+                        <RotateCw aria-hidden />
+                        Retry
+                      </Button>
+                    )}
+                    <Button variant="ghost" size="sm" onPress={() => dismiss(i.key)} aria-label={`Remove ${i.name} from the list`}>
+                      <X aria-hidden />
+                      Remove
+                    </Button>
+                  </div>
+                )}
+              </Card>
             </li>
           ))}
         </ul>

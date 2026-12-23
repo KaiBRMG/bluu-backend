@@ -1,13 +1,11 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { IconCheck, IconLoader2, IconRefresh, IconUpload } from '@tabler/icons-react';
-import { Button } from '@/components/ui/button';
+import { Check, RotateCw, Upload } from 'lucide-react';
+import { Button, Chip, ErrorMessage, Spinner } from '@heroui/react';
 import { OUTPUT_ACCEPT } from '@/lib/training/modules';
 import { cn } from '@/lib/utils';
-import { DROPZONE_ATTR } from '../_lib/useRoomGuards';
-import { AZURE_CHIP, AZURE_EDGE, OUTLINE_BUTTON } from '../_lib/theme';
 import { fmtBytes } from '../_lib/upload';
+import { FileDrop } from './FileDrop';
 
 export interface SlotState {
   uploaded: boolean;
@@ -32,7 +30,7 @@ interface SlotUploaderProps {
   waitingFor?: string;
   onFile: (file: File) => void;
   /** Send the file that just failed again, without finding it a second time. */
-  onRetry?: () => void;
+  onRetry: () => void;
   compact?: boolean;
 }
 
@@ -41,52 +39,26 @@ interface SlotUploaderProps {
  * state — empty / uploading % / uploaded — is shown in words as well as shape.
  */
 export function SlotUploader({ stem, state, disabled, waitingFor, onFile, onRetry, compact }: SlotUploaderProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
   const off = disabled || state.busy || !!waitingFor;
 
   return (
-    <div className="min-w-0">
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <p className="truncate text-sm font-medium text-white tabular-nums">{stem}</p>
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-h-6 items-center justify-between gap-2">
+        <p className="truncate text-sm font-medium tabular-nums">{stem}</p>
         {state.uploaded && !state.busy && (
-          <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium', AZURE_CHIP)}>
-            <IconCheck className="size-3" aria-hidden />
-            Uploaded
-          </span>
+          <Chip size="sm" color="success" className="shrink-0">
+            <Check className="size-3" aria-hidden />
+            <Chip.Label>Uploaded</Chip.Label>
+          </Chip>
         )}
       </div>
-      <input
-        ref={inputRef}
-        type="file"
+      <FileDrop
+        label={`${stem}: drop an image here`}
+        isDisabled={off}
         accept={OUTPUT_ACCEPT}
-        className="sr-only"
-        tabIndex={-1}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = '';
-          if (file) onFile(file);
-        }}
-      />
-      <div
-        {...{ [DROPZONE_ATTR]: off ? 'off' : 'on' }}
-        onDragOver={(e) => {
-          if (off) return;
-          e.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setOver(false);
-          const file = e.dataTransfer.files?.[0];
-          if (file && !off) onFile(file);
-        }}
-        className={cn(
-          'flex items-center gap-3 rounded-xl border border-dashed p-3 transition-colors',
-          compact ? 'min-h-16' : 'min-h-24',
-          over ? AZURE_EDGE : 'border-white/20',
-        )}
+        onFiles={([file]) => onFile(file)}
+        action={<><Upload aria-hidden />{state.uploaded ? 'Replace' : 'Upload'}</>}
+        className={compact ? 'min-h-16' : 'min-h-24'}
       >
         {state.previewUrl && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -96,44 +68,25 @@ export function SlotUploader({ stem, state, disabled, waitingFor, onFile, onRetr
             className={cn('shrink-0 rounded-lg object-cover', compact ? 'size-12' : 'size-20')}
           />
         )}
-        <div className="min-w-0 flex-1 text-sm">
+        <div className="min-w-0 flex-1 text-sm text-muted tabular-nums">
           {state.busy ? (
-            <p className="flex items-center gap-2 text-white tabular-nums" role="status">
-              <IconLoader2 className="activity-spinner size-4 animate-spin" aria-hidden />
+            <p className="flex items-center gap-2 text-foreground" role="status">
+              <Spinner className="activity-spinner" size="sm" />
               Uploading {Math.round(state.progress * 100)}%
             </p>
           ) : state.uploaded ? (
-            <p className="text-white/80 tabular-nums">{fmtBytes(state.bytes)}</p>
+            <p>{fmtBytes(state.bytes)}</p>
           ) : (
-            <p className="text-white/70">{waitingFor ?? 'Drop an image here, or choose a file.'}</p>
+            <p>{waitingFor ?? 'Drop an image here, or choose a file.'}</p>
           )}
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={off}
-          onClick={() => inputRef.current?.click()}
-          className={`h-11 shrink-0 ${OUTLINE_BUTTON}`}
-        >
-          <IconUpload className="size-4" aria-hidden />
-          {state.uploaded ? 'Replace' : 'Upload'}
-        </Button>
-      </div>
+      </FileDrop>
       {state.error && (
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-          <p role="alert" className="min-w-0 flex-1 text-sm text-red-300">
-            {state.error}
-          </p>
-          {state.retryable && onRetry && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={off}
-              onClick={onRetry}
-              aria-label={`Retry the upload for ${stem}`}
-              className={`h-11 shrink-0 ${OUTLINE_BUTTON}`}
-            >
-              <IconRefresh className="size-4" aria-hidden />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <ErrorMessage role="alert" className="min-w-0 flex-1 text-sm">{state.error}</ErrorMessage>
+          {state.retryable && (
+            <Button variant="secondary" size="sm" isDisabled={off} onPress={onRetry} aria-label={`Retry the upload for ${stem}`}>
+              <RotateCw aria-hidden />
               Retry
             </Button>
           )}

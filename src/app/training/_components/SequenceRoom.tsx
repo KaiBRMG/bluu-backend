@@ -1,28 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { IconArrowRight, IconCheck, IconLoader2 } from '@tabler/icons-react';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
+import { ArrowRight, Check } from 'lucide-react';
+import { Button, Card, Chip, Description, Kbd, Label, Skeleton, Spinner, TextArea, TextField } from '@heroui/react';
+import { LoadError } from '@/components/states/LoadError';
 import { MAX_ANSWER_LENGTH, type TestDef } from '@/lib/training/modules';
 import type { SequenceResponse, TestResponse } from '@/lib/training/types';
 import { cn } from '@/lib/utils';
 import { api, ApiError, isRetryable } from '../_lib/api';
-import { AZURE, AZURE_CHIP, AZURE_INK, DIALOG_PANEL, FIELD, PANEL, PROGRESS_AZURE, OUTLINE_BUTTON } from '../_lib/theme';
 import type { ScreenShare } from '../_lib/useScreenShare';
-import { OFFLINE_TEXT, useOnline, useRoomGuards } from '../_lib/useRoomGuards';
-import { Countdown } from './Countdown';
-import { ScreenLock } from './ScreenLock';
+import { RoomFrame } from './RoomFrame';
 
 interface SequenceRoomProps {
   initial: TestResponse;
@@ -77,8 +64,6 @@ export function SequenceRoom({ initial, moduleId, test, now, onEnded, share, rec
   const inflight = useRef(new Set<number>());
   const focusIndex = useRef<number | null>(null);
 
-  useRoomGuards();
-  const online = useOnline();
   const screenLocked = attempt.recording && !share.stream && !expired;
   const locked = expired || finishing || screenLocked;
 
@@ -201,7 +186,7 @@ export function SequenceRoom({ initial, moduleId, test, now, onEnded, share, rec
     const card = document.getElementById(`t7-image-${i}`);
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     card?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
-    (document.getElementById(`t7-answer-${i}`) as HTMLTextAreaElement | null)?.focus({ preventScroll: true });
+    card?.querySelector('textarea')?.focus({ preventScroll: true });
   }, [images.length]);
 
   async function finishEarly() {
@@ -223,121 +208,70 @@ export function SequenceRoom({ initial, moduleId, test, now, onEnded, share, rec
   const perImage = Math.round(seqDef.perImageMs / 1000);
 
   return (
-    <>
-      <div
-        inert={screenLocked}
-        className="mx-auto w-full max-w-6xl px-5 sm:px-8 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-x-14"
-      >
-        <Countdown
-          deadlineMs={attempt.deadlineMs}
-          durationMs={test.durationMs}
-          now={now}
-          onExpire={() => setExpired(true)}
-          title={`${test.id} ${test.title}`}
-          screenLocked={screenLocked}
-          alerts={
-            <>
-              {!online && !expired && (
-                <p role="alert" className="text-amber-200">
-                  {OFFLINE_TEXT}
-                </p>
-              )}
-              {recordingFailing && share.stream && !expired && online && (
-                <p role="alert" className="text-amber-200">
-                  Your screen recording is not reaching us. Check your connection.
-                </p>
-              )}
-              {finishError && (
-                <p role="alert" className="text-red-300">
-                  {finishError}
-                </p>
-              )}
-            </>
-          }
-          className="lg:col-start-2 lg:row-start-1 lg:self-start"
-        >
-          <div className="flex items-center gap-3 lg:flex-col lg:items-stretch lg:gap-4">
-            <div className="text-right lg:text-left">
-              <p className="text-sm font-medium tabular-nums">
-                {answered} of {seqDef.count} answered
-              </p>
-              <Progress
-                value={(answered / seqDef.count) * 100}
-                aria-label="Images answered"
-                className={cn('mt-2 h-1.5 bg-white/10', PROGRESS_AZURE)}
-              />
-              <p className="mt-2 hidden text-xs text-white/70 tabular-nums lg:block">
-                {images.length} of {seqDef.count} shown
-              </p>
-              {attempt.recording && share.stream && (
-                <p className="mt-1 flex items-center justify-end gap-2 text-xs text-white/70 lg:justify-start">
-                  <span className="size-2 rounded-full bg-red-400" aria-hidden />
-                  <span className="lg:hidden">Recording</span>
-                  <span className="hidden lg:inline">Your screen is being recorded</span>
-                </p>
-              )}
-            </div>
-            <Button
-              variant="outline"
-              disabled={locked}
-              onClick={() => setConfirmFinish(true)}
-              className={`h-11 ${OUTLINE_BUTTON}`}
-            >
-              Finish
-            </Button>
-          </div>
-        </Countdown>
+    <RoomFrame
+      test={test}
+      attempt={attempt}
+      now={now}
+      share={share}
+      screenLocked={screenLocked}
+      expired={expired}
+      onExpire={() => setExpired(true)}
+      recordingWarning={recordingFailing ? 'Your screen recording is not reaching us. Check your connection.' : null}
+      progress={{
+        value: answered,
+        total: seqDef.count,
+        text: `${answered} of ${seqDef.count} answered`,
+        label: 'Images answered',
+        note: `${images.length} of ${seqDef.count} shown`,
+      }}
+      finish={{
+        label: 'Finish',
+        body: `You have answered ${answered} of ${seqDef.count} images${
+          allShown ? '' : `, and ${seqDef.count - images.length} have not been shown yet`
+        }. Once you finish you cannot change anything.`,
+        cancelLabel: 'Keep going',
+        isOpen: confirmFinish,
+        onOpenChange: setConfirmFinish,
+        pending: finishing,
+        error: finishError,
+        onConfirm: () => void finishEarly(),
+      }}
+    >
+      <p className="mt-2 max-w-prose text-base">
+        Allow about {perImage} seconds per image, then press Next. See them all first, then come back to any answer you
+        want to change.
+      </p>
 
-        <div className="min-w-0 py-6 lg:col-start-1 lg:row-start-1 lg:py-10">
-          <h1 className="text-[2rem] leading-tight font-semibold text-balance sm:text-[2.5rem]">
-            {test.id} · {test.title}
-          </h1>
-          <p className="mt-2 max-w-prose text-base text-white/80">
-            Allow about {perImage} seconds per image, then press Next. See them all first, then come back to any answer you
-            want to change.
-          </p>
+      {expired && (
+        <Card role="status" className="mt-6 px-5 text-sm">Time&apos;s up. Saving your last answers…</Card>
+      )}
 
-          {expired && (
-            <p role="status" className={`${PANEL} mt-6 rounded-xl px-4 py-3 text-sm text-white`}>
-              Time&apos;s up. Saving your last answers…
-            </p>
-          )}
-
-          {loadError && images.length === 0 ? (
-            <div role="alert" className="mt-8">
-              <p className="text-base text-red-300">{loadError}</p>
-              <Button variant="outline" className={`mt-3 h-11 ${OUTLINE_BUTTON}`} onClick={() => setReloadKey((k) => k + 1)}>
-                Try again
-              </Button>
-            </div>
-          ) : images.length === 0 ? (
-            <p className="mt-8 flex items-center gap-2 text-base text-white/80" role="status">
-              <IconLoader2 className="activity-spinner size-4 animate-spin" aria-hidden />
-              Loading the first image…
-            </p>
-          ) : (
-            <ol className="mt-8 flex flex-col gap-6" aria-label="Images">
-              {images.map((img) => {
-                const latestCard = img.index === images.length - 1;
-                const hasAnswer = !!(answers[img.index] ?? '').trim();
-                return (
-                <li key={img.index} id={`t7-image-${img.index}`} className={`${PANEL} scroll-mt-44 rounded-2xl p-4 sm:p-5 lg:scroll-mt-24`}>
+      {loadError && images.length === 0 ? (
+        <div className="mt-8">
+          <LoadError message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
+        </div>
+      ) : images.length === 0 ? (
+        <div className="mt-8" role="status">
+          <span className="sr-only">Loading the first image…</span>
+          <Skeleton className="h-96 rounded-3xl" />
+        </div>
+      ) : (
+        <ol className="mt-8 flex flex-col gap-6" aria-label="Images">
+          {images.map((img) => {
+            const latestCard = img.index === images.length - 1;
+            const hasAnswer = !!(answers[img.index] ?? '').trim();
+            return (
+              <li key={img.index} id={`t7-image-${img.index}`} className="scroll-mt-44 lg:scroll-mt-24">
+                <Card className="gap-4 p-4 sm:p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-lg font-semibold tabular-nums">
-                      Image {img.index + 1} of {seqDef.count}
-                    </h2>
+                    <h2 className="text-base font-semibold tabular-nums">Image {img.index + 1} of {seqDef.count}</h2>
                     {/* The landmark for the go-back pass: which ones still need an answer. Words, not only a tint. */}
-                    <span
-                      className={cn(
-                        'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium',
-                        hasAnswer ? AZURE_CHIP : 'border-white/[0.12] text-white/70',
-                      )}
-                    >
-                      {hasAnswer && <IconCheck className="size-3" aria-hidden />}
-                      {hasAnswer ? 'Answered' : 'No answer yet'}
-                    </span>
+                    <Chip size="sm" color={hasAnswer ? 'success' : 'default'}>
+                      {hasAnswer && <Check className="size-3" aria-hidden />}
+                      <Chip.Label>{hasAnswer ? 'Answered' : 'No answer yet'}</Chip.Label>
+                    </Chip>
                   </div>
-                  <div className="mt-3 grid min-h-40 place-items-center overflow-hidden rounded-xl border border-white/[0.10] bg-black/40">
+                  <div className="grid min-h-40 place-items-center overflow-hidden rounded-xl border border-border bg-background">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={img.imageUrl}
@@ -347,18 +281,12 @@ export function SequenceRoom({ initial, moduleId, test, now, onEnded, share, rec
                       className={cn('w-auto max-w-full object-contain', latestCard ? 'max-h-[60dvh]' : 'max-h-72')}
                     />
                   </div>
-                  <label htmlFor={`t7-answer-${img.index}`} className="mt-4 block text-sm font-medium text-white">
-                    What is wrong with this image?
-                  </label>
-                  <textarea
-                    id={`t7-answer-${img.index}`}
+                  <TextField
+                    fullWidth
+                    variant="secondary"
                     value={answers[img.index] ?? ''}
-                    readOnly={locked}
-                    maxLength={MAX_ANSWER_LENGTH}
-                    rows={3}
-                    aria-describedby={`t7-status-${img.index}`}
-                    onChange={(e) => {
-                      const text = e.target.value;
+                    isReadOnly={locked}
+                    onChange={(text) => {
                       setAnswers((a) => ({ ...a, [img.index]: text }));
                       latest.current.set(img.index, text);
                       setStatus((s) => ({ ...s, [img.index]: 'unsaved' }));
@@ -372,102 +300,54 @@ export function SequenceRoom({ initial, moduleId, test, now, onEnded, share, rec
                         void next();
                       }
                     }}
-                    className={`${FIELD} mt-2 resize-none`}
-                  />
-                  <AnswerStatus id={`t7-status-${img.index}`} state={status[img.index] ?? 'saved'} hasText={hasAnswer} />
-                </li>
-                );
-              })}
-            </ol>
-          )}
+                  >
+                    <Label>What is wrong with this image?</Label>
+                    <TextArea rows={3} maxLength={MAX_ANSWER_LENGTH} className="resize-none" />
+                    <AnswerStatus state={status[img.index] ?? 'saved'} hasText={hasAnswer} />
+                  </TextField>
+                </Card>
+              </li>
+            );
+          })}
+        </ol>
+      )}
 
-          {images.length > 0 && (
-            <div className="mt-6 flex flex-col items-start gap-3">
-              {allShown ? (
-                <p className={`${PANEL} rounded-xl px-4 py-3 text-base text-white/85`}>
-                  All {seqDef.count} images shown. Use the time left to check your answers, or press Finish.
-                </p>
-              ) : (
-                <Button
-                  size="lg"
-                  disabled={locked || revealing}
-                  onClick={() => void next()}
-                  className="h-12 px-6 text-base font-semibold"
-                  style={{ backgroundColor: AZURE, color: AZURE_INK }}
-                >
-                  {revealing ? (
-                    <IconLoader2 className="activity-spinner size-4 animate-spin" aria-hidden />
-                  ) : (
-                    <IconArrowRight className="size-4" aria-hidden />
-                  )}
-                  Next image ({images.length + 1} of {seqDef.count})
-                </Button>
-              )}
-              {!allShown && (
-                <p className="hidden text-xs text-white/70 sm:block">
-                  Or press <kbd className="rounded border border-white/20 px-1 font-sans">Ctrl</kbd>+<kbd className="rounded border border-white/20 px-1 font-sans">Enter</kbd> (or <kbd className="rounded border border-white/20 px-1 font-sans">⌘</kbd>+<kbd className="rounded border border-white/20 px-1 font-sans">Enter</kbd>) in your answer.
-                </p>
-              )}
-              {nextError && (
-                <p role="alert" className="text-sm text-red-300">
-                  {nextError}
-                </p>
-              )}
-            </div>
+      {images.length > 0 && (
+        <div className="mt-6 flex flex-col items-start gap-3">
+          {allShown ? (
+            <Card className="px-5 text-base">
+              All {seqDef.count} images shown. Use the time left to check your answers, or press Finish.
+            </Card>
+          ) : (
+            <>
+              <Button size="lg" isDisabled={locked} isPending={revealing} onPress={() => void next()}>
+                {revealing ? <Spinner className="activity-spinner" color="current" size="sm" /> : <ArrowRight aria-hidden />}
+                Next image ({images.length + 1} of {seqDef.count})
+              </Button>
+              <p className="hidden items-center gap-1.5 text-xs text-muted sm:flex">
+                Or press <Kbd><Kbd.Content>Ctrl</Kbd.Content></Kbd> or <Kbd><Kbd.Content>⌘</Kbd.Content></Kbd> with{' '}
+                <Kbd><Kbd.Content>Enter</Kbd.Content></Kbd> in your answer.
+              </p>
+            </>
           )}
+          {nextError && <p role="alert" className="text-sm text-danger-soft-foreground">{nextError}</p>}
         </div>
-
-        <AlertDialog open={confirmFinish && !screenLocked} onOpenChange={(open) => !finishing && setConfirmFinish(open)}>
-          <AlertDialogContent className={cn('rounded-2xl', DIALOG_PANEL)}>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Finish now?</AlertDialogTitle>
-              <AlertDialogDescription className="text-white/75">
-                You have answered {answered} of {seqDef.count} images
-                {allShown ? '' : `, and ${seqDef.count - images.length} have not been shown yet`}. Once you finish you cannot
-                change anything.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel className="h-11 border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white">
-                Keep going
-              </AlertDialogCancel>
-              <AlertDialogAction
-                disabled={finishing}
-                onClick={(e) => {
-                  e.preventDefault();
-                  void finishEarly();
-                }}
-                className="h-11 font-semibold"
-                style={{ backgroundColor: AZURE, color: AZURE_INK }}
-              >
-                {finishing ? 'Finishing…' : 'Finish now'}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </div>
-      {screenLocked && <ScreenLock share={share} deadlineMs={attempt.deadlineMs} now={now} />}
-    </>
+      )}
+    </RoomFrame>
   );
 }
 
 /** One answer's save state, in words. Quiet while it is fine; it only speaks up when something is wrong. */
-function AnswerStatus({ id, state, hasText }: { id: string; state: SaveState; hasText: boolean }) {
-  const text =
-    state === 'saving'
-      ? 'Saving…'
-      : state === 'unsaved'
-        ? 'Unsaved changes'
-        : state === 'error'
-          ? 'Not saved yet — trying again.'
-          : state === 'stopped'
-            ? 'This change arrived after time was up, so it was not saved.'
-            : hasText
-              ? 'Saved'
-              : '';
-  return (
-    <p id={id} className={cn('mt-1.5 min-h-4 text-xs', state === 'error' || state === 'stopped' ? 'text-red-300' : 'text-white/70')}>
-      {state === 'error' || state === 'stopped' ? <span role="alert">{text}</span> : text}
-    </p>
-  );
+function AnswerStatus({ state, hasText }: { state: SaveState; hasText: boolean }) {
+  if (state === 'error' || state === 'stopped') {
+    return (
+      <Description className="min-h-4 text-danger-soft-foreground">
+        <span role="alert">
+          {state === 'error' ? 'Not saved yet. Trying again.' : 'This change arrived after time was up, so it was not saved.'}
+        </span>
+      </Description>
+    );
+  }
+  const text = state === 'saving' ? 'Saving…' : state === 'unsaved' ? 'Unsaved changes' : hasText ? 'Saved' : '';
+  return <Description className="min-h-4">{text}</Description>;
 }

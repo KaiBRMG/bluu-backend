@@ -730,6 +730,22 @@ Inventory (kept unless noted):
 8. Done with the stamped pass and one burst; quiet on a later visit; the dead-link page; the crash page.
 9. Token, endpoints, question model and prefill unchanged.
 
+## Training `/training` (BUILT)
+
+Spoke: `documentation/training.md`. Purpose: a candidate on a trial signs in, reads the rules and sits timed, recorded tests. Main action: **Continue / Sign in**, then **Start**, then the uploads or answers.
+
+Inventory (kept unless noted):
+
+1. Sign-in: email, then the emailed 6-digit code in six boxes (`InputOTP`), a new code after 45 s and a spam question first, a different email, the trap field, the time taken; the same words whether or not an address was approved. **Changed:** a message about a wrong code leaves once the code is edited.
+2. Name, once. Home: one row per module, skipped when there is only one. **Changed:** a loading state is drawn.
+3. Module: the result of the last test with focus on it, the explainer, the seven tests with one action each, the briefing (no images), the 15 s watch, the tab title.
+4. Screen check: share, preview, the still that must arrive, the confirmation, share another screen; Start says what is missing; a device that cannot share can only read.
+5. Room for T1 to T6: the clock and its phases, progress, recording line, brief that folds, datasets, explainer drawer, one slot per image with Retry and Replace, T4's identity picks that swap, T5's corrections, T6's grid and viewing-only inspiration, working files, the task record. **Changed:** a refused identity pick is explained on its own row; hiding the brief leaves keyboard focus on the control that shows it again.
+6. Room for T7: one image at a time, all shown images stay, `Ctrl` or `⌘` with `Enter` for the next, each answer's save state.
+7. The lock while the screen is not shared; the offline and recording warnings; finish early; time up; ended by the team; training stopped; the crash page.
+8. Datasets: a tab per identity, single downloads, Download all built in the browser, failed files named with Retry. **Changed:** images that did not load can be tried again.
+9. The cookie, endpoints, clock, recorder, upload rules and the briefs' wording unchanged.
+
 ## Register of approved custom components (REDESIGN.md §3.6)
 
 Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
@@ -752,3 +768,4 @@ Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
 | The wheel in `app/raffle/page.tsx` | A drawn, spinning wheel; no HeroUI part draws it |
 | `app/join/_components/Pass.tsx` | The onboarding pass, a drawn object handed over on arrival; no HeroUI part is a credential |
 | The tally in `app/join/_components/LimitsDeck.tsx`, and the set strip in `OnboardingApp` | Progress that is also navigation; HeroUI's ProgressBar and Meter cannot be pressed |
+| `app/training/_components/Countdown.tsx` | The test clock, the largest thing on the page, with its own phases; no HeroUI part counts down |

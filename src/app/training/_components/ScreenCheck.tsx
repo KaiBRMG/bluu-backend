@@ -1,11 +1,8 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { IconCircleCheck, IconLoader2 } from '@tabler/icons-react';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { AZURE_TEXT, CHECKBOX_AZURE, FOCUS, PANEL, OUTLINE_BUTTON } from '../_lib/theme';
-import { cn } from '@/lib/utils';
+import { CircleCheck } from 'lucide-react';
+import { Alert, Button, Card, Checkbox, ErrorMessage, Spinner } from '@heroui/react';
 import { SHARE_PROBLEM_TEXT, type ScreenShare } from '../_lib/useScreenShare';
 import { ShareButton } from './ShareButton';
 
@@ -41,23 +38,29 @@ export function ScreenCheck({ share, onShare, check, onRetryCheck, confirmed, on
 
   if (!share.supported) {
     return (
-      <p role="alert" className={`${PANEL} max-w-prose rounded-xl px-5 py-4 text-base text-white/85`}>
-        {SHARE_PROBLEM_TEXT.unsupported}
-      </p>
+      <Alert status="warning" role="alert" className="max-w-prose">
+        <Alert.Indicator />
+        <Alert.Content>
+          <Alert.Title>You need a computer for this test</Alert.Title>
+          <Alert.Description>{SHARE_PROBLEM_TEXT.unsupported}</Alert.Description>
+        </Alert.Content>
+      </Alert>
     );
   }
 
   return (
-    <div className={`${PANEL} max-w-prose rounded-2xl p-5`}>
-      <h3 className="text-base font-semibold">Screen check</h3>
-
-      {!share.stream ? (
-        <>
-          <p className="mt-1 text-sm text-white/75">
+    <Card className="w-full max-w-prose gap-4 p-5">
+      <div>
+        <h3 className="text-base font-semibold">Screen check</h3>
+        {!share.stream && (
+          <p className="mt-1 text-sm text-muted">
             Share your entire screen. Pick the screen you will work on, not a single window or tab.
           </p>
-          <ShareButton share={share} onClick={onShare} />
-        </>
+        )}
+      </div>
+
+      {!share.stream ? (
+        <ShareButton share={share} onPress={onShare} />
       ) : (
         <>
           <video
@@ -65,53 +68,37 @@ export function ScreenCheck({ share, onShare, check, onRetryCheck, confirmed, on
             muted
             playsInline
             aria-label="Preview of your shared screen"
-            className="mt-3 aspect-video w-full rounded-xl border border-white/[0.10] bg-black object-contain"
+            className="aspect-video w-full rounded-xl border border-border bg-background object-contain"
           />
-          <div className="mt-3 text-sm" role="status">
+          <div className="text-sm" role="status">
             {check.state === 'uploading' || check.state === 'idle' ? (
-              <p className="flex items-center gap-2 text-white/80">
-                <IconLoader2 className="activity-spinner size-4 animate-spin" aria-hidden />
+              <p className="flex items-center gap-2 text-muted">
+                <Spinner className="activity-spinner" size="sm" />
                 Checking the recording reaches us…
               </p>
             ) : check.state === 'passed' ? (
-              <p className="flex items-center gap-2 text-white">
-                <IconCircleCheck className={cn('size-4', AZURE_TEXT)} aria-hidden />
+              <p className="flex items-center gap-2">
+                <CircleCheck className="size-4 text-success" aria-hidden />
                 Your screen is being received.
               </p>
             ) : (
               <div className="flex flex-wrap items-center gap-3">
-                <p role="alert" className="text-red-300">
-                  {check.error}
-                </p>
-                <Button
-                  variant="outline"
-                  onClick={onRetryCheck}
-                  className={`h-11 ${OUTLINE_BUTTON}`}
-                >
-                  Try again
-                </Button>
+                <ErrorMessage role="alert" className="text-sm">{check.error}</ErrorMessage>
+                <Button variant="secondary" size="sm" onPress={onRetryCheck}>Try again</Button>
               </div>
             )}
           </div>
-          <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-3 text-sm text-white/85">
-            <Checkbox
-              checked={confirmed}
-              onCheckedChange={(v) => onConfirmed(v === true)}
-              className={cn('mt-0.5 size-5 border-white/30', CHECKBOX_AZURE)}
-            />
-            <span>
+          <Checkbox variant="secondary" isSelected={confirmed} onChange={onConfirmed}>
+            <Checkbox.Content className="items-start">
+              <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
               The preview shows my whole screen, including windows from other apps, not just this browser window.
-            </span>
-          </label>
-          <button
-            type="button"
-            onClick={() => share.release()}
-            className={cn('mt-2 min-h-11 rounded text-sm text-white/70 underline-offset-4 hover:text-white hover:underline', FOCUS)}
-          >
+            </Checkbox.Content>
+          </Checkbox>
+          <Button variant="ghost" size="sm" className="-ml-2 self-start" onPress={() => share.release()}>
             Share a different screen
-          </button>
+          </Button>
         </>
       )}
-    </div>
+    </Card>
   );
 }

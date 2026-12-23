@@ -2,20 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
+import { Button, ErrorMessage, FieldError, Input, InputOTP, Label, REGEXP_ONLY_DIGITS, TextField } from '@heroui/react';
+import { ConfirmDialog } from '@/components/states/ConfirmDialog';
 import { api, ApiError } from './_lib/api';
-import { AZURE, AZURE_INK, DIALOG_PANEL, FIELD } from './_lib/theme';
 import { Shell } from './_components/Shell';
 
 const RESEND_COOLDOWN_S = 45;
@@ -41,7 +30,6 @@ export default function TrainingGatePage() {
   const [confirmResend, setConfirmResend] = useState(false);
   // Set on mount, never during render: a time read at render is frozen into the prerender.
   const mountedAt = useRef(0);
-  const emailRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     mountedAt.current = Date.now();
@@ -94,13 +82,6 @@ export default function TrainingGatePage() {
     }
   }
 
-  // Focus the field only where there is a hardware keyboard: on a phone, autofocus raises the on-screen
-  // keyboard at once and it covers the paragraph above, which is the part that says what this is.
-  const showingEmail = !checking && step === 'email';
-  useEffect(() => {
-    if (showingEmail && window.matchMedia('(pointer: fine)').matches) emailRef.current?.focus();
-  }, [showingEmail]);
-
   if (checking) {
     return (
       <Shell width="narrow">
@@ -118,135 +99,106 @@ export default function TrainingGatePage() {
       <div className="flex flex-1 flex-col justify-center pb-16">
         {step === 'email' ? (
           <form onSubmit={sendCode} noValidate className="flex flex-col gap-6">
-            <div>
-              <h1 className="text-[2rem] leading-tight font-semibold text-balance sm:text-[2.5rem]">
-                Bluu Rock Training
-              </h1>
-              <p className="mt-3 text-base leading-relaxed text-white/75">
+            <div className="flex flex-col gap-3">
+              <h1 className="text-2xl font-semibold text-balance sm:text-3xl">Bluu Rock Training</h1>
+              <p className="text-base leading-relaxed text-muted">
                 Training is by invitation. Enter the email address you were approved with and we will send you a 6-digit
                 code. The tests are timed, and your screen is recorded while you sit one, so you will need a laptop or
                 desktop computer.
               </p>
             </div>
 
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="training-email" className="text-sm font-medium text-white">
-                Email
-              </Label>
-              <input
-                id="training-email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                autoCapitalize="none"
-                spellCheck={false}
-                required
-                ref={emailRef}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                aria-invalid={!!error}
-                aria-describedby={error ? 'training-email-error' : undefined}
-                className={FIELD}
-              />
-              {/* Honeypot: off-screen, unfocusable, unlabelled for assistive tech. */}
-              <input
-                type="text"
-                name="website"
-                tabIndex={-1}
-                autoComplete="off"
-                aria-hidden="true"
-                value={website}
-                onChange={(e) => setWebsite(e.target.value)}
-                className="pointer-events-none absolute -left-[9999px] h-0 w-0 opacity-0"
-              />
-              {error && (
-                <p id="training-email-error" role="alert" className="text-sm text-red-300">
-                  {error}
-                </p>
-              )}
-            </div>
-
-            <Button
-              type="submit"
-              size="lg"
-              disabled={busy || !email.trim()}
-              className="h-12 self-start px-6 text-base font-semibold"
-              style={{ backgroundColor: AZURE, color: AZURE_INK }}
+            <TextField
+              fullWidth
+              type="email"
+              value={email}
+              onChange={(v) => { setEmail(v); setError(''); }}
+              isInvalid={!!error}
+              validationBehavior="aria"
+              spellCheck="false"
+              // Only where there is a hardware keyboard: on a phone the on-screen one would cover the
+              // paragraph above, which is the part that says what this is.
+              autoFocus={window.matchMedia('(pointer: fine)').matches}
             >
+              <Label>Email</Label>
+              <Input inputMode="email" autoComplete="email" autoCapitalize="none" />
+              <FieldError><span role="alert">{error}</span></FieldError>
+            </TextField>
+            {/* Honeypot: off-screen, unfocusable, unlabelled for assistive tech. */}
+            {/* eslint-disable-next-line no-restricted-syntax -- a trap for bots, never shown */}
+            <input
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              value={website}
+              onChange={(e) => setWebsite(e.target.value)}
+              className="pointer-events-none absolute -left-[9999px] h-0 w-0 opacity-0"
+            />
+
+            <Button type="submit" size="lg" className="self-start" isPending={busy} isDisabled={!email.trim()}>
               {busy ? 'Sending…' : 'Continue'}
             </Button>
           </form>
         ) : (
           <form onSubmit={submitCode} noValidate className="flex flex-col gap-6">
-            <div>
-              <h1 className="text-[2rem] leading-tight font-semibold text-balance sm:text-[2.5rem]">Check your email</h1>
-              <p className="mt-3 text-base leading-relaxed text-white/75">
-                If <span className="break-all text-white">{email.trim()}</span> has been approved, we have sent it a
+            <div className="flex flex-col gap-3">
+              <h1 className="text-2xl font-semibold text-balance sm:text-3xl">Check your email</h1>
+              <p className="text-base leading-relaxed text-muted">
+                If <span className="break-all text-foreground">{email.trim()}</span> has been approved, we have sent it a
                 6-digit code. It can take a minute to arrive.
               </p>
-              <p className="mt-2 text-sm leading-relaxed text-white/70">
+              <p className="text-sm leading-relaxed text-muted">
                 Nothing after a few minutes? Check your spam folder, or ask whoever invited you.
               </p>
             </div>
 
             <div className="flex flex-col gap-2">
-              <Label htmlFor="training-code" className="text-sm font-medium text-white">
-                Code
-              </Label>
-              <input
+              <Label htmlFor="training-code">Code</Label>
+              <InputOTP
                 id="training-code"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                autoComplete="one-time-code"
                 maxLength={6}
-                required
+                pattern={REGEXP_ONLY_DIGITS}
+                // A code copied with a space or a dash in it still pastes.
+                pasteTransformer={(text) => text.replace(/\D/g, '')}
                 autoFocus
                 value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                onChange={(v) => { setCode(v); setError(''); }}
+                isInvalid={!!error}
                 aria-invalid={!!error}
                 aria-describedby={error ? 'training-code-error' : undefined}
-                className={`${FIELD} text-center text-2xl font-semibold tracking-[0.45em] tabular-nums`}
-              />
-              {error && (
-                <p id="training-code-error" role="alert" className="text-sm text-red-300">
-                  {error}
-                </p>
-              )}
+              >
+                <InputOTP.Group className="flex-1">
+                  {[0, 1, 2].map((i) => <InputOTP.Slot key={i} index={i} className="h-12" />)}
+                </InputOTP.Group>
+                <InputOTP.Separator />
+                <InputOTP.Group className="flex-1">
+                  {[3, 4, 5].map((i) => <InputOTP.Slot key={i} index={i} className="h-12" />)}
+                </InputOTP.Group>
+              </InputOTP>
+              {error && <ErrorMessage id="training-code-error" role="alert">{error}</ErrorMessage>}
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-              <Button
-                type="submit"
-                size="lg"
-                disabled={busy || code.length !== 6}
-                className="h-12 px-6 text-base font-semibold"
-                style={{ backgroundColor: AZURE, color: AZURE_INK }}
-              >
+            <div className="flex flex-col items-start gap-3">
+              <Button type="submit" size="lg" isPending={busy} isDisabled={code.length !== 6}>
                 {busy ? 'Checking…' : 'Sign in'}
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="lg"
-                disabled={busy || cooldown > 0}
-                onClick={() => setConfirmResend(true)}
-                className="h-12 px-3 text-base text-white/80 hover:text-white"
-              >
-                {cooldown > 0 ? `Send a new code in ${cooldown}s` : 'Send a new code'}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="lg"
-                disabled={busy}
-                onClick={() => {
-                  setStep('email');
-                  setError('');
-                }}
-                className="h-12 px-3 text-base text-white/80 hover:text-white"
-              >
-                Use a different email
-              </Button>
+              <div className="-ml-3 flex flex-wrap items-center gap-1">
+                <Button variant="ghost" isDisabled={busy || cooldown > 0} onPress={() => setConfirmResend(true)} className="tabular-nums">
+                  {cooldown > 0 ? `Send a new code in ${cooldown}s` : 'Send a new code'}
+                </Button>
+                <Button
+                  variant="ghost"
+                  isDisabled={busy}
+                  onPress={() => {
+                    setStep('email');
+                    setError('');
+                  }}
+                >
+                  Use a different email
+                </Button>
+              </div>
             </div>
           </form>
         )}
@@ -254,29 +206,20 @@ export default function TrainingGatePage() {
 
       {/* Most "it never came" is a spam filter. A new code invalidates nothing the user is waiting on,
           but it does burn a request against the rate limit — so ask them to look first. */}
-      <AlertDialog open={confirmResend} onOpenChange={setConfirmResend}>
-        <AlertDialogContent className={`rounded-2xl ${DIALOG_PANEL}`}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Have you checked your spam?</AlertDialogTitle>
-            <AlertDialogDescription className="text-white/75">
-              Codes often land in the spam or junk folder. Please check there for an email from Bluu Rock before asking
-              for a new code.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="h-11 border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white">
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => void sendCode()}
-              className="h-11 font-semibold"
-              style={{ backgroundColor: AZURE, color: AZURE_INK }}
-            >
-              I&apos;ve checked it
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmResend}
+        status="accent"
+        title="Have you checked your spam?"
+        body="Codes often land in the spam or junk folder. Please check there for an email from Bluu Rock before asking for a new code."
+        cancelLabel="Cancel"
+        confirmLabel="I've checked it"
+        confirmVariant="primary"
+        onCancel={() => setConfirmResend(false)}
+        onConfirm={() => {
+          setConfirmResend(false);
+          void sendCode();
+        }}
+      />
     </Shell>
   );
 }

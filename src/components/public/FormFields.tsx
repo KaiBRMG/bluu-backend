@@ -37,7 +37,7 @@ function Caption({ label, hint, optional }: QuestionProps) {
 type NativeInput = Pick<React.InputHTMLAttributes<HTMLInputElement>,
   'placeholder' | 'inputMode' | 'autoComplete' | 'autoCapitalize' | 'autoCorrect' | 'maxLength' | 'max' | 'className'>;
 
-export function TextQuestion({ label, hint, optional, error, value, onChange, type = 'text', spellCheck, prefix, suffix, rows, className, ...input }: QuestionProps & NativeInput & {
+export function TextQuestion({ label, hint, optional, error, value, onChange, type = 'text', spellCheck, prefix, suffix, rows, autoFocus, className, ...input }: QuestionProps & NativeInput & {
   value: string;
   onChange: (value: string) => void;
   type?: 'text' | 'email' | 'tel' | 'url' | 'date';
@@ -51,6 +51,7 @@ export function TextQuestion({ label, hint, optional, error, value, onChange, ty
   suffix?: string;
   /** Makes it a multi-line box. */
   rows?: number;
+  autoFocus?: boolean;
 }) {
   return (
     <TextField
@@ -58,6 +59,7 @@ export function TextQuestion({ label, hint, optional, error, value, onChange, ty
       type={type}
       value={value}
       onChange={onChange}
+      autoFocus={autoFocus}
       isInvalid={!!error}
       validationBehavior="aria"
       spellCheck={spellCheck === undefined ? undefined : spellCheck ? 'true' : 'false'}
@@ -89,11 +91,12 @@ export function TextQuestion({ label, hint, optional, error, value, onChange, ty
 const CHOICE_CARD = 'mt-0 rounded-2xl border border-border transition-colors hover:bg-default data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft';
 
 /** One answer out of a few, each a card big enough for a thumb. */
-export function ChoiceQuestion({ label, hint, optional, error, value, onChange, options, className }: QuestionProps & {
+export function ChoiceQuestion({ label, hint, optional, error, value, onChange, options, isDisabled, className }: QuestionProps & {
   /** Empty when unanswered. */
   value: string;
   onChange: (value: string) => void;
   options: readonly { value: string; label: string }[];
+  isDisabled?: boolean;
   /** The grid the cards sit in. */
   className?: string;
 }) {
@@ -102,6 +105,7 @@ export function ChoiceQuestion({ label, hint, optional, error, value, onChange, 
       variant="secondary"
       value={value || null}
       onChange={onChange}
+      isDisabled={isDisabled}
       isInvalid={!!error}
       validationBehavior="aria"
       className="gap-1"
