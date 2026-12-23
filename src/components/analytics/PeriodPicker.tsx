@@ -1,15 +1,13 @@
 'use client';
 
 import { format, subMonths } from 'date-fns';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { DatePicker } from '@/components/ui/date-picker';
-import { SEGMENT } from '@/components/analytics/analyticsUi';
+import { DateRangeField } from '@/components/filters/DateRangeField';
+import { OptionSelect } from '@/components/smm/shared/OptionSelect';
 
 /**
- * The period control shared by OnlyFans Analytics and Chatter Analytics: preset
- * segments, then a start and an end day that are always on screen. With a
- * preset selected the two inputs show its range; editing either switches to
- * that custom range, seeded from what was showing, and leaves no segment lit.
+ * The period control of the analytics and sales pages: a list of presets, then
+ * the days they cover, always on screen. Changing the days switches to a custom
+ * range seeded from what was showing.
  */
 
 /** "October" for 0, "September" for 1 — the month labels the presets carry. */
@@ -34,28 +32,22 @@ export function PeriodPicker<P extends string>({
   /** The selected preset, or `custom` for a hand-picked range. */
   value: P | 'custom';
   onPresetChange: (preset: P) => void;
-  /** The range on display — the preset's own while one is selected. */
-  from: Date | undefined;
-  to: Date | undefined;
-  onRangeChange: (from: Date | undefined, to: Date | undefined) => void;
+  /** The days on display (`YYYY-MM-DD`) — the preset's own while one is selected. */
+  from: string | null | undefined;
+  to: string | null | undefined;
+  onRangeChange: (from: string, to: string) => void;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <ToggleGroup
-        type="single"
-        variant="outline"
-        size="sm"
-        value={value === 'custom' ? '' : value}
-        onValueChange={v => v && onPresetChange(v as P)}
+      <OptionSelect
         aria-label="Period"
-      >
-        {options.map(p => <ToggleGroupItem key={p.value} value={p.value} className={SEGMENT}>{p.label}</ToggleGroupItem>)}
-      </ToggleGroup>
-      <div className="flex items-center gap-1.5">
-        <DatePicker value={from} onChange={d => onRangeChange(d, to)} placeholder="Start date" className="h-8 w-44 text-sm" />
-        <span className="text-sm text-zinc-500" aria-hidden>–</span>
-        <DatePicker value={to} onChange={d => onRangeChange(from, d)} placeholder="End date" className="h-8 w-44 text-sm" />
-      </div>
+        variant="primary"
+        className="w-44"
+        value={value}
+        options={value === 'custom' ? [{ value: 'custom', label: 'Custom dates' }, ...options] : options}
+        onChange={next => { if (next !== 'custom') onPresetChange(next as P); }}
+      />
+      <DateRangeField label="Dates" hideLabel start={from ?? ''} end={to ?? ''} onChange={onRangeChange} />
     </div>
   );
 }

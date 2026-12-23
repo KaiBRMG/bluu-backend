@@ -795,3 +795,26 @@ behind "+1 more" with no way to open it); a failed load of the shifts or of the
 creators says so instead of showing every account as uncovered; adding is a
 button in the cell, not a click anywhere in it, so it works by keyboard.
 
+---
+
+## Creator Earnings — Report pattern (follows the approved Growth Tracking; BUILT 2026-12-23)
+
+- **Spoke:** onlymonster.md (*Analytics*). **Purpose:** see where each creator's
+  money comes from, and which links pay. **Main action:** choose a creator.
+  **Users:** staff with the page permission.
+
+| # | Behaviour | Now |
+|---|---|---|
+| 1 | Six period presets and a custom range | A list and one date range, kept in the address with the creator and basis |
+| 2 | Gross / net, opening on net; every figure says which | Kept; the sentence beside the switch says what it means |
+| 3 | Four figures across every creator, against the previous period | Kept |
+| 4 | A card per creator: earnings, change, trend, source mix; archived and unplaced accounts marked | Kept; a chosen card scopes the rest |
+| 5 | Earnings by source, breaks for missing days, the OnlyMonster cutover | Kept |
+| 6 | Subscribers: new / returning / free trial, and earlier totals | Kept |
+| 7 | Messaging facts, rev share when set | Kept |
+| 8 | Links (top 60) and creators compared | Kept; twelve links show first |
+| 9 | When the data was synced | Kept |
+
+**Changed while building:** choosing a creator no longer blanks the whole page,
+only the part that changes; a slow answer for an old choice can no longer replace
+the current one (`useAnalytics`).

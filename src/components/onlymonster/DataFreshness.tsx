@@ -9,7 +9,7 @@ import { safeTimezone } from '@/lib/utils/timezone';
  * Firestore only. The one refresh (the two sales pages, D26) lives in
  * `SyncFreshness`, which wraps this label.
  *
- * - Failed last run → status-orange, and it says what is on screen instead:
+ * - Failed last run → the warning colour, and it says what is on screen instead:
  *   "Last sync failed · showing data from 13:01". Stale is not empty.
  * - Never synced → "Not synced yet".
  * - Not configured → "OnlyMonster not connected", grey: an expected state
@@ -48,7 +48,7 @@ export function DataFreshness({ status, timezone, className }: { status: Freshne
 
   return (
     <span
-      className={cn('text-xs tabular-nums', attention ? 'text-orange-400' : 'text-zinc-400', className)}
+      className={cn('text-xs tabular-nums', attention ? 'text-warning-soft-foreground' : 'text-muted', className)}
       title={status.updatedAt ? `Data from ${exact.format(new Date(status.updatedAt))}` : undefined}
     >
       {text}

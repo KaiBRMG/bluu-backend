@@ -48,3 +48,10 @@ export const NET_SHARE = 0.8;
 export function atBasis(gross: number, basis: MoneyBasis): number {
   return basis === 'net' ? gross * NET_SHARE : gross;
 }
+
+/** "+12%" / "−5%" against an earlier figure, or null when there is nothing to compare with. */
+export function formatChange(current: number, previous: number | null): string | null {
+  if (previous === null || previous === 0) return null;
+  const change = (current - previous) / previous;
+  return `${change >= 0 ? '+' : '−'}${Math.abs(Math.round(change * 100))}%`;
+}

@@ -74,7 +74,7 @@ Three owners, one document, disjoint fields (`FanRegistryDocument`):
 
 ## The wizard rule — every new fan gets a name
 
-All three create wizards (CA custom requests, CA campaigns, Creator Portal custom requests) use `FanField`, on the platform of the account chosen in the step before it (`CustomAccountField`; a pick made on one platform is dropped when the account moves to another): search the fan base first; a fan with a name prefills the name field; a fan without one leaves it empty and **Next stays disabled until a name is typed** (`isFanPickComplete`). "Add a new fan" asks for a profile link and a required name, and offers *Use this fan* when the pasted link is already in the fan base. The server re-derives `fanKey` from the link — never trusts the client — and refuses a blank name.
+All three create wizards (CA custom requests, CA campaigns, Creator Portal custom requests) use `FanField`, on the platform of the account chosen in the step before it (a pick made on one platform is dropped when the account moves to another): search the fan base first; a fan with a name prefills the name field; a fan without one leaves it empty and **Next stays disabled until a name is typed** (`isFanPickComplete`). "Add a new fan" asks for a profile link and a required name, and offers *Use this fan* when the pasted link is already in the fan base. The server re-derives `fanKey` from the link — never trusts the client — and refuses a blank name.
 
 ## Firestore
 

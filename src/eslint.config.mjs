@@ -61,6 +61,10 @@ const FINISHED = [
   "app/(main)/(app)/creator-portal/creator-management/**",
   "app/(main)/(app)/creator-portal/onboarding/**",
   "app/(main)/(app)/creator-portal/content-planning/**",
+  // Creator Earnings (Report) and the parts the analytics and sales pages share.
+  "app/(main)/(app)/creator-portal/onlyfans-analytics/**",
+  "components/analytics/{analyticsUi,CreatorCombobox,PeriodPicker,SourceMixBar}.tsx",
+  "components/onlymonster/**",
   // Phase 6: Campaigns (Index) and the parts it shares with Custom Requests.
   "app/(main)/(app)/creator-portal/custom-requests/**",
   "app/(main)/(app)/ca-portal/campaigns/**",

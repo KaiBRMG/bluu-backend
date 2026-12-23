@@ -1,12 +1,11 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { format } from 'date-fns';
 import { useAuth } from '@/components/AuthProvider';
 import { cn } from '@/lib/utils';
 import { SURFACE } from '@/lib/surfaces';
 import { Skeleton } from '@/components/ui/skeleton';
-import { PeriodPicker, dayKeyToDate } from '@/components/analytics/PeriodPicker';
+import { PeriodPicker } from '@/components/analytics/PeriodPicker';
 import { SyncFreshness } from '@/components/onlymonster/SyncFreshness';
 import { LegendSwatch, LEDGER_PPV_ATTRIBUTION, LEDGER_TIPS_ATTRIBUTION, KpiTile, Fact, LoadError } from '@/components/analytics/analyticsUi';
 import { FlagList } from '@/components/analytics/integrityUi';
@@ -37,11 +36,11 @@ import { BOARD_RATE_MAX_DAYS, type ChatterAnalytics, type ChatterPeriod, type In
 
 export default function ChatterAnalyticsPage() {
   const [period, setPeriod] = useState<ChatterPeriod>('7d');
-  const [from, setFrom] = useState<Date | undefined>(undefined);
-  const [to, setTo] = useState<Date | undefined>(undefined);
+  const [from, setFrom] = useState<string | null>(null);
+  const [to, setTo] = useState<string | null>(null);
 
   const range = useMemo(
-    () => ({ from: from ? format(from, 'yyyy-MM-dd') : null, to: to ? format(to, 'yyyy-MM-dd') : null }),
+    () => ({ from, to }),
     [from, to],
   );
   const url = useMemo(() => chatterAnalyticsUrl('/api/analytics/chatters', period, range.from, range.to), [period, range]);
@@ -64,8 +63,8 @@ export default function ChatterAnalyticsPage() {
               options={chatterPeriodOptions()}
               value={period}
               onPresetChange={setPeriod}
-              from={period === 'custom' ? from : dayKeyToDate(presetData?.from)}
-              to={period === 'custom' ? to : dayKeyToDate(presetData?.to)}
+              from={period === 'custom' ? from : presetData?.from}
+              to={period === 'custom' ? to : presetData?.to}
               onRangeChange={(nextFrom, nextTo) => {
                 setPeriod('custom');
                 setFrom(nextFrom);

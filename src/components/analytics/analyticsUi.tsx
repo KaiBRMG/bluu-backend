@@ -9,11 +9,12 @@
  * an admin reassignment, which every ledger row states (`SaleHolderNote`).
  */
 import Link from 'next/link';
-import { Info, RotateCcw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Info } from 'lucide-react';
+import { useId, type ReactNode } from 'react';
+import { Button, Card, Tooltip } from '@heroui/react';
+import { StatTile } from '@/components/charts/StatTile';
+import { LoadError as LoadErrorAlert } from '@/components/states/LoadError';
 import { cn } from '@/lib/utils';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { profileLinkForKey } from '@/lib/fans/fanIdentity';
 
 /**
@@ -50,20 +51,11 @@ export const LINK_REVENUE_NOTE = 'As BuddyX reported it for the link (archived) 
  */
 export function InfoTip({ text, className }: { text: string; className?: string }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-label={text}
-          className={cn(
-            'inline-flex shrink-0 rounded-sm text-zinc-400 transition-colors duration-[120ms] hover:text-white focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-            className,
-          )}
-        >
-          <Info className="size-3.5" aria-hidden />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-64">{text}</TooltipContent>
+    <Tooltip delay={0}>
+      <Button isIconOnly size="sm" variant="ghost" aria-label={text} className={cn('size-6 min-w-6 shrink-0 text-muted', className)}>
+        <Info className="size-3.5" aria-hidden />
+      </Button>
+      <Tooltip.Content className="max-w-64">{text}</Tooltip.Content>
     </Tooltip>
   );
 }
@@ -72,7 +64,7 @@ export function InfoTip({ text, className }: { text: string; className?: string 
 export const fanReportHref = (fanKey: string) => `/ca-portal/fan-analytics/${encodeURIComponent(fanKey)}`;
 
 const FAN_LINK =
-  'rounded-sm underline-offset-2 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50';
+  'rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus';
 
 /**
  * A fan: the name when we know it, otherwise the OnlyFans id in mono. Never
@@ -93,14 +85,14 @@ export function FanLabel({
   className?: string;
   linkToReport?: boolean;
 }) {
-  if (!fanId) return <span className={cn(name ? 'truncate' : 'text-zinc-400', className)}>{name || '—'}</span>;
+  if (!fanId) return <span className={cn(name ? 'truncate' : 'text-muted', className)}>{name || '—'}</span>;
   if (linkToReport) {
     return (
       <Link
         href={fanReportHref(fanId)}
         prefetch={false}
         title={`Fan ${fanId}`}
-        className={cn(FAN_LINK, name ? 'truncate' : 'font-mono text-xs text-zinc-300', className)}
+        className={cn(FAN_LINK, name ? 'truncate' : 'font-mono text-xs text-muted', className)}
       >
         {name || fanId}
       </Link>
@@ -112,17 +104,17 @@ export function FanLabel({
       href={profileLinkForKey(fanId)}
       target="_blank"
       rel="noreferrer"
-      className={cn(FAN_LINK, 'font-mono text-xs text-zinc-300', className)}
+      className={cn(FAN_LINK, 'font-mono text-xs text-muted', className)}
     >
       {fanId}
     </a>
   );
 }
 
-/** The greyscale attribute chip (DESIGN.md §5). */
+/** The grey attribute chip: a fact about a row, never its state. */
 export function AttrChip({ children, className, title }: { children: React.ReactNode; className?: string; title?: string }) {
   return (
-    <span title={title} className={cn('inline-flex items-center rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[11px] font-medium text-zinc-300', className)}>
+    <span title={title} className={cn('inline-flex items-center rounded-md bg-default px-1.5 py-0.5 text-xs text-foreground', className)}>
       {children}
     </span>
   );
@@ -139,7 +131,7 @@ export function LegendSwatch({ color }: { color: string }) {
  */
 export { SEGMENT_ITEM_CLASS as SEGMENT } from '@/lib/surfaces';
 
-/** The house summary tile: label (+ optional InfoTip), Display-step figure, Meta line. */
+/** A headline figure (`StatTile`) that can say its money basis, explain itself and link its hint. */
 export function KpiTile({
   label,
   value,
@@ -157,24 +149,11 @@ export function KpiTile({
   basis?: MoneyTag;
 }) {
   return (
-    <Card className="gap-1.5 py-4">
-      <CardHeader className="px-4">
-        <CardDescription className="flex items-center gap-1.5">
-          {label}
-          {basis && <BasisTag basis={basis} />}
-          {tip && <InfoTip text={tip} />}
-        </CardDescription>
-        <CardTitle className="text-2xl font-semibold tabular-nums">{value}</CardTitle>
-        {meta &&
-          (href ? (
-            <a href={href} className="text-[11px] text-zinc-400 underline-offset-2 hover:text-white hover:underline">
-              {meta}
-            </a>
-          ) : (
-            <div className="text-[11px] text-zinc-400">{meta}</div>
-          ))}
-      </CardHeader>
-    </Card>
+    <StatTile
+      label={<>{label}{basis && <BasisTag basis={basis} />}{tip && <InfoTip text={tip} className="-my-1" />}</>}
+      value={value}
+      hint={meta && href ? <a href={href} className={FAN_LINK}>{meta}</a> : meta}
+    />
   );
 }
 
@@ -182,15 +161,15 @@ export function KpiTile({
 export type MoneyTag = 'gross' | 'net' | 'reported';
 
 const BASIS_TAG: Record<MoneyTag, { text: string; note: string; className: string }> = {
-  gross: { text: 'Gross', note: GROSS_NOTE, className: 'border-transparent bg-white/[0.12] text-zinc-200' },
-  net: { text: 'Net', note: NET_NOTE, className: 'border-zinc-400/60 text-zinc-200' },
-  reported: { text: 'As reported', note: LINK_REVENUE_NOTE, className: 'border-dashed border-zinc-500 text-zinc-300' },
+  gross: { text: 'Gross', note: GROSS_NOTE, className: 'border-transparent bg-default text-foreground' },
+  net: { text: 'Net', note: NET_NOTE, className: 'border-border text-foreground' },
+  reported: { text: 'As reported', note: LINK_REVENUE_NOTE, className: 'border-dashed border-border text-foreground' },
 };
 
 /**
- * The basis label on a money figure — `GROSS`, `NET` or `AS REPORTED`. **The
+ * The basis label on a money figure — `Gross`, `Net` or `As reported`. **The
  * tag is the label**: it sits beside the figure's name and the word is never
- * repeated in that name ("Earnings GROSS", not "Gross earnings GROSS").
+ * repeated in that name ("Earnings Gross", not "Gross earnings Gross").
  * Greyscale (an attribute, not a state), and never the word alone: gross is a
  * filled chip, net an outlined one, as-reported a dashed one, so two figures
  * read as different before either tag is read. The split is on hover.
@@ -200,10 +179,34 @@ export function BasisTag({ basis, note }: { basis: MoneyTag; /** Overrides the h
   return (
     <span
       title={note ?? tag.note}
-      className={cn('shrink-0 whitespace-nowrap rounded-md border px-1 py-px text-[10px] font-semibold uppercase leading-[14px] tracking-wide', tag.className)}
+      className={cn('shrink-0 whitespace-nowrap rounded-md border px-1 text-xs font-medium leading-4', tag.className)}
     >
       {tag.text}
     </span>
+  );
+}
+
+/** One titled part of a report: heading (+ basis tag on money), what it shows, then the chart or table. */
+export function ReportSection({ title, basis, note, action, children, className }: {
+  title: string;
+  basis?: MoneyTag;
+  note?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  const id = useId();
+  return (
+    <Card role="region" aria-labelledby={id} className={cn('min-w-0 gap-4', className)}>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h2 id={id} className="flex items-center gap-1.5 text-base font-medium">{title}{basis && <BasisTag basis={basis} />}</h2>
+          {note && <p className="max-w-prose text-sm text-muted">{note}</p>}
+        </div>
+        {action}
+      </div>
+      {children}
+    </Card>
   );
 }
 
@@ -211,24 +214,17 @@ export function BasisTag({ basis, note }: { basis: MoneyTag; /** Overrides the h
 export function Fact({ label, value, meta, basis }: { label: string; value: string; meta?: string; basis?: MoneyTag }) {
   return (
     <div>
-      <dt className="flex items-center gap-1.5 text-xs text-zinc-400">
+      <dt className="flex items-center gap-1.5 text-xs text-muted">
         {label}
         {basis && <BasisTag basis={basis} />}
       </dt>
       <dd className="mt-0.5 text-lg font-semibold tabular-nums">{value}</dd>
-      {meta && <dd className="text-[11px] text-zinc-400">{meta}</dd>}
+      {meta && <dd className="text-xs text-muted">{meta}</dd>}
     </div>
   );
 }
 
-/** A failed read is a state, never an empty page: the error and a way to retry. */
+/** `LoadError` under the name and props the analytics pages use. */
 export function LoadError({ error, onRetry }: { error: string; onRetry: () => void }) {
-  return (
-    <div className="flex items-center gap-3">
-      <p className="text-sm text-red-400">{error}</p>
-      <Button size="sm" variant="outline" onClick={onRetry}>
-        <RotateCcw className="size-3.5" aria-hidden /> Try again
-      </Button>
-    </div>
-  );
+  return <LoadErrorAlert message={error} onRetry={onRetry} />;
 }

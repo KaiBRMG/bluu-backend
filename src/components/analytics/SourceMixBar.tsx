@@ -14,7 +14,7 @@ export function SourceMixBar({ subs, tips, messages }: { subs: number; tips: num
   const pct = (v: number) => (total > 0 ? `${(Math.max(v, 0) / total) * 100}%` : '0%');
   return (
     <span
-      className="flex h-1.5 w-full gap-px overflow-hidden rounded-full bg-white/[0.06]"
+      className="flex h-1.5 w-full gap-px overflow-hidden rounded-full bg-default"
       role="img"
       aria-label={`Subscriptions ${formatUsd(subs)}, tips ${formatUsd(tips)}, messages ${formatUsd(messages)}`}
     >

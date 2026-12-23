@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { toast } from 'sonner';
+import { Button, toast } from '@heroui/react';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
 import { ApiError, useAuthFetch } from '@/hooks/useAuthFetch';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
 import { invalidateCacheByPrefix } from '@/lib/queryCache';
@@ -89,12 +88,12 @@ export function SyncFreshness({ className, onRefreshed }: { className?: string; 
       const next = await loadStatus(true);
       if (next) setStatus(next);
       onRefreshed?.();
-      if (body.failed?.length) toast.error('Part of the sync failed. The figures shown are the latest that synced.');
+      if (body.failed?.length) toast.danger('Part of the sync failed. The figures shown are the latest that synced.');
       else if (body.partial) toast.success('Sales updated. The rest of the sync finishes within ten minutes.');
       else toast.success('Sales and salaries updated');
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) toast.info(err.message);
-      else toast.error(err instanceof Error ? err.message : 'The sync failed');
+      else toast.danger(err instanceof Error ? err.message : 'The sync failed');
     } finally {
       setSyncing(false);
     }
@@ -105,22 +104,23 @@ export function SyncFreshness({ className, onRefreshed }: { className?: string; 
   return (
     <div className={cn('flex items-center gap-1.5', className)}>
       {syncing ? (
-        <span className="text-xs text-zinc-400" aria-live="polite">
+        <span className="text-xs text-muted" aria-live="polite">
           Syncing from OnlyMonster… about a minute
         </span>
       ) : (
         <DataFreshness status={status} timezone={timezone} />
       )}
       <Button
+        isIconOnly
+        size="sm"
         variant="ghost"
-        size="icon-sm"
-        onClick={() => void refresh()}
-        disabled={syncing || status?.configured === false}
+        className="text-muted"
         aria-label="Refresh sales from OnlyMonster"
-        title="Refresh sales from OnlyMonster"
-        className="text-zinc-400 hover:text-white"
+        isPending={syncing}
+        isDisabled={status?.configured === false}
+        onPress={() => void refresh()}
       >
-        <RefreshCw className={cn('size-3.5', syncing && 'activity-spinner animate-spin')} aria-hidden />
+        <RefreshCw className="size-4" aria-hidden />
       </Button>
     </div>
   );

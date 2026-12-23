@@ -25,7 +25,7 @@ import { activeChatAgents, useBasicUsers } from '@/hooks/useBasicUsers';
 import { SALARY_HISTORY_START_MONTH } from '@/lib/salary/salaryConstants';
 import { addDays, addMonths, currentDayKey, enumerateDays, formatDayLabel, formatMonthName } from '@/lib/salary/salaryDate';
 import { SyncFreshness } from '@/components/onlymonster/SyncFreshness';
-import { PeriodPicker, dayKeyToDate } from '@/components/analytics/PeriodPicker';
+import { PeriodPicker } from '@/components/analytics/PeriodPicker';
 import { CreatorCombobox } from '@/components/analytics/CreatorCombobox';
 import { AttrChip, BasisTag, FanLabel, InfoTip, LEDGER_NET_NOTE, LEDGER_PPV_ATTRIBUTION, SEGMENT, LEDGER_TIPS_ATTRIBUTION } from '@/components/analytics/analyticsUi';
 import { CreatorChip } from '@/components/creators/CreatorChip';
@@ -39,7 +39,6 @@ import { formatSaleDateTime, formatUsd, pluralise, signedMoneyClass } from '@/li
 import { saleTypeLabel } from '@/lib/salary/saleTypes';
 import type { SalarySale } from '@/lib/salary/salaryTypes';
 import type { ScheduleMatch } from '@/lib/salary/scheduleMatch';
-import { format } from 'date-fns';
 import type { DisputeDocument } from '@/types/firestore';
 import type { SaleDisputeMark, SaleDisputeOutcome } from '@/lib/disputes/disputeRules';
 import { PILL_CLASS } from '@/components/disputes/disputeUi';
@@ -204,13 +203,13 @@ export default function AdminSales({ timezone, initialView = 'all' }: { timezone
 
   // ── Period ──
   const [period, setPeriod] = useState<Period | 'custom'>('month');
-  const [customFrom, setCustomFrom] = useState<Date | undefined>(undefined);
-  const [customTo, setCustomTo] = useState<Date | undefined>(undefined);
+  const [customFrom, setCustomFrom] = useState<string | null>(null);
+  const [customTo, setCustomTo] = useState<string | null>(null);
   const range = useMemo(() => {
     if (period !== 'custom') return presetRange(period);
     return {
-      from: customFrom ? format(customFrom, 'yyyy-MM-dd') : null,
-      to: customTo ? format(customTo, 'yyyy-MM-dd') : null,
+      from: customFrom,
+      to: customTo,
     };
   }, [period, customFrom, customTo]);
   const rangeProblem =
@@ -524,8 +523,8 @@ export default function AdminSales({ timezone, initialView = 'all' }: { timezone
     setOutcome('moved');
     const today = currentDayKey();
     setPeriod('custom');
-    setCustomFrom(dayKeyToDate(addDays(today, -(windowDays - 1))));
-    setCustomTo(dayKeyToDate(today));
+    setCustomFrom(addDays(today, -(windowDays - 1)));
+    setCustomTo(today);
     requestAnimationFrame(() => ledgerTop.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
   };
 
@@ -698,8 +697,8 @@ export default function AdminSales({ timezone, initialView = 'all' }: { timezone
             ]}
             value={period}
             onPresetChange={setPeriod}
-            from={period === 'custom' ? customFrom : dayKeyToDate(range.from)}
-            to={period === 'custom' ? customTo : dayKeyToDate(range.to)}
+            from={period === 'custom' ? customFrom : range.from}
+            to={period === 'custom' ? customTo : range.to}
             onRangeChange={(nextFrom, nextTo) => {
               setPeriod('custom');
               setCustomFrom(nextFrom);
