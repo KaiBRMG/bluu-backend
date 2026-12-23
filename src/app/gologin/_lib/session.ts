@@ -1,43 +1,6 @@
 import type { GoLoginSession } from '@/types/electron';
 
-/**
- * Copy and state vocabulary shared by the profile list and the viewer window.
- *
- * Both surfaces render the same session, so the labels live once — the list's
- * row badge and the viewer's header must never disagree about what "starting"
- * means.
- */
-
-/** A closed six-value vocabulary, so it earns hues — borrowed from `STATUS_COLORS`'
- * triad (blue = moving, green = live, zinc = neutral, red = failed) rather than
- * invented, exactly as `disputeStatus.ts` borrows for its derived states. */
-export const SESSION_STATES: Record<string, { label: string; dot: string; text: string }> = {
-  idle: { label: 'Not started', dot: 'bg-zinc-500', text: 'text-zinc-400' },
-  starting: { label: 'Starting', dot: 'bg-blue-400', text: 'text-blue-400' },
-  running: { label: 'Running', dot: 'bg-green-400', text: 'text-green-400' },
-  stopping: { label: 'Stopping', dot: 'bg-blue-400', text: 'text-blue-400' },
-  stopped: { label: 'Stopped', dot: 'bg-zinc-500', text: 'text-zinc-400' },
-  failed: { label: 'Failed', dot: 'bg-red-400', text: 'text-red-400' },
-};
-
-/**
- * The chip/badge triad this window uses, in one place.
- *
- * The hues are borrowed from `STATUS_COLORS` (green = live, blue = moving, zinc
- * = neutral, red = failed) rather than imported: `STATUS_COLORS` is keyed by
- * `CRStatus` and has no member that means "a browser is open". What was drifting
- * was not the hue but the *recipe* — the same four foreground/wash pairs were
- * retyped in the list, the members panel and the close guard, and a fifth
- * spelling would have been invisible until two surfaces disagreed on screen.
- */
-export const TONE_CHIP: Record<'green' | 'blue' | 'zinc' | 'orange' | 'red', string> = {
-  green: 'bg-green-500/10 text-green-400',
-  blue: 'bg-blue-500/10 text-blue-400',
-  zinc: 'bg-white/[0.08] text-zinc-300',
-  orange: 'bg-orange-500/10 text-orange-400',
-  red: 'bg-red-500/10 text-red-400',
-};
-
+/** Why a session failed, in words. The list's rows and the launch toasts share it. */
 export const SESSION_ERRORS: Record<string, string> = {
   forbidden: 'You do not have access to GoLogin.',
   // The failure this whole subsystem is built to survive. GoLogin rejects a

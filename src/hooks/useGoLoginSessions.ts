@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@heroui/react';
 import { auth } from '@/firebase-config';
 import { getDeviceId } from '@/lib/deviceId';
 import { sessionErrorMessage } from '@/app/gologin/_lib/session';
@@ -56,7 +56,7 @@ export function useGoLoginSessions() {
       // could not start this profile" does not say which one.
       const label = name ? `${name}: ` : '';
       if (!api) {
-        toast.error(sessionErrorMessage('unsupported'));
+        toast.danger(sessionErrorMessage('unsupported'));
         return false;
       }
       // Optimistic `starting`, set on the click rather than when main first
@@ -72,7 +72,7 @@ export function useGoLoginSessions() {
       const idToken = await auth.currentUser?.getIdToken();
       if (!idToken) {
         fail('unauthenticated');
-        toast.error(label + sessionErrorMessage('unauthenticated'));
+        toast.danger(label + sessionErrorMessage('unauthenticated'));
         return false;
       }
       // The device id distinguishes the same person on two machines, which is
@@ -90,7 +90,7 @@ export function useGoLoginSessions() {
         // exists for. "Someone else has it" names them, because the operator's
         // next move is to go and ask that person.
         const holder = result?.holder?.displayName;
-        toast.error(
+        toast.danger(
           label +
             (result?.error === 'in-use' && holder
               ? `${holder} has this profile open.`
@@ -108,7 +108,7 @@ export function useGoLoginSessions() {
       if (!api) return false;
       const result = await api.stop(profileId);
       if (!result?.success) {
-        toast.error(sessionErrorMessage(result?.error));
+        toast.danger(sessionErrorMessage(result?.error));
         return false;
       }
       setSessions((prev) => {

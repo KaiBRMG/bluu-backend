@@ -68,6 +68,10 @@ const FINISHED = [
   "app/(main)/(app)/ca-portal/custom-requests/**",
   "components/campaign/{EntriesByCreator,EntryDrawer,EntryFields,NewEntryDialog,TransferEntryDialog,entryUi,useEntryActions}.tsx",
   "components/fans/FanField.tsx",
+  // Phase 7: the GoLogin window.
+  "app/gologin/**",
+  "components/brand/**",
+  "hooks/useGoLogin{Pins,Sessions}.ts",
   // Phase 3: login and the signed-out screens (one AuthCard).
   "components/Login.tsx",
   "components/auth/**",

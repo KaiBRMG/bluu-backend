@@ -69,6 +69,7 @@ export function useManagedFolders(enabled: boolean, { withProfiles = false } = {
   );
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a fetch: the last error is cleared as it starts
     if (enabled) void load(false, withProfiles);
   }, [enabled, withProfiles, load]);
 

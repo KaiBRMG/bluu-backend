@@ -2,7 +2,6 @@
 
 import { useMemo } from 'react';
 import { useUserData } from '@/hooks/useUserData';
-import { SELECT_BOX_CLASS } from '@/lib/surfaces';
 import {
   GOLOGIN_CAPABILITIES,
   usesMasterGoLoginToken,
@@ -60,25 +59,6 @@ export function holderHas(holder: ProfileHolder): string {
 
 /** A user-facing folder as the management routes return it. */
 export type ManagedFolder = GoLoginFolderRow;
-
-/** A checked `Checkbox` inked Action Blue Deep — the shared recipe (DESIGN.md §2). */
-export const CHECKBOX_ON = SELECT_BOX_CLASS;
-
-/** The house segmented-control on-state (DESIGN.md §5, ToggleGroup). */
-export const SEGMENT_ITEM =
-  'text-xs data-[state=on]:bg-[#2563eb]! data-[state=on]:font-medium data-[state=on]:text-white!';
-
-/** The shared field recipe (DESIGN.md §5, Inputs). */
-export const FIELD = 'border-zinc-700 bg-zinc-800';
-
-/** A form label: 12px Ink Secondary above its control. */
-export const LABEL = 'mb-1 block text-xs font-medium text-zinc-400';
-
-/** Filled primary for a satellite window (DESIGN.md §2 — fill at #2563eb). */
-export const PRIMARY_BUTTON = 'bg-[#2563eb] text-white hover:bg-[#1d4ed8]';
-
-/** The one destructive fill. */
-export const DANGER_BUTTON = 'bg-red-600 text-white hover:bg-red-700';
 
 /** Local to this window; the salary and prompt-library `pluralise` helpers live in their own domains. */
 export function plural(n: number, one: string, many = `${one}s`): string {

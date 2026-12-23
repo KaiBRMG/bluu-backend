@@ -1,12 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, ExternalLink, Loader2, RefreshCcw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Progress } from '@/components/ui/progress';
+import { Check, ExternalLink } from 'lucide-react';
+import { Button, Card, FieldError, Form, Input, TextField } from '@heroui/react';
 import type { GoLoginOrbitaState } from '@/types/electron';
-import { PRIMARY_BUTTON } from '../_lib/manage';
+import OrbitaProgress from './OrbitaProgress';
 
 const SIGN_IN_URL = 'https://app.gologin.com/sign_in';
 
@@ -104,215 +102,107 @@ export default function GoLoginOnboarding({
   };
 
   return (
-    <div className="h-full w-full overflow-y-auto bg-background">
+    <main className="h-full w-full overflow-y-auto bg-background">
       <div className="mx-auto max-w-2xl px-8 py-12">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-zinc-400">
-          GoLogin
-        </h2>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">Set up your account</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Set up GoLogin</h1>
+        <p className="mt-1 text-sm text-muted">Three things, in any order. Your profiles appear here once they are done.</p>
 
-        <div className="mt-8 space-y-3">
+        <ol className="mt-8 flex flex-col gap-4">
           <Step index={1} title="Install the Orbita browser" done={orbitaReady}>
-            <p className="text-[11px] text-zinc-400">GoLogin requires Orbita to work.</p>
-
-            <div className="mt-3">
-              {!orbitaSupported ? (
-                <p className="text-[11px] text-zinc-400">
-                  This version of the desktop app cannot install Orbita. Update Bluu, then reopen
-                  this window.
-                </p>
-              ) : orbitaReady ? (
-                <p className="text-[11px] text-zinc-400">Installed and ready.</p>
-              ) : downloading ? (
-                <div className="max-w-sm">
-                  <Progress
-                    value={
-                      orbita.totalBytes > 0
-                        ? Math.min(100, (orbita.receivedBytes / orbita.totalBytes) * 100)
-                        : 0
-                    }
-                    className="bg-white/[0.08] [&>[data-slot=progress-indicator]]:bg-[#2563eb]"
-                  />
-                  <p className="mt-1.5 flex items-center gap-1.5 text-[11px] tabular-nums text-zinc-400">
-                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                    {orbita.phase === 'installing'
-                      ? 'Installing…'
-                      : orbita.totalBytes > 0
-                        ? `${mb(orbita.receivedBytes)} of ${mb(orbita.totalBytes)} MB`
-                        : `${mb(orbita.receivedBytes)} MB downloaded`}
+            {!orbitaSupported ? (
+              <p>This version of the desktop app cannot install Orbita. Update Bluu, then reopen this window.</p>
+            ) : orbitaReady ? (
+              <p>Installed and ready.</p>
+            ) : downloading ? (
+              <OrbitaProgress state={orbita} />
+            ) : (
+              <>
+                <p>GoLogin profiles run in their own browser. It is a large download.</p>
+                {orbita.phase === 'failed' && (
+                  <p className="text-danger-soft-foreground" role="alert">
+                    {orbita.error || 'The download failed. Try again.'}
                   </p>
-                </div>
-              ) : (
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button
-                    size="sm"
-                    className={PRIMARY_BUTTON}
-                    onClick={onDownloadOrbita}
-                  >
-                    Download
-                  </Button>
-                  {orbita.phase === 'failed' && (
-                    <span className="text-[11px] text-red-400">
-                      {orbita.error || 'The download failed. Try again.'}
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
+                )}
+                <Button size="sm" className="self-start" onPress={onDownloadOrbita}>Download</Button>
+              </>
+            )}
           </Step>
 
-          <Step index={2} title="Sign into GoLogin" done={joined}>
-            <p className="max-w-[62ch] text-[11px] text-zinc-400">
+          <Step index={2} title="Sign in to GoLogin" done={joined}>
+            <p>
               You have been added to the workspace as{' '}
-              <span className="font-mono text-white">{glEmail || 'your work address'}</span>.
-              {joined
-                ? ' Sign in with that account.'
-                : ' Accept the invitation in your inbox first, then sign in.'}
+              <span className="font-medium text-foreground">{glEmail || 'your work address'}</span>.
+              {joined ? ' Sign in with that account.' : ' Accept the invitation in your inbox first, then sign in.'}
             </p>
-
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Button variant="outline" size="sm" onClick={() => window.open(SIGN_IN_URL, '_blank')}>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" size="sm" onPress={() => window.open(SIGN_IN_URL, '_blank')}>
                 Open GoLogin
                 <ExternalLink className="size-3.5" aria-hidden />
               </Button>
-              {/* The invitation is accepted in a different application, so this
-                  step cannot notice on its own. Without a way to ask, the
-                  operator's only move was to quit and relaunch the window —
-                  which is a workaround, not an instruction. */}
               {!joined && (
-                <Button variant="ghost" size="sm" disabled={checking} onClick={recheck}>
-                  {checking ? (
-                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                  ) : (
-                    <RefreshCcw className="size-3.5" aria-hidden />
-                  )}
+                <Button variant="ghost" size="sm" isPending={checking} onPress={() => void recheck()}>
                   I&rsquo;ve accepted it
                 </Button>
               )}
             </div>
-
-            {/* Stated where it happens rather than in step 3, because this is
-                where the reader is standing inside GoLogin's own UI. The
-                hairline separates "what to click" from "what to do over there". */}
-            {/* The navigation instruction is the whole purpose of this step, so
-                it is stated at body weight rather than buried as the first of
-                two same-sized bullets. There is deliberately no link (GoLogin
-                redirects a deep link to its dashboard — see this file's header),
-                which makes the words themselves the only wayfinding there is. */}
-            <div className="mt-4 border-t border-white/[0.07] pt-3">
-              <p className="max-w-[62ch] text-sm text-zinc-400">
-                Once you are signed in, open{' '}
-                <strong className="font-semibold text-white">API &amp; MCP</strong> in GoLogin&rsquo;s
-                left-hand menu and create a new API token.
-              </p>
-              <ul className="mt-2 space-y-1.5">
-                <Note>
-                  Sign in with the address above. A token from any other account will be
-                  rejected — it would be scoped to the wrong profiles.
-                </Note>
-              </ul>
-            </div>
+            {/* Said here because this is where the reader is standing inside
+                GoLogin. There is deliberately no link: see the header above. */}
+            <p className="border-t border-separator pt-3">
+              Once you are signed in, open <strong className="font-medium text-foreground">API &amp; MCP</strong>{' '}
+              in GoLogin&rsquo;s left-hand menu and create a new API token. Use the address above: a token from
+              any other account will be rejected.
+            </p>
           </Step>
 
           <Step index={3} title="Paste your API token">
-            <p className="max-w-[62ch] text-[11px] text-zinc-400">
-              Bluu uses it to list your profiles and to open them on this machine.
-            </p>
-
-            <form onSubmit={submit} className="mt-3 flex items-start gap-2">
-              <div className="min-w-0 flex-1">
-                <Input
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  // `password`, not `text`: this is a live credential and the
-                  // window is routinely on a shared screen.
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder="Paste your API token"
-                  aria-label="GoLogin API token"
-                  aria-invalid={!!error}
-                  className="border-zinc-700 bg-zinc-800 font-mono text-xs"
-                />
-                {error && <p className="mt-1.5 text-[11px] text-red-400">{error}</p>}
-              </div>
-              <Button
-                type="submit"
-                size="sm"
-                className={`shrink-0 ${PRIMARY_BUTTON}`}
-                disabled={!apiKey.trim() || saving}
+            <p>Bluu uses it to list your profiles and to open them on this machine.</p>
+            <Form validationBehavior="aria" onSubmit={(e) => void submit(e)} className="flex items-start gap-2">
+              <TextField
+                fullWidth variant="secondary" aria-label="GoLogin API token" isInvalid={!!error} isDisabled={saving}
+                // A live credential, on a window that is routinely on a shared screen.
+                type="password" autoComplete="off" spellCheck="false" value={apiKey} onChange={setApiKey}
               >
-                {saving && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
-                {saving ? 'Checking' : 'Save'}
-              </Button>
-            </form>
+                <Input placeholder="Paste your API token" />
+                <FieldError>{error}</FieldError>
+              </TextField>
+              <Button type="submit" isDisabled={!apiKey.trim()} isPending={saving}>Save</Button>
+            </Form>
+            <p className="text-xs">
+              Your token is stored encrypted and is only ever used to open profiles on your own machine. It is
+              never shown back to you or to anyone else.
+            </p>
           </Step>
-        </div>
-
-        <p className="mt-6 max-w-[62ch] text-[11px] text-zinc-400">
-          Your token is stored encrypted and is only ever used to open profiles on your own machine.
-          It is never shown back to you or to anyone else.
-        </p>
+        </ol>
       </div>
-    </div>
+    </main>
   );
 }
 
-function mb(bytes: number): string {
-  return (bytes / 1048576).toFixed(1);
-}
-
-/**
- * A supporting fact inside a step — something to expect rather than something to
- * do. Marked with a dot rather than a number: these are not sub-steps, and
- * numbering them would imply an order they do not have.
- */
-function Note({ children }: { children: React.ReactNode }) {
-  return (
-    <li className="flex gap-2 text-[11px] text-zinc-400">
-      {/* `zinc-500`, not `-600`: everything else on this surface clears the 3:1
-          floor for a non-text mark and this did not. */}
-      <span className="mt-[0.45rem] size-1 shrink-0 rounded-full bg-zinc-500" aria-hidden />
-      <span className="max-w-[60ch]">{children}</span>
-    </li>
-  );
-}
-
-/**
- * One step. The number is the ordering device rather than a progress indicator —
- * only step 1 can report completion (the other two are only "done" by this whole
- * screen disappearing), so a "2 of 3" would be claiming knowledge we do not have.
- */
-function Step({
-  index,
-  title,
-  done,
-  children,
-}: {
+/** One step. Only the first two can tick: the last is done when this whole screen goes. */
+function Step({ index, title, done, children }: {
   index: number;
   title: string;
   done?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-5">
-      <div className="flex items-start gap-3">
+    <li>
+      <Card className="flex-row items-start gap-4">
         <span
-          className={`mt-px flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums ${
-            done ? 'bg-green-500/15 text-green-400' : 'bg-white/[0.08] text-zinc-400'
+          className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium tabular-nums ${
+            done ? 'bg-success-soft text-success-soft-foreground' : 'bg-default text-muted'
           }`}
           aria-hidden
         >
           {done ? <Check className="size-3.5" /> : index}
         </span>
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-medium text-white">
-            <span className="sr-only">{`Step ${index}: `}</span>
-            {title}
-          </h3>
-          <div className="mt-1">{children}</div>
+        <div className="flex min-w-0 flex-1 flex-col gap-3 text-sm text-muted">
+          <h2 className="font-medium leading-6 text-foreground">
+            {title}{done && <span className="sr-only"> (done)</span>}
+          </h2>
+          {children}
         </div>
-      </div>
-    </section>
+      </Card>
+    </li>
   );
 }

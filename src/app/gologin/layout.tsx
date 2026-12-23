@@ -32,7 +32,6 @@ export default function GoLoginLayout({ children }: { children: React.ReactNode 
             `100vw`/`100vh` shell oscillates: 100vw exceeds the client width the
             moment any vertical scrollbar exists, the horizontal scrollbar that
             follows eats height, and the two flip each other on and off forever.
-            See DESIGN.md § The satellite-window shell.
           */}
           <div className="fixed inset-0 overflow-hidden">
             <GoLoginGuard>{children}</GoLoginGuard>

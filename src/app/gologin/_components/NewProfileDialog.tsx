@@ -1,26 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { Button, Description, Form, Input, Label, Modal, Radio, RadioGroup, TextField, toast } from '@heroui/react';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import {
   GOLOGIN_OS_CHOICES,
   type GoLoginOsChoice,
   type GoLoginProfile,
 } from '@/lib/gologin/types';
-import { FIELD, LABEL, PRIMARY_BUTTON } from '../_lib/manage';
 import { useManagedFolders } from '../_lib/useManagedFolders';
 import FolderChecklist from './FolderChecklist';
 import OsIcon from './OsIcon';
@@ -118,7 +105,7 @@ export default function NewProfileDialog({
       if (result.warnings.length) {
         toast.warning(`Created ${result.profile.name}, with a problem`, {
           description: result.warnings.join(' '),
-          duration: 10_000,
+          timeout: 10_000,
         });
       } else {
         toast.success(`Created ${result.profile.name}.`);
@@ -126,130 +113,101 @@ export default function NewProfileDialog({
       reset();
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not create the profile.');
+      toast.danger(err instanceof Error ? err.message : 'Could not create the profile.');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        // Closing mid-write would leave the reader not knowing whether it landed.
-        if (saving) return;
-        onOpenChange(next);
-      }}
+    // Stays mounted while closed, so a half-filled form survives a stray press outside.
+    <Modal.Backdrop
+      isOpen={open}
+      isKeyboardDismissDisabled={saving}
+      // Closing mid-write would leave the reader not knowing whether it landed.
+      onOpenChange={(next) => { if (!saving) onOpenChange(next); }}
     >
-      <DialogContent className="flex max-h-[min(88vh,820px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-        <DialogHeader className="shrink-0 border-b border-white/[0.07] px-6 pb-4 pt-5 text-left">
-          <DialogTitle className="text-lg font-semibold text-white">New profile</DialogTitle>
-          <DialogDescription className="text-[11px] text-zinc-400">
-            Choose the name, operating system and proxy. GoLogin generates the rest of the
-            fingerprint to match the OS, from the workspace&rsquo;s default settings.
-          </DialogDescription>
-        </DialogHeader>
-
-        <form
-          className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-          id="new-profile-form"
-        >
-          <label className="block">
-            <span className={LABEL}>Profile name</span>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={100}
-              placeholder="e.g. Cole · Instagram"
-              autoFocus
-              className={`h-9 ${FIELD}`}
-            />
-          </label>
-
-          <fieldset>
-            <legend className={LABEL}>Operating system</legend>
-            <RadioGroup
-              value={os}
-              onValueChange={(value) => setOs(value as GoLoginOsChoice)}
-              className="grid grid-cols-2 gap-2 sm:grid-cols-4"
-            >
-              {OS_ORDER.map((choice) => {
-                const on = os === choice;
-                return (
-                  <label
-                    key={choice}
-                    // Selection = Action Blue tint + border + weight: three cues,
-                    // never an overlay step a hover can imitate (DESIGN.md §5).
-                    className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 transition-colors ${
-                      on
-                        ? 'border-[#3b82f6]/50 bg-[#3b82f6]/15'
-                        : 'border-white/[0.07] bg-white/[0.025] hover:bg-white/[0.055]'
-                    }`}
-                  >
-                    <RadioGroupItem
-                      value={choice}
-                      className="mt-0.5 data-[state=checked]:border-[#3b82f6] [&_svg]:fill-[#3b82f6]"
-                    />
-                    <span className="min-w-0">
-                      <span className={`flex items-center gap-1.5 text-sm ${on ? 'font-semibold text-white' : 'font-medium text-zinc-300'}`}>
-                        {/* Mark and words together here: the card must tell
-                            Windows 10 from 11 and M1 from Intel, which a mark
-                            alone cannot. */}
-                        <OsIcon os={GOLOGIN_OS_CHOICES[choice].os} osSpec={GOLOGIN_OS_CHOICES[choice].osSpec} className="size-4" />
-                        <span>{GOLOGIN_OS_CHOICES[choice].label}</span>
-                      </span>
-                      <span className="block text-[11px] text-zinc-400">{OS_HINT[choice]}</span>
-                    </span>
-                  </label>
-                );
-              })}
-            </RadioGroup>
-            <p className="mt-1.5 text-[11px] text-zinc-400">
-              This is the device the profile pretends to be — it runs on any computer. It cannot be
-              changed later without risking the account inside it.
+      <Modal.Container scroll="inside">
+        <Modal.Dialog className="w-2xl max-w-full">
+          <Modal.CloseTrigger />
+          <Modal.Header className="gap-1 pr-10">
+            <Modal.Heading>New profile</Modal.Heading>
+            <p className="text-sm text-muted">
+              Choose the name, operating system and proxy. GoLogin generates the rest of the fingerprint to
+              match the OS, from the workspace&rsquo;s default settings.
             </p>
-          </fieldset>
+          </Modal.Header>
+          <Modal.Body className="mt-5">
+            <Form
+              id="new-profile-form"
+              validationBehavior="aria"
+              className="flex flex-col gap-6"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submit();
+              }}
+            >
+              <TextField fullWidth autoFocus isRequired variant="secondary" value={name} onChange={setName} maxLength={100} isDisabled={saving}>
+                <Label>Profile name</Label>
+                <Input placeholder="e.g. Cole · Instagram" />
+              </TextField>
 
-          <fieldset>
-            <legend className={LABEL}>Connection</legend>
-            <ProxyFields draft={proxy} onChange={setProxy} />
-          </fieldset>
+              <RadioGroup variant="secondary" value={os} onChange={(value) => setOs(value as GoLoginOsChoice)} isDisabled={saving}>
+                <Label>Operating system</Label>
+                <Description>
+                  The device the profile pretends to be; it runs on any computer. It cannot be changed later
+                  without risking the account inside it.
+                </Description>
+                <div className="mt-2 grid grid-cols-2 gap-3">
+                  {OS_ORDER.map((choice) => (
+                    <Radio
+                      key={choice}
+                      value={choice}
+                      className="mt-0 rounded-2xl border border-border p-3 transition-colors hover:bg-default data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft"
+                    >
+                      <Radio.Content className="w-full">
+                        <Radio.Control><Radio.Indicator /></Radio.Control>
+                        {/* Mark and words together: a mark alone cannot tell
+                            Windows 10 from 11, or M1 from Intel. */}
+                        <OsIcon os={GOLOGIN_OS_CHOICES[choice].os} osSpec={GOLOGIN_OS_CHOICES[choice].osSpec} className="size-4" />
+                        {GOLOGIN_OS_CHOICES[choice].label}
+                      </Radio.Content>
+                      <Description>{OS_HINT[choice]}</Description>
+                    </Radio>
+                  ))}
+                </div>
+              </RadioGroup>
 
-          <fieldset>
-            <legend className={LABEL}>
-              Folders <span className="font-normal">· optional</span>
-            </legend>
-            <FolderChecklist
-              folders={folders.folders}
-              loading={folders.loading}
-              error={folders.error}
-              selected={folderIds}
-              initial={NO_FOLDERS}
-              maxHeightClass="max-h-40"
-              onChange={setFolderIds}
-            />
-          </fieldset>
-        </form>
+              <section aria-labelledby="new-profile-connection" className="flex flex-col gap-3">
+                <h3 id="new-profile-connection" className="text-sm font-medium">Connection</h3>
+                <ProxyFields draft={proxy} onChange={setProxy} isDisabled={saving} />
+              </section>
 
-        <DialogFooter className="shrink-0 items-center border-t border-white/[0.07] px-6 py-3 sm:justify-between">
-          <p className="text-[11px] text-zinc-400" aria-live="polite">
-            {blocker ?? 'Ready to create.'}
-          </p>
-          <div className="flex gap-2">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" form="new-profile-form" className={PRIMARY_BUTTON} disabled={!canCreate}>
-              {saving && <Loader2 className="activity-spinner size-3.5 animate-spin" aria-hidden />}
-              {saving ? 'Creating…' : 'Create profile'}
-            </Button>
-          </div>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+              <section aria-labelledby="new-profile-folders" className="flex flex-col gap-3">
+                <h3 id="new-profile-folders" className="text-sm font-medium">
+                  Folders <span className="font-normal text-muted">(optional)</span>
+                </h3>
+                <FolderChecklist
+                  folders={folders.folders}
+                  loading={folders.loading}
+                  error={folders.error}
+                  onRetry={() => void folders.retry()}
+                  selected={folderIds}
+                  initial={NO_FOLDERS}
+                  disabled={saving}
+                  maxHeightClass="max-h-40"
+                  onChange={setFolderIds}
+                />
+              </section>
+            </Form>
+          </Modal.Body>
+          <Modal.Footer>
+            <p className="mr-auto text-sm text-muted" aria-live="polite">{blocker ?? 'Ready to create.'}</p>
+            <Button variant="tertiary" onPress={() => onOpenChange(false)} isDisabled={saving}>Cancel</Button>
+            <Button type="submit" form="new-profile-form" isDisabled={!!blocker} isPending={saving}>Create profile</Button>
+          </Modal.Footer>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@heroui/react';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
 import { useUserData } from '@/hooks/useUserData';
 
@@ -20,7 +20,7 @@ import { useUserData } from '@/hooks/useUserData';
  *    so its identity never changes.
  *
  * No success toast: the pin mark flipping in place is the confirmation (the
- * high-frequency exception, DESIGN.md §5). Failures toast.
+ * high-frequency exception). Failures toast.
  */
 export function useGoLoginPins() {
   const authFetch = useAuthFetch();
@@ -52,7 +52,7 @@ export function useGoLoginPins() {
         });
       } catch (err) {
         setOptimistic(null); // back to the server's list
-        toast.error(err instanceof Error ? err.message : 'Could not change that pin.');
+        toast.danger(err instanceof Error ? err.message : 'Could not change that pin.');
       }
     },
     [authFetch],

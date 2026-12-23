@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { Loader } from '@/components/ui/loader';
+import { Spinner } from '@heroui/react';
 
 /** Which wait this is — each has its own truthful second line. */
 export type ConnectingStage = 'session' | 'account' | 'profiles';
@@ -33,8 +33,8 @@ const SLOW_AFTER_MS = 6_000;
  * a brand asset, served through the same escape hatch as the sidebar's page icon
  * (`SVG_ICONS` in `PageIcon.tsx`), not an icon-set substitute.
  *
- * `.loader` keeps moving under reduced motion — it is exempted in
- * `globals.css`, because a frozen spinner over a real wait reads as a hung app.
+ * `activity-spinner` keeps the spinner moving under reduced motion (it is exempted
+ * in `globals.css`): a frozen spinner over a real wait reads as a hung app.
  */
 export default function ConnectingScreen({ stage }: { stage: ConnectingStage }) {
   const [slow, setSlow] = useState(false);
@@ -49,12 +49,12 @@ export default function ConnectingScreen({ stage }: { stage: ConnectingStage }) 
       role="status"
       aria-live="polite"
     >
-      <div className="flex size-16 items-center justify-center rounded-2xl border border-white/[0.07] bg-white/[0.025]">
+      <div className="flex size-16 items-center justify-center rounded-2xl bg-surface">
         <Image src="/Icons/gologin.svg" alt="GoLogin" width={36} height={36} priority />
       </div>
       <div className="space-y-1.5">
-        <p className="text-base font-semibold text-white">Connecting to GoLogin…</p>
-        <p className="text-[11px] text-zinc-400">
+        <p className="text-base font-semibold">Connecting to GoLogin…</p>
+        <p className="text-sm text-muted">
           {slow && stage === 'profiles'
             ? 'GoLogin sends profiles 30 at a time, so a large workspace takes a moment.'
             : slow
@@ -62,7 +62,7 @@ export default function ConnectingScreen({ stage }: { stage: ConnectingStage }) 
               : STAGE_LINE[stage]}
         </p>
       </div>
-      <Loader />
+      <Spinner size="sm" className="activity-spinner" />
     </div>
   );
 }

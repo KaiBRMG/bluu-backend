@@ -665,6 +665,26 @@ Inventory (kept unless noted):
 9. New request: type, creator, account when there is a choice, fan, details by type, due date in the creator's timezone to start, then a check that says the account manager approves it first.
 10. States: skeleton, nothing under way, no creator chosen, none, nothing archived, nothing matches with Clear filters, failed read with Retry (**new**: loading and refused reads both used to look like an empty list).
 
+## GoLogin window — Index pattern (BUILT)
+
+Spoke: `documentation/gologin.md`. Purpose: open the right browser profile without colliding with a colleague. Main action: **Launch** on a row. Users: everyone with a GoLogin seat; members, profiles, folders and sharing are granted one by one. It keeps its own frame (window at least 900×600) until step 9 makes it a tab.
+
+Inventory (kept unless noted):
+
+1. Gates in order: checking the seat, seat check failed, no seat, setup (Orbita, sign in, API token), token rejected, first load. **Changed:** the note on where to find the token sits with the token field's step.
+2. Header: Refresh, Members, Sharing, New profile, each only for someone who may use it.
+3. Search (`/`), folders with counts, Pinned as the default when there are pins, eight folders then "+N more", Edit folders. Pressing the chosen folder again returns to All.
+4. Count line with the list's age, the truncated-workspace notice and the offline notice. **Changed:** a failed read no longer says "0 profiles".
+5. Saving banner; Orbita-not-installed notice with Install.
+6. Open on this machine: always present, outside search and folders; an open profile is listed once. **Changed:** in a window too short for both, the page scrolls so the list never falls under its minimum height.
+7. Rows: status, Open / In use with the holder / No proxy / Proxy failed with Edit proxy or "Ask a manager", OS mark, proxy, last activity, notes, two folders and "+N", short id for managers, Launch / Retry / In use / Stop / Starting / Saving, admin Release. `j` and `k` walk the actions.
+8. Options: Pin, Edit profile, Add to folder, Share profile, Delete (refused while open, Undo for 10 seconds). Someone with no management permission gets a pin toggle.
+9. Launching a profile GoLogin reports as open outside Bluu asks first; releasing someone's lock asks first.
+10. New profile (a half-filled form survives closing), Edit profile (drawer, unsaved-changes guard, read-only fingerprint). Dates in the viewer's timezone (**changed**).
+11. Folders, Sharing (people first, or one profile), Members. **Changed:** their actions are always visible, not on hover; leftover seats are explained in visible text; failed reads have Retry.
+12. Close guard and Orbita download cover everything, including an open dialog, and cannot be dismissed. **Changed:** never both at once; the close guard wins.
+13. The session lock, the pre-0.12.0 refusal and every server check are untouched.
+
 ## Register of approved custom components (REDESIGN.md §3.6)
 
 Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
@@ -680,4 +700,5 @@ Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
 | `components/growth/Sparkline.tsx` | A hand-drawn SVG trend, one per card and table row; a recharts instance each would load the library on every visit |
 | Growth Tracking's `AccountCard`, and the sortable headings in `PostsTable` (on `PlainTable`) | HeroUI's `Card` is not pressable, so the card holds a React Aria button under its content. HeroUI's `Table` cannot group rows by author |
 | `components/charts/Chart.tsx` | HeroUI has no charts. The shared recharts frame, axis, tooltip and legend on theme tokens |
+| `components/brand/PlatformMark.tsx` | Windows and Apple marks as inline SVG. Lucide ships no brand icons and Tabler is being removed |
 | `components/smm/dashboard/WeekCalendar.tsx` | A seven-day schedule of posts; HeroUI's calendars pick dates and hold no content. A post card and the empty part of a day column are plain buttons (reasoned lint disables) |

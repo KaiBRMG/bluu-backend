@@ -25,7 +25,8 @@
 | `src/app/api/gologin/manage/folders/route.ts` | List (any capability) / create / fill / delete folders — `folders` capability |
 | `src/app/api/gologin/manage/sharing/route.ts` | The Sharing dialog's read and writes — `sharing` capability |
 | `src/app/api/gologin/pins/route.ts` | Pin / unpin (everyone with the page) |
-| `src/app/gologin/_lib/manage.ts` | `useGoLoginCapabilities()` + the shared form/checkbox/button recipes |
+| `src/app/gologin/_lib/manage.ts` | `useGoLoginCapabilities()` + `plural` and `holderHas` |
+| `src/app/gologin/_components/ProfileRow.tsx` | One row of the list: status, chips, Launch / Stop / Release and the options menu |
 | `src/app/gologin/_components/{ConnectingScreen,NewProfileDialog,EditProfileSheet,ProxyFields,FolderChecklist,AddToFolderDialog,EditFoldersDialog,SharingDialog,MembersDialog}.tsx` | The management surfaces — see § Management |
 | `electron/main.js` (GoLogin section) | The SDK, the session map, Orbita downloads, the lock lease |
 | `src/hooks/useGoLoginAccount.ts` | Seat + token state for the current operator |
@@ -35,7 +36,7 @@
 | `src/hooks/useOrbita.ts` | Orbita install state + download progress |
 | `src/app/gologin/_components/MembersPanel.tsx` | The seat list inside `MembersDialog` |
 | `src/app/gologin/_components/Notice.tsx` | The window's one full-screen message — no seat, no access, rejected token |
-| `src/app/gologin/_lib/session.ts` | Session labels, the error vocabulary (incl. `invalid-token`) and `TONE_CHIP` |
+| `src/app/gologin/_lib/session.ts` | Session labels, the error vocabulary (incl. `invalid-token`) |
 | `src/hooks/useAuthFetch.ts` | `ApiError` — carries the route's `code` through the throw |
 | `src/app/gologin/**` | The window: layout, guard, onboarding, list, Management, Orbita gate |
 | `src/lib/definitions.ts` | `apps-gologin` page (Apps teamspace, `href: null`) + its four capability sub-items (`apps-gologin-members` / `-profiles` / `-folders` / `-sharing`) |
@@ -234,7 +235,7 @@ That test is **name-based and therefore best-effort** — rename a folder in GoL
 
 **The list is a client-side lazy window: 30 rows, extended by an `IntersectionObserver` sentinel.** Every profile is already in memory, so this is DOM cost, not network — which is why the sentinel is a bare `h-px` with no spinner and the count line carries the state. The window resets **during render against a `listKey`**, not in an effect.
 
-**A profile with no proxy carries an orange _No proxy_ chip** (shield-off icon) beside its name, instead of a grey word in the meta line — it launches on the desk's own IP, which is the trap a proxy exists to avoid. Orange is DESIGN.md's warning hue (`TONE_CHIP.orange`); it gives way to the red **Proxy failed** chip when that applies.
+**A profile with no proxy carries a warning _No proxy_ chip** beside its name, instead of a grey word in the meta line — it launches on the desk's own IP, which is the trap a proxy exists to avoid. It gives way to the red **Proxy failed** chip when that applies.
 
 **A failed proxy is said on the row, with the remedy that fits the reader.** The SDK tests the profile's proxy *before* it spawns anything — `getTimeZone` fetches a timezone through it and throws — so a dead proxy is much the most common launch failure, and the one cause Bluu can name for certain. Main maps it to `proxy-error`; the row then shows a red **Proxy failed** chip and, beneath the name, *"Couldn't start — the proxy isn't responding."* followed by **Edit proxy** (opens the Edit sheet) for someone with the profiles capability, or *"Ask a manager to check it."* for everyone else — an operator cannot change a proxy, so telling them to was a dead end. It used to be a chip reading *Proxy Error* with the explanation only on its `title`, which a keyboard never reaches. The launch toast carries the same cause, prefixed with the profile's name. **This launch-time failure is the only proxy test there is** — see § Ping proxy (removed).
 
@@ -250,7 +251,7 @@ Detection is on the error *message* because that is all the SDK offers: it throw
 
 **Launch is optimistic.** `useGoLoginSessions.launch` sets `starting` on the click, before main's first broadcast, so the button cannot take a second press; a failure before main answers sets `failed` with its reason. Failure toasts **name the profile** (several launches can be in flight), and a failed row's *Retry* carries the reason on its title, because the toast that said why has gone.
 
-**The OS is a platform mark, not a word** (`OsIcon`: the `/download` page's Tabler `IconBrandWindows` / `IconBrandApple`), leading the meta line in the list, Edit folders and Sharing; the full OS — Windows 10 vs 11, Apple M1 vs Intel, from `osSpec`, which the list projection now carries — is its accessible name and hover title. **Windows and macOS only**, the team's two platforms; any other OS renders no mark. New Profile's OS cards and the Edit sheet show the mark *and* the words, because there the variant is the choice.
+**The OS is a platform mark, not a word** (`OsIcon`, on the shared `components/brand/PlatformMark`), leading the meta line in the list, Edit folders and Sharing; the full OS — Windows 10 vs 11, Apple M1 vs Intel, from `osSpec`, which the list projection now carries — is its accessible name and hover title. **Windows and macOS only**, the team's two platforms; any other OS renders no mark. New Profile's OS cards and the Edit sheet show the mark *and* the words, because there the variant is the choice.
 
 **Row folder chips are capped at two** plus a `+N` count (named on hover): the lane grows with every folder and the profile name beside it is what truncates. The six-character **profile id is shown to managers only** — it is for reconciling against GoLogin's own app, which an operator who only launches never does.
 
@@ -364,7 +365,7 @@ Confirmed by `AlertDialog`, refused while in use, and the toast carries a real *
 Because a shared folder is live, **adding a profile to a folder hands it to everyone that folder is shared with**. That makes every folder picker a sharing control, so every one of them states it (critique 2026-09-30, P1):
 
 - The folder read endpoints (`GET /manage/folders`, and the folder list returned with `GET /manage/profiles/{id}`) carry **`sharedWith`** — the display names of the members whose seat is scoped to each folder (`loadUserFoldersWithShares`: the memoised workspace read, one `gologin-accounts` read, one batched `getAll` of names — never a read per member). Write paths use the lighter `loadUserFolders`, which omits it.
-- `FolderChecklist` (New profile, Edit profile, Add to folder) shows a people count on each folder, names on hover, and — for any **newly** ticked folder, measured against the `initial` set it is given — an attention-orange line naming who gains the profile: *"Kai, Sam and 2 others will be able to open this profile."*
+- `FolderChecklist` (New profile, Edit profile, Add to folder) shows a people count on each folder, names on hover, and — for any **newly** ticked folder, measured against the `initial` set it is given — a warning line naming who gains the profile: *"Kai, Sam and 2 others will be able to open this profile."*
 - It also names who **loses** it when a shared folder is unticked — measured against the folders still ticked, so someone who still reaches the profile another way is not listed (a direct share survives either way; the copy says "through these folders").
 - Edit folders states who the selected folder is shared with in the pane header, before the first "Add", and the delete confirm names who loses access. **A toggle on a shared folder toasts who gained or lost the profile, with an Undo** — the same safety the Sharing dialog gives the same act. Toggles on an unshared folder stay silent: it is only a label, and a toast per click there would train people to ignore the ones that matter.
 
@@ -394,7 +395,7 @@ Replaced the Profile access tab. **People first:** pick one or more members on t
 A profile someone reaches **through a folder** is marked `via REPOST`: unsharing it individually does not remove that access, and a row claiming otherwise would be the most dangerous lie on the surface. Folder shares are confirmed with the count; single-profile toggles are one click. Results come back per member (`{ done, failed[] }`) — one seat that has gone must not stop the rest, nor be reported as a success. Success is applied locally from that report; nothing re-walks.
 
 - **Every change toasts with an Undo** that sends the inverse to exactly the people it landed on (the Undo itself is not undoable). A mis-click hands out or takes back a live account; noticing and clicking again was the only remedy before.
-- **Every control names its verb** — `aria-label="Share Cole with Kai, Sam — 2 of 3"`, and the verb appears beside the coverage pill on hover and focus. `aria-pressed` on a `2 of 3` row could not say that a click shares with all three.
+- **Every control names its verb** — `aria-label="Share Cole with Kai, Sam — 2 of 3"` and each row shows its state as a chip beside a **Share** or **Stop sharing** button, always visible. `aria-pressed` on a `2 of 3` row could not say that a click shares with all three.
 - **With nobody selected the right pane says so** rather than dimming itself; an `opacity-50` pane read as broken, pushed its grey under the contrast floor, and disabled nothing a screen reader could tell.
 
 **Profile first, from a row.** A row's *Share profile* answers a different question — "who can open **this**?" — which the people-first grid cannot answer without selecting everyone. So it opens `focusProfile` (addressed by **id**; a name search would also match "Cole · TikTok"): every member listed as *Shared directly* / *Can open it via REPOST* / *No access*, with one Share / Stop sharing button each. A link at the foot switches to the people-first view. Busy state is tracked per item *and* person, so one row's spinner does not spin them all.
@@ -409,7 +410,7 @@ Bluu's own folder, **per person** (decided 2026-09-30), stored on `users/{uid}.g
 - Only pins matching a visible profile count, so the chip never promises rows it cannot produce.
 - **A search that misses inside Pinned leads out of it**, keeping the text: *"No pinned profile matches "cole". Show 3 in All."* With Pinned as the default, looking up an unpinned profile is the everyday case; it used to dead-end on a "Clear them" that also erased the search. The other empty state clears only the search.
 - **Without a management capability, the row's ⋯ menu is a pin toggle** (filled when pinned, `aria-pressed`). A menu that opens onto one item is two clicks for one action on the surface operators use most. The name-side pin mark is shown only where the menu hides the state.
-- `useGoLoginPins` mirrors `usePinnedGrowthAccounts`: the snapshot array is content-compared (presence rewrites the user doc every few minutes), the optimistic value is tagged with the snapshot it was made against so it clears itself, and `togglePin` is stable. No success toast (the high-frequency exception, DESIGN.md §5).
+- `useGoLoginPins` mirrors `usePinnedGrowthAccounts`: the snapshot array is content-compared (presence rewrites the user doc every few minutes), the optimistic value is tagged with the snapshot it was made against so it clears itself, and `togglePin` is stable. No success toast (the high-frequency exception).
 
 #### The list does not re-walk after a write
 
@@ -473,7 +474,7 @@ Three surfaces now carry it, all derived from the same live session map so they 
 
 **Save & quit** (`stop-and-close`) marks the window pending-close, then fires `finalizeGoLoginSession` for every busy profile. It is **not awaited**: each teardown takes seconds and the renderer needs its `stopping` broadcasts *now* to show progress, so awaiting would leave the dialog inert for the whole shutdown with the IPC channel blocked behind it. `resolveGoLoginPendingClose` then closes the window once nothing is busy — it checks **busy**, not just saving, because a session is briefly still `running` before its teardown flips it, and closing in that gap is the early exit the guard exists to prevent.
 
-Neither dialog is a shadcn `Dialog`: no Escape, no outside-click, no dismiss, because each is an unlabelled extra answer and the safe default is not "whatever the stray click meant".
+Both are HeroUI `AlertDialog`s with dismissal switched off, so they cover any dialog that is open. Only one shows at a time and the close guard wins: a download can be resumed, an interrupted upload cannot. No Escape, no outside-click, no dismiss, because each is an unlabelled extra answer and the safe default is not "whatever the stray click meant".
 
 ⚠ **Closing the window does not, on its own, abort a save.** Sessions live in the main process, so the commit finishes whether or not the window is open. The guard is worth having anyway for a second-order reason: closing the window removes the only surface reporting the upload, and the natural next step — quitting the app — *is* destructive.
 
@@ -527,7 +528,7 @@ Deliberately **not** implemented: an in-app view of the running browser (built, 
 - [ ] **A member's folder scope is written whole.** Read the workspace fresh before `updateWorkspaceMember`, and always keep their personal folder in the list.
 - [ ] **Never re-walk the profile list after a write** — update it in place from the response (`upsert` / `patch` / `remove`).
 - [ ] **Never surface a provider error string as the whole answer.** A rejected or revoked token is `invalid-token` and gets its own screen with a route back to the paste field. A Retry button on a dead key is worse than no button.
-- [ ] **Never `window.confirm` or `alert`.** Destructive acts here use shadcn `AlertDialog`, and the threshold is blast radius: one profile no, a folder of them yes, a seat yes, someone else's lock yes.
+- [ ] **Never `window.confirm` or `alert`.** Destructive acts here use `ConfirmDialog` (HeroUI `AlertDialog`), and the threshold is blast radius: one profile no, a folder of them yes, a seat yes, someone else's lock yes.
 - [ ] **Never use the uppercase eyebrow as a section scaffold.** It is the device a *window* names itself with (the list, onboarding, the Orbita gate and the close guard each use it once, correctly). A heading inside a dialog or a panel is a plain `text-xs font-medium text-zinc-400`.
 - [ ] **`text-zinc-500` is not a text colour** — 4.12:1 at best, failing on every ground in the app. It is for non-text marks only (the search icons, the idle dot). De-emphasis is `text-zinc-400`, and one component uses one grey.
 - [ ] **Adding a provider call → put it on `IGoLoginClient` first**, then implement it in `providers/`. Never call GoLogin from a route.

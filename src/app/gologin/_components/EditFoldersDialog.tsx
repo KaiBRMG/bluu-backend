@@ -1,34 +1,19 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Plus, Search, Trash2, Users } from 'lucide-react';
-import { toast } from 'sonner';
+import { FolderOpen, Plus, Trash2, Users } from 'lucide-react';
+import { Button, Checkbox, Description, Input, Modal, Skeleton, Spinner, TextField, toast } from '@heroui/react';
+import { Button as RowButton } from 'react-aria-components';
+import { ConfirmDialog } from '@/components/states/ConfirmDialog';
+import { LoadError } from '@/components/states/LoadError';
+import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { namesSentence } from '@/lib/gologin/types';
-import OsIcon from './OsIcon';
-import { DANGER_BUTTON, FIELD, PRIMARY_BUTTON, plural, type ManagedFolder } from '../_lib/manage';
+import { undoToast } from '@/lib/undoToast';
+import { plural, type ManagedFolder } from '../_lib/manage';
 import { useManagedFolders, type FolderProfile } from '../_lib/useManagedFolders';
-
+import OsIcon from './OsIcon';
+import SearchInput from './SearchInput';
 
 /**
  * Edit Folders — create and delete the workspace's folders, and decide what is
@@ -47,15 +32,12 @@ import { useManagedFolders, type FolderProfile } from '../_lib/useManagedFolders
  *
  * Folders here are the workspace's own. Bluu's per-person folders are never
  * listed: they decide who can see what, which is the Sharing dialog's job.
+ *
+ * Mount it only while open.
  */
-export default function EditFoldersDialog({
-  open,
-  onOpenChange,
-  onChanged,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  /** Folder membership changed — the list behind should re-read its chips. */
+export default function EditFoldersDialog({ onClose, onChanged }: {
+  onClose: () => void;
+  /** Folder membership changed: the list behind should re-read its chips. */
   onChanged: () => void;
 }) {
   const authFetch = useAuthFetch();
@@ -77,7 +59,7 @@ export default function EditFoldersDialog({
   }, []);
 
   const { folders, setFolders, profiles: allProfiles, truncated, loading, error, reload, retry } =
-    useManagedFolders(open, { withProfiles: true });
+    useManagedFolders(true, { withProfiles: true });
 
   // Derived, never corrected in an effect — the selected folder can be deleted.
   const selected = folders.find((f) => f.id === selectedId) ?? folders[0] ?? null;
@@ -104,12 +86,9 @@ export default function EditFoldersDialog({
     });
   }, [allProfiles, query, firstIds]);
 
-  const close = (next: boolean) => {
-    if (!next && dirtyRef.current) {
-      dirtyRef.current = false;
-      onChanged();
-    }
-    onOpenChange(next);
+  const close = () => {
+    if (dirtyRef.current) onChanged();
+    onClose();
   };
 
   const create = async () => {
@@ -127,7 +106,7 @@ export default function EditFoldersDialog({
       dirtyRef.current = true;
       toast.success(`Created ${result.folder.name}.`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not create the folder.');
+      toast.danger(err instanceof Error ? err.message : 'Could not create the folder.');
     } finally {
       if (aliveRef.current) setCreating(false);
     }
@@ -148,7 +127,7 @@ export default function EditFoldersDialog({
           : `Deleted ${folder.name}.`,
       );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not delete the folder.');
+      toast.danger(err instanceof Error ? err.message : 'Could not delete the folder.');
     } finally {
       if (aliveRef.current) {
         setDeleting(false);
@@ -196,25 +175,23 @@ export default function EditFoldersDialog({
       const people = folder.sharedWith ?? [];
       if (people.length) {
         const name = profile.name || 'the profile';
-        toast.success(
+        const message =
           action === 'add'
             ? `${namesSentence(people)} can now open ${name}.`
-            : `${namesSentence(people)} can no longer open ${name} through ${folder.name}.`,
-          {
-            duration: 8_000,
-            action: undoable
-              ? {
-                  label: 'Undo',
-                  onClick: () =>
-                    void setMembership(profile, folder, action === 'add' ? 'remove' : 'add', { undoable: false }),
-                }
-              : undefined,
-          },
-        );
+            : `${namesSentence(people)} can no longer open ${name} through ${folder.name}.`;
+        if (undoable) {
+          undoToast(
+            message,
+            () => void setMembership(profile, folder, action === 'add' ? 'remove' : 'add', { undoable: false }),
+            { success: true, timeout: 8_000 },
+          );
+        } else {
+          toast.success(message);
+        }
       }
     } catch (err) {
       // Re-read rather than invert: after a failed write the truth is GoLogin's.
-      toast.error(err instanceof Error ? err.message : 'That change did not save.');
+      toast.danger(err instanceof Error ? err.message : 'That change did not save.');
       // Folders only — the profile list does not change when membership does.
       void reload(true);
     } finally {
@@ -229,242 +206,161 @@ export default function EditFoldersDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="flex h-[min(80vh,720px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
-        <DialogHeader className="shrink-0 border-b border-white/[0.07] px-6 pb-4 pt-5 text-left">
-          <DialogTitle className="text-lg font-semibold text-white">Folders</DialogTitle>
-          <DialogDescription className="text-[11px] text-zinc-400">
-            Create and delete folders, and choose which profiles each holds. To rename a folder, use
-            GoLogin&rsquo;s own app — GoLogin offers no way to do it from here.
-          </DialogDescription>
-        </DialogHeader>
-
-        {error ? (
-          <div className="flex flex-1 flex-col items-start gap-2 p-6">
-            <p className="text-sm text-zinc-400">{error}</p>
-            <Button variant="outline" size="sm" onClick={retry}>
-              Retry
-            </Button>
-          </div>
-        ) : loading ? (
-          <div className="flex min-h-0 flex-1" role="status" aria-label="Loading folders">
-            <div className="w-64 shrink-0 space-y-3 border-r border-white/[0.07] p-4">
-              <Skeleton className="h-9 w-full rounded-md" />
-              {['w-28', 'w-36', 'w-24', 'w-32'].map((w, i) => (
-                <Skeleton key={i} className={`h-4 ${w} rounded`} />
-              ))}
-            </div>
-            <div className="min-w-0 flex-1 space-y-3 p-5">
-              <Skeleton className="h-9 w-full rounded-md" />
-              {['w-44', 'w-32', 'w-52', 'w-36'].map((w, i) => (
-                <Skeleton key={i} className={`h-4 ${w} rounded`} />
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div className="flex min-h-0 flex-1">
-            {/* Folders */}
-            <div className="flex w-64 shrink-0 flex-col border-r border-white/[0.07]">
-              <form
-                className="flex shrink-0 gap-1.5 border-b border-white/[0.07] p-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void create();
-                }}
-              >
-                <Input
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="New folder name"
-                  aria-label="New folder name"
-                  maxLength={60}
-                  className={`h-8 text-xs ${FIELD}`}
-                />
-                <Button
-                  type="submit"
-                  size="icon-sm"
-                  className={`${PRIMARY_BUTTON} size-8 shrink-0`}
-                  disabled={!newName.trim() || creating}
-                  aria-label="Create folder"
-                >
-                  {creating ? (
-                    <Loader2 className="activity-spinner size-3.5 animate-spin" aria-hidden />
-                  ) : (
-                    <Plus className="size-3.5" aria-hidden />
-                  )}
-                </Button>
-              </form>
-              <ul className="min-h-0 flex-1 overflow-y-auto py-1">
-                {folders.length === 0 && (
-                  <li className="px-4 py-3 text-sm text-zinc-400">No folders yet. Name one above.</li>
-                )}
-                {folders.map((folder) => {
-                  const active = selected?.id === folder.id;
-                  return (
-                    <li key={folder.id} className="group relative">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedId(folder.id)}
-                        aria-current={active}
-                        className={`flex w-full items-center justify-between gap-2 py-2 pl-4 pr-10 text-left transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50 ${
-                          active ? 'bg-[#3b82f6]/15' : 'hover:bg-white/[0.055]'
-                        }`}
-                      >
-                        <span className={`truncate text-sm ${active ? 'font-semibold text-white' : 'font-medium text-zinc-300'}`}>
-                          {folder.name}
-                        </span>
-                        <span className="shrink-0 text-[11px] tabular-nums text-zinc-400">
-                          {folder.profileIds.length}
-                        </span>
-                      </button>
-                      {/* Revealed on hover and on focus-within (DESIGN.md §5),
-                          and always on the selected row. */}
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        className={`absolute right-1.5 top-1/2 size-7 -translate-y-1/2 text-zinc-400 hover:text-red-400 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 ${
-                          active ? 'opacity-100' : 'opacity-0'
-                        }`}
-                        aria-label={`Delete ${folder.name}`}
-                        onClick={() => setConfirmDelete(folder)}
-                      >
-                        <Trash2 className="size-3.5" aria-hidden />
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-
-            {/* Profiles in the selected folder */}
-            <div className="flex min-w-0 flex-1 flex-col">
-              {selected ? (
-                <>
-                  <div className="shrink-0 border-b border-white/[0.07] px-5 py-3">
-                    <p className="truncate text-sm text-zinc-400">
-                      Profiles in <span className="font-semibold text-white">{selected.name}</span>
-                      {' · '}
-                      <span className="tabular-nums">{selected.profileIds.length}</span>
-                    </p>
-                    {/* Said before the first click, because every "Add" below is
-                        also a grant: the folder is shared live, so its people
-                        get whatever lands in it. */}
-                    <p
-                      className={`mb-2 mt-0.5 flex items-center gap-1.5 text-[11px] ${
-                        selected.sharedWith?.length ? 'text-orange-400' : 'text-zinc-400'
-                      }`}
-                    >
-                      <Users className="size-3.5 shrink-0" aria-hidden />
-                      {selected.sharedWith?.length
-                        ? `Shared with ${namesSentence(selected.sharedWith)} — anything you add, they can open.`
-                        : 'Not shared with anyone — adding a profile here gives nobody new access.'}
-                    </p>
-                    <div className="relative">
-                      <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-500" aria-hidden />
-                      <Input
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search profiles"
-                        aria-label="Search profiles"
-                        className={`pl-9 ${FIELD}`}
-                      />
+    <>
+      <Modal.Backdrop isOpen onOpenChange={(open) => { if (!open) close(); }}>
+        <Modal.Container scroll="inside">
+          <Modal.Dialog className="h-[min(80vh,720px)] w-4xl max-w-full">
+            <Modal.CloseTrigger />
+            <Modal.Header className="gap-1 pr-10">
+              <Modal.Heading>Folders</Modal.Heading>
+              <p className="text-sm text-muted">
+                Create and delete folders, and choose which profiles each holds. To rename a folder, use
+                GoLogin&rsquo;s own app: GoLogin offers no way to do it from here.
+              </p>
+            </Modal.Header>
+            <Modal.Body className="mt-5 flex flex-col overflow-hidden">
+              {error ? (
+                <LoadError message={error} onRetry={retry} />
+              ) : loading ? (
+                <div className="grid grid-cols-[15rem_minmax(0,1fr)] gap-10" role="status" aria-label="Loading folders">
+                  {[0, 1].map((column) => (
+                    <div key={column} className="flex flex-col gap-4">
+                      <Skeleton className="h-9 w-full rounded-xl" />
+                      {['w-28', 'w-36', 'w-24', 'w-32'].map((w) => <Skeleton key={w} className={`h-4 ${w} rounded-md`} />)}
                     </div>
-                    {truncated && (
-                      <p className="mt-2 text-[11px] text-zinc-400">
-                        Showing the first {allProfiles.length} profiles in the workspace.
-                      </p>
-                    )}
-                  </div>
-                  <ul className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
-                    {profiles.length === 0 ? (
-                      <li className="p-4 text-sm text-zinc-400">
-                        {query.trim() ? (
-                          <>
-                            Nothing matches that search.{' '}
-                            <button type="button" onClick={() => setQuery('')} className="underline underline-offset-2 hover:text-white">
-                              Clear it
-                            </button>
-                          </>
-                        ) : (
-                          'There are no profiles in this workspace yet.'
-                        )}
-                      </li>
-                    ) : (
-                      profiles.map((profile) => {
-                        const on = members.has(profile.id);
-                        const busy = pending.has(profile.id);
+                  ))}
+                </div>
+              ) : (
+                <div className="grid min-h-0 flex-1 grid-cols-[15rem_minmax(0,1fr)]">
+                  <div className="flex min-h-0 flex-col gap-3 border-r border-separator pr-5">
+                    <form
+                      className="flex shrink-0 gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void create();
+                      }}
+                    >
+                      <TextField fullWidth variant="secondary" aria-label="New folder name" value={newName} onChange={setNewName} maxLength={60} isDisabled={creating}>
+                        <Input placeholder="New folder name" />
+                      </TextField>
+                      <Button type="submit" isIconOnly aria-label="Create folder" isDisabled={!newName.trim()} isPending={creating}>
+                        <Plus className="size-4" aria-hidden />
+                      </Button>
+                    </form>
+                    <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-[3px]">
+                      {folders.length === 0 && <li className="text-muted">No folders yet. Name one above.</li>}
+                      {folders.map((folder) => {
+                        const active = selected?.id === folder.id;
                         return (
-                          <li key={profile.id}>
-                            <button
-                              type="button"
-                              onClick={() => void setMembership(profile, selected, on ? 'remove' : 'add')}
-                              disabled={busy}
-                              aria-pressed={on}
-                              className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-white/[0.055] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50 disabled:opacity-60"
+                          <li key={folder.id} className={`flex items-center rounded-xl pr-1 ${active ? 'bg-default' : 'hover:bg-default'}`}>
+                            <RowButton
+                              onPress={() => setSelectedId(folder.id)}
+                              aria-current={active || undefined}
+                              className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus"
                             >
-                              <span className="min-w-0">
-                                <span className="block truncate text-sm text-white">{profile.name || 'Untitled profile'}</span>
-                                <span className="flex items-center gap-1.5 text-[11px] text-zinc-400">
-                                  <OsIcon os={profile.os} osSpec={profile.osSpec} />
-                                  <span className="font-mono">{profile.id.slice(-6)}</span>
-                                </span>
+                              <span className="truncate font-medium">{folder.name}</span>
+                              <span className="shrink-0 text-xs tabular-nums text-muted">
+                                {folder.profileIds.length}<span className="sr-only"> profiles</span>
                               </span>
-                              {busy ? (
-                                <Loader2 className="activity-spinner size-4 shrink-0 animate-spin text-blue-400" aria-hidden />
-                              ) : on ? (
-                                <span className="shrink-0 rounded-full bg-[#2563eb] px-2 py-0.5 text-[11px] font-medium text-white">
-                                  In folder
-                                </span>
-                              ) : (
-                                <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-zinc-400">
-                                  Add
-                                </span>
-                              )}
-                            </button>
+                            </RowButton>
+                            <Button isIconOnly size="sm" variant="ghost" aria-label={`Delete ${folder.name}`} onPress={() => setConfirmDelete(folder)}>
+                              <Trash2 className="size-4 text-muted" aria-hidden />
+                            </Button>
                           </li>
                         );
-                      })
-                    )}
-                  </ul>
-                </>
-              ) : (
-                <p className="p-6 text-sm text-zinc-400">Create a folder to start filling it.</p>
-              )}
-            </div>
-          </div>
-        )}
-      </DialogContent>
+                      })}
+                    </ul>
+                  </div>
 
-      <AlertDialog open={!!confirmDelete} onOpenChange={(next) => !next && !deleting && setConfirmDelete(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete {confirmDelete?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The folder is removed from GoLogin.{' '}
-              {confirmDelete?.profileIds.length === 1
-                ? 'Its one profile is kept — it just leaves the folder.'
-                : `Its ${plural(confirmDelete?.profileIds.length ?? 0, 'profile')} are kept — they just leave the folder.`}{' '}
-              {confirmDelete?.sharedWith?.length
-                ? `${namesSentence(confirmDelete.sharedWith)} ${confirmDelete.sharedWith.length === 1 ? 'loses' : 'lose'} the access it gave them; profiles shared with them individually are unaffected.`
-                : 'It is not shared with anyone, so nobody loses access.'}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className={DANGER_BUTTON}
-              disabled={deleting}
-              onClick={(e) => {
-                e.preventDefault();
-                if (confirmDelete) void remove(confirmDelete);
-              }}
-            >
-              {deleting && <Loader2 className="activity-spinner size-3.5 animate-spin" aria-hidden />}
-              Delete folder
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </Dialog>
+                  <div className="flex min-h-0 min-w-0 flex-col gap-3 pl-5">
+                    {selected ? (
+                      <>
+                        <div>
+                          <h3 className="truncate font-medium">
+                            {selected.name} <span className="font-normal text-muted">· {plural(selected.profileIds.length, 'profile')}</span>
+                          </h3>
+                          {/* Said before the first press: every tick below is also a grant,
+                              because the folder is shared live. */}
+                          <p className={`mt-1 flex items-start gap-1.5 text-xs ${selected.sharedWith?.length ? 'text-warning-soft-foreground' : 'text-muted'}`}>
+                            <Users className="mt-px size-3.5 shrink-0" aria-hidden />
+                            {selected.sharedWith?.length
+                              ? `Shared with ${namesSentence(selected.sharedWith)}. Anything you add, they can open.`
+                              : 'Not shared with anyone, so adding a profile here gives nobody new access.'}
+                          </p>
+                        </div>
+                        <SearchInput label="Search profiles" value={query} onChange={setQuery} />
+                        {truncated && (
+                          <p className="text-xs text-muted">Showing the first {allProfiles.length} profiles in the workspace.</p>
+                        )}
+                        {profiles.length === 0 ? (
+                          query.trim() ? (
+                            <PageEmptyState
+                              title="Nothing matches that search"
+                              action={<Button size="sm" variant="secondary" onPress={() => setQuery('')}>Clear search</Button>}
+                            />
+                          ) : (
+                            <PageEmptyState title="There are no profiles in this workspace yet" />
+                          )
+                        ) : (
+                          <ul className="min-h-0 flex-1 divide-y divide-separator overflow-y-auto" aria-label={`Profiles in ${selected.name}`}>
+                            {profiles.map((profile) => {
+                              const busy = pending.has(profile.id);
+                              return (
+                                <li key={profile.id} className="flex items-center gap-3 px-[3px] py-2.5">
+                                  <Checkbox
+                                    variant="secondary"
+                                    className="min-w-0 flex-1"
+                                    isDisabled={busy}
+                                    isSelected={members.has(profile.id)}
+                                    onChange={(on) => void setMembership(profile, selected, on ? 'add' : 'remove')}
+                                  >
+                                    <Checkbox.Content className="w-full">
+                                      <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
+                                      <span className="min-w-0 truncate">{profile.name || 'Untitled profile'}</span>
+                                    </Checkbox.Content>
+                                    <Description className="flex items-center gap-1.5">
+                                      <OsIcon os={profile.os} osSpec={profile.osSpec} />
+                                      {profile.id.slice(-6)}
+                                    </Description>
+                                  </Checkbox>
+                                  {busy && <Spinner size="sm" className="activity-spinner" aria-label="Saving" />}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </>
+                    ) : (
+                      <PageEmptyState icon={FolderOpen} title="No folders yet" description="Create a folder to start filling it." />
+                    )}
+                  </div>
+                </div>
+              )}
+            </Modal.Body>
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        title={`Delete ${confirmDelete?.name}?`}
+        body={[
+          'The folder is removed from GoLogin.',
+          confirmDelete?.profileIds.length === 0
+            ? null
+            : confirmDelete?.profileIds.length === 1
+              ? 'Its one profile is kept; it just leaves the folder.'
+              : `Its ${plural(confirmDelete?.profileIds.length ?? 0, 'profile')} are kept; they just leave the folder.`,
+          confirmDelete?.sharedWith?.length
+            ? `${namesSentence(confirmDelete.sharedWith)} ${confirmDelete.sharedWith.length === 1 ? 'loses' : 'lose'} the access it gave them. Profiles shared with them individually are unaffected.`
+            : 'It is not shared with anyone, so nobody loses access.',
+        ].filter(Boolean).join(' ')}
+        cancelLabel="Cancel"
+        confirmLabel="Delete folder"
+        pending={deleting}
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => { if (confirmDelete) void remove(confirmDelete); }}
+      />
+    </>
   );
 }

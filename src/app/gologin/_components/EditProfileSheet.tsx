@@ -1,56 +1,18 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Lock } from 'lucide-react';
-import { toast } from 'sonner';
+import { Lock } from 'lucide-react';
+import { Alert, Button, Drawer, FieldError, Input, Label, Skeleton, TextArea, TextField, toast } from '@heroui/react';
+import { ConfirmDialog } from '@/components/states/ConfirmDialog';
+import { LoadError } from '@/components/states/LoadError';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
-import { cn } from '@/lib/utils';
-import { SURFACE } from '@/lib/surfaces';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Textarea } from '@/components/ui/textarea';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
-import {
-  goLoginOsLabel,
-  isGoLoginProxyMode,
-  type GoLoginProfile,
-  type GoLoginProfileDetail,
-} from '@/lib/gologin/types';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import {
-  DANGER_BUTTON,
-  FIELD,
-  holderHas,
-  LABEL,
-  PRIMARY_BUTTON,
-  type ManagedFolder,
-  type ProfileHolder,
-} from '../_lib/manage';
+import { useViewerTimezone } from '@/hooks/useViewerTimezone';
+import { NO_DRAG } from '@/lib/drawerDrag';
+import { goLoginOsLabel, isGoLoginProxyMode, type GoLoginProfile, type GoLoginProfileDetail } from '@/lib/gologin/types';
+import { holderHas, type ManagedFolder, type ProfileHolder } from '../_lib/manage';
 import FolderChecklist from './FolderChecklist';
 import OsIcon from './OsIcon';
-import ProxyFields, {
-  EMPTY_PROXY,
-  proxyComplete,
-  proxyKey,
-  proxyPayload,
-  type ProxyDraft,
-} from './ProxyFields';
+import ProxyFields, { EMPTY_PROXY, proxyComplete, proxyKey, proxyPayload, type ProxyDraft } from './ProxyFields';
 
 interface Loaded {
   profile: GoLoginProfileDetail;
@@ -82,10 +44,6 @@ function sameSet(a: ReadonlySet<string>, b: readonly string[]): boolean {
   return a.size === b.length && b.every((id) => a.has(id));
 }
 
-function formatDate(ms: number | null): string {
-  return ms ? new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
-}
-
 /**
  * Edit Profile — every fact about one profile, with the few that are safe to
  * change made editable.
@@ -105,28 +63,22 @@ function formatDate(ms: number | null): string {
  *
  * The Save bar exists only while something differs from what was loaded, and
  * only the changed fields are sent — each through its own field-scoped endpoint
- * server-side. A changed proxy must pass Ping first, for the same reason as on
- * New Profile. A profile someone has open cannot be saved (the server refuses
+ * server-side. A profile someone has open cannot be saved (the server refuses
  * too): a proxy change under a live session would not reach it, and the notes
  * write replays the whole document.
+ *
+ * Mount it keyed by profile id, only while open.
  */
-export default function EditProfileSheet({
-  profileId,
-  onOpenChange,
-  onSaved,
-  canEditFolders,
-  holder,
-}: {
-  /** The profile being edited, or null when closed. */
-  profileId: string | null;
-  onOpenChange: (open: boolean) => void;
+export default function EditProfileSheet({ profileId, onClose, onSaved, canEditFolders, holder }: {
+  profileId: string;
+  onClose: () => void;
   onSaved: (profile: GoLoginProfile) => void;
   canEditFolders: boolean;
-  /** Who has it open right now, if anyone — from the live lock snapshot. */
+  /** Who has it open right now, if anyone, from the live lock snapshot. */
   holder: ProfileHolder | null;
 }) {
   const authFetch = useAuthFetch();
-  const open = !!profileId;
+  const { timezone } = useViewerTimezone();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -155,26 +107,22 @@ export default function EditProfileSheet({
     setFolderIds(new Set(data.folderIds));
   }, []);
 
-  const load = useCallback(
-    async (id: string) => {
-      setLoaded(null);
-      setError(null);
-      try {
-        const data: Loaded = await authFetch(`/api/gologin/manage/profiles/${encodeURIComponent(id)}`);
-        if (!aliveRef.current) return;
-        setLoaded(data);
-        applyLoaded(data);
-      } catch (err) {
-        if (!aliveRef.current) return;
-        setError(err instanceof Error ? err.message : 'Could not load the profile.');
-      }
-    },
-    [authFetch, applyLoaded],
-  );
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const data: Loaded = await authFetch(`/api/gologin/manage/profiles/${encodeURIComponent(profileId)}`);
+      if (!aliveRef.current) return;
+      setLoaded(data);
+      applyLoaded(data);
+    } catch (err) {
+      if (aliveRef.current) setError(err instanceof Error ? err.message : 'Could not load the profile.');
+    }
+  }, [authFetch, applyLoaded, profileId]);
 
   useEffect(() => {
-    if (profileId) void load(profileId);
-  }, [profileId, load]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a fetch: the last error is cleared as it starts
+    void load();
+  }, [load]);
 
   const detail = loaded?.profile ?? null;
   const baseline = useMemo(() => (detail ? draftFrom(detail) : null), [detail]);
@@ -224,14 +172,21 @@ export default function EditProfileSheet({
         { method: 'PATCH', body: JSON.stringify(body) },
       );
       onSaved(result.profile);
-      toast.success(`Saved ${result.profile.name}.`);
-      onOpenChange(false);
+      toast.success('Changes saved', { description: result.profile.name });
+      onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not save the profile.');
+      toast.danger(err instanceof Error ? err.message : 'Could not save the profile.');
     } finally {
       if (aliveRef.current) setSaving(false);
     }
   };
+
+  const formatDate = (ms: number | null) =>
+    ms
+      ? new Date(ms).toLocaleString('en-GB', {
+          day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: timezone,
+        })
+      : '—';
 
   const fingerprint: [string, React.ReactNode][] = detail
     ? [
@@ -243,13 +198,13 @@ export default function EditProfileSheet({
           </span>,
         ],
         ['Browser', detail.browserType || '—'],
-        ['User agent', <span key="ua" className="break-all font-mono text-[11px]">{detail.userAgent || '—'}</span>],
-        ['Screen', <span key="res" className="tabular-nums">{detail.resolution || '—'}</span>],
+        ['User agent', detail.userAgent || '—'],
+        ['Screen', detail.resolution || '—'],
         ['Language', detail.autoLang ? 'Follows the proxy’s location' : detail.language || '—'],
         ['Timezone', detail.timezoneFromIp ? 'Follows the proxy’s IP' : detail.timezone || '—'],
         ['Platform', detail.platform || '—'],
-        ['CPU threads', <span key="cpu" className="tabular-nums">{detail.hardwareConcurrency ?? '—'}</span>],
-        ['Memory', <span key="mem" className="tabular-nums">{detail.deviceMemory ? `${detail.deviceMemory} GB` : '—'}</span>],
+        ['CPU threads', detail.hardwareConcurrency ?? '—'],
+        ['Memory', detail.deviceMemory ? `${detail.deviceMemory} GB` : '—'],
         ['WebGL', [detail.webglVendor, detail.webglRenderer].filter(Boolean).join(' · ') || '—'],
         ['WebRTC', detail.webRtcMode || '—'],
         ['Canvas', detail.canvasMode || '—'],
@@ -257,257 +212,188 @@ export default function EditProfileSheet({
     : [];
 
   return (
-    <Sheet
-      open={open}
-      onOpenChange={(next) => {
-        if (saving) return;
-        if (!next && dirty) {
-          setConfirmDiscard(true);
-          return;
-        }
-        onOpenChange(next);
-      }}
-    >
-      <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
-        <SheetHeader className="shrink-0 border-b border-white/[0.07] px-6 pb-4 pt-5 text-left">
-          <SheetTitle className="truncate pr-6 text-lg font-semibold text-white">
-            {detail?.name || 'Edit profile'}
-          </SheetTitle>
-          <SheetDescription className="text-[11px] text-zinc-400">
-            {detail ? (
-              <>
-                <span className="font-mono">{detail.id}</span>
-                {' · created '}
-                {formatDate(detail.createdAtMs)}
-              </>
-            ) : (
-              'Loading from GoLogin…'
-            )}
-          </SheetDescription>
-        </SheetHeader>
-
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {error ? (
-            <div className="flex flex-col items-start gap-2 p-6">
-              <p className="text-sm text-zinc-400">{error}</p>
-              <Button variant="outline" size="sm" onClick={() => profileId && load(profileId)}>
-                Retry
-              </Button>
-            </div>
-          ) : !detail || !proxy ? (
-            <div className="space-y-5 p-6" role="status" aria-label="Loading profile">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="space-y-1.5">
-                  <Skeleton className="h-3 w-20 rounded" />
-                  <Skeleton className="h-9 w-full rounded-md" />
+    <>
+      <Drawer>
+        <Drawer.Backdrop
+          isOpen
+          onOpenChange={(open) => {
+            if (open || saving) return;
+            if (dirty) setConfirmDiscard(true);
+            else onClose();
+          }}
+        >
+          <Drawer.Content placement="right">
+            <Drawer.Dialog {...NO_DRAG} className="w-full max-w-xl">
+              <Drawer.CloseTrigger />
+              <Drawer.Header className="pr-12">
+                <div className="min-w-0">
+                  <Drawer.Heading className="truncate">{detail?.name || 'Edit profile'}</Drawer.Heading>
+                  <p className="mt-1 text-sm text-muted [overflow-wrap:anywhere]">
+                    {detail
+                      ? `${detail.id} · created ${formatDate(detail.createdAtMs)}`
+                      : error ? 'Not loaded' : 'Loading from GoLogin…'}
+                  </p>
                 </div>
-              ))}
-              <Skeleton className="h-40 w-full rounded-xl" />
-            </div>
-          ) : (
-            <div className="space-y-6 px-6 py-5">
-              {holder && (
-                <p className={cn('flex items-start gap-2 rounded-lg px-3 py-2 text-[11px] text-zinc-400', SURFACE)}>
-                  <Lock className="mt-px size-3.5 shrink-0" aria-hidden />
-                  <span>
-                    {holder.self ? (
-                      'You have this profile open. Close it to save changes.'
-                    ) : (
-                      <>
-                        <span className="font-medium text-white">{holder.name}</span> has this profile
-                        open. Changes can be saved once they close it.
-                      </>
-                    )}
-                  </span>
-                </p>
-              )}
+              </Drawer.Header>
 
-              <label className="block">
-                <span className={LABEL}>Name</span>
-                <Input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  maxLength={100}
-                  className={`h-9 ${FIELD}`}
-                />
-              </label>
-
-              <label className="block">
-                <span className={LABEL}>Notes</span>
-                <Textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  maxLength={2000}
-                  rows={3}
-                  className={`resize-y text-sm ${FIELD}`}
-                />
-              </label>
-
-              <fieldset>
-                <legend className={LABEL}>Connection</legend>
-                {foreignProxy ? (
-                  <div className="space-y-2">
-                    <p className="text-sm text-white">
-                      <span className="uppercase">{detail.proxy.mode}</span>
-                      {detail.proxy.host && (
-                        <span className="font-mono text-zinc-300"> · {detail.proxy.host}</span>
-                      )}
-                    </p>
-                    <p className="max-w-[60ch] text-[11px] text-zinc-400">
-                      This proxy type is managed in GoLogin&rsquo;s own app. Replacing it here swaps it
-                      for an HTTP or SOCKS5 proxy.
-                    </p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setReplacingProxy(true);
-                        setProxy(EMPTY_PROXY);
-                      }}
-                    >
-                      Replace proxy
-                    </Button>
+              <Drawer.Body className="flex flex-col gap-6">
+                {error ? (
+                  <LoadError message={error} onRetry={load} />
+                ) : !detail || !proxy ? (
+                  <div className="flex flex-col gap-5" role="status" aria-label="Loading profile">
+                    {[0, 1, 2].map((i) => (
+                      <div key={i} className="flex flex-col gap-2">
+                        <Skeleton className="h-4 w-20 rounded-md" />
+                        <Skeleton className="h-9 w-full rounded-xl" />
+                      </div>
+                    ))}
+                    <Skeleton className="h-40 w-full rounded-2xl" />
                   </div>
                 ) : (
                   <>
-                    <ProxyFields draft={proxy} onChange={setProxy} />
-                    {/* A new proxy is safe; a new *location* is not. Said only
-                        when an existing proxy is being replaced, so it is read. */}
-                    {proxyChanged && proxy.enabled && baseline?.enabled && (
-                      <p className="mt-2 max-w-[62ch] text-[11px] text-orange-400">
-                        If an account is already signed in here, keep the new proxy in the same
-                        country and city — a sudden change of location can trigger a security check.
-                      </p>
+                    {holder && (
+                      <Alert status="warning" className="bg-surface-secondary shadow-none">
+                        <Alert.Indicator />
+                        <Alert.Content>
+                          <Alert.Title>{holderHas(holder)} this profile open</Alert.Title>
+                          <Alert.Description>
+                            {holder.self ? 'Close it to save changes.' : 'Changes can be saved once they close it.'}
+                          </Alert.Description>
+                        </Alert.Content>
+                      </Alert>
                     )}
+
+                    <TextField
+                      fullWidth isRequired variant="secondary" validationBehavior="aria" maxLength={100}
+                      value={name} onChange={setName} isInvalid={!name.trim()} isDisabled={saving}
+                    >
+                      <Label>Name</Label>
+                      <Input />
+                      <FieldError>The profile needs a name.</FieldError>
+                    </TextField>
+                    <TextField fullWidth variant="secondary" maxLength={2000} value={notes} onChange={setNotes} isDisabled={saving}>
+                      <Label>Notes</Label>
+                      <TextArea rows={3} className="resize-y" />
+                    </TextField>
+
+                    <section aria-labelledby="edit-connection" className="flex flex-col gap-3">
+                      <h3 id="edit-connection" className="text-sm font-medium">Connection</h3>
+                      {foreignProxy ? (
+                        <>
+                          <p className="[overflow-wrap:anywhere]">
+                            <span className="uppercase">{detail.proxy.mode}</span>
+                            {detail.proxy.host && ` · ${detail.proxy.host}`}
+                          </p>
+                          <p className="text-muted">
+                            This proxy type is managed in GoLogin&rsquo;s own app. Replacing it here swaps it for an
+                            HTTP or SOCKS5 proxy.
+                          </p>
+                          <Button
+                            variant="secondary" size="sm" className="self-start"
+                            onPress={() => {
+                              setReplacingProxy(true);
+                              setProxy(EMPTY_PROXY);
+                            }}
+                          >
+                            Replace proxy
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <ProxyFields draft={proxy} onChange={setProxy} isDisabled={saving} />
+                          {/* A new proxy is safe; a new *location* is not. Said only when
+                              an existing proxy is being replaced, so it is read. */}
+                          {proxyChanged && proxy.enabled && baseline?.enabled && (
+                            <Alert status="warning" role="status" className="bg-surface-secondary shadow-none">
+                              <Alert.Indicator />
+                              <Alert.Content>
+                                <Alert.Description className="text-foreground">
+                                  If an account is already signed in here, keep the new proxy in the same country
+                                  and city. A sudden change of location can trigger a security check.
+                                </Alert.Description>
+                              </Alert.Content>
+                            </Alert>
+                          )}
+                        </>
+                      )}
+                    </section>
+
+                    <section aria-labelledby="edit-folders" className="flex flex-col gap-3">
+                      <h3 id="edit-folders" className="text-sm font-medium">Folders</h3>
+                      <FolderChecklist
+                        folders={loaded?.folders ?? []}
+                        loading={false}
+                        error={null}
+                        selected={folderIds}
+                        initial={initialFolders}
+                        disabled={!canEditFolders || saving}
+                        maxHeightClass="max-h-44"
+                        onChange={setFolderIds}
+                      />
+                      {!canEditFolders && <p className="text-xs text-muted">Changing folders needs the folder permission.</p>}
+                    </section>
+
+                    <section aria-labelledby="edit-fingerprint" className="flex flex-col gap-2">
+                      <h3 id="edit-fingerprint" className="flex items-center gap-1.5 text-sm font-medium">
+                        <Lock className="size-3.5 text-muted" aria-hidden />
+                        Fingerprint, fixed at creation
+                      </h3>
+                      <p className="text-muted">
+                        Changing these after an account has signed in makes sites see a new device, so they
+                        can&rsquo;t be edited.
+                      </p>
+                      <dl className="divide-y divide-separator">
+                        {fingerprint.map(([label, value]) => (
+                          <div key={label} className="grid grid-cols-[9rem_minmax(0,1fr)] gap-4 py-2.5">
+                            <dt className="text-muted">{label}</dt>
+                            <dd className="tabular-nums [overflow-wrap:anywhere]">{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                      <p className="text-xs text-muted">
+                        Updated {formatDate(detail.updatedAtMs)}
+                        {detail.lastActivityMs ? ` · last active ${formatDate(detail.lastActivityMs)}` : ''}
+                      </p>
+                    </section>
                   </>
                 )}
-              </fieldset>
+              </Drawer.Body>
 
-              <fieldset>
-                <legend className={LABEL}>Folders</legend>
-                <FolderChecklist
-                  folders={loaded?.folders ?? []}
-                  loading={false}
-                  error={null}
-                  selected={folderIds}
-                  initial={initialFolders}
-                  disabled={!canEditFolders}
-                  maxHeightClass="max-h-44"
-                  onChange={setFolderIds}
-                />
-                {!canEditFolders && (
-                  <p className="mt-1 text-[11px] text-zinc-400">
-                    Changing folders needs the folder permission.
-                  </p>
-                )}
-              </fieldset>
+              {/* Only while something differs from what was loaded: every write here
+                  is a request against a token a rate limit destroys. */}
+              {dirty && (
+                <Drawer.Footer>
+                  <p className="mr-auto min-w-0 text-sm text-muted" aria-live="polite">{blocker ?? 'Unsaved changes.'}</p>
+                  <Button variant="tertiary" isDisabled={saving} onPress={() => loaded && applyLoaded(loaded)}>Discard</Button>
+                  <Button isDisabled={!!blocker} isPending={saving} onPress={save}>Save changes</Button>
+                </Drawer.Footer>
+              )}
+            </Drawer.Dialog>
+          </Drawer.Content>
+        </Drawer.Backdrop>
+      </Drawer>
 
-              <section aria-labelledby="fingerprint-heading">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h3 id="fingerprint-heading" className="text-xs font-medium text-zinc-400">
-                    Fingerprint
-                  </h3>
-                  <span className="flex items-center gap-1 text-[11px] text-zinc-400">
-                    <Lock className="size-3" aria-hidden />
-                    Fixed at creation
-                  </span>
-                </div>
-                <p className="mt-1 max-w-[62ch] text-[11px] text-zinc-400">
-                  Changing these after an account has signed in makes sites see a new device, so
-                  they can&rsquo;t be edited.
-                </p>
-                <dl className={cn('mt-3 divide-y divide-white/[0.07] rounded-xl', SURFACE)}>
-                  {fingerprint.map(([label, value]) => (
-                    <div key={label} className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-3 px-3 py-2">
-                      <dt className="text-[11px] text-zinc-400">{label}</dt>
-                      <dd className="min-w-0 text-xs text-zinc-300">{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <p className="mt-2 text-[11px] text-zinc-400">
-                  Updated {formatDate(detail.updatedAtMs)}
-                  {detail.lastActivityMs ? ` · last active ${formatDate(detail.lastActivityMs)}` : ''}
-                </p>
-              </section>
-            </div>
-          )}
-        </div>
-
-        {/* Only while something differs from what was loaded — an ever-present
-            Save invites a no-op write, and on this panel every write is a
-            billed request against a token a 429 destroys. */}
-        {dirty && (
-          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-white/[0.07] px-6 py-3">
-            <p className="min-w-0 text-[11px] text-zinc-400" aria-live="polite">
-              {blocker ?? 'Unsaved changes.'}
-            </p>
-            <div className="flex shrink-0 gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={saving}
-                onClick={() => loaded && applyLoaded(loaded)}
-              >
-                Discard
-              </Button>
-              <Button size="sm" className={PRIMARY_BUTTON} disabled={!!blocker || saving} onClick={save}>
-                {saving && <Loader2 className="activity-spinner size-3.5 animate-spin" aria-hidden />}
-                {saving ? 'Saving…' : 'Save'}
-              </Button>
-            </div>
-          </div>
-        )}
-      </SheetContent>
-
-      <AlertDialog open={confirmRemoveProxy} onOpenChange={setConfirmRemoveProxy}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remove the proxy from {detail?.name || 'this profile'}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Without a proxy it connects from the IP of whichever computer opens it next. An account
-              signed in here will see a new location and may be locked or asked to verify.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep the proxy</AlertDialogCancel>
-            <AlertDialogAction
-              className={DANGER_BUTTON}
-              onClick={() => {
-                setConfirmRemoveProxy(false);
-                void commit();
-              }}
-            >
-              Remove proxy
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Esc or an outside click with unsaved edits used to close silently —
-          including a proxy that had just passed Ping. Asked, not assumed. */}
-      <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The edits to {detail?.name || 'this profile'} have not been saved to GoLogin.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep editing</AlertDialogCancel>
-            <AlertDialogAction
-              className={DANGER_BUTTON}
-              onClick={() => {
-                setConfirmDiscard(false);
-                onOpenChange(false);
-              }}
-            >
-              Discard
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </Sheet>
+      <ConfirmDialog
+        open={confirmRemoveProxy}
+        title={`Remove the proxy from ${detail?.name || 'this profile'}?`}
+        body="Without a proxy it connects from the IP of whichever computer opens it next. An account signed in here will see a new location and may be locked or asked to verify."
+        cancelLabel="Keep the proxy"
+        confirmLabel="Remove proxy"
+        onCancel={() => setConfirmRemoveProxy(false)}
+        onConfirm={() => {
+          setConfirmRemoveProxy(false);
+          void commit();
+        }}
+      />
+      <ConfirmDialog
+        open={confirmDiscard}
+        title="Discard unsaved changes?"
+        body={`The edits to ${detail?.name || 'this profile'} have not been saved to GoLogin.`}
+        cancelLabel="Keep editing"
+        confirmLabel="Discard changes"
+        onCancel={() => setConfirmDiscard(false)}
+        onConfirm={onClose}
+      />
+    </>
   );
 }

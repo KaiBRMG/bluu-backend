@@ -1,66 +1,28 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Download,
-  FolderCog,
-  FolderInput,
-  Loader2,
-  MoreHorizontal,
-  Pencil,
-  Pin,
-  PinOff,
-  Plus,
-  RefreshCcw,
-  Search,
-  Share2,
-  ShieldOff,
-  Trash2,
-  Unlock,
-  Users,
-  WifiOff,
-} from 'lucide-react';
-import { toast } from 'sonner';
+import { FolderCog, MonitorX, Pin, Plus, RefreshCcw, SearchX, WifiOff } from 'lucide-react';
+import { Alert, Button, Card, Chip, Spinner, Tag, TagGroup, toast } from '@heroui/react';
+import { ConfirmDialog } from '@/components/states/ConfirmDialog';
+import { LoadError } from '@/components/states/LoadError';
+import { PageEmptyState } from '@/components/states/PageEmptyState';
+import { undoToast } from '@/lib/undoToast';
+import { useSlashFocus } from '@/hooks/useSlashFocus';
+import { isTypingTarget } from '@/lib/unsavedTyping';
 import { useNetworkStatus } from '@/contexts/NetworkStatusContext';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
 import { useUserData } from '@/hooks/useUserData';
 import { useGoLoginAccount } from '@/hooks/useGoLoginAccount';
-import { useGoLoginLocks, type GoLoginLock } from '@/hooks/useGoLoginLocks';
+import { useGoLoginLocks } from '@/hooks/useGoLoginLocks';
 import { useGoLoginProfiles } from '@/hooks/useGoLoginProfiles';
 import { useGoLoginSessions } from '@/hooks/useGoLoginSessions';
 import { useOrbita } from '@/hooks/useOrbita';
 import { useGoLoginCloseGuard } from '@/hooks/useGoLoginCloseGuard';
 import { useGoLoginPins } from '@/hooks/useGoLoginPins';
-import type { GoLoginSession } from '@/types/electron';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { isManagedGoLoginFolder, type GoLoginProfile } from '@/lib/gologin/types';
-import { SESSION_ERRORS, TONE_CHIP, isLive, sessionErrorMessage } from './_lib/session';
-import {
-  DANGER_BUTTON,
-  holderHas,
-  PRIMARY_BUTTON,
-  useGoLoginCapabilities,
-  type GoLoginCapabilities,
-  type ProfileHolder,
-} from './_lib/manage';
+import { SESSION_ERRORS, isLive } from './_lib/session';
+import { holderHas, plural, useGoLoginCapabilities, type ProfileHolder } from './_lib/manage';
+import { relativeTime } from './_lib/relativeTime';
 import GoLoginOnboarding from './_components/GoLoginOnboarding';
 import AddToFolderDialog from './_components/AddToFolderDialog';
 import EditFoldersDialog from './_components/EditFoldersDialog';
@@ -69,7 +31,8 @@ import MembersDialog from './_components/MembersDialog';
 import NewProfileDialog from './_components/NewProfileDialog';
 import SharingDialog from './_components/SharingDialog';
 import Notice from './_components/Notice';
-import OsIcon from './_components/OsIcon';
+import ProfileRow, { type RowAction } from './_components/ProfileRow';
+import SearchInput from './_components/SearchInput';
 import ConnectingScreen from './_components/ConnectingScreen';
 import OrbitaGate from './_components/OrbitaGate';
 import CloseGuard, { type BusyProfile } from './_components/CloseGuard';
@@ -98,6 +61,8 @@ const FOLDER_CHIP_CAP = 8;
  * a NUL-prefixed sentinel, so no GoLogin folder can ever collide with it.
  */
 const PINNED = '\u0000pinned';
+const ALL = '\u0000all';
+const MORE = '\u0000more';
 
 /**
  * GoLogin — the browser-profile console.
@@ -117,10 +82,8 @@ const PINNED = '\u0000pinned';
  *      route back to entering one is to unlink the old one first.
  *   4. **The profile list**, the ordinary case.
  *
- * A single pane, so it reuses the satellite shell's chrome (eyebrow section
- * title, hairline rules, the overlay recipe, filter chips) rather than its
- * two-pane layout — there is no second pane to justify one. See DESIGN.md § The
- * satellite-window shell.
+ * It keeps its own frame until it becomes a tab (REDESIGN.md §1.7 Q7): a header
+ * like the app's, then search, folders, the Open panel and the list.
  */
 export default function GoLoginPage() {
   const { isOnline } = useNetworkStatus();
@@ -190,6 +153,7 @@ export default function GoLoginPage() {
     holder: string;
   } | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  useSlashFocus(searchRef);
 
   // Client-side convenience only. Every route behind these re-checks on the
   // server (rule 3), so hiding a button is not the control — and every flag is
@@ -198,7 +162,6 @@ export default function GoLoginPage() {
   // weeks (rule 9c: a claim set today does not reach a token issued last month).
   // The four management capabilities are sub-items of GoLogin on
   // `/admin-portal/sharing`; admins hold all four. See `useGoLoginCapabilities`.
-  const isAdmin = caps.isAdmin;
 
   /** This reader's pins — see `useGoLoginPins` for why it is not a plain memo. */
   const { pinned: pinnedIds, togglePin } = useGoLoginPins();
@@ -402,8 +365,8 @@ export default function GoLoginPage() {
   const hasMore = filtered.length > visible.length;
 
   // The next page is already in memory, so it arrives in the same frame — the
-  // sentinel is a bare hairline and the count line below carries the state. A
-  // spinner here would be theatre for work that isn't happening (DESIGN.md § 5).
+  // sentinel is a bare hairline and the count line above carries the state. A
+  // spinner here would be theatre for work that isn't happening.
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const node = sentinelRef.current;
@@ -422,6 +385,14 @@ export default function GoLoginPage() {
 
   const isFiltered = !!query.trim() || !!activeFolder;
 
+  const onRowAction = (action: RowAction, profile: GoLoginProfile) => {
+    if (action === 'pin') void togglePin(profile.id);
+    else if (action === 'edit') setEditingId(profile.id);
+    else if (action === 'folder') setFolderTarget(profile);
+    else if (action === 'share') openSharing(profile);
+    else setConfirmDelete(profile);
+  };
+
   const renderRow = (profile: GoLoginProfile) => (
     <ProfileRow
       key={profile.id}
@@ -431,24 +402,13 @@ export default function GoLoginPage() {
       lock={locks[profile.id]}
       myUid={userData?.uid}
       canLaunch={sessionsSupported}
-      isAdmin={isAdmin}
       releasing={releasing === profile.id}
-      onLaunch={requestLaunch}
-      onStop={stopSession}
-      onForceRelease={(p, holder) =>
-        setConfirmRelease({
-          id: p.id,
-          name: p.name || 'this profile',
-          holder,
-        })
-      }
       pinned={pinnedIds.has(profile.id)}
       caps={caps}
-      onTogglePin={(p) => void togglePin(p.id)}
-      onEdit={(p) => setEditingId(p.id)}
-      onAddToFolder={setFolderTarget}
-      onShare={openSharing}
-      onDelete={setConfirmDelete}
+      onLaunch={(id, name) => void requestLaunch(id, name)}
+      onStop={(id) => void stopSession(id)}
+      onForceRelease={(p, holder) => setConfirmRelease({ id: p.id, name: p.name || 'this profile', holder })}
+      onAction={onRowAction}
     />
   );
 
@@ -477,37 +437,20 @@ export default function GoLoginPage() {
     closeGuard.clearIfIdle(stillBusy);
   }, [closeGuard, stillBusy]);
 
-  /** The label a chip goes by in a sentence. */
-  const chipLabel = activeFolder === PINNED ? 'pinned' : activeFolder ? `${activeFolder}` : '';
-
   /**
-   * The keyboard model, and the one thing it deliberately does not do.
+   * `j` and `k` walk the rows (`/` focuses search, through `useSlashFocus`).
    *
-   * `/` focuses search, `j`/`k` walk the rows, `Enter` fires the focused row's
-   * own button. Movement is **DOM focus**, not a React "cursor" — a parallel
-   * selection state would have to be kept in step with a list that reorders as
-   * sessions start, and every keystroke would re-render the window. Focus is
-   * already the browser's version of that state, it survives the reorder, and it
-   * is what a screen reader reads.
-   *
-   * `Enter` activating the focused control is the browser's own behaviour, so
-   * there is no handler for it here: `j`/`k` only have to put focus in the right
-   * place. That is also what keeps a keystroke from ever firing a billed
-   * provider call by itself — the operator still presses Enter on a button they
-   * can see is focused.
+   * Movement is **DOM focus**, not a React "cursor": a parallel selection would
+   * have to be kept in step with a list that changes as sessions start, and would
+   * re-render the window on every keystroke. `Enter` is the browser's own
+   * activation, so a keystroke never fires a provider call by itself: the
+   * operator presses Enter on a button they can see is focused.
    */
   const onKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
-    const target = event.target as HTMLElement | null;
-    const typing =
-      target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
-
-    if (event.key === '/' && !typing && !event.metaKey && !event.ctrlKey) {
-      event.preventDefault();
-      searchRef.current?.focus();
-      searchRef.current?.select();
-      return;
-    }
-    if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+    const target = event.target as HTMLElement;
+    // React sends a menu's or dialog's keys here too, though it is drawn elsewhere.
+    if (!event.currentTarget.contains(target) || isTypingTarget(target)) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key !== 'j' && event.key !== 'k') return;
 
     const buttons = Array.from(
@@ -550,7 +493,7 @@ export default function GoLoginPage() {
         });
         toast.success(`Released ${name} from ${holder}.`);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : 'Could not release that profile.');
+        toast.danger(err instanceof Error ? err.message : 'Could not release that profile.');
       } finally {
         setReleasing(null);
       }
@@ -573,26 +516,24 @@ export default function GoLoginPage() {
         });
         removeProfile(profile.id);
         setConfirmDelete(null);
-        toast.success(`Deleted ${profile.name || 'the profile'}.`, {
-          duration: 10_000,
-          action: {
-            label: 'Undo',
-            onClick: () => {
-              void authFetch(`/api/gologin/manage/profiles/${encodeURIComponent(profile.id)}/restore`, {
-                method: 'POST',
+        undoToast(
+          `Deleted ${profile.name || 'the profile'}.`,
+          () => {
+            void authFetch(`/api/gologin/manage/profiles/${encodeURIComponent(profile.id)}/restore`, {
+              method: 'POST',
+            })
+              .then(() => {
+                upsertProfile(profile);
+                toast.success(`Restored ${profile.name || 'the profile'}.`);
               })
-                .then(() => {
-                  upsertProfile(profile);
-                  toast.success(`Restored ${profile.name || 'the profile'}.`);
-                })
-                .catch((err: unknown) =>
-                  toast.error(err instanceof Error ? err.message : 'Could not restore it.'),
-                );
-            },
+              .catch((err: unknown) =>
+                toast.danger(err instanceof Error ? err.message : 'Could not restore it.'),
+              );
           },
-        });
+          { success: true, timeout: 10_000 },
+        );
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : 'Could not delete that profile.');
+        toast.danger(err instanceof Error ? err.message : 'Could not delete that profile.');
       } finally {
         setDeleting(false);
       }
@@ -720,7 +661,7 @@ export default function GoLoginPage() {
           variant: 'primary',
           onClick: () => {
             void unlink().catch(() =>
-              toast.error('Could not clear the old token. Try again in a moment.'),
+              toast.danger('Could not clear the old token. Try again in a moment.'),
             );
           },
         }}
@@ -732,402 +673,225 @@ export default function GoLoginPage() {
   // own button. The window renders once, when there is a list to render.
   if (loading) return <ConnectingScreen stage="profiles" />;
 
+  const guarding = closeGuard.blocked && stillBusy;
+  const typed = query.trim();
+  // A read that failed has no count, and "0 profiles" above the error would be one.
+  const countLine = error && profiles.length === 0 ? '' : [
+    hasMore ? `Showing ${visible.length} of ${filtered.length}` : plural(filtered.length, 'profile'),
+    isFiltered && filtered.length !== profiles.length && `${profiles.length} in total`,
+    truncated && `the workspace has ${total}, showing the first ${profiles.length}`,
+    // Nothing here polls, because polling GoLogin is what revokes the API token.
+    // So the list owes the reader its age.
+    fetchedAt && `read ${fetchedAt}`,
+  ].filter(Boolean).join(' · ');
+
   return (
-    // The keyboard model is bound here rather than on `window`: this window
-    // hosts modal overlays (Orbita, the close guard) that render as siblings
-    // *outside* this subtree, and a document listener would keep stealing `/`
-    // and `j`/`k` from a dialog that is meant to have the keyboard to itself.
-    <div
-      className="relative flex h-full w-full flex-col bg-background"
-      onKeyDown={onKeyDown}
-      tabIndex={-1}
-    >
-      <header className="shrink-0 border-b border-white/[0.07] px-6 pb-4 pt-5">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            {/* The eyebrow is the only place the window names itself — the same
-                device the sidebar uses for its section headers. */}
-            <h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-zinc-400">
-              GoLogin
-            </h2>
-            <h1 className="text-2xl font-bold tracking-tight text-white">Profiles</h1>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {/* Each control exists only for someone who can use it — a button
-                that answers "you do not have permission" is a button that
-                should not have rendered. Members and Sharing are outline: they
-                administer; New profile is the one filled action, so it sits
-                last, at the edge the eye ends on. */}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={refresh}
-              disabled={refreshing || loading || !isOnline}
-              // Offline is the one disabled reason nothing else on screen
-              // explains — refreshing and loading both show their own spinner.
-              title={!isOnline ? 'You are offline — reconnect to refresh.' : undefined}
-            >
-              <RefreshCcw className={refreshing ? 'animate-spin' : undefined} />
-              Refresh
+    <>
+      <div className="flex h-full w-full flex-col bg-background" onKeyDown={onKeyDown} tabIndex={-1}>
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-separator px-6">
+          <h1 className="mr-auto text-base font-semibold">GoLogin</h1>
+          {/* Each control exists only for someone who can use it. */}
+          <Button variant="ghost" size="sm" onPress={refresh} isDisabled={!isOnline} isPending={refreshing}>
+            {refreshing ? <Spinner size="sm" color="current" className="activity-spinner" /> : <RefreshCcw className="size-4" aria-hidden />}
+            Refresh
+          </Button>
+          {caps.members && <Button variant="secondary" size="sm" onPress={() => setDialog('members')}>Members</Button>}
+          {caps.sharing && <Button variant="secondary" size="sm" onPress={() => openSharing()}>Sharing</Button>}
+          {caps.profiles && (
+            <Button size="sm" onPress={() => setDialog('new')} isDisabled={!isOnline}>
+              <Plus className="size-4" aria-hidden /> New profile
             </Button>
-            {caps.members && (
-              <Button variant="outline" size="sm" onClick={() => setDialog('members')}>
-                <Users aria-hidden />
-                Members
-              </Button>
-            )}
-            {caps.sharing && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => openSharing()}
-              >
-                <Share2 aria-hidden />
-                Sharing
-              </Button>
-            )}
-            {caps.profiles && (
-              <Button size="sm" className={PRIMARY_BUTTON} onClick={() => setDialog('new')} disabled={!isOnline}>
-                <Plus aria-hidden />
-                New profile
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <div className="relative mt-4">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-500" />
-          <Input
-            ref={searchRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search profiles"
-            aria-label="Search profiles"
-            className="border-zinc-700 bg-zinc-800 pl-9 pr-16"
-          />
-          {/* The shortcut is printed rather than left to be discovered. An
-              operator who lives on this surface all day is exactly the reader
-              who will use it, and exactly the one who will never find it
-              otherwise. Hidden while typing, when it is no longer true. */}
-          {!query && (
-            <kbd
-              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded border border-white/[0.12] px-1.5 py-0.5 font-mono text-[11px] leading-none text-zinc-400"
-              aria-hidden
-            >
-              /
-            </kbd>
           )}
-        </div>
+        </header>
 
-        {/* Folders as filter chips. A profile carries its folders as an open set
-            of names, so they are the one grouping this surface actually has —
-            and a chip row directly under the search reads as "narrow what you
-            just typed", which is what it does. */}
-        {/* Capped, because this row grows with the workspace and the list does
-            not. Uncapped, a twenty-folder workspace pushed the eyebrow, title,
-            search, chips and count line past the fold before a single profile
-            row rendered — the header out-competing the thing it describes. The
-            selected folder is always shown even when it sits past the cap, so
-            expanding is never the only way to see what is filtering the list. */}
-        {(folderFacets.length > 0 || pinnedTotal > 0 || caps.folders) && (
-          <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <FolderChip
-              label="All"
-              count={searchMatches.length}
-              selected={activeFolder === null}
-              onSelect={() => setFolder(null)}
-            />
-            {/* Bluu's own folder, not GoLogin's — this reader's pins. First after
-                All because it is the one they built themselves, and it stays
-                visible at a zero count while a search hides every pin: a filter
-                that vanishes mid-search is a filter the reader cannot clear. */}
-            {pinnedTotal > 0 && (
-              <FolderChip
-                label="Pinned"
-                icon={<Pin className="size-3" aria-hidden />}
-                count={pinnedInSearch}
-                selected={activeFolder === PINNED}
-                onSelect={() => setFolder(activeFolder === PINNED ? null : PINNED)}
-              />
-            )}
-            {visibleFacets.map(([name, count]) => (
-              <FolderChip
-                key={name}
-                label={name}
-                count={count}
-                selected={activeFolder === name}
-                onSelect={() => setFolder(activeFolder === name ? null : name)}
-              />
-            ))}
-            {/* Tested against the *total*, not the hidden count — expanded,
-                nothing is hidden, and keying off that would remove the only
-                control that collapses the row again. */}
-            {folderFacets.length > FOLDER_CHIP_CAP && (
-              <button
-                type="button"
-                onClick={() => setAllFolders((prev) => !prev)}
-                className="rounded-full px-2.5 py-1 text-xs font-medium text-zinc-400 underline underline-offset-2 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#3b82f6]"
+        {/* Scrolls as a whole only when the window is too short to leave the list its
+            minimum height; otherwise the list scrolls by itself. */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div className="flex shrink-0 flex-col gap-3 px-6 pt-6">
+          <SearchInput ref={searchRef} variant="primary" label="Search profiles" value={query} onChange={setQuery} />
+
+          {/* Folders narrow the search. Capped, because this row grows with the
+              workspace and the window does not; the chosen one always shows. */}
+          {profiles.length > 0 && (folderFacets.length > 0 || pinnedTotal > 0 || caps.folders) && (
+            <div className="flex items-start gap-3">
+              <TagGroup
+                aria-label="Folder"
+                selectionMode="single"
+                size="lg"
+                className="min-w-0 flex-1"
+                selectedKeys={[activeFolder ?? ALL]}
+                onSelectionChange={(keys) => {
+                  const [key] = keys === 'all' ? [] : [...keys];
+                  // Pressing the chosen one again clears it.
+                  if (key === MORE) setAllFolders((prev) => !prev);
+                  else setFolder(key === undefined || key === ALL ? null : String(key));
+                }}
               >
-                {allFolders ? 'Show fewer' : `+${hiddenFacetCount} more`}
-              </button>
-            )}
-            {/* Small and last: it edits the row it sits in, and it is an
-                occasional admin act beside chips that are used all day. */}
-            {caps.folders && (
-              <Button
-                variant="ghost"
-                size="xs"
-                className="ml-auto h-6 text-zinc-400 hover:text-white"
-                onClick={() => setDialog('folders')}
-                disabled={!isOnline}
-              >
-                <FolderCog className="size-3.5" aria-hidden />
-                Edit folders
-              </Button>
-            )}
-          </div>
-        )}
-
-        <p className="mt-2 text-[11px] text-zinc-400">
-          {/* The first listing never reaches here — it is `ConnectingScreen`. */}
-          <>
-              {hasMore ? (
-                <>
-                  {'Showing '}
-                  <span className="tabular-nums">{visible.length}</span>
-                  {' of '}
-                  <span className="tabular-nums">{filtered.length}</span>
-                </>
-              ) : (
-                <>
-                  <span className="tabular-nums">{filtered.length}</span>
-                  {` profile${filtered.length === 1 ? '' : 's'}`}
-                </>
+                <TagGroup.List>
+                  <Tag id={ALL} textValue="All">All <Count n={searchMatches.length} /></Tag>
+                  {/* Bluu's own, this reader's pins. It stays at a zero count while a
+                      search hides every pin: a filter that vanishes cannot be cleared. */}
+                  {pinnedTotal > 0 && (
+                    <Tag id={PINNED} textValue="Pinned"><Pin aria-hidden /> Pinned <Count n={pinnedInSearch} /></Tag>
+                  )}
+                  {visibleFacets.map(([name, count]) => (
+                    <Tag key={name} id={name} textValue={name}>{name} <Count n={count} /></Tag>
+                  ))}
+                  {/* Tested against the total: expanded, nothing is hidden, and this is
+                      the only control that collapses the row again. */}
+                  {folderFacets.length > FOLDER_CHIP_CAP && (
+                    <Tag id={MORE} textValue={allFolders ? 'Show fewer' : 'Show more'}>
+                      {allFolders ? 'Show fewer' : `+${hiddenFacetCount} more`}
+                    </Tag>
+                  )}
+                </TagGroup.List>
+              </TagGroup>
+              {caps.folders && (
+                <Button variant="ghost" size="sm" onPress={() => setDialog('folders')} isDisabled={!isOnline}>
+                  <FolderCog className="size-4" aria-hidden /> Edit folders
+                </Button>
               )}
-              {isFiltered && filtered.length !== profiles.length && (
-                <>
-                  {' · '}
-                  <span className="tabular-nums">{profiles.length}</span>
-                  {' in total'}
-                </>
-              )}
-              {truncated && (
-                <>
-                  {' · the workspace has '}
-                  <span className="tabular-nums">{total}</span>
-                  {', showing the first '}
-                  <span className="tabular-nums">{profiles.length}</span>
-                </>
-              )}
-              {/* Nothing on this surface polls — deliberately, because polling
-                  GoLogin is what revokes the API token. A list that refuses to
-                  auto-refresh owes the reader the age of what they are reading;
-                  without it, "nothing polls" is indistinguishable from "this is
-                  live", and an operator launches a profile that was unassigned
-                  an hour ago. */}
-              {fetchedAt && (
-                <>
-                  {' · read '}
-                  {fetchedAt}
-                </>
-              )}
-          </>
-        </p>
+            </div>
+          )}
 
-        {/*
-          Saving is the one state in this window worth interrupting the reader
-          for. A profile's cookies and logins are uploading, and quitting the app
-          over it loses that work — so it gets a banner in the header rather than
-          a grey word on one row. Blue, not red: it is work in progress, not a
-          failure, and the operator's job is simply to wait.
-        */}
-        {stillSaving && (
-          <p
-            // `-400`, the triad's foreground step — this was the only `-200` in
-            // the window, a fifth grey-adjacent tone for no reason the palette
-            // names.
-            className="mt-3 flex items-center gap-2 rounded-lg border border-blue-500/25 bg-blue-500/10 px-3 py-2 text-[11px] text-blue-400"
-            role="status"
-          >
-            <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />
-            <span>
-              Saving{' '}
-              <span className="tabular-nums font-medium">{savingProfiles.length}</span>
-              {savingProfiles.length === 1 ? ' profile' : ' profiles'} back to GoLogin — keep Bluu
-              open until this finishes, or the session is lost.
-            </span>
-          </p>
-        )}
-
-        {/*
-          Orbita is not installed yet, so the next Launch is a several-hundred-
-          megabyte download that takes the whole window. Main already knows
-          this; nothing was saying so, and the operator found out by clicking.
-          A condition, not an error — and it carries the action, because
-          downloading it now is strictly better than discovering it mid-task.
-        */}
-        {orbita.supported && !orbita.installed && !orbita.busy && (
-          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-zinc-400">
-            <Download className="size-3.5 shrink-0" aria-hidden />
-            <span>The Orbita browser is not installed — the first launch downloads it.</span>
-            <button
-              type="button"
-              onClick={() => void orbita.ensure()}
-              className="rounded underline underline-offset-2 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
-            >
-              Install it now
-            </button>
-          </p>
-        )}
-
-        {/* Offline is a condition, not an error — zinc, in place, no toast. */}
-        {!isOnline && (
-          <p className="mt-2 flex items-center gap-1.5 text-[11px] text-zinc-400">
-            <WifiOff className="size-3.5" aria-hidden />
-            Offline — showing the last loaded profiles.
-          </p>
-        )}
-      </header>
-
-      {/*
-        The Open panel: every profile open on this machine, pinned above the
-        list and outside its scroll, so stopping one never means hunting for it.
-        Always present while launching is possible — a panel that popped in on
-        the first launch would shove the whole list down under the cursor. It
-        scrolls on its own past a few rows so it cannot crowd the list out.
-      */}
-      {sessionsSupported && (
-        <section
-          aria-labelledby="gologin-open-heading"
-          className="shrink-0 border-b border-white/[0.07] bg-white/[0.02] px-6 py-2"
-        >
-          <h3
-            id="gologin-open-heading"
-            className="flex items-center gap-1.5 pt-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-zinc-400"
-          >
-            Open on this machine
-            {openProfiles.length > 0 && (
-              <span className={`rounded-full px-1.5 text-[11px] tabular-nums ${TONE_CHIP.green}`}>
-                {openProfiles.length}
+          <p className="flex flex-wrap items-center gap-x-2 text-xs tabular-nums text-muted">
+            {countLine}
+            {!isOnline && (
+              <span className="flex items-center gap-1.5 text-warning-soft-foreground">
+                <WifiOff className="size-3.5" aria-hidden /> Offline, showing the last loaded profiles
               </span>
             )}
-          </h3>
-          {openProfiles.length > 0 ? (
-            <ul data-profile-rows className="max-h-[40vh] divide-y divide-white/[0.07] overflow-y-auto overscroll-contain">
-              {openProfiles.map(renderRow)}
-            </ul>
-          ) : (
-            <p className="py-1.5 text-[11px] text-zinc-400">No profiles open. Launch one below.</p>
-          )}
-        </section>
-      )}
+          </p>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-2">
-        {error ? (
-          // Persistent state, rendered inline with a way out — not a toast that
-          // reports the same fact and then vanishes.
-          <div className="flex flex-col items-start gap-2 py-8">
-            <p className="text-sm text-zinc-400">{error}</p>
-            <Button variant="outline" size="sm" onClick={refresh} disabled={refreshing}>
-              Retry
-            </Button>
-          </div>
-        ) : filtered.length === 0 ? (
-          // "Empty because of a filter" is a dead end and must carry its own way
-          // out; "empty because there is nothing" is just a fact.
-          // Two different dead ends, each with the way out that keeps what the
-          // reader typed. With Pinned as the default, "search for a profile I
-          // have not pinned" is the everyday case — it must lead to the match,
-          // not to a blank list and a link that erases the search.
-          activeFolder && searchMatches.length > 0 ? (
-            <p className="py-8 text-sm text-zinc-400">
-              No {chipLabel} profile matches{query.trim() ? ` “${query.trim()}”` : ''}.{' '}
-              <button
-                type="button"
-                onClick={() => setFolder(null)}
-                className="underline underline-offset-2 hover:text-white"
-              >
-                Show <span className="tabular-nums">{searchMatches.length}</span> in All
-              </button>
-            </p>
-          ) : isFiltered ? (
-            <p className="py-8 text-sm text-zinc-400">
-              Nothing matches “{query.trim()}”.{' '}
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                className="underline underline-offset-2 hover:text-white"
-              >
-                Clear the search
-              </button>{' '}
-              to see all <span className="tabular-nums">{profiles.length}</span>.
-            </p>
+          {/* The one state worth interrupting for: quitting over it loses the
+              operator's work. Blue, because nothing has failed. */}
+          {stillSaving && (
+            <Alert status="accent" role="status">
+              <Alert.Indicator><Spinner size="sm" className="activity-spinner" /></Alert.Indicator>
+              <Alert.Content>
+                <Alert.Title>Saving {plural(savingProfiles.length, 'profile')} back to GoLogin</Alert.Title>
+                <Alert.Description>Keep Bluu open until this finishes, or the session is lost.</Alert.Description>
+              </Alert.Content>
+            </Alert>
+          )}
+
+          {/* The next Launch would be a large download that covers the window, so it is
+              offered now instead of being found out mid-task. */}
+          {orbita.supported && !orbita.loading && !orbita.installed && !orbita.busy && (
+            <Alert>
+              <Alert.Indicator />
+              <Alert.Content>
+                <Alert.Title>The Orbita browser is not installed</Alert.Title>
+                <Alert.Description>The first launch downloads it.</Alert.Description>
+              </Alert.Content>
+              <Button size="sm" variant="secondary" onPress={() => void orbita.ensure()}>Install it now</Button>
+            </Alert>
+          )}
+
+          {/* Every profile open on this machine, outside the list's scroll and outside
+              every filter, so stopping one never means hunting for it. Always shown:
+              appearing on the first launch would push the list down under the cursor. */}
+          {sessionsSupported && (
+            <Card className={`gap-0 pt-3 ${openProfiles.length > 0 ? 'pb-1' : 'pb-3'}`}>
+              <Card.Header className="flex-row items-center gap-2">
+                <h2 id="gologin-open-heading" className="text-sm font-medium">Open on this machine</h2>
+                {openProfiles.length > 0 && (
+                  <Chip size="sm" variant="soft" color="success" className="tabular-nums">{openProfiles.length}</Chip>
+                )}
+              </Card.Header>
+              <Card.Content>
+                {openProfiles.length > 0 ? (
+                  <ul data-profile-rows aria-labelledby="gologin-open-heading" className="max-h-[35vh] divide-y divide-separator overflow-y-auto overscroll-contain">
+                    {openProfiles.map(renderRow)}
+                  </ul>
+                ) : (
+                  <p className="pt-1 text-sm text-muted">No profiles open. Launch one below.</p>
+                )}
+              </Card.Content>
+            </Card>
+          )}
+        </div>
+
+        <main className="mt-2 min-h-64 flex-1 basis-0 overflow-y-auto px-6 pb-6">
+          {error ? (
+            <LoadError message={error} onRetry={refresh} />
+          ) : filtered.length > 0 ? (
+            <>
+              {/* The same side inset as the panel above, so both lists line up. */}
+              <ul data-profile-rows aria-label="Profiles" className="divide-y divide-separator px-4">
+                {visible.map(renderRow)}
+              </ul>
+              {hasMore && <div ref={sentinelRef} className="h-px" aria-hidden />}
+            </>
+          ) : profiles.length === 0 ? (
+            <PageEmptyState icon={MonitorX} title="No profiles yet" description="Profiles shared with you will appear here." />
+          ) : base.length === 0 && openProfiles.length > 0 && !isFiltered ? (
+            <p className="px-4 py-3 text-sm text-muted">Every profile is open, in the panel above.</p>
+          ) : activeFolder && searchMatches.length > 0 ? (
+            // Pinned is the default, so "search for one I have not pinned" is the
+            // everyday case: lead to the match and keep what was typed.
+            <PageEmptyState
+              icon={SearchX}
+              title={typed ? `Nothing here matches “${typed}”` : 'Nothing else here'}
+              description={`Only ${activeFolder === PINNED ? 'pinned profiles' : activeFolder} that are not already open show here.`}
+              action={
+                <Button variant="secondary" onPress={() => setFolder(null)}>
+                  Show {searchMatches.length} in All
+                </Button>
+              }
+            />
           ) : (
-            <p className="py-8 text-sm text-zinc-400">No profiles in this workspace yet.</p>
-          )
-        ) : (
-          <>
-            <ul data-profile-rows className="divide-y divide-white/[0.07]">
-              {visible.map(renderRow)}
-            </ul>
-            {hasMore && <div ref={sentinelRef} className="h-px" aria-hidden />}
-          </>
-        )}
+            <PageEmptyState
+              icon={SearchX}
+              title={`Nothing matches “${typed}”`}
+              description={`The search is hiding all ${plural(profiles.length, 'profile')}.`}
+              action={<Button variant="secondary" onPress={() => setQuery('')}>Clear search</Button>}
+            />
+          )}
+        </main>
+        </div>
       </div>
 
-      {/* Each management surface mounts only for someone who can use it. */}
-      {caps.members && (
+      {/* Each management surface mounts only for someone who can use it, and only
+          while it is open, except New profile, which keeps a half-filled form. */}
+      {caps.members && dialog === 'members' && (
         <MembersDialog
-          open={dialog === 'members'}
-          onOpenChange={(open) => setDialog(open ? 'members' : null)}
+          onClose={() => setDialog(null)}
           // A seat change reaches the person's own list on their next fetch; an
           // admin changing their *own* access should see it now.
           onChanged={refresh}
         />
       )}
-      {caps.sharing && (
-        <SharingDialog
-          // Remounted per opening so a row's "Share profile" starts filtered to
-          // that profile, and the Sharing button starts clean.
-          key={dialog === 'sharing' ? `open:${shareFocus?.id ?? ''}` : 'closed'}
-          open={dialog === 'sharing'}
-          onOpenChange={(open) => setDialog(open ? 'sharing' : null)}
-          focusProfile={shareFocus}
-          myUid={userData?.uid}
-          onChanged={refresh}
-        />
+      {caps.sharing && dialog === 'sharing' && (
+        <SharingDialog onClose={() => setDialog(null)} focusProfile={shareFocus} myUid={userData?.uid} onChanged={refresh} />
       )}
-      {caps.folders && (
-        <EditFoldersDialog
-          open={dialog === 'folders'}
-          onOpenChange={(open) => setDialog(open ? 'folders' : null)}
-          // Folder membership is what the chips count, so the list re-reads —
-          // once, on close, and only if something changed.
-          onChanged={refresh}
-        />
+      {caps.folders && dialog === 'folders' && (
+        <EditFoldersDialog onClose={() => setDialog(null)} onChanged={refresh} />
       )}
       {caps.profiles && (
-        <>
-          <NewProfileDialog
-            open={dialog === 'new'}
-            onOpenChange={(open) => setDialog(open ? 'new' : null)}
-            onCreated={upsertProfile}
-          />
-          <EditProfileSheet
-            profileId={editingId}
-            onOpenChange={(open) => !open && setEditingId(null)}
-            onSaved={upsertProfile}
-            canEditFolders={caps.folders}
-            holder={editingId ? holderOf(editingId) : null}
-          />
-        </>
+        <NewProfileDialog
+          open={dialog === 'new'}
+          onOpenChange={(open) => setDialog(open ? 'new' : null)}
+          onCreated={upsertProfile}
+        />
       )}
-      {caps.folders && (
+      {caps.profiles && editingId && (
+        <EditProfileSheet
+          key={editingId}
+          profileId={editingId}
+          onClose={() => setEditingId(null)}
+          onSaved={upsertProfile}
+          canEditFolders={caps.folders}
+          holder={holderOf(editingId)}
+        />
+      )}
+      {caps.folders && folderTarget && (
         <AddToFolderDialog
+          key={folderTarget.id}
           profile={folderTarget}
-          onOpenChange={(open) => !open && setFolderTarget(null)}
+          onClose={() => setFolderTarget(null)}
           onSaved={(profileId, names) => {
-            // Keep Bluu's plumbing folders on the row — they are what makes the
+            // Keep Bluu's plumbing folders on the row: they are what makes the
             // profile visible to its operators, and only Sharing changes them.
             const current = profiles.find((p) => p.id === profileId);
             patchProfile(profileId, {
@@ -1137,630 +901,79 @@ export default function GoLoginPage() {
         />
       )}
 
-      <AlertDialog open={!!confirmLaunch} onOpenChange={(open) => !open && setConfirmLaunch(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{confirmLaunch?.name || 'This profile'} may already be open</AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirmLaunch?.runningUserEmail
-                ? `GoLogin reported ${confirmLaunch.runningUserEmail} running it outside Bluu`
-                : 'GoLogin reported it running outside Bluu'}
-              {fetchedAt ? ` (as of ${fetchedAt})` : ''}. Opening it again signs one account in from
-              two devices and two IPs, which can get it flagged. Launch only if you know that session
-              has ended — Refresh first to check.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className={DANGER_BUTTON}
-              onClick={() => {
-                if (!confirmLaunch) return;
-                const { id, name } = confirmLaunch;
-                setConfirmLaunch(null);
-                void launchSession(id, name || undefined);
-              }}
-            >
-              Launch anyway
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={!!confirmLaunch}
+        status="warning"
+        title={`${confirmLaunch?.name || 'This profile'} may already be open`}
+        body={`${
+          confirmLaunch?.runningUserEmail
+            ? `GoLogin reported ${confirmLaunch.runningUserEmail} running it outside Bluu`
+            : 'GoLogin reported it running outside Bluu'
+        }${fetchedAt ? ` (as of ${fetchedAt})` : ''}. Opening it again signs one account in from two devices and two IPs, which can get it flagged. Launch only if you know that session has ended. Refresh first to check.`}
+        cancelLabel="Cancel"
+        confirmLabel="Launch anyway"
+        onCancel={() => setConfirmLaunch(null)}
+        onConfirm={() => {
+          if (!confirmLaunch) return;
+          const { id, name } = confirmLaunch;
+          setConfirmLaunch(null);
+          void launchSession(id, name || undefined);
+        }}
+      />
 
-      {/*
-        Confirmed, and it names what survives. A deleted profile is restorable
-        (the toast carries a real Undo), but the account inside it is someone's
-        live login — deleting the wrong one is the kind of mistake worth one
-        extra click to prevent. Refused while anyone has it open, here and on
-        the server.
-      */}
-      <AlertDialog
+      {/* Confirmed even though it can be undone: the account inside is someone's live
+          login. Refused while anyone has it open, here and on the server. */}
+      <ConfirmDialog
         open={!!confirmDelete}
-        onOpenChange={(open) => !open && !deleting && setConfirmDelete(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete {confirmDelete?.name || 'this profile'}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {deleteHolder ? (
-                <>
-                  {holderHas(deleteHolder)} it open right now. It can be deleted once it is closed.
-                </>
-              ) : (
-                <>
-                  It disappears for everyone it is shared with, along with its saved logins and
-                  cookies. The toast afterwards offers Undo for 10 seconds; after that, restoring it
-                  means GoLogin&rsquo;s own app.
-                </>
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className={DANGER_BUTTON}
-              disabled={deleting || !!deleteHolder}
-              onClick={(e) => {
-                e.preventDefault();
-                if (confirmDelete) void deleteProfile(confirmDelete);
-              }}
-            >
-              {deleting && <Loader2 className="activity-spinner size-3.5 animate-spin" aria-hidden />}
-              Delete profile
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={`Delete ${confirmDelete?.name || 'this profile'}?`}
+        body={
+          deleteHolder
+            ? `${holderHas(deleteHolder)} it open right now. It can be deleted once it is closed.`
+            : 'It disappears for everyone it is shared with, along with its saved logins and cookies. You can undo this for 10 seconds; after that, restoring it means GoLogin’s own app.'
+        }
+        cancelLabel="Cancel"
+        confirmLabel="Delete profile"
+        pending={deleting}
+        confirmDisabled={!!deleteHolder}
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => { if (confirmDelete) void deleteProfile(confirmDelete); }}
+      />
 
-      {/*
-        Confirmed, because it ends a colleague's session on another machine and
-        there is no undo — the same bar `MembersPanel` applies to removing a
-        seat. It names the holder and states the cost, which is the half of the
-        decision an admin cannot see from here.
-      */}
-      <AlertDialog
+      {/* It ends a colleague's session on another machine and cannot be undone, so it
+          names them and says what it costs. */}
+      <ConfirmDialog
         open={!!confirmRelease}
-        onOpenChange={(open) => !open && setConfirmRelease(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Release {confirmRelease?.name} from {confirmRelease?.holder}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              This clears Bluu&rsquo;s lock so anyone assigned the profile can open it. It does not
-              close {confirmRelease?.holder}&rsquo;s browser — if theirs is still open, their
-              session will not be saved back to GoLogin and two people could end up signed into the
-              same account. Use it when their machine is unreachable, not to jump a queue.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className={DANGER_BUTTON}
-              onClick={() => {
-                if (!confirmRelease) return;
-                const { id, name, holder } = confirmRelease;
-                setConfirmRelease(null);
-                void forceRelease(id, name, holder);
-              }}
-            >
-              Release
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={`Release ${confirmRelease?.name} from ${confirmRelease?.holder}?`}
+        body={`This clears Bluu’s lock so anyone assigned the profile can open it. It does not close ${confirmRelease?.holder}’s browser: if theirs is still open, their session will not be saved back to GoLogin and two people could end up signed into the same account. Use it when their machine is unreachable, not to jump a queue.`}
+        cancelLabel="Cancel"
+        confirmLabel="Release"
+        onCancel={() => setConfirmRelease(null)}
+        onConfirm={() => {
+          if (!confirmRelease) return;
+          const { id, name, holder } = confirmRelease;
+          setConfirmRelease(null);
+          void forceRelease(id, name, holder);
+        }}
+      />
 
-      {/*
-        Last, and inside the window's own stacking context so it covers the
-        header and the dialog alike. An Orbita download blocks everything
-        because everything else on this surface leads somewhere that will fail
-        until it finishes.
-      */}
-      {orbita.busy && <OrbitaGate state={orbita.state} />}
-
-      {/*
-        Last of all, so it sits above the Orbita gate too — a download can be
-        abandoned and resumed, an interrupted upload cannot.
-      */}
-      {closeGuard.blocked && stillBusy && (
-        <CloseGuard
-          profiles={busyProfiles}
-          closing={closeGuard.closing}
-          onDecision={closeGuard.decide}
-        />
+      {/* The close guard goes first: a download can be resumed, an interrupted upload
+          cannot. One at a time, so neither can ever cover the other. */}
+      {guarding ? (
+        <CloseGuard profiles={busyProfiles} closing={closeGuard.closing} onDecision={closeGuard.decide} />
+      ) : (
+        orbita.busy && <OrbitaGate state={orbita.state} />
       )}
-    </div>
+    </>
   );
 }
 
-/**
- * A filter chip, per the satellite shell: `rounded-full`, the selected one
- * **filled** Action Blue Deep with white ink (white on `#3b82f6` measures 3.68:1
- * and fails AA — tint at `#3b82f6`, fill at `#2563eb`), the rest riding the
- * hover/active overlay recipe. `aria-pressed` carries the state.
- */
-function FolderChip({
-  label,
-  count,
-  selected,
-  onSelect,
-  icon,
-}: {
-  label: string;
-  count: number;
-  selected: boolean;
-  onSelect: () => void;
-  /** Only Bluu's own Pinned chip carries one — it marks the chip that is not GoLogin's. */
-  icon?: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-pressed={selected}
-      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#3b82f6] ${
-        selected
-          ? 'bg-[#2563eb] text-white'
-          : 'bg-white/[0.04] text-zinc-400 hover:bg-white/[0.055] hover:text-white active:bg-white/[0.08]'
-      }`}
-    >
-      {/* No `opacity` on the count. Stacked on Ink Secondary it lands under the
-          contrast floor, and the count is the half of the chip a reader is
-          actually comparing across the row. The unselected chip's own colour is
-          already the de-emphasis step. */}
-      {icon}
-      {label} <span className="tabular-nums">{count}</span>
-    </button>
-  );
+function Count({ n }: { n: number }) {
+  return <span className="tabular-nums opacity-80">{n}</span>;
 }
 
-/**
- * The row's status dot, as a **three**-value vocabulary.
- *
- * It used to be two, and the collapse was wrong: `liveHere || blocked ||
- * isRunning` painted the same green on "you have this open" and "someone else
- * has this open", which are opposite answers to the only question the dot is
- * asked. The chips disambiguated and the dot contradicted them. Green now means
- * *yours*, blue means *live, but not yours*, zinc means idle — the same triad
- * `session.ts` uses, borrowed from `STATUS_COLORS` rather than invented.
- */
-const MINE_DOT = 'bg-green-400';
-const OTHER_DOT = 'bg-blue-400';
-const IDLE_DOT = 'bg-zinc-500';
-
-/**
- * `now` is passed in rather than read here so a caller that re-renders on a
- * timer gets a value that actually changes — a `Date.now()` inside would be
- * recomputed identically on every render that was not driven by the clock.
- */
 /** How many of these profiles are pinned. */
 function countPinned(list: GoLoginProfile[], pinned: ReadonlySet<string>): number {
   let n = 0;
   for (const p of list) if (pinned.has(p.id)) n++;
   return n;
 }
-
-function relativeTime(msSince: number | null, now = Date.now()): string | null {
-  if (!msSince) return null;
-  const diff = now - msSince;
-  if (diff < 0) return 'just now';
-  const minutes = Math.floor(diff / 60_000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  return new Date(msSince).toLocaleDateString();
-}
-
-function ProfileRow({
-  profile,
-  folders,
-  session,
-  lock,
-  myUid,
-  canLaunch,
-  isAdmin,
-  releasing,
-  onLaunch,
-  onStop,
-  onForceRelease,
-  pinned,
-  caps,
-  onTogglePin,
-  onEdit,
-  onAddToFolder,
-  onShare,
-  onDelete,
-}: {
-  pinned: boolean;
-  /** Which management items the row's menu offers. Pin is for everyone. */
-  caps: GoLoginCapabilities;
-  onTogglePin: (profile: GoLoginProfile) => void;
-  onEdit: (profile: GoLoginProfile) => void;
-  onAddToFolder: (profile: GoLoginProfile) => void;
-  onShare: (profile: GoLoginProfile) => void;
-  onDelete: (profile: GoLoginProfile) => void;
-  profile: GoLoginProfile;
-  /** Bluu's own per-operator folders already stripped — see `visibleFolders`. */
-  folders: string[];
-  session?: GoLoginSession;
-  /** A live claim from any machine, including this one. */
-  lock?: GoLoginLock;
-  myUid?: string;
-  canLaunch: boolean;
-  /** Client-side convenience only — the route re-checks (rule 3). */
-  isAdmin: boolean;
-  releasing: boolean;
-  onLaunch: (profileId: string, name?: string) => Promise<boolean>;
-  onStop: (profileId: string) => Promise<boolean>;
-  onForceRelease: (profile: GoLoginProfile, holder: string) => void;
-}) {
-  // The row itself is still not a target — its Launch button is. So the row
-  // carries no hover fill: a row that lights up under the cursor promises that
-  // clicking anywhere in it does something, and here it doesn't. The action is
-  // always visible rather than revealed on hover, because launching a profile is
-  // now this page's whole job (the decision-queue rule, not the index one).
-  const meta: string[] = [];
-  // A profile without a proxy launches on whatever IP the desk has — the trap
-  // the proxy exists to avoid — so it is flagged as a chip by the name rather
-  // than left as one more grey word in the meta line.
-  const noProxy = !profile.proxyType || profile.proxyType === 'none';
-  if (!noProxy) {
-    meta.push(profile.proxyRegion ? `${profile.proxyType} · ${profile.proxyRegion}` : profile.proxyType);
-  }
-  const seen = relativeTime(profile.lastActivityMs);
-  if (seen) meta.push(`Active ${seen}`);
-
-  const status = session?.status ?? 'idle';
-  // Three facts that all read as "running", kept apart on purpose:
-  //
-  //   • `session` — a browser open on THIS machine, which we can stop.
-  //   • `lock` — Bluu's own session lock, live across every machine. When it is
-  //     held by someone else this row is blocked, and blocked here means the
-  //     server will refuse the launch, not merely that the button is greyed.
-  //   • `profile.isRunning` — GoLogin's own flag. Kept as a weaker last resort
-  //     because it also catches someone running the profile outside Bluu, which
-  //     our lock cannot see. It is only as fresh as the last profile fetch.
-  const liveHere = status === 'running';
-  const lockedByOther = !!lock && lock.uid !== myUid;
-  const liveElsewhere = !liveHere && !lockedByOther && profile.isRunning;
-  const blocked = lockedByOther;
-
-  // The SDK tests the proxy before anything spawns, so this is the most common
-  // way a launch fails — and the one cause Bluu can name for certain. It earns a
-  // red chip and a line on the row rather than living only in a toast that has
-  // already gone. (There is no pre-flight "Ping": the proxies are private and a
-  // test from Bluu's server failed on working ones, so the launch *is* the test.)
-  const proxyFailed = status === 'failed' && session?.error === 'proxy-error';
-
-  return (
-    <li className="flex items-start justify-between gap-4 py-3">
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <span
-            className={`inline-block size-2 shrink-0 rounded-full ${
-              liveHere || status === 'starting' ? MINE_DOT : blocked || profile.isRunning ? OTHER_DOT : IDLE_DOT
-            }`}
-            aria-hidden
-          />
-          <span className="truncate text-sm font-medium text-white">
-            {profile.name || 'Untitled profile'}
-          </span>
-          {/* A mark, not a control — the menu is where pinning happens. Kept
-              so a pinned row is recognisable under All, not only under Pinned. */}
-          {pinned && (caps.profiles || caps.folders || caps.sharing) && (
-            <Pin className="size-3 shrink-0 text-zinc-400" aria-label="Pinned" role="img" />
-          )}
-          {liveHere && (
-            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${TONE_CHIP.green}`}>
-              Open
-            </span>
-          )}
-          {/* Naming the holder is the point: the reader's next move is to go and
-              ask that person, which "in use elsewhere" does not support. */}
-          {blocked && (
-            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${TONE_CHIP.zinc}`}>
-              {`In use · ${lock!.displayName}`}
-            </span>
-          )}
-          {liveElsewhere && (
-            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${TONE_CHIP.zinc}`}>
-              {profile.runningUserEmail ? `In use · ${profile.runningUserEmail}` : 'In use elsewhere'}
-            </span>
-          )}
-          {/* Orange — a warning, not a failure: the profile launches, just
-              not behind a proxy. Hidden once the proxy has failed, which says
-              more. */}
-          {noProxy && !proxyFailed && (
-            <span
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${TONE_CHIP.orange}`}
-              title="Launches on this machine's own IP"
-            >
-              <ShieldOff className="size-3" aria-hidden />
-              No proxy
-            </span>
-          )}
-          {/* Red, because unlike every other chip on this row it reports
-              something broken that stays broken until someone acts. */}
-          {proxyFailed && (
-            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${TONE_CHIP.red}`}>
-              Proxy failed
-            </span>
-          )}
-        </div>
-        {/* The cause, said on the row — not left in a toast that has gone, nor
-            in a tooltip a keyboard never reaches. Main maps the SDK's own
-            pre-launch proxy test failing to `proxy-error`, so this appears
-            only when the proxy is known to be the reason. The remedy depends
-            on who is reading: a manager can fix the proxy from here; an
-            operator cannot, and is told who can. */}
-        {proxyFailed && (
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-red-400" role="alert">
-            <span>Couldn&rsquo;t start — the proxy isn&rsquo;t responding.</span>
-            {caps.profiles ? (
-              <button
-                type="button"
-                onClick={() => onEdit(profile)}
-                className="rounded underline underline-offset-2 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
-                Edit proxy
-              </button>
-            ) : (
-              <span className="text-zinc-400">Ask a manager to check it.</span>
-            )}
-          </p>
-        )}
-        <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-zinc-400">
-          {/* The platform mark leads the meta line — the /download page's own
-              marks — with the full OS (incl. Windows 11 / Apple M1) on hover. */}
-          {profile.os && <OsIcon os={profile.os} osSpec={profile.osSpec} />}
-          <span className="truncate">
-            {meta.map((item, i) => (
-              <span key={item}>
-                {i > 0 && <span aria-hidden> · </span>}
-                {item}
-              </span>
-            ))}
-          </span>
-        </p>
-        {profile.notes && (
-          <p className="mt-1 max-w-[70ch] truncate text-[11px] text-zinc-400">{profile.notes}</p>
-        )}
-      </div>
-
-      <div className="flex shrink-0 items-center gap-1.5">
-        {/* The row keeps its folders as attribute chips — greyscale, because a
-            folder is a label the profile carries, not a state it is in. The
-            filter row above is where they become interactive. */}
-        {/* Capped at two: the lane grows with every folder and the name
-            beside it is what truncates. The rest are one count, named on hover. */}
-        {folders.slice(0, 2).map((name) => (
-          <span
-            key={name}
-            className="max-w-[9rem] truncate rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[11px] font-medium text-zinc-300"
-          >
-            {name}
-          </span>
-        ))}
-        {folders.length > 2 && (
-          <span
-            className="rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-zinc-300"
-            title={folders.slice(2).join(', ')}
-          >
-            +{folders.length - 2}
-          </span>
-        )}
-        {/* The profile's GoLogin id, for matching a row against GoLogin's own
-            dashboard. A reference, not an attribute — so it steps back below
-            the folder chips rather than sitting at their weight, and says what
-            it is to a screen reader instead of reading out six characters.
-            Managers only: it is for reconciling against GoLogin's own app,
-            which an operator who only launches never does. */}
-        {(caps.profiles || caps.folders || caps.sharing) && (
-          <span className="font-mono text-[11px] text-zinc-400" title="GoLogin profile id">
-            <span className="sr-only">GoLogin id </span>
-            {profile.id.slice(-6)}
-          </span>
-        )}
-        {/* The action lane. Always visible rather than revealed on hover,
-            because launching is now this page's whole job — the decision-queue
-            rule, not the faceted-index one. */}
-        {canLaunch && (
-          <div className="flex items-center gap-1.5">
-            {/* An admin's way out of a wedged claim. The holder's machine losing
-                power frees the lock after three minutes, but a holder whose app
-                is hung never heartbeats *or* releases — and until now the only
-                remedy was the Firestore console. Admin-only, and it ends someone
-                else's session, so it names them and asks first. */}
-            {blocked && isAdmin && (
-              <Button
-                variant="ghost"
-                size="xs"
-                data-row-action
-                className="h-7 text-zinc-400 hover:text-red-400"
-                disabled={releasing}
-                title={`Force-release this profile from ${lock!.displayName}`}
-                onClick={() => onForceRelease(profile, lock!.displayName)}
-              >
-                {releasing ? (
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                ) : (
-                  <Unlock className="size-3.5" aria-hidden />
-                )}
-                Release
-              </Button>
-            )}
-            {status === 'starting' || status === 'stopping' ? (
-              <span className="flex items-center gap-1.5 px-1 text-[11px] text-blue-400">
-                <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                {status === 'starting' ? 'Starting' : 'Stopping'}
-              </span>
-            ) : status === 'running' ? (
-              <Button
-                variant="ghost"
-                size="xs"
-                data-row-action
-                className="h-7"
-                onClick={() => onStop(profile.id)}
-              >
-                Stop
-              </Button>
-            ) : (
-              // Disabled rather than hidden: a missing button reads as "this row
-              // has no action", when the fact is "not right now, and here is who
-              // has it". The server refuses the launch either way — this only
-              // saves the operator a round trip to be told so.
-              <Button
-                variant="outline"
-                size="xs"
-                // `data-row-action` is what `j`/`k` walks. Marked on the row's
-                // own primary control rather than on the row, so Enter lands on
-                // the thing the operator came for and a disabled one is skipped.
-                data-row-action
-                className="h-7"
-                disabled={blocked}
-                title={
-                  blocked
-                    ? `${lock!.displayName} has this profile open`
-                    : status === 'failed'
-                      ? // The toast that said why has gone; the reason stays here.
-                        sessionErrorMessage(session?.error)
-                      : undefined
-                }
-                onClick={() => onLaunch(profile.id, profile.name || undefined)}
-              >
-                {blocked ? 'In use' : status === 'failed' ? 'Retry' : 'Launch'}
-              </Button>
-            )}
-          </div>
-        )}
-        <RowMenu
-          profile={profile}
-          pinned={pinned}
-          caps={caps}
-          // Deleting a profile someone has open would pull a live account out
-          // from under them; the server refuses too, this just says so first.
-          inUse={liveHere || status === 'starting' || status === 'stopping' || !!lock}
-          onTogglePin={onTogglePin}
-          onEdit={onEdit}
-          onAddToFolder={onAddToFolder}
-          onShare={onShare}
-          onDelete={onDelete}
-        />
-      </div>
-    </li>
-  );
-}
-
-/**
- * A row's options. **Pin** is for everyone; the rest appear only for someone
- * holding the capability behind them, so the menu never offers a thing that
- * answers "you don't have permission".
- *
- * One trigger rather than a row of buttons (DESIGN.md §5, the satellite shell's
- * per-message actions): four affordances on hundreds of rows is DOM in the
- * heaviest container here. It is always visible rather than hover-revealed —
- * the Launch button beside it already is, and a menu that appears on hover is
- * one a keyboard reader has to hunt for. It carries no `data-row-action`, so
- * `j`/`k` keep landing on the row's primary control.
- */
-function RowMenu({
-  profile,
-  pinned,
-  caps,
-  inUse,
-  onTogglePin,
-  onEdit,
-  onAddToFolder,
-  onShare,
-  onDelete,
-}: {
-  profile: GoLoginProfile;
-  pinned: boolean;
-  caps: GoLoginCapabilities;
-  inUse: boolean;
-  onTogglePin: (profile: GoLoginProfile) => void;
-  onEdit: (profile: GoLoginProfile) => void;
-  onAddToFolder: (profile: GoLoginProfile) => void;
-  onShare: (profile: GoLoginProfile) => void;
-  onDelete: (profile: GoLoginProfile) => void;
-}) {
-  const manages = caps.profiles || caps.folders || caps.sharing;
-  // A menu that opens onto one item is two clicks for one action, on every row
-  // of the surface operators use most. Without a management capability, Pin is
-  // the whole menu — so it is simply a toggle.
-  if (!manages) {
-    return (
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className={`size-7 ${pinned ? 'text-white' : 'text-zinc-400 hover:text-white'}`}
-        aria-pressed={pinned}
-        aria-label={`${pinned ? 'Unpin' : 'Pin'} ${profile.name || 'this profile'}`}
-        title={pinned ? 'Unpin' : 'Pin'}
-        onClick={() => onTogglePin(profile)}
-      >
-        {/* Filled when pinned: the toggle shows its own state. */}
-        <Pin className={`size-4 ${pinned ? 'fill-current' : ''}`} aria-hidden />
-      </Button>
-    );
-  }
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="size-7 text-zinc-400 hover:text-white"
-          aria-label={`Options for ${profile.name || 'this profile'}`}
-        >
-          <MoreHorizontal className="size-4" aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuItem onSelect={() => onTogglePin(profile)}>
-          {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
-          {pinned ? 'Unpin' : 'Pin'}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        {caps.profiles && (
-          <DropdownMenuItem onSelect={() => onEdit(profile)}>
-            <Pencil aria-hidden />
-            Edit profile
-          </DropdownMenuItem>
-        )}
-        {caps.folders && (
-          <DropdownMenuItem onSelect={() => onAddToFolder(profile)}>
-            <FolderInput aria-hidden />
-            Add to folder
-          </DropdownMenuItem>
-        )}
-        {caps.sharing && (
-          <DropdownMenuItem onSelect={() => onShare(profile)}>
-            <Share2 aria-hidden />
-            Share profile
-          </DropdownMenuItem>
-        )}
-        {caps.profiles && (
-          <>
-            <DropdownMenuSeparator />
-            {/* Last and red, and apart from the rest — the one item here that
-                cannot be taken back after a few seconds. */}
-            <DropdownMenuItem
-              variant="destructive"
-              disabled={inUse}
-              onSelect={() => onDelete(profile)}
-            >
-              <Trash2 aria-hidden />
-              {inUse ? 'Delete (in use)' : 'Delete profile'}
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-

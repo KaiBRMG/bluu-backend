@@ -1,10 +1,8 @@
 'use client';
 
-import { useId } from 'react';
-import { Input } from '@/components/ui/input';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Input, Label, TextField } from '@heroui/react';
+import { Segmented } from '@/components/filters/Segmented';
 import type { GoLoginProxyMode } from '@/lib/gologin/types';
-import { FIELD, LABEL, SEGMENT_ITEM } from '../_lib/manage';
 
 /**
  * A proxy as it is being typed. `port` stays a string until submission so a
@@ -71,18 +69,12 @@ const PROVIDER_LINE = /^([^\s:]+):(\d{1,5})(?::([^:\s]*))?(?::(\S*))?$/;
  * made to pass. The real test is the one GoLogin's SDK runs at launch, and a
  * failure there is reported on the row as a proxy failure (see page.tsx).
  */
-export default function ProxyFields({
-  draft,
-  onChange,
-  allowNone = true,
-}: {
+export default function ProxyFields({ draft, onChange, isDisabled }: {
   draft: ProxyDraft;
   onChange: (next: ProxyDraft) => void;
-  allowNone?: boolean;
+  isDisabled?: boolean;
 }) {
   const set = (patch: Partial<ProxyDraft>) => onChange({ ...draft, ...patch });
-  // Per-instance, so two forms on screen never share a label id.
-  const protocolId = useId();
 
   /**
    * Paste `host:port:user:pass` into the IP field and it fills all four. It is
@@ -103,106 +95,65 @@ export default function ProxyFields({
     });
   };
 
-  return (
-    <div className="space-y-3">
-      {allowNone && (
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
-          value={draft.enabled ? 'proxy' : 'none'}
-          onValueChange={(value) => value && set({ enabled: value === 'proxy' })}
-          aria-label="Connection"
-        >
-          <ToggleGroupItem value="proxy" className={SEGMENT_ITEM}>
-            Through a proxy
-          </ToggleGroupItem>
-          <ToggleGroupItem value="none" className={SEGMENT_ITEM}>
-            Without proxy
-          </ToggleGroupItem>
-        </ToggleGroup>
-      )}
+  const field = { fullWidth: true, variant: 'secondary' as const, isDisabled };
 
+  return (
+    <div className="flex flex-col gap-4">
+      <Segmented
+        aria-label="Connection"
+        value={draft.enabled ? 'proxy' : 'none'}
+        options={[{ value: 'proxy', label: 'Through a proxy' }, { value: 'none', label: 'Without proxy' }]}
+        onChange={(value) => set({ enabled: value === 'proxy' })}
+        isDisabled={isDisabled}
+      />
       {!draft.enabled ? (
-        // Said, because it is the one choice here that exposes something: with
-        // no proxy the site sees the IP of whichever desk launches it.
-        <p className="max-w-[62ch] text-[11px] text-zinc-400">
-          The profile will connect from the IP of whichever computer launches it. Only choose this
-          for a profile that holds no account tied to a location.
+        // Said, because this choice exposes something: with no proxy the site
+        // sees the IP of whichever desk launches it.
+        <p className="text-sm text-muted">
+          The profile will connect from the IP of whichever computer launches it. Only choose this for a
+          profile that holds no account tied to a location.
         </p>
       ) : (
         <>
-          <div className="grid grid-cols-[auto_minmax(0,1fr)_7rem] items-end gap-2">
-            <div>
-              <span className={LABEL} id={protocolId}>Protocol</span>
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                size="sm"
-                value={draft.mode}
-                onValueChange={(value) => value && set({ mode: value as GoLoginProxyMode })}
-                aria-labelledby={protocolId}
-                className="h-9"
-              >
-                <ToggleGroupItem value="http" className={`h-9 ${SEGMENT_ITEM}`}>
-                  HTTP
-                </ToggleGroupItem>
-                <ToggleGroupItem value="socks5" className={`h-9 ${SEGMENT_ITEM}`}>
-                  SOCKS5
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </div>
-            <label className="block">
-              <span className={LABEL}>IP address or host</span>
-              <Input
-                value={draft.host}
-                onChange={(e) => set({ host: e.target.value })}
-                onPaste={onHostPaste}
-                placeholder="203.0.113.7"
-                autoComplete="off"
-                spellCheck={false}
-                className={`h-9 font-mono ${FIELD}`}
-              />
-            </label>
-            <label className="block">
-              <span className={LABEL}>Port</span>
-              <Input
-                value={draft.port}
-                onChange={(e) => set({ port: e.target.value.replace(/\D/g, '').slice(0, 5) })}
-                inputMode="numeric"
-                placeholder="8080"
-                autoComplete="off"
-                className={`h-9 font-mono tabular-nums ${FIELD}`}
-              />
-            </label>
+          <Segmented<GoLoginProxyMode>
+            aria-label="Protocol"
+            value={draft.mode}
+            options={[{ value: 'http', label: 'HTTP' }, { value: 'socks5', label: 'SOCKS5' }]}
+            onChange={(mode) => set({ mode })}
+            isDisabled={isDisabled}
+          />
+          <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-4">
+            <TextField {...field} value={draft.host} onChange={(host) => set({ host })} autoComplete="off" spellCheck="false">
+              <Label>IP address or host</Label>
+              <Input placeholder="203.0.113.7" onPaste={onHostPaste} />
+            </TextField>
+            <TextField
+              {...field} value={draft.port} inputMode="numeric" autoComplete="off"
+              onChange={(port) => set({ port: port.replace(/\D/g, '').slice(0, 5) })}
+            >
+              <Label>Port</Label>
+              <Input placeholder="8080" className="tabular-nums" />
+            </TextField>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <label className="block">
-              <span className={LABEL}>Username</span>
-              <Input
-                value={draft.username}
-                onChange={(e) => set({ username: e.target.value })}
-                autoComplete="off"
-                spellCheck={false}
-                className={`h-9 font-mono ${FIELD}`}
-              />
-            </label>
-            <label className="block">
-              <span className={LABEL}>Password</span>
-              <Input
-                // `password` because this window is routinely on a shared screen.
-                type="password"
-                value={draft.keepPassword ? '' : draft.password}
-                onChange={(e) => set({ password: e.target.value, keepPassword: false })}
-                placeholder={draft.keepPassword ? 'Unchanged' : ''}
-                autoComplete="new-password"
-                className={`h-9 font-mono ${FIELD}`}
-              />
-            </label>
+          <div className="grid grid-cols-2 gap-4">
+            <TextField {...field} value={draft.username} onChange={(username) => set({ username })} autoComplete="off" spellCheck="false">
+              <Label>Username</Label>
+              <Input />
+            </TextField>
+            <TextField
+              {...field}
+              // `password` because this window is routinely on a shared screen.
+              type="password" autoComplete="new-password"
+              value={draft.keepPassword ? '' : draft.password}
+              onChange={(password) => set({ password, keepPassword: false })}
+            >
+              <Label>Password</Label>
+              <Input placeholder={draft.keepPassword ? 'Unchanged' : undefined} />
+            </TextField>
           </div>
-          <p className="text-[11px] text-zinc-400">
-            Tip: paste a <span className="font-mono">host:port:user:pass</span> line into the IP field
-            to fill all four. The proxy is tested when the profile is first launched.
+          <p className="text-xs text-muted">
+            Paste a whole host:port:user:pass line into the IP field to fill all four. The proxy is tested
+            when the profile is first launched.
           </p>
         </>
       )}
