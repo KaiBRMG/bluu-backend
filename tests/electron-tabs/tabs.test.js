@@ -196,3 +196,11 @@ test("the shell's theme is the web app's dark theme, exactly", () => {
   assert.ok(dark('src/app/globals.css').length > 30);
   assert.deepEqual(dark('electron/shell-theme.css'), dark('src/app/globals.css'));
 });
+
+// Chromium keeps a page's drag area after the view moves on to the app, so every
+// click there would try to move the window instead. Only the bar moves it.
+test('a screen shown in a tab has no window drag area', () => {
+  for (const file of ['electron/loading.html', 'electron/offline.html']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../..', file), 'utf8'), /app-region/, file);
+  }
+});

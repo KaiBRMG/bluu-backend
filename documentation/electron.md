@@ -248,6 +248,7 @@ One 44px row of the shell's own chrome at the top of the **main window** (build 
   - A page that crashes twice in a row is left for Home, so it cannot return at every launch.
 - **Zoom applies to pages, never to the bar.** Window sizes are outer sizes, so a page is 44px shorter than its window.
 - **Keyboard focus returns to the page** after any click on the bar and whenever the window gains focus.
+- **Only the bar may have a drag area (`-webkit-app-region: drag`).** Chromium keeps a page's drag area after the view navigates away, so when `loading.html` and `offline.html` had one, the app that loaded after them received no clicks and macOS logged `Window move completed without beginning`. A test checks both files.
 - **macOS** puts the traffic lights in the bar (`titleBarStyle: 'hidden'`). **Windows** uses a custom frame with the caption buttons over the bar (`titleBarOverlay`) and shows no menu bar; the shortcuts still come from the application menu.
 
 **Shortcuts** (application menu, both platforms): `Cmd/Ctrl+[` and `]` back and forward, `R` reload, `T` *Go to*, `W` close the tab. In a satellite, `R` reloads it and `W` closes it.
