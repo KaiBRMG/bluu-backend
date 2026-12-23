@@ -287,6 +287,8 @@ Each requirement below is reduced to its deliverables, including the smaller one
   - The 0.12.0 gate moves to its route-list entry.
   - Whether to keep the satellite mechanism is decided at that build.
 
+- **Later addition (user, 2026-12-23):** the sidebar moves into the shell too, so Reload refreshes only the page. See step 7a.
+
 ### 3.3 §2 Shell-owned tracking (steps 3, 4, 5, 9, 12)
 
 - **Option B:** a hidden engine window (`/shell/tracker`, which becomes `/shell/host`) that the shell supervises.
@@ -550,7 +552,7 @@ Each requirement below is reduced to its deliverables, including the smaller one
 
 The proposed default in each row is what gets built if the question is still open when its step starts, and the default is recorded in the delivery notes. Items marked **User** block their step until answered.
 
-**State on 2026-12-22** (see the Delivery log). Answered or built to default: Q-2, Q-3, Q-4, Q-7, Q-8, Q-9, Q-10, Q-11. Deferred to build A: Q-6. Design record (Q-1) is settled in `CLAUDE.md`; approval of the two pilot pages is not recorded. Still open: Q-5, Q-12, Q-13 (proposed, awaiting approval), and Q-14's D2 and D18 (its D21 is settled by Q-4).
+**State on 2026-12-22** (see the Delivery log). Answered or built to default: Q-2, Q-3, Q-4, Q-7, Q-8, Q-9, Q-10, Q-11. Deferred to build A: Q-6. Design record (Q-1) is settled in `CLAUDE.md`; approval of the two pilot pages is not recorded. Added 2026-12-23 and open: Q-15, Q-16. Still open: Q-5, Q-12, Q-13 (proposed, awaiting approval), and Q-14's D2 and D18 (its D21 is settled by Q-4).
 
 | # | Question | Proposed default | Blocks |
 |---|---|---|---|
@@ -568,6 +570,8 @@ The proposed default in each row is what gets built if the question is still ope
 | Q-12 | Should the satellite mechanism (`SATELLITE_PREFIXES`, `openSatellite`) be kept once GoLogin is a tab? | Keep it, dormant, until the GoLogin tab has shipped fleet-wide. Remove it in a later native build | Step 10 |
 | Q-13 | Should the 6 new portal icons follow a stated mapping? | Proposed in the Phase 1 brief for approval | Phase 1 |
 | Q-14 | Do D2, D18 and D21 (marked **User** in the spec) keep their defaults? | Windows custom frame with `titleBarOverlay`; one host; the D21 ring (see Q-4) | Steps 1, 4, 7 |
+| Q-15 **User** | Step 7a: does "nav bar" mean the left sidebar only, or also the header's timer and bell? | The sidebar only. The header's title and buttons belong to the page, so the timer and bell would need a new place, such as the embed bar's empty slot (D16) | Step 7a |
+| Q-16 **User** | Step 7a: its own release (1.3.0), or added to 1.2.0 before that is tagged? | Its own release. Adding it to 1.2.0 saves one update for staff, but delays the embed bar and makes a fault harder to trace | Step 7a |
 
 ---
 
@@ -704,9 +708,10 @@ app/(main)/{auth, onboarding}    stay put → no frame
 | 11 Phases 8–9 | Phase 8 built | A real training attempt with a screen share. Phase 9 not started: §3.8a wants the overlays tested in Telegram on iOS and Android first |
 | 4 Shell build A | Built, version 1.1.0, switch off. **Not tagged** | V1 overnight and on Windows, V2, V3; §2.9 signed in on both platforms; then the release (rule 14) |
 | 7 Shell build B | Built, version 1.2.0, one tab. **Not tagged**; a separate release from build A | §1.9 signed in on macOS and Windows; approval of the bar against the reference screenshot; D2 (User) confirmed; then the release (rule 14) |
+| 7a Sidebar in the shell | Added to the plan 2026-12-23. **Not started** | Q-15 and Q-16; step 7 released first |
 | 5, 5a, 9, 12, 13 | No build recorded | |
 
-The step numbers are §0.3's. **Recommended execution order:** 1 → 3 → 2 → 4 → 6 → 7 → 8 in parallel with 5/5a → 9 → 10 → 11 → 12 → 13. Step 3 moves ahead of step 2 so the header timer can use anchors (8.2), which §0.3 allows. Every step ends with:
+The step numbers are §0.3's. **Recommended execution order:** 1 → 3 → 2 → 4 → 6 → 7 → 8 in parallel with 5/5a and 7a → 9 → 10 → 11 → 12 → 13. Step 3 moves ahead of step 2 so the header timer can use anchors (8.2), which §0.3 allows. Every step ends with:
 - if it redesigned pages, `/impeccable polish` on those surfaces (Rule 6), before the simplify pass and in its own commit;
 - its simplify pass (§0.1) in a separate commit;
 - spoke updates (rule 11);
@@ -897,6 +902,59 @@ Order: one user, then one group, then everyone, through `/api/shell/config`. Eac
 
 **Done when:** §1.9 passes, apart from the multi-tab criteria.
 
+### Step 7a: Sidebar in the shell (shell build C, then web)
+
+**Asked for by the user, 2026-12-23. Not started.** "Nav bar" is read here as the left sidebar (Q-15).
+
+**Objective.** The sidebar becomes part of the desktop shell, like the embed bar. Pressing Reload refreshes the page and nothing else: the sidebar does not blink, lose its scroll position or close its open groups. It also stays up while a page loads, crashes or is offline.
+
+**Why now.** Today the sidebar is drawn by the page ([`AppSidebar`](src/components/frame/AppSidebar.tsx)), so a reload rebuilds it. With several tabs (step 9), every tab would also hold its own copy. One sidebar in the shell serves them all.
+
+**How it works**
+
+- **A third view.** `shell-sidebar.html`, a local page with its own small preload, sits below the bar and left of the page. `layoutViews` in `main.js` gives it 256px, or 56px collapsed, and the page gets the rest.
+- **The page sends the data; the shell draws it.** The page works out the entries as it does now (`SIDEBAR_ROUTES`, `canOpenRoute`) and sends groups, names, icons, name, group and photo. A new page or a permission change then needs no desktop release. The shell keeps the last list in memory and shows it through a reload.
+- **Icons travel as shape data**, checked by main against a strict format, because the shell cannot know the icon of a page added later. Names enter the document as text only, as in the bar.
+- **Main owns** the collapsed state, the open groups and `Cmd/Ctrl+B`. The page passes on its saved `sidebar_collapsed` and `sidebar_teamspace_open` once, so nobody loses their layout.
+- **The highlighted row** follows the active tab's `shellTabs.report`, which must also name the parent page for record pages.
+- **The header stays in the page.** Its title and buttons belong to that page. The timer and bell stay with it.
+
+**What must keep working**
+
+| Behaviour today | In the shell |
+|---|---|
+| A click changes page, with the navigation watchdog armed | With tabs on, main opens or switches the tab. Otherwise main asks the active page to navigate. If that page is reloading or has crashed, main loads the address itself |
+| GoLogin's own window, and minimum version refusals | Still run in the page (`useOpenRoute`), because they need its sign-in token and its toasts |
+| A dialog's backdrop covers the sidebar, so nobody navigates away from a half-filled form | The page tells main when a dialog or drawer is open, and the sidebar dims and ignores clicks. Main clears this when the page reloads or crashes, so it can never stay locked |
+| Prompts about unsaved changes | Navigation inside a tab still goes through the page, so they still run |
+| The user menu opens over the page | A view cannot draw outside itself, so this becomes a native menu. *Check for Update* opens its dialog in the active page |
+| Full names on hover when collapsed | Native tooltips, for the same reason. The 500ms delay (D14) is then the system's |
+| Sign out clocks out first | Same order. If the page cannot answer, use the time-tracking host; never sign out without the clock-out |
+| Access rules | Unchanged. The list is only what to show; the page guard and the server still decide. Paths go through `normalizeAppPath` |
+| Login and onboarding have no sidebar | Hidden unless the mode is `full`. Signing out wipes the stored list, so the next person never sees it |
+| 90% zoom | Applied to the sidebar too, so it keeps today's size |
+
+**Old and new versions together.** The page draws its own sidebar unless the shell says it has one. It must know before its first paint, or a reload shows two sidebars or a gap. Browsers and older shells keep today's sidebar, so `AppSidebar` stays until no older shell is in use (step 12's gate). A switch read over HTTP turns the shell sidebar on by person or group, and off again without a release.
+
+**Files:** new `electron/shell-sidebar.{html,js,css}` and `shell-sidebar-preload.js`, listed in `build.files`; `electron/main.js`, `tabs.js`, `preload.js`; `src/types/electron.d.ts`; `AppFrame`, `AppSidebar`, `UserMenu`, `useOpenRoute`; `documentation/electron.md`.
+
+**Depends on:** step 7 released and stable. It should land **before step 9**, which can then use one sidebar instead of one per tab.
+
+**Release:** its own build, proposed as 1.3.0, rather than added to 1.2.0. That build already replaces the window structure and is still untested signed in; a fault should point to one change. Rule 14 applies.
+
+**Tests, by hand on macOS and Windows:**
+- Reload, crash and offline each leave the sidebar in place, with scroll and open groups kept.
+- A click during a reload still arrives.
+- A dialog blocks the sidebar, and a reload with the dialog open frees it.
+- Clock in, reload, sign out: the session closes first.
+- Sign in as someone else: none of the last person's pages show.
+- A permission change updates the list without a restart.
+- Keyboard: Tab and `Cmd/Ctrl+B` work from the page and the sidebar, and a screen reader can reach both.
+- An old page on the new shell, and a new page on an old shell: exactly one sidebar.
+- Memory measured with the extra view on the slowest machine.
+
+**Done when:** those pass, and side-by-side screenshots of the old and new sidebar are approved by a person.
+
 ### Step 8: Phases 3–6, page redesigns (web)
 
 The order is from §3.8 and §4.8. **The first page of each pattern is approved before the others of that pattern start:** Today = Home, Schedule = Shift Management, Queue = Creator Portal Custom Requests, Report = the first analytics page.
@@ -945,7 +1003,7 @@ For each service:
 
 | Rule | Already in 1.2.0 | Still to do |
 |---|---|---|
-| 1 | The shell opens a tab, or switches to an open one (`shellTabs.open`), capped by `maxTabs: 1` | Web: the sidebar calls `shellTabs.open`, falling back to normal navigation when it answers `handled: false`; the page sends `maxTabs` |
+| 1 | The shell opens a tab, or switches to an open one (`shellTabs.open`), capped by `maxTabs: 1` | With step 7a, the shell's sidebar opens tabs directly. Without it, web: the sidebar calls `shellTabs.open`, falling back to normal navigation when it answers `handled: false`; the page sends `maxTabs` |
 | 2 | On macOS the red button only hides the window, so its tabs survive. Nothing is saved when the app quits, or when the window closes on Windows | **Shell:** save the open tabs and the active one, and reopen them at startup. Saved paths go through `normalizeAppPath` like any other |
 | 3 | The close button shows on a single tab, and it and `Cmd/Ctrl+W` go Home | **Shell:** no close button on a single tab, and `Cmd/Ctrl+W` does nothing there. The `goHome` effect in `tabs.js` then goes |
 
@@ -977,7 +1035,7 @@ The deletions listed in §3.8 Phase 10 (except Google Sans, which stays), plus `
 ```
 1 Phase0 ─┬─► 2 Phase1 ─► 6 Phase2 ─► 8 Phases3-6 ─► 11 Phases8-9 ─┐
           │                       └─► 10 GoLogin(window) ──────────┤
-          └─► 7 Build B (bar) ─────────────────────┐               ├─► 13 Finish
+          └─► 7 Build B (bar) ─► 7a Sidebar ───────┐               ├─► 13 Finish
 3 Track-split ─► 4 Build A ─► 5 cohorts ─► 5a services ─► 9 tabs ─► 10 GoLogin tab
                                    └──────────────────────────────► 12 remove in-page
 ```
