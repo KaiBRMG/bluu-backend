@@ -286,7 +286,7 @@ export interface ShellSidebarRow {
 export interface ShellSidebarList {
   top: ShellSidebarRow[];
   groups: Array<{ id: string; name: string; icon: ShellIcon; rows: ShellSidebarRow[] }>;
-  menu: Array<{ id: string; label: string; path?: string }>;
+  menu: Array<{ id: string; label: string; icon: ShellIcon; path?: string; danger?: boolean }>;
   user: { name: string; groupName: string; initials: string; colour: string; photo: string | null };
 }
 
@@ -834,6 +834,11 @@ interface ElectronAPI {
     check?: () => Promise<void>;
     onAvailable?: (callback: (data: { version: string | null }) => void) => void;
     download?: () => void;
+    /**
+     * Brings the shell's own update window to the front (1.2.0+). Where it exists
+     * the shell draws the download and the install; without it the page must.
+     */
+    showWindow?: () => void;
     onStatus: (callback: (data: { status: 'downloading' | 'error'; version?: string; message?: string }) => void) => void;
     onProgress: (callback: (data: { percent: number; bytesPerSecond: number; total: number; transferred: number }) => void) => void;
     onBeforeInstall: (callback: () => void) => void;

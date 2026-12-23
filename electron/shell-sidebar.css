@@ -12,7 +12,6 @@
     height: 100%;
     margin: 0;
     overflow: hidden;
-    background: var(--background);
   }
   body {
     color: var(--foreground);
@@ -30,6 +29,7 @@
     box-sizing: border-box;
     height: 100%;
     border-right: 1px solid var(--separator);
+    background: var(--background); /* not on the page: it is see-through beside a collapsed sidebar */
   }
   .side button { font-family: inherit; }
   .side svg {
@@ -129,7 +129,7 @@
   .group__inner { min-height: 0; overflow: hidden; }
   .group__inner .rows { padding: 10px 8px 8px; }
 
-  .side__foot { flex: none; padding: 8px; border-top: 1px solid var(--separator); }
+  .side__foot { position: relative; flex: none; padding: 8px; border-top: 1px solid var(--separator); }
   .account {
     display: flex;
     align-items: center;
@@ -145,14 +145,40 @@
     transition: background-color 0.15s;
   }
   .account[hidden] { display: none; }
-  .account:hover { background: var(--fill-hover); }
-  .account .avatar__fallback { color: #fff; }
+  .account:hover,
+  .account[aria-expanded="true"] { background: var(--fill-hover); }
+  .side__foot .avatar__fallback { color: #fff; }
   .account__text { display: grid; flex: 1; min-width: 0; }
   .account__name,
   .account__group { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .account__name { font-size: 14px; font-weight: 500; line-height: 20px; }
   .account__group { color: var(--muted); font-size: 12px; font-weight: 500; line-height: 16px; }
   .account > svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+
+  /* The account menu: src/components/frame/UserMenu.tsx. */
+  .account-menu {
+    position: absolute;
+    bottom: 100%;
+    left: 8px;
+    width: 240px;
+    max-width: none;
+    transform-origin: bottom left;
+    animation: heroui-overlay-enter-90-y 0.15s var(--ease-smooth);
+  }
+  .account-menu[hidden] { display: none; }
+  .account-menu__user { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+  .account-menu [data-slot="dropdown-menu"] { box-sizing: border-box; }
+  button.menu-item {
+    box-sizing: border-box;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+  .menu-item .icon { color: var(--muted); }
+  .menu-item--danger .icon,
+  .menu-item--danger [data-slot="label"] { color: var(--danger-soft-foreground); }
 
   .side__logo:focus-visible,
   .row:focus-visible,
@@ -181,13 +207,14 @@
   .side__cover[data-shown="true"] { opacity: 1; pointer-events: auto; }
 
   /* Collapsed: icons only, and each group is a run of them under a rule. */
+  .side[data-collapsed="true"] { max-width: 56px; }
   .side[data-collapsed="true"] .side__head { justify-content: center; padding: 0; }
   .side[data-collapsed="true"] .side__logo,
   .side[data-collapsed="true"] .side__toggle svg,
   .side[data-collapsed="true"] .row__name,
   .side[data-collapsed="true"] .row__out,
   .side[data-collapsed="true"] .group__heading,
-  .side[data-collapsed="true"] .account__text,
+  .side[data-collapsed="true"] .account > .account__text,
   .side[data-collapsed="true"] .account > svg { display: none; }
   .side[data-collapsed="true"] .side__toggle img { display: block; }
   .side[data-collapsed="true"] .row { justify-content: center; padding: 0; }
@@ -197,6 +224,6 @@
   .side[data-collapsed="true"] .group__inner .rows { padding: 0; }
 
   @media (prefers-reduced-motion: reduce) {
-    .side *, .side { transition: none !important; }
+    .side *, .side { transition: none !important; animation: none !important; }
   }
 }

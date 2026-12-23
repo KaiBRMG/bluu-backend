@@ -83,11 +83,16 @@ test('the list survives a reload', () => {
   assert.equal(sidebar.list().groups[0].rows.length, 2);
 });
 
+test('a menu item keeps its icon and warning colour, and nothing unknown', () => {
+  const icon = { shapes: [['path', { d: 'M1 1' }]] };
+  const { menu } = cleanList({ ...list, menu: [{ id: 'signout', label: 'Sign out', icon, danger: true, extra: 1 }, { label: 'No id' }] }, cleanPath);
+  assert.deepEqual(menu, [{ id: 'signout', label: 'Sign out', icon, path: null, danger: true }]);
+});
+
 test('signing out wipes the list', () => {
   const { sidebar } = running();
   sidebar.signedOut();
   assert.equal(sidebar.list(), null);
-  assert.equal(sidebar.menu(), null);
   assert.equal(sidebar.hello(1), false);
   assert.equal(JSON.stringify(sidebar.saved()).includes('Tasks'), false);
 });
@@ -250,13 +255,18 @@ test("the shell's logos are the web app's", () => {
   }
 });
 
+test("the update window's mark is the sign-in page's", () => {
+  const paths = (file) => fs.readFileSync(path.join(root, file), 'utf8').match(/ d="[^"]+"/g);
+  assert.deepEqual(paths('electron/update-window.html'), paths('src/components/brand/BluuMark.tsx'));
+});
+
 // A file missing from `build.files` works on this machine and is absent from the release.
 test('everything the shell pages load is packaged', () => {
   const electron = path.join(root, 'electron');
   const { build } = JSON.parse(fs.readFileSync(path.join(electron, 'package.json'), 'utf8'));
   const packaged = (file) => build.files.some(entry => entry === file
     || (entry.includes('*') && new RegExp(`^${entry.replace(/[.]/g, '\\.').replace(/\*/g, '[^/]*')}$`).test(file)));
-  for (const page of ['shell-bar', 'shell-sidebar']) {
+  for (const page of ['shell-bar', 'shell-sidebar', 'update-window']) {
     const read = (file) => fs.readFileSync(path.join(electron, file), 'utf8');
     const files = [`${page}.html`, `${page}-preload.js`,
       ...[...read(`${page}.html`).matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]),

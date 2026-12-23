@@ -85,7 +85,9 @@ function cleanList(raw, cleanPath) {
     menu: raw.menu.slice(0, 10).flatMap((item) => {
       const id = text(item?.id, 64);
       const label = text(item?.label);
-      return id && label ? [{ id, label, path: cleanPath(item.path) || null }] : [];
+      return id && label
+        ? [{ id, label, icon: cleanIcon(item.icon), path: cleanPath(item.path) || null, danger: item.danger === true }]
+        : [];
     }),
     user: {
       name: text(raw.user?.name) || 'User',
@@ -187,7 +189,6 @@ function createSidebar({ saved = null, effects }) {
     isOn: () => on,
     isVisible: () => on && revealed,
     layout: currentLayout,
-    menu: () => (list ? { items: list.menu, user: list.user } : null),
     isCovered: () => covered.has(effects.activeTab()),
     hasDialog: (tabId) => covered.has(tabId),
     canAsk: () => listens(effects.activeTab()),

@@ -460,6 +460,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     download: () => {
       ipcRenderer.send('updater:download');
     },
+    // Brings the shell's own update window back to the front. Its presence is
+    // how a page knows the shell draws the progress (1.2.0+).
+    showWindow: () => {
+      ipcRenderer.send('updater:show-window');
+    },
     onStatus: (callback) => {
       ipcRenderer.on('updater:status', (_event, data) => callback(data));
     },

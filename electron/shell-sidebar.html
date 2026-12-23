@@ -24,11 +24,23 @@
     </div>
     <nav class="side__pages" id="pages" aria-label="Pages"></nav>
     <div class="side__foot">
-      <button class="account" id="account" type="button" aria-haspopup="menu" hidden>
-        <span class="avatar avatar--sm"><span class="avatar__fallback" id="initials"></span></span>
+      <div class="dropdown__popover account-menu" id="menu" hidden>
+        <div class="account-menu__user">
+          <span class="avatar avatar--sm"><span class="avatar__fallback" data-user="initials"></span></span>
+          <span class="account__text">
+            <span class="account__name" data-user="name"></span>
+            <span class="account__group" data-user="groupName"></span>
+            <span class="account__group" id="version"></span>
+          </span>
+        </div>
+        <div class="separator separator--horizontal"></div>
+        <div class="dropdown__menu" id="items" data-slot="dropdown-menu" role="menu" aria-label="Account" tabindex="-1"></div>
+      </div>
+      <button class="account" id="account" type="button" aria-haspopup="menu" aria-expanded="false" hidden>
+        <span class="avatar avatar--sm"><span class="avatar__fallback" data-user="initials"></span></span>
         <span class="account__text">
-          <span class="account__name" id="name"></span>
-          <span class="account__group" id="group"></span>
+          <span class="account__name" data-user="name"></span>
+          <span class="account__group" data-user="groupName"></span>
         </span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 15 5 5 5-5" /><path d="m7 9 5-5 5 5" /></svg>
       </button>

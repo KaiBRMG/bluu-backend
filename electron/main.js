@@ -5570,7 +5570,15 @@ function layoutViews(win) {
   const below = Math.max(0, height - SHELL_BAR_HEIGHT);
   const left = sidebarWidth();
   shellBar?.setBounds({ x: 0, y: 0, width, height: SHELL_BAR_HEIGHT });
-  if (left) sidebarView?.setBounds({ x: 0, y: SHELL_BAR_HEIGHT, width: left, height: below });
+  if (left && sidebarView) {
+    // A view cannot draw outside itself, and the account menu is wider than the
+    // collapsed sidebar: while it is open the view lies over the page, see-through.
+    const over = sidebarMenuOpen && sidebar.layout().collapsed;
+    sidebarView.setBackgroundColor(over ? '#00000000' : BAR_BACKGROUND);
+    sidebarView.setBounds({
+      x: 0, y: SHELL_BAR_HEIGHT, width: over ? Math.round(SIDEBAR_WIDTH * appZoom) : left, height: below,
+    });
+  }
   sidebarView?.setVisible(left > 0);
   // Only the page in front: `show` sizes the others when their turn comes.
   tabs?.active()?.page?.view.setBounds({
@@ -5696,6 +5704,7 @@ const SIDEBAR_WIDTH_COLLAPSED = 56;
 
 let sidebar = null;
 let sidebarView = null;
+let sidebarMenuOpen = false; // the account menu
 
 /** 0 = not showing: switched off, the app still starting, at sign-in, or during onboarding. */
 function sidebarWidth() {
@@ -5766,6 +5775,7 @@ function sendSidebarState() {
   sidebarDraw = null;
   if (!sidebar || !tabs || !mainWindow || mainWindow.isDestroyed()) return;
   if (!sidebarView && sidebar.isOn() && tabs.mode() === 'full') mountSidebar(mainWindow);
+  if (sidebar.isCovered() || !sidebar.list() || !sidebarWidth()) sidebarMenuOpen = false;
   layoutViews(mainWindow);
   saveSidebar();
   if (!sidebarView) return;
@@ -5782,6 +5792,10 @@ function sendSidebarState() {
     zoom: appZoom, // drawn in CSS: Chromium's own zoom would change the bar with it
     active: active?.parentId || active?.pageId || null,
     covered: sidebar.isCovered(),
+    menuOpen: sidebarMenuOpen,
+    // Offline, only an address can be opened: there is no page to do the rest.
+    canAsk: sidebar.canAsk() || !active?.page?.offline,
+    version: app.getVersion(),
   };
   const drawn = JSON.stringify(state);
   if (drawn === sidebarDrawn) return;
@@ -5789,24 +5803,16 @@ function sendSidebarState() {
   sendToPage(sidebarView.webContents, 'shell-sidebar:state', state);
 }
 
-/** Native, because a view cannot draw outside itself. */
-function openAccountMenu({ x, y } = {}) {
-  const menu = sidebar.menu();
-  if (!menu || sidebar.isCovered()) return;
-  const canAsk = sidebar.canAsk() || !tabs.active()?.page?.offline;
-  Menu.buildFromTemplate([
-    ...[menu.user.name, menu.user.groupName, `v${app.getVersion()}`]
-      .filter(Boolean).map(label => ({ label: label.replace(/&/g, '&&'), enabled: false })),
-    { type: 'separator' },
-    // Offline, only an address can be opened: there is no page to do the rest.
-    ...menu.items.map(item => ({
-      label: item.label.replace(/&/g, '&&'), enabled: canAsk || !!item.path, click: () => sidebar?.command(item.id),
-    })),
-  ]).popup({
-    window: mainWindow,
-    x: Number.isFinite(x) ? Math.round(x) : 0,
-    y: SHELL_BAR_HEIGHT + (Number.isFinite(y) ? Math.round(y) : 0),
-  });
+function setSidebarMenu(open) {
+  if (sidebarMenuOpen === open || !sidebarView) return;
+  sidebarMenuOpen = open;
+  // Tabs opened since lie above it. Only then: re-adding a view can move the focus.
+  const views = mainWindow.contentView.children;
+  if (open && sidebar.layout().collapsed && views[views.length - 1] !== sidebarView) {
+    mainWindow.contentView.addChildView(sidebarView);
+    sidebarView.webContents.focus();
+  }
+  drawSidebar();
 }
 
 function fromSidebar(event) {
@@ -5816,6 +5822,7 @@ function fromSidebar(event) {
 ipcMain.on('shell-sidebar:ready', (event) => {
   if (!fromSidebar(event)) return;
   // A fresh view has drawn nothing.
+  sidebarMenuOpen = false;
   sidebarDrawn = '';
   sidebarListSent = null;
   drawSidebar();
@@ -5823,11 +5830,12 @@ ipcMain.on('shell-sidebar:ready', (event) => {
 
 ipcMain.on('shell-sidebar:action', (event, action, value) => {
   if (!fromSidebar(event) || !tabs) return;
-  if (action === 'toggle') sidebar.toggle();
+  if (action === 'menu') return setSidebarMenu(value === true);
+  if (action === 'toggle') { sidebarMenuOpen = false; sidebar.toggle(); }
   else if (action === 'group') sidebar.setGroup(value?.id, value?.open);
-  else if (action === 'menu') openAccountMenu(value);
   else {
     if (action === 'open') sidebar.open(value);
+    else if (action === 'command') sidebar.command(value);
     contentsOf(mainWindow)?.focus(); // `page`, the end of its tab order, does only this
   }
 });
@@ -6152,9 +6160,11 @@ function createWindow() {
     }
     shellBar = null;
     sidebarView = null;
+    sidebarMenuOpen = false;
     sidebar = null;
     tabs = null;
     closeAllSatellites();
+    closeUpdateWindow();
     broker.shutdown();
     // A live Tray keeps the app alive on macOS, so this is also what lets
     // window-all-closed actually quit.
@@ -6239,6 +6249,87 @@ function installUpdate() {
   autoUpdater.quitAndInstall(true, true);
 }
 
+// ─── The update window ───────────────────────────────────────────────
+// Shows the download and the install, from the user's click until the app
+// restarts. A window of its own, so it can be moved aside or minimised. The page
+// keeps its blocking dialog underneath, which holds off a clock-in and handles a
+// failed download.
+const UPDATE_WINDOW_W = 668;
+const UPDATE_WINDOW_H = 272;
+const UPDATE_WINDOW_STRIP = 32; // left empty by update-window.css
+
+let updateWindow = null;
+let updateWindowState = null;
+
+function sendUpdateWindowState(patch) {
+  if (!updateWindow) return;
+  updateWindowState = { ...updateWindowState, ...patch };
+  sendToPage(updateWindow.webContents, 'update-window:state', updateWindowState);
+}
+
+function revealUpdateWindow() {
+  if (!updateWindow) return;
+  if (updateWindow.isMinimized()) updateWindow.restore();
+  updateWindow.show();
+}
+
+function openUpdateWindow() {
+  if (updateWindow) {
+    revealUpdateWindow();
+    return;
+  }
+  updateWindowState = { phase: 'downloading', version: pendingUpdate?.version, percent: 0, transferred: 0, total: 0 };
+  const win = new BrowserWindow({
+    width: UPDATE_WINDOW_W,
+    height: UPDATE_WINDOW_H,
+    useContentSize: true,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    show: false,
+    title: 'Updating Bluu Backend',
+    icon: path.join(__dirname, 'public/logo/icon.ico'),
+    backgroundColor: BAR_BACKGROUND,
+    titleBarStyle: 'hidden',
+    ...(process.platform === 'darwin'
+      ? { trafficLightPosition: { x: 12, y: 9 } }
+      : { titleBarOverlay: { color: BAR_BACKGROUND, symbolColor: BAR_FOREGROUND, height: UPDATE_WINDOW_STRIP } }),
+    webPreferences: {
+      preload: path.join(__dirname, 'update-window-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  updateWindow = win;
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.on('did-finish-load', () => sendUpdateWindowState());
+  win.once('ready-to-show', () => win.show());
+  // Closing it does not stop the download, so it only hides; the page's dialog
+  // brings it back. The installer needs every window to really close.
+  win.on('close', (e) => {
+    if (isQuitting || updateInstallStarted) return;
+    e.preventDefault();
+    win.hide();
+  });
+  win.on('closed', () => { if (updateWindow === win) updateWindow = null; });
+  win.loadFile(path.join(__dirname, 'update-window.html'));
+}
+
+function closeUpdateWindow() {
+  updateWindow?.destroy(); // not close(), which only hides it
+}
+
+/** The page's dialog explains the failure and offers another try. */
+function updateFailed(err) {
+  if (updateWindow) {
+    closeUpdateWindow();
+    revealMainWindow();
+  }
+  sendToRenderer('updater:status', { status: 'error', message: updaterErrorLine(err) });
+}
+
 function registerAutoUpdater() {
   if (!AUTO_UPDATE_SUPPORTED || isDev) return;
 
@@ -6255,6 +6346,7 @@ function registerAutoUpdater() {
   });
 
   autoUpdater.on('download-progress', (p) => {
+    sendUpdateWindowState({ percent: p.percent, transferred: p.transferred, total: p.total });
     sendToRenderer('updater:progress', {
       percent: p.percent,
       bytesPerSecond: p.bytesPerSecond,
@@ -6264,6 +6356,7 @@ function registerAutoUpdater() {
   });
 
   autoUpdater.on('update-downloaded', () => {
+    sendUpdateWindowState({ phase: 'installing' });
     // Give the renderer a bounded window to flush the open session, then
     // install regardless so a wedged renderer can't strand the update.
     requestFlush('updater:before-install', 'updater:ready-to-install', INSTALL_FLUSH_TIMEOUT_MS, installUpdate);
@@ -6271,7 +6364,7 @@ function registerAutoUpdater() {
 
   autoUpdater.on('error', (err) => {
     console.error('autoUpdater error:', err);
-    sendToRenderer('updater:status', { status: 'error', message: updaterErrorLine(err) });
+    updateFailed(err);
   });
 
   // The renderer mounts well after this resolves; it reads the outcome from
@@ -6280,11 +6373,14 @@ function registerAutoUpdater() {
 
   ipcMain.on('updater:download', () => {
     if (!pendingUpdate) return;
+    openUpdateWindow();
     autoUpdater.downloadUpdate().catch((err) => {
       console.error('Update download failed:', err);
-      sendToRenderer('updater:status', { status: 'error', message: updaterErrorLine(err) });
+      updateFailed(err);
     });
   });
+
+  ipcMain.on('updater:show-window', revealUpdateWindow);
 
   // Coalesced so the banner, the manual dialog and a "Check again" click can
   // never have two checks racing each other — and skipped once an update is

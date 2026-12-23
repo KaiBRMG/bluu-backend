@@ -52,7 +52,7 @@ Rules:
 | `electron/shell-theme.css`, `heroui.min.css` | Theme and component styles for the shell's local pages, bundled so they work offline. |
 | `electron/host-preload.js` | `window.bluuHost`, for the hidden service host **only**. |
 | `electron/loading.html` | Local splash shown instantly on launch (logo inlined as data-URI), then the app navigates to Vercel. |
-| `electron/offline.html` | Local retry screen shown when the Vercel app can't load (logo data-URI + "Try again" button → `app:retry-load`). |
+| `electron/offline.html` | Local retry screen shown when the Vercel app can't load (bundled theme, logo and font + "Try again" button → `app:retry-load`, shown as "Connecting…" while the attempt runs). |
 | `electron/widget.html` | The **Windows** timer HUD page (see [Session timer widget](#session-timer-widget-tray-title--docked-hud)). Renders nothing on its own — main sends it a finished string each second. |
 | `electron/widget-preload.js` | Preload for `widget.html` **only** — exposes `onTick` plus the four drag channels (`setInteractive`/`dragStart`/`dragEnd`/`resetPosition`), and nothing else. Deliberately not the app preload; the drag channels carry no coordinates, and main accepts them only from the HUD window. |
 | `electron/public/tray/*.png` | Timer-state glyphs (`*Template.png` + `@2x`), black + alpha. macOS template images; the Windows HUD uses the same files as a CSS mask. |
@@ -63,6 +63,7 @@ Rules:
 | `electron/snip-record-preload.js` | Preload for `snip-record.html` **only**. Chunks go **out**; nothing sends this page anything. The desktop stream lives here and never reaches the app window, which loads remote content. |
 | `electron/snip-frame.html` | The **recording frame** — a click-through border marking the region being recorded, shown for the life of a recording. No script and **no preload at all**: it has nothing to say to main. Sized to the rectangle grown by 3px per side, so its ink sits outside the crop. |
 | `electron/public/tray/snip*.png` | Snipping Tool tray glyphs. `snipTemplate.png` (+`@2x`) is black+alpha for the macOS menu bar; `snip-win.png` is **white**, because Windows draws a tray icon as-is. |
+| `electron/update-window.html` (+ `.css`, `.js`) | The **update window** (1.2.0+): the download and install progress. Its preload, `update-window-preload.js`, only receives what to draw. See [the update window](#the-update-window-120). |
 | `electron/package.json` | App version, npm scripts, and the full `electron-builder` config (incl. the `build.files` allowlist). |
 | `electron/public/logo/*` | App icons (`icon.icns`, `icon.ico`). |
 | `electron/public/*.mp3` | Notification sound (played in the renderer). |
@@ -140,6 +141,7 @@ All renderer↔main communication goes through `preload.js` → `window.electron
 | `power.onEvent(cb)` | main→renderer | — | native `suspend`/`resume`/`lock`/`unlock` (see Power events). Main window only |
 | `updater.getPending()` | invoke | `updater:getPending` | result of the last check (`{version}` or null); **v0.8.0+ — feature-detect** |
 | `updater.download()` | send | `updater:download` | begin download; only ever from an explicit user click. **v0.8.0+** |
+| `updater.showWindow()` | send | `updater:show-window` | Brings the update window back to the front (1.2.0+). **Its presence tells a page that the shell draws the progress**; without it the page draws its own bar |
 | `updater.isSupported()` | invoke | `updater:isSupported` | Can this shell install in place? The one `updater:*` handler registered on every platform (v1.0.0+). Read it through `canAutoUpdate()` in [`appVersion.ts`](../src/lib/appVersion.ts), never raw |
 | `updater.onAvailable/onProgress/onStatus/onBeforeInstall`, `readyToInstall()` | both | `updater:*` | live on macOS and on Windows ≥1.0.0; on an older Windows shell the methods exist but no handler is registered |
 | `clipboard.writeText(text)` | invoke | `clipboard:writeText` | writes from **main**. `navigator.clipboard.writeText` needs the document focused, and a snip completes while this window is hidden. Feature-detect |
@@ -266,7 +268,7 @@ The sidebar as a view of its own, left of the page and under the bar, so a page 
 | Piece | Job |
 |---|---|
 | [`electron/sidebar.js`](../electron/sidebar.js) | The rules, and the check on everything a page sends. No Electron import; tests: `cd tests/electron-tabs && npm test` |
-| `electron/main.js`, "The sidebar" | The view, its width, the native account menu, sender checks |
+| `electron/main.js`, "The sidebar" | The view, its width, sender checks |
 | `electron/shell-sidebar.{html,css,js}` | The page drawn. **A copy of `AppSidebar`'s look: change both** until no older shell is left |
 | [`useShellSidebar`](../src/components/frame/useShellSidebar.ts) | The web half: sends the list, opens what is clicked, reports dialogs |
 | [`shellIcons.tsx`](../src/components/frame/shellIcons.tsx) | Turns each `PageIcon` into shape data |
@@ -279,6 +281,7 @@ The sidebar as a view of its own, left of the page and under the bar, so a page 
 - **Exactly one sidebar.** A page asks `isShown()` before its first paint. It is the one synchronous call in the preload, and main must always answer it. A page that reports itself without having asked is an older web version, which draws its own, so the shell turns its sidebar off.
 - **A click always arrives.** The page answers each one. If it is loading, offline or crashed, or has not answered in 4 seconds, main loads the address itself. An action with no address (sign out, GoLogin) waits up to 30 seconds for a page that can do it. **Sign-out is only ever done by a page**, because only a page clocks out first.
 - **A dialog in the page covers the sidebar**, so nobody leaves a half-filled form. Found by the dialog's backdrop (`BACKDROPS` in `useShellSidebar`): **a new kind of dialog must be added there**. It is cleared whenever the page is replaced, so it cannot stay locked.
+- **The account menu is drawn in this view**, a copy of [`UserMenu`](../src/components/frame/UserMenu.tsx): change both. A view cannot draw outside itself, so while the menu is open over a collapsed sidebar, main widens the view over the page with a see-through background; the page does not move.
 - **Signing out wipes the list.** `userData/shell-sidebar.json` holds only the switch, collapsed and the open groups. The page's saved layout is taken over once, on the first run.
 - **The zoom is CSS, not Chromium's**, which is kept per origin and would change the bar with it.
 - **Tab crosses between the two views** through a hidden button at each edge (`ShellSidebarLink`, and `#end` in the sidebar). `Cmd/Ctrl+B` works in both.
@@ -580,7 +583,7 @@ APP_UPDATE = {
 
 | Delivery | When | What the user gets |
 |---|---|---|
-| **auto** | `updater.getPending`/`download` present **and** an update pending | `updater.download()` → `Progress` bar from `updater:progress` → flush → restart |
+| **auto** | `updater.getPending`/`download` present **and** an update pending | `updater.download()` → progress in the [update window](#the-update-window-120) (before 1.2.0: a `Progress` bar in the page, from `updater:progress`) → flush → restart |
 | **restart** | an auto-updating shell, targeted, nothing pending **yet** | "Bluu Backend is contacting the update server…" + a **Check again** button. **Provisional** — it polls `getPending()` and upgrades itself to `auto`. Still no download link |
 | **manual** | **Windows shell older than 1.0.0** | Opens the config's `downloadUrl` for a hand reinstall — self-signed, no updater. The last one that machine needs |
 
@@ -696,6 +699,15 @@ The reset repairs the **next** scheduled capture, not the one that just failed. 
 - `pendingUpdate` is cached because **the renderer mounts after the check resolves** — it reads the result via `updater:getPending` on mount rather than relying on catching the event. The event is still emitted for an already-mounted window.
 - `autoDownload = false` (user-gated) and `autoInstallOnAppQuit = false` (installing on quit would bypass the flush) — both on purpose.
 - The window `close` flush handler **bails out when an update install is in progress** (it already flushed); otherwise it would double-flush and its `preventDefault` can abort the install.
+
+### The update window (1.2.0+)
+
+`updater:download` opens a small window of the shell's own (`openUpdateWindow` in `main.js`), on macOS and Windows alike. It shows the download, then *Installing update* while the session is saved, and goes when the app restarts.
+
+- **The page keeps its blocking dialog underneath**, without a progress bar and with a **Show update window** button. The dialog holds off a clock-in while the app is about to restart. Shells before 1.2.0 have no `updater.showWindow`, so there the dialog still shows the progress itself: do not remove that path while they are in use.
+- **Closing the window only hides it**; the download goes on. It really closes on a quit, or once `updateInstallStarted` is set, because the installer waits for every window. The main window's `closed` handler destroys it, or a hidden one would keep `window-all-closed` from firing on Windows.
+- **A failure closes it** and brings the main window forward: the page's dialog explains the error and has *Try again*.
+- Auto-update is skipped in dev, so the window never opens there.
 
 ### Windows: Azure Artifact Signing, auto-updating (v1.0.0+)
 

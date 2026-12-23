@@ -1,0 +1,59 @@
+/* The update window. main.js owns its size (UPDATE_WINDOW_W and _H). The window's
+   own buttons sit in the top 32px, which stay empty. */
+@font-face {
+  font-family: "Google Sans"; /* the web app's own latin file */
+  font-weight: 400 700;
+  src: url("public/fonts/google-sans-latin.woff2") format("woff2");
+}
+
+@layer components {
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: var(--background);
+  }
+
+  body {
+    color: var(--foreground);
+    font: 500 14px/20px "Google Sans", var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    cursor: default;
+    -webkit-app-region: drag;
+  }
+
+  .update {
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    padding: 56px 32px 0;
+  }
+
+  .update__mark { flex: none; width: 144px; }
+  .update__content { flex: 1; min-width: 0; }
+
+  .update__title { margin: 0; font-size: 24px; font-weight: 600; line-height: 32px; }
+  /* Two lines always, so nothing moves when the words change. */
+  .update__message { min-height: 40px; margin: 4px 0 16px; text-wrap: balance; }
+
+  .update__figures {
+    display: flex;
+    justify-content: space-between;
+    min-height: 16px;
+    margin: 8px 0 16px;
+    font-size: 12px;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .update__figures,
+  .update__help { color: var(--muted); }
+  .update__help { margin: 0; font-size: 12px; line-height: 16px; text-wrap: balance; }
+
+  /* HeroUI stops the bar here, which would leave it looking stuck at 40%. */
+  @media (prefers-reduced-motion: reduce) {
+    .progress-bar:not([aria-valuenow]) .progress-bar__fill { width: 100%; opacity: 0.4; }
+  }
+}

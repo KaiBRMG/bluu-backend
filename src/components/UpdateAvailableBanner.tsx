@@ -486,6 +486,9 @@ export default function UpdateAvailableBanner() {
   if (mode === 'blocking' || inProgress) {
     const busy = phase === 'downloading' || phase === 'installing';
     const onAct = delivery === 'auto' ? startDownload : openDownload;
+    // The shell's own window shows the progress (1.2.0+). This dialog stays
+    // under it, so nobody clocks in while the app is about to restart.
+    const showWindow = busy ? window.electronAPI?.updater?.showWindow : undefined;
     return (
       <AlertDialog open>
         <AlertDialogContent onEscapeKeyDown={(e) => e.preventDefault()}>
@@ -494,7 +497,9 @@ export default function UpdateAvailableBanner() {
               {inProgress ? 'Updating Bluu Backend' : 'Update required'}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {phase === 'installing'
+              {showWindow
+                ? 'The update window shows the progress. Bluu Backend will restart by itself when it’s ready.'
+                : phase === 'installing'
                 ? 'Finishing up and restarting Bluu Backend. This only takes a moment — please don’t quit the app.'
                 : phase === 'downloading'
                   ? 'Downloading the update. Bluu Backend will restart automatically when it’s ready.'
@@ -510,7 +515,7 @@ export default function UpdateAvailableBanner() {
             </AlertDialogDescription>
           </AlertDialogHeader>
 
-          {phase === 'downloading' && (
+          {phase === 'downloading' && !showWindow && (
             <div className="space-y-2">
               <Progress value={percent} />
               <p className="text-xs text-muted">
@@ -532,7 +537,13 @@ export default function UpdateAvailableBanner() {
               but that left a compulsory dialog with no reachable way forward,
               and the remedy it named (relaunch) does not install anything.
               Re-reading the check is something the app can genuinely do. */}
-          {needsRestart ? (
+          {showWindow ? (
+            <AlertDialogFooter>
+              <AlertDialogAction onClick={(e) => { e.preventDefault(); showWindow(); }}>
+                Show update window
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          ) : needsRestart ? (
             <AlertDialogFooter>
               <AlertDialogAction
                 disabled={checking}

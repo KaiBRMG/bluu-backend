@@ -11,7 +11,7 @@ const FEEDBACK_URL = 'https://forms.gle/wdxoEFSH7GxXo8Wg8';
 
 export interface AccountItem { id: string; label: string; icon: LucideIcon; path?: string; danger?: boolean }
 
-/** The account menu, in order: the page's own menu and the desktop shell's native one both list these. */
+/** The account menu, in order: the page's own menu and the desktop shell's both list these. */
 export const ACCOUNT_MENU: readonly AccountItem[] = [
   { id: 'settings', label: 'Settings', icon: Settings, path: '/applications/settings' },
   // Always available, clocked in or out: it only reads the GitHub releases feed.

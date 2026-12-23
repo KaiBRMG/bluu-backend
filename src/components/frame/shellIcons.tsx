@@ -1,15 +1,24 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { TEAMSPACES } from '@/lib/definitions';
 import { SIDEBAR_ROUTES } from '@/lib/routes';
 import { PageIcon } from '@/components/PageIcon';
 import type { ShellIcon } from '@/types/electron';
+import { ACCOUNT_MENU } from './useAccountActions';
 
 export type ShellIcons = Record<string, ShellIcon>;
 
 const NAMES = [...new Set([...SIDEBAR_ROUTES.map(e => e.icon), ...TEAMSPACES.map(t => t.icon)])]
   .filter((name): name is string => !!name);
+
+/** The account menu's icons are components, not `PageIcon` names. */
+export const menuIconKey = (id: string) => `menu:${id}`;
+
+const DRAWINGS: ReadonlyArray<[key: string, icon: ReactNode]> = [
+  ...NAMES.map((name): [string, ReactNode] => [name, <PageIcon key={name} name={name} />]),
+  ...ACCOUNT_MENU.map(({ id, icon: Icon }): [string, ReactNode] => [menuIconKey(id), <Icon key={id} />]),
+];
 
 async function readImage(src: string): Promise<ShellIcon> {
   try {
@@ -49,9 +58,9 @@ export function ShellIconReader({ onRead }: { onRead: (icons: ShellIcons) => voi
     let cancelled = false;
     const reads = [...holder.current.children].map(async (node, i): Promise<[string, ShellIcon]> => {
       const svg = node.querySelector('svg');
-      if (svg) return [NAMES[i], readShapes(svg)];
+      if (svg) return [DRAWINGS[i][0], readShapes(svg)];
       const src = node.querySelector('img')?.getAttribute('src');
-      return [NAMES[i], src ? await readImage(src) : null];
+      return [DRAWINGS[i][0], src ? await readImage(src) : null];
     });
     void Promise.all(reads).then(entries => {
       if (!cancelled) onRead(Object.fromEntries(entries));
@@ -61,7 +70,7 @@ export function ShellIconReader({ onRead }: { onRead: (icons: ShellIcons) => voi
 
   return (
     <div ref={holder} hidden>
-      {NAMES.map(name => <span key={name}><PageIcon name={name} /></span>)}
+      {DRAWINGS.map(([key, icon]) => <span key={key}>{icon}</span>)}
     </div>
   );
 }

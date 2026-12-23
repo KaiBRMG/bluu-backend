@@ -290,6 +290,8 @@ export default function CheckForUpdateDialog({
   // A download or install owns the dialog: closing it would leave the main
   // process pulling bytes with nothing on screen saying so.
   const locked = phase === 'downloading' || phase === 'installing';
+  // The shell's own window shows the progress (1.2.0+).
+  const showWindow = locked ? window.electronAPI?.updater?.showWindow : undefined;
 
   return (
     <Dialog open={open} onOpenChange={next => { if (!locked) onOpenChange(next); }}>
@@ -340,7 +342,13 @@ export default function CheckForUpdateDialog({
           </p>
         )}
 
-        {outcome === 'available' && inApp && phase === 'downloading' && (
+        {outcome === 'available' && showWindow && (
+          <p className="text-sm text-muted">
+            The update window shows the progress. Bluu Backend will restart by itself when it’s ready.
+          </p>
+        )}
+
+        {outcome === 'available' && inApp && phase === 'downloading' && !showWindow && (
           <div className="space-y-2">
             <Progress value={percent} />
             <p className="text-xs text-muted">
@@ -351,7 +359,7 @@ export default function CheckForUpdateDialog({
           </div>
         )}
 
-        {outcome === 'available' && phase === 'installing' && (
+        {outcome === 'available' && phase === 'installing' && !showWindow && (
           <p className="text-sm text-muted">
             Saving your session and restarting into the new version…
           </p>
@@ -404,6 +412,8 @@ export default function CheckForUpdateDialog({
               Download installer
             </Button>
           )}
+
+          {showWindow && <Button onClick={() => showWindow()}>Show update window</Button>}
 
           {!locked && (
             <Button variant="ghost" onClick={() => onOpenChange(false)}>

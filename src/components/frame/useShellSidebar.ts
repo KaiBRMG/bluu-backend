@@ -8,15 +8,13 @@ import { shellSidebarPreferred } from '@/lib/services/shellConfig';
 import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
 import type { ShellSidebarList, ShellSidebarRow } from '@/types/electron';
 import { readCollapsed, readOpenGroups, sidebarGroups } from './sidebarList';
-import type { ShellIcons } from './shellIcons';
+import { menuIconKey, type ShellIcons } from './shellIcons';
 import { ACCOUNT_MENU, useAccountActions } from './useAccountActions';
 import { useOpenRoute } from './useOpenRoute';
 
 /** What dims the page itself: HeroUI's and (until Phase 10) Radix's backdrops. Menus have none. */
 const BACKDROPS = ['modal-backdrop', 'drawer-backdrop', 'alert-dialog-backdrop', 'sheet-backdrop', 'dialog-overlay', 'sheet-overlay', 'alert-dialog-overlay']
   .map(slot => `[data-slot="${slot}"]`).join(',');
-
-const MENU = ACCOUNT_MENU.map(({ id, label, path }) => ({ id, label, path }));
 
 const bridge = () => (typeof window === 'undefined' ? undefined : window.electronAPI?.shellSidebar);
 
@@ -87,7 +85,7 @@ export function useShellSidebar({
     return {
       top: top.map(row),
       groups: groups.map(({ ts, items }) => ({ id: ts.id, name: ts.name, icon: icon(ts.icon), rows: items.map(row) })),
-      menu: MENU,
+      menu: ACCOUNT_MENU.map(({ id, label, path, danger }) => ({ id, label, path, danger, icon: icon(menuIconKey(id)) })),
       user: {
         name: user.name,
         groupName: user.groupName,
