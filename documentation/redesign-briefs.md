@@ -634,6 +634,20 @@ Inventory (kept unless noted):
 - The badges used as filters are not real controls.
 - The full list says "none found" while it is still loading.
 
+## Campaigns — Index pattern (Resources approved; BUILT)
+
+Spokes: `documentation/campaign-tracking.md`, `documentation/fan-base.md`. Purpose: keep track of what fans on a BF Experience, Hubby or VIP plan have paid. Main action: **New campaign**. Users: holders of the Campaigns page.
+
+Inventory (kept unless noted):
+
+1. **Changed:** one page instead of a creator menu that swapped it. The viewer's own unpaid campaigns across all creators, then one creator's full list, creator first (REDESIGN §4.4).
+2. Own unpaid campaigns grouped by creator with the amount each fan has paid. **Changed:** cards, most unpaid first, replace the donut and its hover breakdown; the advice to follow up, archive or transfer is visible text, not a tooltip. Campaigns of archived creators are left out.
+3. Full list: one creator at a time, 20 to a page, AI creators included, Show archived. **New:** search by fan, link or person, newest first; creator, type, search and archived are in the address (`creator, type, q, archived`).
+4. Record: every field, creator, type, who created and last edited it. **Changed:** a drawer with an unsaved-changes guard; only edited fields are sent, and an amount that is not a number is refused.
+5. Transfer (active CA members, never the current owner), Archive (counts as paid in full), Unarchive. **Changed:** Archive says how much stops counting and that the old amounts do not come back.
+6. New campaign: type, creator, account when there is a choice, fan from the fan base, details, then a check before adding. **Changed:** two steps, not three; Next is always pressable and shows what is missing.
+7. States: skeleton, nothing unpaid, no creator chosen, none for this creator, nothing matches with Clear filters, failed read with Retry (**new**: loading and refused reads both used to look like an empty list).
+
 ## Register of approved custom components (REDESIGN.md §3.6)
 
 Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.

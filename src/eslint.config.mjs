@@ -61,6 +61,12 @@ const FINISHED = [
   "app/(main)/(app)/creator-portal/creator-management/**",
   "app/(main)/(app)/creator-portal/onboarding/**",
   "app/(main)/(app)/creator-portal/content-planning/**",
+  // Phase 6: Campaigns (Index) and the parts it shares with Custom Requests.
+  // entryActions, OutstandingPaymentsDonut, FanPicker and CustomAccountField stay
+  // on shadcn for the unfinished pages.
+  "app/(main)/(app)/ca-portal/campaigns/**",
+  "components/campaign/{EntriesByCreator,EntryDrawer,EntryFields,NewEntryDialog,TransferEntryDialog,entryUi,useEntryActions}.tsx",
+  "components/fans/FanField.tsx",
   // Phase 3: login and the signed-out screens (one AuthCard).
   "components/Login.tsx",
   "components/auth/**",

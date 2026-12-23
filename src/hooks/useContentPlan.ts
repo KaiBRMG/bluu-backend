@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { collection, onSnapshot, orderBy, query, where, type Query } from 'firebase/firestore';
+import { useMemo, useState } from 'react';
+import { collection, orderBy, query, where, type Query } from 'firebase/firestore';
 import { db } from '@/firebase-config';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
+import { useLiveQuery } from '@/hooks/useLiveQuery';
 
 export const CONTENT_TYPES = ['SFW', 'NSFW', 'OF TL', 'PPV', 'Dripfeed'] as const;
 export type ContentType = (typeof CONTENT_TYPES)[number];
@@ -54,24 +55,9 @@ export interface LiveRequests {
   retry: () => void;
 }
 
-/** One live query. Pass a memoised query; `null` listens to nothing. */
 function useLiveRequests(q: Query | null): LiveRequests {
-  const [attempt, setAttempt] = useState(0);
-  // Kept with the query it answers, so one creator's rows never show under another.
-  const [result, setResult] = useState<{ of: Query; attempt: number; requests: ContentRequest[] | null } | null>(null);
-
-  useEffect(() => {
-    if (!q) return;
-    return onSnapshot(
-      q,
-      snap => setResult({ of: q, attempt, requests: snap.docs.map(d => toRequest(d.id, d.data())) }),
-      () => setResult({ of: q, attempt, requests: null }),
-    );
-  }, [q, attempt]);
-
-  const current = result && result.of === q && result.attempt === attempt ? result : null;
-  const retry = useCallback(() => setAttempt(n => n + 1), []);
-  return { requests: current?.requests ?? null, failed: current !== null && current.requests === null, retry };
+  const { rows, failed, retry } = useLiveQuery(q, toRequest);
+  return { requests: rows, failed, retry };
 }
 
 /** Everything outstanding, and everything finished but not yet dismissed, for every creator. */

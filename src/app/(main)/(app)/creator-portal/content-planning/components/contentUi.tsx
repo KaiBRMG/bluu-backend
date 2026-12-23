@@ -4,17 +4,7 @@ import type { ReactNode } from 'react';
 import { Chip, Dropdown, Label } from '@heroui/react';
 import type { ContentRequest } from '@/hooks/useContentPlan';
 
-/** A due date is a calendar day, so it reads the same in every timezone. */
-export function formatDueDay(dueDate: string | null): string {
-  if (!dueDate) return 'No due date';
-  const day = new Date(`${dueDate.split('T')[0]}T00:00:00Z`);
-  if (Number.isNaN(day.getTime())) return dueDate;
-  return day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-}
-
-export function formatStamp(iso: string | null, timeZone: string): string {
-  return iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone }) : '—';
-}
+export { formatDueDay, formatStamp } from '@/lib/utils/dayFormat';
 
 export const titleOf = (request: ContentRequest) => request.contentSummary || 'Content request';
 

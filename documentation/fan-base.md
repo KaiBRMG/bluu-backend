@@ -10,7 +10,7 @@
 | `src/lib/services/fanRegistryService.ts` | Registry **writes**: `resolveFanKeyForLink`, `refreshFanCustoms`, `setManualFanName`, `linkHandleFan`, `resolvedFanNames`, and the name write-through |
 | `src/lib/services/fanBaseService.ts` | Registry **reads**: `getFanDirectory`, `lookupFans`, `getFanReport`, `canViewFan` |
 | API | `GET /api/fans` (directory) · `GET /api/fans/lookup` (wizard) · `GET /api/fans/[fanKey]` (report) · `PUT /api/fans/[fanKey]/name` · `POST /api/fans/[fanKey]/link` |
-| UI | `ca-portal/fan-analytics` (Insights / **All fans** tabs) · `ca-portal/fan-analytics/[fanKey]` (`FanReportView.tsx`) · `components/fans/FanDirectory.tsx` · `components/fans/FanPicker.tsx` |
+| UI | `ca-portal/fan-analytics` (Insights / **All fans** tabs) · `ca-portal/fan-analytics/[fanKey]` (`FanReportView.tsx`) · `components/fans/FanDirectory.tsx` · `components/fans/FanField.tsx` (v2.0 pages) and `FanPicker.tsx` (unfinished pages), both on `fanPick.ts` |
 | Writers that call `refreshFanCustoms` | `POST /api/campaign-tracking/create`, `PATCH` + `DELETE /api/campaign-tracking/[id]` |
 
 ## Identity — the fan key
@@ -74,7 +74,7 @@ Three owners, one document, disjoint fields (`FanRegistryDocument`):
 
 ## The wizard rule — every new fan gets a name
 
-All three create wizards (CA custom requests, CA campaigns, Creator Portal custom requests) use `FanPicker`, on the platform of the account chosen in the step before it (`CustomAccountField`; a pick made on one platform is dropped when the account moves to another): search the fan base first; a fan with a name prefills the name field; a fan without one leaves it empty and **Next stays disabled until a name is typed** (`isFanPickComplete`). "Add a new fan" asks for a profile link and a required name, and offers *Use this fan* when the pasted link is already in the fan base. The server re-derives `fanKey` from the link — never trusts the client — and refuses a blank name.
+All three create wizards (CA custom requests, CA campaigns, Creator Portal custom requests) use `FanField` (or `FanPicker` until their page is rebuilt), on the platform of the account chosen in the step before it (`CustomAccountField`; a pick made on one platform is dropped when the account moves to another): search the fan base first; a fan with a name prefills the name field; a fan without one leaves it empty and **Next stays disabled until a name is typed** (`isFanPickComplete`). "Add a new fan" asks for a profile link and a required name, and offers *Use this fan* when the pasted link is already in the fan base. The server re-derives `fanKey` from the link — never trusts the client — and refuses a blank name.
 
 ## Firestore
 

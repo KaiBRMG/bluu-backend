@@ -1,20 +1,19 @@
 "use client";
 
-import { memo, useCallback, useState, useEffect, useMemo, type ReactNode } from 'react';
+import { useCallback, useState, useEffect, useMemo, type ReactNode } from 'react';
 import { CircleAlert, Plus, X } from 'lucide-react';
-import {
-  Button, ComboBox, Input, Label, ListBox, toast,
-} from '@heroui/react';
+import { Button, toast } from '@heroui/react';
 import { useUserData } from '@/hooks/useUserData';
 import { useAuth } from '@/components/AuthProvider';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
 import { getAppInfo } from '@/lib/appVersion';
-import { getTimezoneList, getOffsetForTimezone, TimezoneOption } from '@/lib/timezoneData';
+import { getTimezoneList, getOffsetForTimezone } from '@/lib/timezoneData';
 import { markScreenshotBugFixed } from "@/lib/markScreenshotBugFixed";
 import { safeTimezone } from '@/lib/utils/timezone';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { FormSection, FormSkeleton, SaveBar } from './FormSection';
 import { SwitchRow } from './SwitchRow';
+import { TimezoneComboBox } from './TimezoneComboBox';
 import { useServerDraft } from './useServerDraft';
 
 /** Everything the Save button commits. */
@@ -54,50 +53,6 @@ function getDefaultAdditional(primaryTz: string): string[] {
     tz => primaryOffset === null || tzOffsetMinutes(tz) !== primaryOffset
   );
 }
-
-/**
- * A searchable timezone picker. The list is ~400 zones, filtered as you type.
- * Memoised: React Aria builds the whole list even while it is closed, so it
- * should not rebuild every time a switch elsewhere in the form flips.
- */
-const TimezoneComboBox = memo(function TimezoneComboBox({
-  label,
-  items,
-  value,
-  onChange,
-  autoFocus,
-}: {
-  label: string;
-  items: TimezoneOption[];
-  value: string;
-  onChange: (tz: string) => void;
-  autoFocus?: boolean;
-}) {
-  return (
-    <ComboBox
-      fullWidth
-      selectedKey={value || null}
-      onSelectionChange={key => { if (typeof key === 'string') onChange(key); }}
-      autoFocus={autoFocus}
-    >
-      <Label className="sr-only">{label}</Label>
-      <ComboBox.InputGroup>
-        <Input placeholder="Search time zone or location" />
-        <ComboBox.Trigger />
-      </ComboBox.InputGroup>
-      <ComboBox.Popover>
-        <ListBox items={items} renderEmptyState={() => <p className="p-2 text-sm text-muted">No time zones found</p>}>
-          {tz => (
-            <ListBox.Item id={tz.value} textValue={tz.label}>
-              {tz.label}
-              <ListBox.ItemIndicator />
-            </ListBox.Item>
-          )}
-        </ListBox>
-      </ComboBox.Popover>
-    </ComboBox>
-  );
-});
 
 /** An action that takes effect at once, outside the form's Save. */
 function ActionRow({
@@ -389,6 +344,7 @@ export default function AppSettingsForm({ onHasChanges }: { onHasChanges?: (hasC
         }
       >
         <TimezoneComboBox
+          hideLabel
           label="Time zone"
           items={timezoneList}
           value={selectedTimezone}
@@ -404,6 +360,7 @@ export default function AppSettingsForm({ onHasChanges }: { onHasChanges?: (hasC
           <div key={index} className="flex items-center gap-2">
             <div className="min-w-0 flex-1">
               <TimezoneComboBox
+                hideLabel
                 label={`Additional clock ${index + 1}`}
                 items={slotOptions[index]}
                 value={tz}
