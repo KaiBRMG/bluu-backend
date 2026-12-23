@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ListChecks, Plus } from 'lucide-react';
 import { Button, Card, Chip, Skeleton } from '@heroui/react';
 import { useAuth } from '@/components/AuthProvider';
@@ -8,17 +8,16 @@ import { EntriesByCreator } from '@/components/campaign/EntriesByCreator';
 import { codeOf, sumUnpaid, unpaidOf } from '@/components/campaign/entryModel';
 import { StatusChip } from '@/components/campaign/entryUi';
 import { NewEntryDialog } from '@/components/campaign/NewEntryDialog';
+import { CUSTOM_TYPES, RequestList } from '@/components/campaign/RequestList';
 import { useEntryActions } from '@/components/campaign/useEntryActions';
+import { useIsLate } from '@/components/campaign/useIsLate';
+import { useRequestFilters } from '@/components/campaign/useRequestFilters';
 import { PageActions } from '@/components/frame/PageTitleContext';
 import { LoadError } from '@/components/states/LoadError';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { useMyCustoms } from '@/hooks/useCampaignEntries';
 import { useContentCreators } from '@/hooks/useCreators';
-import { useNow } from '@/hooks/useNow';
-import { formatAmount, sortByStatus, type CampaignEntry } from '@/lib/campaignTracking';
-import { isOverdue } from '@/lib/timezone';
-import { readUrlParams, writeUrlParams } from '@/lib/urlParams';
-import { CUSTOM_TYPES, CreatorCustoms, type CustomFilters } from './components/CreatorCustoms';
+import { formatAmount, sortByStatus } from '@/lib/campaignTracking';
 import { NeedsInfo } from './components/NeedsInfo';
 
 /**
@@ -30,34 +29,12 @@ export default function CustomRequestsPage() {
   const { user } = useAuth();
   const creators = useContentCreators();
   const mine = useMyCustoms(user?.uid ?? null);
-  const now = useNow();
   const { act, dialogs, people, personOf, create } = useEntryActions(creators);
   const [adding, setAdding] = useState(false);
-  const [filters, setFilters] = useState<CustomFilters>(() => {
-    const params = readUrlParams();
-    return {
-      creator: params.get('creator'), types: params.getAll('type'), q: params.get('q') ?? '',
-      completed: params.get('completed') === '1', archived: params.get('archived') === '1',
-    };
-  });
-
-  useEffect(() => {
-    const params = new URLSearchParams();
-    if (filters.creator) params.set('creator', filters.creator);
-    filters.types.forEach(type => params.append('type', type));
-    if (filters.q) params.set('q', filters.q);
-    if (filters.completed) params.set('completed', '1');
-    if (filters.archived) params.set('archived', '1');
-    writeUrlParams(params);
-  }, [filters]);
+  const [filters, changeFilters] = useRequestFilters();
+  const isLate = useIsLate(creators);
 
   const byId = useMemo(() => new Map(creators.map(c => [c.creatorID, c])), [creators]);
-  // Late in the zone the date was quoted in, else the creator's own; never the viewer's.
-  const isLate = useCallback(
-    (e: CampaignEntry) => e.status !== 'Completed' && e.status !== 'Archived'
-      && isOverdue(e.dueDate, e.dueDateTimezone || byId.get(e.creatorID)?.defaultTimezone, now),
-    [byId, now],
-  );
 
   // Requests of archived creators are left out. An empty creator list means it
   // is still loading, not that nobody is active. A finished request stays until it is paid.
@@ -114,8 +91,8 @@ export default function CustomRequestsPage() {
           </div>
           {body}
         </section>
-        <CreatorCustoms
-          creators={creators} filters={filters} onFiltersChange={changes => setFilters(prev => ({ ...prev, ...changes }))}
+        <RequestList
+          creators={creators} filters={filters} onFiltersChange={changeFilters}
           people={people} personOf={personOf} isLate={isLate} onAction={act}
         />
       </div>

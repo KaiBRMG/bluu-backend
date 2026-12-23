@@ -9,17 +9,20 @@ import { useViewerTimezone } from '@/hooks/useViewerTimezone';
 import type { CampaignEntry } from '@/lib/campaignTracking';
 import { NO_DRAG } from '@/lib/drawerDrag';
 import { formatStamp } from '@/lib/utils/dayFormat';
+import { DecisionBar } from './DecisionBar';
 import { EntryFields } from './EntryFields';
 import { changedInput, draftOf, problemsOf, titleOf, typeLabel, type EntryDraft, type Problem } from './entryModel';
 import { EntryMenu, StatusChip, type EntryAction } from './entryUi';
 
 /** One campaign or custom request, read and edited. Mount it keyed by id, so each record starts clean. */
-export function EntryDrawer({ entry, creatorName, personOf, canResubmit, onSave, onAction, onClose }: {
+export function EntryDrawer({ entry, creatorName, personOf, canResubmit, manager, onSave, onAction, onClose }: {
   entry: CampaignEntry;
   creatorName: string;
   personOf: (uid: string) => ReactNode;
   /** The viewer made this request, so once it is sent back their edit sends it for approval again. */
   canResubmit: boolean;
+  /** Set where requests are decided: approve or send back from the record, with any edits made on the way. */
+  manager?: Pick<EntryWrites, 'approve' | 'reject'>;
   onSave: EntryWrites['update'];
   onAction: (action: EntryAction, entry: CampaignEntry) => void;
   onClose: () => void;
@@ -60,6 +63,26 @@ export function EntryDrawer({ entry, creatorName, personOf, canResubmit, onSave,
     }
   };
 
+  /** Edits still in the form go with the decision; an invalid form stops it. */
+  const decide = async (write: (changes: object) => Promise<void>, done: string) => {
+    if (dirty) {
+      setTried(true);
+      if (problems.size > 0) return false;
+    }
+    setSaving(true);
+    try {
+      await write(changedInput(entry.type, stored, draft));
+      toast.success(done, { description: titleOf(entry) });
+      onClose();
+      return true;
+    } catch (err) {
+      toast.danger(err instanceof Error ? err.message : 'Could not save the decision');
+      setSaving(false);
+      return false;
+    }
+  };
+  const decidable = manager && (entry.status === 'Awaiting Approval' || entry.status === 'In Progress' || entry.status === 'Rejected');
+
   return (
     <>
       <Drawer>
@@ -88,6 +111,24 @@ export function EntryDrawer({ entry, creatorName, personOf, canResubmit, onSave,
                 </div>
               </Drawer.Header>
               <Drawer.Body className="flex flex-col gap-6">
+                {decidable && (
+                  <div className="flex flex-col gap-3">
+                    <p className="text-sm text-muted">
+                      {entry.status === 'Awaiting Approval' ? 'Approving sends this to the creator, so check that everything is right. Reject it if something is missing.'
+                        : entry.status === 'In Progress' ? 'The creator has this. Reject it to send it back to the chat agent.'
+                          : 'This went back to the chat agent, who must answer and resubmit it. You can also approve it as it is.'}
+                    </p>
+                    {entry.status === 'Rejected'
+                      ? <Button size="sm" className="self-end" isPending={saving} onPress={() => void decide(changes => manager.approve(entry.id, changes), 'Approved')}>{dirty ? 'Save and approve' : 'Approve'}</Button>
+                      : (
+                        <DecisionBar
+                          entry={entry} approveLabel={dirty ? 'Save and approve' : 'Approve'} isDisabled={saving}
+                          onApprove={() => decide(changes => manager.approve(entry.id, changes), 'Approved')}
+                          onReject={reason => decide(changes => manager.reject(entry.id, reason, changes), 'Sent back')}
+                        />
+                      )}
+                  </div>
+                )}
                 {entry.managerComment && (
                   <Alert status={entry.status === 'Rejected' ? 'warning' : 'default'}>
                     <Alert.Indicator />
@@ -110,7 +151,7 @@ export function EntryDrawer({ entry, creatorName, personOf, canResubmit, onSave,
                     <Label>Profile link</Label>
                     <Input />
                   </TextField>
-                  <EntryFields type={entry.type} draft={draft} onChange={change} problems={shown} isDisabled={saving} />
+                  <EntryFields type={entry.type} draft={draft} onChange={change} problems={shown} isDisabled={saving} manager={manager !== undefined} />
                 </form>
                 <p className="text-xs tabular-nums text-muted">
                   Created by {personOf(entry.createdBy)}, {formatStamp(entry.createdTime, timezone)}
@@ -118,7 +159,7 @@ export function EntryDrawer({ entry, creatorName, personOf, canResubmit, onSave,
                 </p>
               </Drawer.Body>
               <Drawer.Footer className="justify-between">
-                <EntryMenu entry={entry} inDrawer onAction={onAction}>
+                <EntryMenu entry={entry} inDrawer manager={manager !== undefined} onAction={onAction}>
                   <Button variant="ghost" size="sm" isDisabled={saving}>
                     Actions <ChevronDown className="size-3.5" aria-hidden />
                   </Button>

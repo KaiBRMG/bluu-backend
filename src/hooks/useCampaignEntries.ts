@@ -52,12 +52,24 @@ export function useCreatorCustoms(creatorId: string | null, withCompleted: boole
   return useCustoms(useLiveQuery(q, firestoreToEntry));
 }
 
+/** Every custom request nobody has dismissed, for all creators: the manager's working set. */
+export function useOpenCustoms(): LiveEntries {
+  const q = useMemo(() => entries(where('isArchived', '==', false)), []);
+  return useCustoms(useLiveQuery(q, firestoreToEntry));
+}
+
+/** Everything one chat agent ever requested, any status. */
+export function useAgentCustoms(uid: string | null): LiveEntries {
+  const q = useMemo(() => uid ? entries(where('createdBy', '==', uid)) : null, [uid]);
+  return useCustoms(useLiveQuery(q, firestoreToEntry));
+}
+
 /** The writes. The listeners above show the result, so nothing is returned. */
 export function useEntryWrites() {
   const authFetch = useAuthFetch();
   return useMemo(() => {
-    const send = async (path: string, method: string, body: object) => {
-      await authFetch(`/api/campaign-tracking/${path}`, { method, body: JSON.stringify(body) });
+    const send = async (path: string, method: string, body?: object) => {
+      await authFetch(`/api/campaign-tracking/${path}`, { method, body: body && JSON.stringify(body) });
     };
     return {
       create: (input: object) => send('create', 'POST', input),
@@ -72,6 +84,14 @@ export function useEntryWrites() {
       unarchive: (entry: CampaignEntry) => send(entry.id, 'PATCH', isCampaign(entry.type)
         ? { isArchived: false }
         : { status: 'In Progress', isArchived: false }),
+      // A manager's decisions. `isArchived` on a finished request means dismissed,
+      // so finishing or reopening one clears it: nothing changes status unseen.
+      approve: (id: string, changes: object) => send(id, 'PATCH', { ...changes, status: 'In Progress' }),
+      reject: (id: string, reason: string, changes?: object) => send(id, 'PATCH', { ...changes, status: 'Rejected', managerComment: reason }),
+      complete: (id: string) => send(id, 'PATCH', { status: 'Completed', isArchived: false }),
+      reopen: (id: string) => send(id, 'PATCH', { status: 'Awaiting Approval', isArchived: false }),
+      dismiss: (id: string) => send(id, 'PATCH', { isArchived: true }),
+      remove: (id: string) => send(id, 'DELETE'),
     };
   }, [authFetch]);
 }

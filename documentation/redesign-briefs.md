@@ -564,7 +564,7 @@ Inventory (kept unless noted):
 8. **Fixed:** the record offered a creator menu whose change the server ignores while the page said Saved. The creator is now shown, not editable.
 9. States: skeleton, nothing outstanding, no creator chosen, none for this creator, failed read with Retry (**new**: a refused read used to load for ever).
 
-## Custom Requests (Creator Portal) — Queue pattern (mockup AWAITS APPROVAL)
+## Custom Requests (Creator Portal) — Queue pattern (mockup approved 2026-12-23; BUILT)
 
 - **Spoke:** campaign-tracking.md, fan-base.md, notifications.md. **Purpose:** decide on each custom request before it reaches the creator, then follow it until it is made and paid. **Main action:** Approve or Reject. **Users:** holders of the Custom Requests page in the Creator Portal.
 - **First Queue page.** Model Submissions, CA Admin's Coverage tab and the CA Dashboard's disputes wait for it.
@@ -612,7 +612,9 @@ Inventory (kept unless noted):
 4. **The four boards become one table with tabs.** Rejected requests stay under Under way.
 5. The full list still reads one creator or one agent at a time.
 
-**Question for the user.** Mark as complete does two different things today. From the record it files the request away at once; from a table row it leaves it in Recently completed until somebody dismisses it. Proposed: one behaviour, the table's, so nothing finishes unseen.
+**Decided by the user (2026-12-23).** Mark as complete has one behaviour, the table's: a finished request stays under Finished until somebody dismisses it.
+
+**Added while building.** Edits still in the record go with an approval or a rejection (they used to be dropped without a word). Delete is still only here. Marking a dismissed request as incomplete brings it back into the queue.
 
 ### Inventory (what must survive)
 
@@ -627,7 +629,7 @@ Inventory (kept unless noted):
 | 7 | New request: type, creator, account when there is a choice, fan from the fan base, details, then a check before sending. The due-date timezone starts as the creator's |
 | 8 | Archive writes `isArchived: false` explicitly (campaign-tracking.md). Transfer goes through its own route |
 
-### To fix while building
+### Fixed while building
 
 - Dismiss, Dismiss all, Mark as complete or incomplete, Archive, Unarchive and Delete in the tables say they worked even when the server refused.
 - A refused read shows a skeleton or "No custom requests found" for ever.

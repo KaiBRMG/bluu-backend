@@ -62,11 +62,10 @@ const FINISHED = [
   "app/(main)/(app)/creator-portal/onboarding/**",
   "app/(main)/(app)/creator-portal/content-planning/**",
   // Phase 6: Campaigns (Index) and the parts it shares with Custom Requests.
-  // entryActions, FanPicker and CustomAccountField stay
-  // on shadcn for the unfinished pages.
+  "app/(main)/(app)/creator-portal/custom-requests/**",
   "app/(main)/(app)/ca-portal/campaigns/**",
   "app/(main)/(app)/ca-portal/custom-requests/**",
-  "components/campaign/{EntriesByCreator,EntryDrawer,EntryFields,NewEntryDialog,TransferEntryDialog,entryUi,useEntryActions}.tsx",
+  "components/campaign/{DecisionBar,EntriesByCreator,EntryDrawer,EntryFields,NewEntryDialog,RequestList,TransferEntryDialog,entryUi,useEntryActions}.tsx",
   "components/fans/FanField.tsx",
   // Phase 7: the GoLogin window.
   "app/gologin/**",

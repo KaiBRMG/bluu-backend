@@ -8,13 +8,13 @@ import { MoneyField } from '@/components/filters/MoneyField';
 import { TimezoneComboBox } from '@/components/settings/TimezoneComboBox';
 import { OptionSelect } from '@/components/smm/shared/OptionSelect';
 import type { CallType, CRType } from '@/lib/campaignTracking';
-import { hasDueDate, hasLength, type EntryDraft, type Problem } from './entryModel';
+import { PRIORITY_OPTIONS, hasDueDate, hasLength, toPriority, type EntryDraft, type Problem } from './entryModel';
 
 const CALL_TYPES: CallType[] = ['Clean Video', 'Clean Voice', 'NSFW Video', 'NSFW Voice'];
 const CALL_OPTIONS = CALL_TYPES.map(value => ({ value, label: value }));
 
 /** Everything about an entry except whose it is and the fan. */
-export function EntryFields({ type, draft, onChange, problems, isDisabled, creating }: {
+export function EntryFields({ type, draft, onChange, problems, isDisabled, creating, manager }: {
   type: CRType;
   draft: EntryDraft;
   onChange: (changes: Partial<EntryDraft>) => void;
@@ -22,6 +22,8 @@ export function EntryFields({ type, draft, onChange, problems, isDisabled, creat
   problems: ReadonlySet<Problem>;
   isDisabled?: boolean;
   creating?: boolean;
+  /** Adds what only a manager sets on an existing request. */
+  manager?: boolean;
 }) {
   // The timezone list has ~400 rows, so its handler must keep its identity.
   const latest = useRef(onChange);
@@ -60,7 +62,7 @@ export function EntryFields({ type, draft, onChange, problems, isDisabled, creat
       {type === 'Item' && text('Address', 'address')}
       {type === 'Call' && (
         <>
-          {creating && (
+          {(creating || manager) && (
             <OptionSelect
               label="Call type" placeholder="Choose a type" options={CALL_OPTIONS} value={draft.callType} isDisabled={isDisabled}
               onChange={callType => onChange({ callType })}
@@ -83,6 +85,12 @@ export function EntryFields({ type, draft, onChange, problems, isDisabled, creat
             description={creating ? 'Starts as the creator’s own. Change it only if this one is different.' : undefined}
           />
         </>
+      )}
+      {manager && (
+        <OptionSelect
+          label="Priority" options={PRIORITY_OPTIONS} value={draft.priority || 'none'} isDisabled={isDisabled}
+          onChange={value => onChange({ priority: toPriority(value) })}
+        />
       )}
     </>
   );
