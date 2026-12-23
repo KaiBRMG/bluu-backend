@@ -9,7 +9,7 @@ This file guides Claude Code (claude.ai/code) when working in this repository. I
 - **RULE:** Always notify the user if changes are made to **Firestore rules** or **Firestore indexes**.
 - **RULE (v2.0 build, until Phase 10):** UI is mid-migration from shadcn to **HeroUI 3.2.9** ([`REDESIGN.md`](REDESIGN.md) §3, plan in [`final-redesign.md`](final-redesign.md)). A **finished** page (listed in the `FINISHED` globs in `src/eslint.config.mjs`) uses only `@heroui/react` (plus `react-aria-components` where HeroUI has no export). An unfinished page keeps `src/components/ui`. **No file imports both.** (Full UI stack in [architecture-overview.md](documentation/architecture-overview.md#6-ui-stack-strict-constraints).)
 - **RULE:** Icons — `lucide-react` only in new or finished code; `@tabler/icons-react` is being removed page by page (gone in Phase 10).
-- **RULE:** [`DESIGN.md`](DESIGN.md) is **SUSPENDED** for v2.0 work (REDESIGN.md Rule 3) — do not read, follow or update it. [`REDESIGN.md`](REDESIGN.md) §3–§4 plus the binding reference `Screenshot 2026-12-22 at 11.37.04.png` are the design record.
+- **RULE:** [`DESIGN.md`](DESIGN.md) records the v2.0 visual system (rewritten 2026-12-23 from the finished pages; suspension lifted). Read it before UI work and update it when the look changes. [`REDESIGN.md`](REDESIGN.md) §3–§4 plus the binding reference [`documentation/design/component-reference.png`](documentation/design/component-reference.png) win where they disagree with it.
 - If the user mentions "clocked in", "clocked out", "clock in", "clock out", they are referring to the time tracking subsystem.
 
 ## System at a Glance
@@ -82,6 +82,9 @@ This file guides Claude Code (claude.ai/code) when working in this repository. I
                     ┌───────────────────────────────────────────────┐
  Native surface  ─►│  Session timer widget (no route)              │─► mac: tray title
  (main.js only)     └───────────────────────────────────────────────┘   win: docked HUD
+ Local window    ─►  Update window (no route)                   ─► build 1.2.0+: update progress, over
+ (main.js only)                                                        the page's own blocking dialog
+                                                                        — see electron.md
                     ┌───────────────────────────────────────────────┐
  Native surface  ─►│  Snipping Tool selection (no route)          │─► global shortcut + a SECOND tray
  (main.js only)     └───────────────────────────────────────────────┘   item. The surface is TRANSPARENT —

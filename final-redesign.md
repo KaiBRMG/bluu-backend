@@ -241,17 +241,17 @@ Each requirement below is reduced to its deliverables, including the smaller one
   - The delivery log records what the pass removed.
 - **Rule 1.** Read the spoke before touching code. If the code and the spoke disagree, fix the spoke in the same change.
 - **Rule 2.** Write a **behaviour inventory** per page, before and after. No silent removals; no API, rule, index, pay or permission changes.
-- **Rule 3.** Ignore `DESIGN.md` entirely.
+- **Rule 3.** Read `DESIGN.md` for the look as built; `REDESIGN.md` §3–§4 and the binding screenshot win (suspension lifted 2026-12-23, which also settles C1 and Q-1).
 - **Rule 4.** Invoke `/heroui-react`, `/heroui-theming` or `/heroui-migration` first, and run their scripts from `src/`. A subagent must be told to invoke them. Never write a token, class or prop from memory.
 - **Rule 5.**
-  - `Screenshot 2026-12-22 at 11.37.04.png` is **binding** for how every component looks.
+  - [`documentation/design/component-reference.png`](documentation/design/component-reference.png) is **binding** for how every component looks.
   - The three dashboard screenshots are inspiration only.
   - **Pass test, the same-app test:** put screenshots of each redesigned page (and the frame) beside all four references. A viewer must be convinced that all of them come from the same app. Matching components one by one is not enough; the page as a whole must look like the same product. Bluu's own content, data and patterns stay.
   - A person approves the match from screenshots, and the same-app verdict. Visual screening tools may assist during the build (see *Build-time exceptions* above).
   - If the plan and a screenshot disagree on *what* to build, the plan wins. If they disagree on *how it looks*, the screenshot wins.
 - **Rule 6.** Run **`/impeccable polish` on the surfaces** of each set of redesigned pages: a phase, a batch within a large phase, or the first page of a pattern (§4.8).
   - It runs after the per-page steps and **before** the phase's simplify pass, in its own commit or commits.
-  - A fix that would change behaviour, an API, a rule or index, pay, a permission, or the match to `11.37.04.png` is not applied. It is logged as *Left* for the user.
+  - A fix that would change behaviour, an API, a rule or index, pay, a permission, or the match to `component-reference.png` is not applied. It is logged as *Left* for the user.
   - It may spawn its sub-agents without asking (`CLAUDE.md` rule 16). Those sub-agents are told to invoke the HeroUI skills (Rule 4).
   - The delivery log gets one line per pass, as for Settings and Resources: what was fixed, what was left, and the checks that ran.
 - **Standing constraints:** rule 14's two-push release, rule 9c's switches read over HTTP, exactly one tracking engine per machine, and no file that imports both HeroUI and `components/ui`.
@@ -507,7 +507,7 @@ Each requirement below is reduced to its deliverables, including the smaller one
 |---|---|---|
 | C1 | **Rule 3 (ignore `DESIGN.md`) against** §0.3 step 6 ("`DESIGN.md` rewritten"), §1.6 and §1.8 (update it with the bar), §3.8 Phase 2 "Done when", and §3.9 | Rule 3 wins (it says so itself). No step writes `DESIGN.md`. Phase 2's "Done when" becomes "both pages approved as the new reference". **[Q-1]** Who owns the eventual replacement for `DESIGN.md`, and is `REDESIGN.md` §3–§4 the design record until then? |
 | C2 | **`CLAUDE.md` rules against the plan:** "only `src/components/ui`", rule 13 ("ONLY shadcn"), "Tabler and Lucide", "always read `DESIGN.md` before UI", and rule 7 (avatars from `ui/avatar.tsx`) | The spec changes these in Phase 0 (§3.9). Phase 0 already imports HeroUI's `I18nProvider` and `RouterProvider` and builds the overlay harness from HeroUI overlays, so **the `CLAUDE.md` edit lands first in Phase 0**, before any HeroUI import. **Editing `CLAUDE.md` is a project-instruction change; the user approves the exact wording [Q-2]** |
-| C3 | **Field radius.** §3.4 sets `--field-radius: 0.5rem` (8px). HeroUI 3.2.9's default is `calc(var(--radius) * 1.5)` (12px, in `themes/default/variables.css:34`). The **binding** `11.37.04.png` shows the rounder default fields | Rule 5: the reference wins on look. **[Q-3]** Either drop `--field-radius` from §3.4 (keeping 12px), or keep 8px and accept that fields will not match the reference |
+| C3 | **Field radius.** §3.4 sets `--field-radius: 0.5rem` (8px). HeroUI 3.2.9's default is `calc(var(--radius) * 1.5)` (12px, in `themes/default/variables.css:34`). The **binding** `component-reference.png` shows the rounder default fields | Rule 5: the reference wins on look. **[Q-3]** Either drop `--field-radius` from §3.4 (keeping 12px), or keep 8px and accept that fields will not match the reference |
 | C4 | **D21 against Rule 5.** D21's 58% grey ring (`--field-shadow`) visibly outlines every field, checkbox, radio and switch thumb. The binding reference shows HeroUI's faint default (a 14% white ring) | A real accessibility-versus-reference trade-off. **[Q-4]** is the D21 decision itself; the spec already marks it **User** |
 | C5 | **§1.3 and D6/D9 against macOS habit.** `Cmd+W` closes a tab, and on the last tab replaces it with Home, so `Cmd+W` no longer hides the window as it does today | Default: `Cmd+W` closes a tab; the red traffic light still hides the window (macOS) or quits and flushes (Windows). **[Q-5]** to confirm |
 | C6 | **§3.8 "No theme switch" against `class="dark"` being "always" on `<html>` (§3.4).** Today `next-themes` adds `.dark` with a script. HeroUI's light values sit on `:root`, so any moment before that script runs paints light | Phase 0 sets `className="dark"` on `<html>` statically in `app/layout.tsx`, and keeps `next-themes` (still needed by `ui/sonner.tsx`) until Phase 10 |
@@ -978,7 +978,7 @@ The step numbers are §0.3's and have not changed; only the order has. Every ste
 | GoLogin's own window, and minimum version refusals | Still run in the page (`useOpenRoute`), because they need its sign-in token and its toasts |
 | A dialog's backdrop covers the sidebar, so nobody navigates away from a half-filled form | The page tells main when a dialog or drawer is open, and the sidebar dims and ignores clicks. Main clears this when the page reloads or crashes, so it can never stay locked |
 | Prompts about unsaved changes | Navigation inside a tab still goes through the page, so they still run |
-| The user menu opens over the page | A view cannot draw outside itself, so this becomes a native menu. *Check for Update* opens its dialog in the active page |
+| The user menu opens over the page | A view cannot draw outside itself, so the shell draws the menu inside the sidebar's view, widened over the page while the sidebar is collapsed. *Check for Update* opens its dialog in the active page |
 | Full names on hover when collapsed | Native tooltips, for the same reason. The 500ms delay (D14) is then the system's |
 | Sign out clocks out first | Same order. If the page cannot answer, use the time-tracking host; never sign out without the clock-out |
 | Access rules | Unchanged. The list is only what to show; the page guard and the server still decide. Paths go through `normalizeAppPath` |
@@ -1134,7 +1134,7 @@ Built meanwhile, switches off: 5a, 7a, the web half of 9
 
 - **Tracking parity script**, on macOS and Windows: clock in; idle and return within 5s; lock and unlock; sleep more than 20 min and wake; break in and out, including the first-hour and last-hour block; a screenshot cycle; reload mid-shift; kill the renderer or engine mid-shift and mid-break; quit (Cmd+Q, Windows X); update install; manual sign-out; displacement from a second device. Compare `time_entries` totals, screenshot counts and activity values against a baseline run on the previous build.
 - **Behaviour inventory per page:** every line ticked before and after, with any approved removals listed.
-- **Visual check, approved by a person:** screenshots (tool-captured is fine) of each finished page beside `11.37.04.png` for components, and beside all four references for the **same-app test** (Rule 5: a viewer must be convinced they all come from the same app), and the bar beside `embed-bar-reference.png`. Both platforms for shell surfaces.
+- **Visual check, approved by a person:** screenshots (tool-captured is fine) of each finished page beside `component-reference.png` for components, and beside all four references for the **same-app test** (Rule 5: a viewer must be convinced they all come from the same app), and the bar beside `embed-bar-reference.png`. Both platforms for shell surfaces.
 - **Accessibility:** keyboard-only pass of each page (focus order, `Esc` closes only the top layer, `/` and `Cmd+K`); contrast spot-checks with the token math; reduced motion.
 - **Range checks (§4.6):** 0, 1, 20 and 500 rows; the longest real names; an agent with one page and an admin with about 30; a week with no shifts and one with several per cell; window width of 1024px.
 - **Old/new matrix** for each shell step: old shell with the new web; new shell with old web (no switch); new shell with the new web and the switch on or off.

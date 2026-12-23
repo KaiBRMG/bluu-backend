@@ -26,7 +26,7 @@ This build covers five requirements:
 - The renderer a user runs may be **weeks old** (rule 9c). Nothing new may depend on a compiled-in constant.
 - **Exactly one time-tracking engine runs per machine.** Today that is the main window's page; under §2 it is an engine the shell owns. Nothing in the redesign may start a second one.
 - UI is built from **HeroUI** components on the §3 theme. Pages that have not been migrated yet stay on `src/components/ui`, and no page mixes the two.
-- **Components look like `Screenshot 2026-12-22 at 11.37.04.png` at all times**, and every build takes inspiration from the three dashboard screenshots. A redesigned page passes only when its screenshots, beside the four references, convince a viewer that all of them come from the same app (§0.2, Rule 5).
+- **Components look like [`documentation/design/component-reference.png`](documentation/design/component-reference.png) at all times**, and every build takes inspiration from the three dashboard screenshots. A redesigned page passes only when its screenshots, beside the four references, convince a viewer that all of them come from the same app (§0.2, Rule 5).
 - **The relevant spoke in [`documentation/`](documentation/) is read before any code is touched** (§0.2), as `CLAUDE.md` rule 12 already requires.
 - **Functionality is preserved** (§0.2). A redesign changes how things look and are arranged, never what they do.
 - **Every set of redesigned pages gets `/impeccable polish`** (§0.2, Rule 6), before its simplify pass.
@@ -81,12 +81,12 @@ If the code and its spoke disagree, **the code is right**: correct the spoke in 
 - **Old shells and old renderers keep working** (§0, standing constraints).
 - **Simplify passes obey the same rule** (§0.1).
 
-**Rule 3: ignore `DESIGN.md` completely.** For all work under this plan, [`DESIGN.md`](DESIGN.md) does not exist.
+**Rule 3: `DESIGN.md` describes, this plan decides.** The suspension of [`DESIGN.md`](DESIGN.md) was lifted on 2026-12-23 (user), when the file was rewritten from the finished v2.0 pages.
 
-- **Do not read it, follow it, quote it or cite it.** Its palette, typography, surfaces, component conventions, widget pattern and per-surface sections (including §7 for the Mini App and §8–11 for the public pages) are not a source for any decision. Design comes from this plan (§3, §4) and the HeroUI theme.
-- **Do not update it.** Every instruction in this document to revise, rewrite or keep `DESIGN.md` current (the Phase 2 rewrite, the embed bar note, the Phase 8 and 9 endings) is **suspended**, and so is the `CLAUDE.md` rule to read it before touching UI.
-- **Where this plan sends you to it, use the plan.** A reference to `DESIGN.md` here is not a gap to fill from that file. If the plan lacks a rule you need, raise it as an open decision (§0.4) rather than looking it up there.
-- **It overrides every other mention of it**, in this file and in `CLAUDE.md`, because this rule is the later and the more specific one.
+- **Read it before UI work**, for the look as built: colour roles, type, depth, shapes and component treatment.
+- **This plan (§3, §4), the theme in `globals.css` and `component-reference.png` win** where they disagree with it. Correct `DESIGN.md` in the same change.
+- **Keep it current.** A change to the visual system updates `DESIGN.md`, and `.impeccable/design.json` with it.
+- **The old file is gone.** A reference to a numbered section (`DESIGN.md` §7, §8–11) means the version deleted on 2026-12-23. Do not follow it. The Mini App's rules are in §3.8a.
 
 **Rule 4: use the HeroUI skills for all HeroUI work.** Three skills live in `.claude/skills/`: `/heroui-react`, `/heroui-theming` and `/heroui-migration`. Whoever writes or changes HeroUI code, theme CSS or a page's conversion invokes the matching skill **first** and works from what it returns, not from memory.
 
@@ -102,20 +102,20 @@ If the code and its spoke disagree, **the code is right**: correct the spoke in 
 - **Do not fetch URLs from the migration skill that contain a placeholder**, and do not call `heroui.com` when the installed docs have the page.
 - **The simplify pass checks it** (§0.1): a token, class or prop that is not in the installed package is removed.
 
-**Rule 5: build to the visual references.** Four screenshots at the repo root set how v2.0 looks. They are not equal: one is binding, three are inspiration.
+**Rule 5: build to the visual references.** Four screenshots set how v2.0 looks: the component reference in `documentation/design/`, and three more at the repo root. They are not equal: one is binding, three are inspiration.
 
 | Screenshot | Role | What it shows |
 |---|---|---|
-| [`Screenshot 2026-12-22 at 11.37.04.png`](<Screenshot 2026-12-22 at 11.37.04.png>) | **The component reference. VERY IMPORTANT: binding at all times** | HeroUI components on the dark theme: text field with label, description and required mark, select, checkbox, switch, radio, spinner, slider, segmented tabs (plain and with icons), avatar group, OTP input, buttons in filled, soft and plain treatments in the accent and danger colours, sign-up card, profile and group cards, menu with sections, shortcuts and a danger zone, an inline alert with action, a setting row with switch, and a confirm dialog |
+| [`documentation/design/component-reference.png`](documentation/design/component-reference.png) | **The component reference. VERY IMPORTANT: binding at all times** | HeroUI components on the dark theme: text field with label, description and required mark, select, checkbox, switch, radio, spinner, slider, segmented tabs (plain and with icons), avatar group, OTP input, buttons in filled, soft and plain treatments in the accent and danger colours, sign-up card, profile and group cards, menu with sections, shortcuts and a danger zone, an inline alert with action, a setting row with switch, and a confirm dialog |
 | [`Screenshot 2026-12-22 at 11.37.30.png`](<Screenshot 2026-12-22 at 11.37.30.png>) | Inspiration | A dashboard: sidebar with profile header and footer links, greeting header with icon actions, tabs, KPI cards with trend chips, bar and line chart cards, and a table with a filter / sort / columns toolbar, search and row actions |
 | [`Screenshot 2026-12-22 at 11.38.02.png`](<Screenshot 2026-12-22 at 11.38.02.png>) | Inspiration | A dashboard: KPI cards, a chart card with a range switcher, a side list with sparklines and a "see all" action, and an activity table with status chips |
 | [`Screenshot 2026-12-22 at 11.38.23.png`](<Screenshot 2026-12-22 at 11.38.23.png>) | Inspiration | A dashboard: grouped sidebar with count badges, page title with description and a date-range picker, KPI cards with icon tiles, sparklines and progress bars, and chart cards with legends |
 
-- **Every component, on every surface, must look like `11.37.04.png`, at all times.** Its fields, controls, buttons, cards, menus, alerts and dialogs are the target for shape, radius, fill, spacing, type weight and state. A component that does not match it is not done, whatever else passes. This holds in every phase of §3.8, in the §1 bar's look where the two overlap, and in every simplify pass (§0.1).
+- **Every component, on every surface, must look like `component-reference.png`, at all times.** Its fields, controls, buttons, cards, menus, alerts and dialogs are the target for shape, radius, fill, spacing, type weight and state. A component that does not match it is not done, whatever else passes. This holds in every phase of §3.8, in the §1 bar's look where the two overlap, and in every simplify pass (§0.1).
 - **Whenever building, look at the three inspiration screenshots first** (`11.37.30.png`, `11.38.02.png`, `11.38.23.png`). They show how components come together into a page: the sidebar, the page header, KPI rows, chart cards, lists and tables. Take layout, density and hierarchy from them where they fit the page's pattern (§4.4). They are not to be copied pixel for pixel, and they never override this plan's frame (§4.2), patterns (§4.4) or a page's behaviour inventory (Rule 2).
 - **They show a product that is not Bluu.** Take no names, copy, logos, data or branding from them. Colours come from the §3.4 theme; where the screenshots and the theme differ, the theme wins and the difference is raised as an open decision (§0.4).
 - **If the reference and this plan disagree on what to build** (a component the plan rules out, a pattern §4 does not have), the plan wins and the conflict is raised in §0.4. If they disagree on how a component looks, the reference wins.
-- **The pass test: the same-app test.** Put screenshots of a redesigned page beside the four references. A viewer must be convinced that all of them were taken from the same app. If any screenshot looks like it came from a different product, the page is not done, even if every component matches `11.37.04.png` on its own.
+- **The pass test: the same-app test.** Put screenshots of a redesigned page beside the four references. A viewer must be convinced that all of them were taken from the same app. If any screenshot looks like it came from a different product, the page is not done, even if every component matches `component-reference.png` on its own.
   - The test judges the whole page, not just its parts: the type, the surfaces, the spacing rhythm, the density and the way cards, headers, lists and charts sit together.
   - The content is still Bluu's own, as the bullet above requires. The test asks whether the pages look like the same product. It does not ask for the same data, names or layout. A page can follow its own pattern (§4.4) and still pass.
   - The test applies to every redesigned page and to the frame around it (§4.2), from Phase 1 to Phase 9.
@@ -125,7 +125,7 @@ If the code and its spoke disagree, **the code is right**: correct the spoke in 
 
 - **It comes after each page's five steps (§3.8) and before the simplify pass (§0.1)**, so the clean-up also covers what polish changed.
 - **It is its own commit or commits**, kept apart from the build and from the simplify pass.
-- **It works inside Rules 2 to 5.** Polish does not apply a fix that would remove or change behaviour, an API, a Firestore rule or index, pay or a permission, or that departs from `11.37.04.png`. It lists that fix as *Left* for the user to decide.
+- **It works inside Rules 2 to 5.** Polish does not apply a fix that would remove or change behaviour, an API, a Firestore rule or index, pay or a permission, or that departs from `component-reference.png`. It lists that fix as *Left* for the user to decide.
 - **It may spawn the sub-agents its reference file requires without asking** (`CLAUDE.md` rule 16). A sub-agent applying HeroUI fixes is told to invoke the HeroUI skills (Rule 4).
 - **The log records it.** The delivery notes give one line per pass: what was fixed, what was left and why, and the checks that ran.
 - **Phase 2 is already covered.** Settings and Resources had their polish passes on 2026-12-22.
