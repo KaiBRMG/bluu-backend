@@ -29,6 +29,8 @@ const TimeTrackingContext = createContext<TimeTrackingContextType | null>(null);
  */
 export interface TimerStatus {
   anchor: TimerAnchor | null;
+  /** The state is not known yet: a null `anchor` does not mean clocked out. */
+  isHydrating: boolean;
   clockOutAndFlush: () => Promise<void>;
 }
 const TimerStatusContext = createContext<TimerStatus | null>(null);
@@ -79,8 +81,8 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
   }, [inPage, user, services, isHydrating, hold]);
 
   const status = useMemo<TimerStatus>(
-    () => ({ anchor: value.anchor, clockOutAndFlush: value.clockOutAndFlush }),
-    [value.anchor, value.clockOutAndFlush],
+    () => ({ anchor: value.anchor, isHydrating: value.isHydrating, clockOutAndFlush: value.clockOutAndFlush }),
+    [value.anchor, value.isHydrating, value.clockOutAndFlush],
   );
   return (
     <TimeTrackingContext.Provider value={value}>

@@ -1,12 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTimeTrackingContext } from '@/contexts/TimeTrackingContext';
 import { fetchDeploymentId } from '@/lib/deploymentId';
 import { isUpdateInFlight } from '@/lib/updateInFlight';
 import { hasUnsavedTyping } from '@/lib/unsavedTyping';
-import LoadingScreen from '@/components/LoadingScreen';
+import { hidePageSkeleton, showPageSkeleton } from '@/lib/pageLoad';
 
 /**
  * Reloads the page when this renderer has gone stale — a newer deployment, or a
@@ -73,9 +73,9 @@ import LoadingScreen from '@/components/LoadingScreen';
  *    a burst of origin requests (rule 9i).
  *
  * Preferred moment: **while the window is unfocused**, so reopening the app
- * shows a fresh page at once. If the user returns first, the boot loader is
+ * shows a fresh page at once. If the user returns first, the frame's skeleton is
  * painted *before* the reload is issued, so they never interact with — or watch
- * the teardown of — the dead page; the new page's own boot loader takes over
+ * the teardown of — the dead page; the new page paints the same skeleton
  * seamlessly. When a resume cannot reload (mid-shift), the return instead runs
  * `router.refresh()`, which drops the client router cache (stale prefetches are
  * what make sidebar clicks do nothing) and re-renders server components in
@@ -94,7 +94,7 @@ const AWAY_STALE_MS = 30 * 60 * 1000;     // unfocused this long after real use 
 const MIN_RESUME_RELOAD_GAP_MS = 30 * 60 * 1000;
 const RELOAD_STAMP_KEY = 'bluu:resume-reload-at';
 // If the reload has not torn this page down by now, something cancelled it —
-// lift the cover rather than leave the user staring at a loader.
+// lift the cover rather than leave the user staring at a skeleton.
 const COVER_FAILSAFE_MS = 15 * 1000;
 // A reload only goes ahead if the origin answers within this. Right after a
 // wake `navigator.onLine` is already true while the network is not yet usable.
@@ -139,7 +139,6 @@ export default function DeploymentRefresher() {
   const { displayState, isLoading, isHydrating } = useTimeTrackingContext();
   const pathname = usePathname();
   const router = useRouter();
-  const [covering, setCovering] = useState(false);
 
   // The id this bundle was served by — learned on the first check rather than
   // inlined at build time, so there is no NEXT_PUBLIC_ plumbing and the
@@ -207,11 +206,11 @@ export default function DeploymentRefresher() {
       }
       if (reason === 'resume') writeReloadStamp(Date.now());
 
-      // Paint the cover first, then reload — two frames so the loader is actually
-      // on screen before the navigation starts. The incoming page boots behind
-      // the same black loader, so the hand-off is seamless. A hidden window may
+      // Paint the cover first, then reload — two frames so the cover is actually
+      // on screen before the navigation starts. The incoming page paints
+      // the same skeleton, so the hand-off is seamless. A hidden window may
       // never get a frame, so a short timer issues the reload regardless.
-      setCovering(true);
+      showPageSkeleton();
       let issued = false;
       const issue = () => {
         if (issued) return;
@@ -220,7 +219,7 @@ export default function DeploymentRefresher() {
         if (!canReload(reason)) {
           issued = true;
           reloadingRef.current = false;
-          setCovering(false);
+          hidePageSkeleton();
           return;
         }
         issued = true;
@@ -230,7 +229,7 @@ export default function DeploymentRefresher() {
       window.setTimeout(issue, 150);
       window.setTimeout(() => {
         reloadingRef.current = false;
-        setCovering(false);
+        hidePageSkeleton();
       }, COVER_FAILSAFE_MS);
     });
   }, [canReload]);
@@ -352,8 +351,5 @@ export default function DeploymentRefresher() {
     };
   }, [checkDeployment, reloadIfSafe, markResumeStale, router]);
 
-  // The one sanctioned render of LoadingScreen outside BootLoaderProvider: it
-  // bridges this page's teardown to the next page's boot loader, which is the
-  // same black screen — see boot-loading-screen.md.
-  return covering ? <LoadingScreen /> : null;
+  return null;
 }

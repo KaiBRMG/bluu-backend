@@ -5,12 +5,14 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { usePathname } from "next/navigation";
 import * as Sentry from "@sentry/nextjs";
 import LoadingScreen from "@/components/LoadingScreen";
+import { hidePageSkeleton, isAppStart, markAppStarted } from "@/lib/pageLoad";
 
 // Minimum time the boot loader stays up so its animation plays at least one full
 // cycle, even if everything is ready sooner. Aesthetic floor, not a fixed
@@ -25,6 +27,10 @@ const MIN_LOADER_MS = 3000;
 // blocked googleapis.com, a thrown async callback), force the loader to lift
 // after this long and let the app render its login/skeleton state underneath.
 const MAX_LOADER_MS = 20000;
+
+// What a tab or a reload waits for: sign-in and the frame. The page then loads
+// behind its own skeletons, so its phases do not count.
+const FRAME_PHASES = new Set(["auth", "route", "app-data"]);
 
 interface BootLoaderApi {
   /** Add/remove a keyed loading phase. While any phase is pending (or the
@@ -41,9 +47,15 @@ const BootLoaderContext = createContext<BootLoaderApi | null>(null);
  * registered phase (auth, user data, page permissions, home widgets) has
  * cleared and the minimum display time has elapsed. Once that first boot
  * completes, the loader never reappears (in-app navigation uses each view's own
- * skeletons) until a full app reload.
+ * skeletons) until the app is started again.
+ *
+ * A new tab and a reload are full page loads too, but not the app starting: there
+ * the frame's skeleton covers the window instead (lib/pageLoad.ts), only until
+ * the frame is ready and with no minimum time.
  */
 export function BootLoaderProvider({ children }: { children: React.ReactNode }) {
+  // Client only (LazyProviders is ssr: false), so the cookie is there to read.
+  const [appStart] = useState(isAppStart);
   const phases = useRef<Set<string>>(new Set());
   // Start pending: the app always boots in a loading state, before any phase
   // has had a chance to register.
@@ -64,12 +76,21 @@ export function BootLoaderProvider({ children }: { children: React.ReactNode }) 
     (pathname.startsWith('/auth/') || pathname.startsWith('/onboarding/'));
 
   const setPhase = useCallback((key: string, loading: boolean) => {
+    if (!appStart && !FRAME_PHASES.has(key)) return;
     const set = phases.current;
     const had = set.has(key);
     if (loading === had) return; // no change
     if (loading) set.add(key);
     else set.delete(key);
     setHasPending(set.size > 0);
+  }, [appStart]);
+
+  // Children's effects run first, so every phase that is loading has registered by
+  // now. With none, nothing would ever report a change and the loader would stay
+  // until its failsafe: the usual case for a tab whose sign-in and permissions
+  // were ready before this mounted.
+  useEffect(() => {
+    setHasPending(phases.current.size > 0);
   }, []);
 
   // Minimum-display timer, anchored to app start (when the loader first appears).
@@ -104,7 +125,7 @@ export function BootLoaderProvider({ children }: { children: React.ReactNode }) 
     return () => clearTimeout(id);
   }, [booted, isAuthRoute]);
 
-  const show = !isAuthRoute && !booted && !timedOut && (hasPending || !minElapsed);
+  const show = !isAuthRoute && !booted && !timedOut && (hasPending || (appStart && !minElapsed));
 
   // Latch the boot as complete the first time everything is ready, so the loader
   // never reappears for the rest of the session.
@@ -112,10 +133,17 @@ export function BootLoaderProvider({ children }: { children: React.ReactNode }) 
     if (!show) setBooted(true);
   }, [show]);
 
+  // Before paint, so the page and its skeleton swap in one frame.
+  useLayoutEffect(() => {
+    if (show) return;
+    hidePageSkeleton();
+    if (!isAuthRoute) markAppStarted();
+  }, [show, isAuthRoute]);
+
   return (
     <BootLoaderContext.Provider value={{ setPhase }}>
       {children}
-      {show && <LoadingScreen />}
+      {show && appStart && <LoadingScreen />}
     </BootLoaderContext.Provider>
   );
 }
@@ -132,4 +160,10 @@ export function useBootPhase(key: string, loading: boolean) {
     ctx.setPhase(key, loading);
     return () => ctx.setPhase(key, false);
   }, [ctx, key, loading]);
+}
+
+/** Holds a phase for as long as it is mounted, for a Suspense fallback. */
+export function BootPhase({ name }: { name: string }) {
+  useBootPhase(name, true);
+  return null;
 }

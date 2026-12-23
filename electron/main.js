@@ -5558,7 +5558,7 @@ async function stopAllGoLoginSessions() {
 // documentation/electron.md "The embed bar".
 const SHELL_BAR_HEIGHT = 44; // real pixels: the 90% zoom applies to pages only
 const SHELL_BAR_PAGE = path.join(__dirname, 'shell-bar.html');
-const SHELL_BACKGROUND = '#002333'; // loading.html's own, behind a tab until it paints
+const SHELL_BACKGROUND = '#002333'; // loading.html's own
 // `--background` and `--foreground` of shell-theme.css. Native options take no oklch().
 const BAR_BACKGROUND = '#03060a';
 const BAR_FOREGROUND = '#f5feff';
@@ -5869,7 +5869,8 @@ const tabEffects = {
     const view = new WebContentsView({
       webPreferences: { ...APP_PAGE_PREFERENCES, v8CacheOptions: 'code' }, // V8 code caching, for a faster start-up
     });
-    view.setBackgroundColor(SHELL_BACKGROUND);
+    // Behind the page until it paints: the splash's colour at launch, the app's own in a new tab.
+    view.setBackgroundColor(splash ? SHELL_BACKGROUND : BAR_BACKGROUND);
     const rec = attachView(mainWindow, view.webContents, {
       isMain: true, appUrl: `${BASE_URL}${target || ''}`, label: `tab ${tab.id}`,
     });

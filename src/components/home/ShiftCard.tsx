@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Card } from '@heroui/react';
+import { Button, Card, Skeleton } from '@heroui/react';
 import { useTimeTracking } from '@/hooks/useTimeTracking';
 import { useBootPhase } from '@/contexts/BootLoaderContext';
 import { STATE_CONFIG } from '@/lib/stateColors';
@@ -30,6 +30,20 @@ export function ShiftCard() {
   } = useTimeTracking();
 
   useBootPhase('home-timetracking', isHydrating);
+
+  // Until the shift is known the context reads as clocked out: no state, no
+  // Clock In. Shaped to the card below.
+  if (isHydrating) {
+    return (
+      <Card aria-busy="true" aria-label="Loading your shift">
+        <Card.Header><Skeleton className="h-6 w-32 rounded-md" /></Card.Header>
+        <Card.Content className="flex flex-row items-center justify-between gap-4">
+          <Skeleton className="h-9 w-36 rounded-md" />
+          <Skeleton className="h-9 w-24 rounded-full" />
+        </Card.Content>
+      </Card>
+    );
+  }
 
   const config = STATE_CONFIG[displayState];
   const isOnBreak = displayState === 'on-break';

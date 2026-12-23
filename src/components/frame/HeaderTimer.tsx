@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
+import { Skeleton } from '@heroui/react';
 import { useUserData } from '@/hooks/useUserData';
 import { useTimerStatus } from '@/contexts/TimeTrackingContext';
 import { STATE_CONFIG } from '@/lib/stateColors';
@@ -23,7 +24,7 @@ import { anchorSeconds, formatHms } from './headerTimerMath';
  */
 export default function HeaderTimer() {
   const { userData } = useUserData();
-  const { anchor } = useTimerStatus();
+  const { anchor, isHydrating } = useTimerStatus();
   const clockRef = useRef<HTMLSpanElement>(null);
 
   const visible = !!userData?.permittedPageIds?.includes('time-tracking');
@@ -41,9 +42,10 @@ export default function HeaderTimer() {
     if (!ticking) return;
     const id = setInterval(write, 1000);
     return () => clearInterval(id);
-  }, [anchor, ticking, visible]);
+  }, [anchor, ticking, visible, isHydrating]);
 
   if (!visible) return null;
+  if (isHydrating && !anchor) return <Skeleton className="h-8 w-40 shrink-0 rounded-full" aria-label="Loading your shift" />;
 
   const config = STATE_CONFIG[anchor ? anchor.state : 'clocked-out'];
   const { Icon } = config;

@@ -56,22 +56,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       authResolved = true;
       clearTimeout(authTimeout);
       if (currentUser && currentUser.email) {
-        // Check isActive — use sessionStorage cache to avoid Firestore reads
-        // on every auth state change (token refresh, tab reactivation, etc.)
+        // Check isActive, unless this person was found active in the last half
+        // hour. In localStorage because every desktop tab is a new page, and
+        // each would otherwise wait on this read before showing anything. Only
+        // a yes is kept, so a reactivated account is never refused from a
+        // cache; a no since then is caught by AuthWrapper's live user doc.
         let needsCheck = true;
         try {
-          const raw = sessionStorage.getItem(ACTIVE_CACHE_KEY);
+          const raw = localStorage.getItem(ACTIVE_CACHE_KEY);
           if (raw) {
-            const cached = JSON.parse(raw) as { uid: string; active: boolean; at: number };
+            const cached = JSON.parse(raw) as { uid: string; at: number };
             if (cached.uid === currentUser.uid && Date.now() - cached.at < ACTIVE_CACHE_TTL) {
               needsCheck = false;
-              if (!cached.active) {
-                await auth.signOut();
-                setUser(null);
-                setRevokedRedirect(true);
-                setLoading(false);
-                return;
-              }
             }
           }
         } catch { /* cache miss — fall through to Firestore check */ }
@@ -99,9 +95,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             isEmployee = snap.exists();
             isActive = isEmployee && !isAccessBlocked(snap.data());
             try {
-              sessionStorage.setItem(ACTIVE_CACHE_KEY, JSON.stringify({
-                uid: currentUser.uid, active: isActive, at: Date.now(),
-              }));
+              if (isActive) localStorage.setItem(ACTIVE_CACHE_KEY, JSON.stringify({ uid: currentUser.uid, at: Date.now() }));
             } catch { /* non-fatal */ }
           } catch (err) {
             // Read failed — fall through as active so we don't wedge boot. Log
@@ -140,7 +134,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(currentUser);
       } else {
         setUser(null);
-        try { sessionStorage.removeItem(ACTIVE_CACHE_KEY); } catch { /* ignore */ }
+        try { localStorage.removeItem(ACTIVE_CACHE_KEY); } catch { /* ignore */ }
       }
       setLoading(false);
     });

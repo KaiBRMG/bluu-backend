@@ -39,7 +39,7 @@ const ALWAYS_ACCESSIBLE = ['/', '/applications/settings'];
  */
 export default function AppFrame({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  const { userData: firestoreUserData, loading: userDataLoading } = useUserData();
+  const { userData: firestoreUserData, loading: userDataLoading, failed, displaced } = useUserData();
   const { teamspaces, accessiblePages, loading: permissionsLoading } = usePermissions();
   const pathname = usePathname();
   const router = useRouter();
@@ -47,7 +47,10 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
 
   // The user doc (groups) and page permissions must resolve before the UI is
   // meaningful (otherwise the sidebar is empty and Home shows "Unassigned").
-  const isDataLoading = userDataLoading || permissionsLoading;
+  // `userDataLoading` is false while a signed-in user's first snapshot is still on
+  // its way, so ask for the doc itself.
+  const awaitingUserDoc = !!user && !firestoreUserData && !failed && !displaced;
+  const isDataLoading = userDataLoading || permissionsLoading || awaitingUserDoc;
 
   // Bridge the data → widgets hand-off: keep the data phase pending for one extra
   // commit after data resolves, so the home widgets mount and register their own
