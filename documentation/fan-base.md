@@ -10,7 +10,7 @@
 | `src/lib/services/fanRegistryService.ts` | Registry **writes**: `resolveFanKeyForLink`, `refreshFanCustoms`, `setManualFanName`, `linkHandleFan`, `resolvedFanNames`, and the name write-through |
 | `src/lib/services/fanBaseService.ts` | Registry **reads**: `getFanDirectory`, `lookupFans`, `getFanReport`, `canViewFan` |
 | API | `GET /api/fans` (directory) · `GET /api/fans/lookup` (wizard) · `GET /api/fans/[fanKey]` (report) · `PUT /api/fans/[fanKey]/name` · `POST /api/fans/[fanKey]/link` |
-| UI | `ca-portal/fan-analytics` (Insights / **All fans** tabs) · `ca-portal/fan-analytics/[fanKey]` (`FanReportView.tsx`) · `components/fans/FanDirectory.tsx` · `components/fans/FanField.tsx`, both on `fanPick.ts` |
+| UI | `ca-portal/fan-analytics` (Insights / **All fans** tabs) · `ca-portal/fan-analytics/[fanKey]` (`FanReportView.tsx`) · `components/fans/FanDirectory.tsx` · `components/fans/FanList.tsx` (ranked fans on Insights) · `components/fans/FanField.tsx`, both on `fanPick.ts` |
 | Writers that call `refreshFanCustoms` | `POST /api/campaign-tracking/create`, `PATCH` + `DELETE /api/campaign-tracking/[id]` |
 
 ## Identity — the fan key

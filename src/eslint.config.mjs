@@ -73,7 +73,8 @@ const FINISHED = [
   "components/ca-shift-calendar/**",
   "app/(main)/(app)/ca-portal/custom-requests/**",
   "components/campaign/{DecisionBar,EntriesByCreator,EntryDrawer,EntryFields,NewEntryDialog,RequestList,TransferEntryDialog,entryUi,useEntryActions}.tsx",
-  "components/fans/FanField.tsx",
+  "app/(main)/(app)/ca-portal/fan-analytics/**",
+  "components/fans/**",
   // Phase 7: the GoLogin window.
   "app/gologin/**",
   "components/brand/**",

@@ -839,3 +839,22 @@ the current one (`useAnalytics`).
 
 **Changed while building:** going back from a report keeps the period (the link
 carried it, the page ignored it).
+
+---
+
+## Fan Analytics, All fans and the fan report — Report with an Index tab (BUILT 2026-12-23)
+
+- **Spoke:** fan-base.md, onlymonster.md (*Analytics*). **Purpose:** who to message,
+  and what one fan is worth. **Main action:** open a fan.
+  **Users:** agents (creators they are rostered on), `ca-admin` (all, plus links).
+
+| # | Behaviour | Now |
+|---|---|---|
+| 1 | Insights / All fans, creator picker, four periods | Kept, now in the address with the search, filter and sort |
+| 2 | Four figures; Worth a message; Top spenders by period or lifetime | Kept. Both lists show 10, then *Show more* up to the same 25 |
+| 3 | Spend distribution, new subscribers, links (admin only) | Kept |
+| 4 | All fans: search by name, id, handle or link; five filters with counts; four sorts; 50 a page | Kept, on the shared `FilterBar`; a page change returns to the top |
+| 5 | Rename, revert, where the name came from | Kept |
+| 6 | Handle-only fan: link to an id (admin) and move to the new address | Kept |
+| 7 | Report: figures, months, per creator, customs with money, purchases, names, earned by, acquired through, subscriptions | Kept |
+| 8 | Fan not found; not rostered; failed with Retry | Kept |
