@@ -151,7 +151,7 @@ export default function OnboardingCard({
     // A flex column capped at the viewport: header and footer hold their size,
     // the body takes what's left and scrolls inside instead of growing the page.
     <Card
-      className={`onboarding-glow max-h-full w-full gap-0 overflow-hidden p-0 ${width === 'wide' ? 'max-w-2xl' : 'max-w-lg'}`}
+      className={`max-h-full w-full gap-0 overflow-hidden p-0 ${width === 'wide' ? 'max-w-2xl' : 'max-w-lg'}`}
     >
       <div className="shrink-0 border-b border-separator px-6 py-5 sm:px-8">
         {/* Sign-out is absolutely placed so the wordmark stays centred. */}
