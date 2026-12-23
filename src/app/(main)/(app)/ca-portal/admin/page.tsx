@@ -2,15 +2,20 @@
 
 import { useState, useCallback, useEffect, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton, Tabs } from '@heroui/react';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
 import { currentMonthKey, isMonthKey } from '@/lib/salary/salaryDate';
 import { useAuth } from '@/components/AuthProvider';
 
 // `salaries` is the Payroll tab's id — kept so existing `?tab=salaries` links
 // still land, while the label says Payroll everywhere it is read.
-const ADMIN_TABS = ['overview', 'salaries', 'sales', 'coverage', 'rates'];
+const ADMIN_TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'salaries', label: 'Payroll' },
+  { id: 'sales', label: 'Sales' },
+  { id: 'coverage', label: 'Coverage' },
+  { id: 'rates', label: 'Rates' },
+];
 const noopSubscribe = () => () => {};
 /**
  * `?tab=disputes` predates the merge (2026-10-19): disputes are a view of
@@ -20,7 +25,7 @@ function readRequestedTab(): string | null {
   const requested = new URLSearchParams(window.location.search).get('tab');
   if (requested === 'payroll') return 'salaries';
   if (requested === 'disputes') return 'sales';
-  return requested && ADMIN_TABS.includes(requested) ? requested : null;
+  return requested && ADMIN_TABS.some(t => t.id === requested) ? requested : null;
 }
 function readArrivedForDisputes(): boolean {
   return new URLSearchParams(window.location.search).get('tab') === 'disputes';
@@ -57,12 +62,9 @@ function writeUrlState(tab: string, agent: string | null) {
 
 function PanelSkeleton() {
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <Skeleton className="h-8 w-48 rounded-md" />
-        <Skeleton className="h-8 w-40 rounded-md" />
-      </div>
-      <Skeleton className="h-[480px] w-full rounded-xl" />
+    <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading">
+      <Skeleton className="h-10 w-64 rounded-full" />
+      <Skeleton className="h-[480px] w-full rounded-3xl" />
     </div>
   );
 }
@@ -163,46 +165,23 @@ export default function CaAdminPage() {
   }, [setAgent]);
 
   return (
-    <>
-      <div className="max-w-7xl">
-        <p className="mt-1 text-sm text-zinc-400">
-          Payroll, sales and disputes, coverage and rates for every chat agent.
-        </p>
-
-        <div className="mt-6 rounded-lg border border-border-subtle bg-content-bg">
-          <Tabs value={tab} onValueChange={setTab}>
-            {/* pb-1.5: overflow-x:auto forces overflow-y to auto, so reserve room
-                for the trigger focus ring instead of letting it clip. */}
-            <div className="overflow-x-auto px-6 pb-1.5 pt-4">
-              <TabsList>
-                <TabsTrigger value="overview">Overview</TabsTrigger>
-                <TabsTrigger value="salaries">Payroll</TabsTrigger>
-                <TabsTrigger value="sales">Sales</TabsTrigger>
-                <TabsTrigger value="coverage">Coverage</TabsTrigger>
-                <TabsTrigger value="rates">Rates</TabsTrigger>
-              </TabsList>
-            </div>
-
-            <div className="min-h-[600px] p-6">
-              <TabsContent value="overview">
-                {month ? <AdminOverview month={month} onMonthChange={setMonth} onOpenAgent={openAgent} /> : <PanelSkeleton />}
-              </TabsContent>
-              <TabsContent value="salaries">
-                {month ? (
-                  <AdminSalaries month={month} onMonthChange={setMonth} agentUid={agent} onAgentChange={setAgent} />
-                ) : (
-                  <PanelSkeleton />
-                )}
-              </TabsContent>
-              <TabsContent value="sales">
-                <AdminSales timezone={userTimezone} initialView={arrivedForDisputes ? 'disputed' : 'all'} />
-              </TabsContent>
-              <TabsContent value="coverage"><AdminCoverage /></TabsContent>
-              <TabsContent value="rates"><AdminRates /></TabsContent>
-            </div>
-          </Tabs>
-        </div>
-      </div>
-    </>
+    <Tabs selectedKey={tab} onSelectionChange={key => setTab(String(key))} className="max-w-7xl">
+      <Tabs.ListContainer className="w-fit">
+        <Tabs.List aria-label="CA Admin">
+          {ADMIN_TABS.map(({ id, label }) => <Tabs.Tab key={id} id={id}>{label}<Tabs.Indicator /></Tabs.Tab>)}
+        </Tabs.List>
+      </Tabs.ListContainer>
+      <Tabs.Panel id="overview" className="pt-4">
+        {month ? <AdminOverview month={month} onMonthChange={setMonth} onOpenAgent={openAgent} /> : <PanelSkeleton />}
+      </Tabs.Panel>
+      <Tabs.Panel id="salaries" className="pt-4">
+        {month ? <AdminSalaries month={month} onMonthChange={setMonth} agentUid={agent} onAgentChange={setAgent} /> : <PanelSkeleton />}
+      </Tabs.Panel>
+      <Tabs.Panel id="sales" className="pt-4">
+        <AdminSales timezone={userTimezone} initialView={arrivedForDisputes ? 'disputed' : 'all'} />
+      </Tabs.Panel>
+      <Tabs.Panel id="coverage" className="pt-4"><AdminCoverage /></Tabs.Panel>
+      <Tabs.Panel id="rates" className="pt-4"><AdminRates /></Tabs.Panel>
+    </Tabs>
   );
 }

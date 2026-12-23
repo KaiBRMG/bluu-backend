@@ -901,3 +901,22 @@ figures (it used to fail silently); "Your commission rate is follows" is correct
 | 6 | Pay rules for cover and overtime said outright in the week | Kept |
 | 7 | Each part fails on its own, with Retry | Kept; a leave list that fails now offers Retry in the schedule too |
 | 8 | Sale disputes | **Not rebuilt.** A Queue region: waits for the first Queue page to be approved |
+
+---
+
+## CA Admin — Rates (Form pattern) and the page shell (BUILT 2026-12-23)
+
+- **Spoke:** ca-salary.md. **Purpose:** the tables every salary figure comes from.
+  **Main action:** review the impact, then save. **Users:** `ca-admin` reads, an
+  administrator edits.
+
+| # | Behaviour | Now |
+|---|---|---|
+| 1 | Five tabs, `?tab=` and `?agent=` in the address without a navigation, old `payroll` / `disputes` links | Kept |
+| 2 | Commission tiers, hourly rates, the two-shift rule, deduction, grace, default length | Kept |
+| 3 | Problems named while typing; nothing saved live | Kept, beside the Save button |
+| 4 | Review prices the open months, then a confirm shows payroll before and after | Kept |
+| 5 | Worked example from the draft | Kept; hidden while the draft has a problem |
+
+**Changed while building:** clearing a number to retype it no longer turns it into 0;
+an empty box is named as a problem.
