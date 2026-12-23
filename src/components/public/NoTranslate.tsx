@@ -15,10 +15,10 @@ import { useEffect } from 'react';
  * applicant's answers with it.
  *
  * It bit us on the country `Select`: picking an option unmounts the dropdown,
- * which is exactly such a deletion. Any Radix overlay here is the same shape.
+ * which is exactly such a deletion. Any overlay here is the same shape.
  *
  * WHY THE ATTRIBUTE GOES ON `<html>`, NOT ON THE FORM.
- * `translate` is inherited through the DOM tree, and Radix renders its overlays
+ * `translate` is inherited through the DOM tree, and React Aria renders its overlays
  * in a **portal attached to `document.body`** — a sibling of the form, not a
  * descendant. Marking the form alone would leave the exact subtree that crashed
  * still translatable. `<html>` is the only node that covers both.

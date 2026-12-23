@@ -699,6 +699,21 @@ Inventory (kept unless noted):
 6. `/raffle`: participants, tickets, prizes and their order, spin, winner, automatic next spin. **Changed:** Reset asks first; no confetti under reduced motion; a participant keeps the colour they were given; the button after a win says what comes next.
 7. No route, token, middleware rule or API changed.
 
+## Model application `/model-submissions` (BUILT)
+
+Spoke: `documentation/model-submissions.md`. Purpose: a stranger applies, on a phone, in about three minutes. Main action: **Continue**, then **Submit application**.
+
+Inventory (kept unless noted):
+
+1. Steps: you, more about you, OnlyFans (only for someone who has an account), photos. The step index can never point past the end.
+2. Every field, its keyboard and autofill hints, the number and age filters, the username prefixes, Telegram or WhatsApp with one shared message, the dial code guessed from the time zone. **Changed:** Country and City have their own labels and errors.
+3. Continue checks the step. **Changed:** it moves to the first problem; the "at least 3" message leaves once there are three.
+4. Photos upload when picked, by button or drop, with Retry, Remove (which frees the slot), a live count and each reason once. **Fixed:** two photos finishing at the same moment could lose one's result.
+5. The sample earnings screenshot; the notice with the terms on the last step.
+6. Draft in memory only, recovered after a crash with its session; the crash page; the trap field; the time taken.
+7. Submitting, a refused submit, errors mapped to fields, the thank-you screen.
+8. Payload, endpoints, schema and limits unchanged.
+
 ## Register of approved custom components (REDESIGN.md §3.6)
 
 Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.

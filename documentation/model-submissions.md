@@ -6,13 +6,14 @@
 
 | File | Role |
 |---|---|
-| `src/app/model-submissions/page.tsx` | The public 3–4 step form ("the stage" skin) |
-| `src/app/model-submissions/_components/` | `Field`, `PrefixedInput`, `SocialField`, `PhotoUploader`, `ThankYou`, `NoTranslate` |
+| `src/app/model-submissions/page.tsx` | The public 3–4 step form: state, session, draft, submit |
+| `src/app/model-submissions/_components/` | `InfoStep`, `AboutStep`, `PhotoUploader`, `SampleEarnings`, `ThankYou` |
+| `src/app/model-submissions/_lib/form.ts` | The form's state shape, and which error each control clears |
+| `src/components/public/` | Shared by the public pages: `FormFields` (text, choice, group), `ActionBar`, `NoticePage`, `BrandLogo`, `NoTranslate` |
 | `src/app/model-submissions/_lib/guessCountry.ts` | Pre-selects the WhatsApp dial code from the browser's time zone |
 | `src/app/model-submissions/_lib/timezoneCountries.ts` | IANA zone → ISO country, the table that guess reads |
 | `src/lib/countryData.ts` | Countries + dial codes, shared with onboarding and settings |
 | `src/app/model-submissions/error.tsx` | Route error boundary — the branded crash screen, with `reset()` |
-| `src/app/model-submissions/_lib/theme.ts` | **The public surface's design tokens — import, never inline** |
 | `src/app/model-submissions/_lib/prepareImage.ts` | **Browser-side HEIC→JPEG transcode** + downscale before upload |
 | `src/lib/modelSubmissions.ts` | Limits, status vocabulary, **the shared zod schema** (client + server) |
 | `src/lib/services/modelSubmissionService.ts` | Sessions, HMAC signing, rate limits, `sharp` ingest, signed URLs, reads |
@@ -235,12 +236,13 @@ One `GET /admin` per page load (a single bounded query, ≤300 docs, plus one ba
 
 ## Design
 
-The public form is a **third Bluu surface**, alongside the internal console (DESIGN.md §1–6) and the creator portal (§7). Its skin lives in `_lib/theme.ts`:
+The public form is HeroUI on the app's own theme (v2.0), in its own frame: one column, a step bar, and the actions pinned to the bottom of the screen above the home indicator.
 
-- **The stage** — near-black `#08090b` with a single azure stage-light wash from above (`STAGE_GROUND`). This is the surface's one decorative-colour exception, the analogue of the console's backdrop blur and the portal's page glow. **Do not add a second.**
-- **Bluu azure is the one voice**, exactly as it is in the creator portal. Anything on azure takes `AZURE_INK` — white on `#00b8f5` measures 2.3:1 and fails AA outright.
-- **16px field text is deliberate.** Anything smaller makes iOS Safari zoom on focus and the applicant loses their place.
-- **The thank-you screen reuses the onboarding `onboard-seal` / `onboard-tick` / `onboard-rise` vocabulary**, plus a `stage-bloom` and one confetti burst. This is an authored divergence from DESIGN.md's "do not extend this vocabulary" rule: the two screens are the same beat (a once-ever completion) on two different surfaces, and reusing the primitives keeps one motion language instead of inventing a second. Both respect the global `prefers-reduced-motion` reset; the confetti is skipped outright.
+- **16px field text on a phone is deliberate.** Anything smaller makes iOS Safari zoom on focus and the applicant loses their place. HeroUI's inputs already do this below the `sm` breakpoint; do not set a smaller size on one.
+- **The hint stays above the box when an answer is refused.** HeroUI hides a field's description once it is invalid; `FormFields` overrides that.
+- **Validation is ours alone** (`validationBehavior="aria"`): the shared schema decides on Continue, never the browser. Continue moves to the first problem.
+- **`PhotoUploader`'s `onChange` is a state setter**, because two uploads can finish between two renders and each must build on the other.
+- **The thank-you screen reuses the onboarding `onboard-seal` / `onboard-tick` / `onboard-rise` vocabulary** plus one confetti burst ([`lib/celebrate.ts`](../src/lib/celebrate.ts)). Both respect reduced motion.
 
 ---
 

@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
-import { IconCheck, IconPhotoPlus, IconRefresh, IconX } from '@tabler/icons-react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
+import { Check, ImagePlus, RotateCw, X } from 'lucide-react';
+import { Button, ErrorMessage, Spinner } from '@heroui/react';
+import { Button as RowButton, DropZone, FileTrigger } from 'react-aria-components';
 import { UPLOAD_ACCEPT } from '@/lib/modelSubmissions';
 import { cn } from '@/lib/utils';
 import { prepareImage } from '../_lib/prepareImage';
-import { AZURE } from '../_lib/theme';
 
 export type PhotoKind = 'selfie' | 'body' | 'earnings';
 
@@ -23,7 +24,11 @@ export interface PhotoSlot {
 interface PhotoUploaderProps {
   kind: PhotoKind;
   slots: PhotoSlot[];
-  onChange: (next: PhotoSlot[]) => void;
+  /**
+   * A state setter, not a plain callback: several uploads can finish between two
+   * renders, and each has to build on the one before it.
+   */
+  onChange: React.Dispatch<React.SetStateAction<PhotoSlot[]>>;
   max: number;
   min?: number;
   sessionId: string;
@@ -53,17 +58,15 @@ export function PhotoUploader({
   token,
   addLabel,
 }: PhotoUploaderProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [dragging, setDragging] = useState(false);
-
-  // Latest slots in a ref so an in-flight upload never commits a stale array
-  // when several files are processing at once.
+  // The latest slots, for an upload that finishes long after it was started.
   const slotsRef = useRef(slots);
-  slotsRef.current = slots;
+  useLayoutEffect(() => {
+    slotsRef.current = slots;
+  }, [slots]);
 
   const patch = useCallback(
     (key: string, changes: Partial<PhotoSlot>) => {
-      onChange(slotsRef.current.map((s) => (s.key === key ? { ...s, ...changes } : s)));
+      onChange((prev) => prev.map((s) => (s.key === key ? { ...s, ...changes } : s)));
     },
     [onChange],
   );
@@ -120,7 +123,7 @@ export function PhotoUploader({
   );
 
   const addFiles = useCallback(
-    (files: FileList | File[]) => {
+    (files: Iterable<File>) => {
       const room = max - slotsRef.current.length;
       if (room <= 0) return;
       const accepted = Array.from(files)
@@ -136,7 +139,7 @@ export function PhotoUploader({
         file,
       }));
 
-      onChange([...slotsRef.current, ...created]);
+      onChange((prev) => [...prev, ...created]);
       created.forEach((slot) => void upload(slot));
     },
     [max, onChange, upload],
@@ -150,7 +153,7 @@ export function PhotoUploader({
         // Already stored? Give the slot back so the replacement can go up.
         if (target.id) release(target.id);
       }
-      onChange(slotsRef.current.filter((s) => s.key !== key));
+      onChange((prev) => prev.filter((s) => s.key !== key));
     },
     [onChange, release],
   );
@@ -173,31 +176,21 @@ export function PhotoUploader({
 
   return (
     <div className="flex flex-col gap-3">
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
+      <DropZone
+        aria-label={`${addLabel}: drop photos here`}
+        getDropOperation={() => (full ? 'cancel' : 'copy')}
+        onDrop={async (e) => {
+          const files = await Promise.all(e.items.flatMap((item) => (item.kind === 'file' ? [item.getFile()] : [])));
+          addFiles(files);
         }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragging(false);
-          addFiles(e.dataTransfer.files);
-        }}
-        className={cn(
-          'grid grid-cols-3 gap-2.5 rounded-2xl transition-colors sm:grid-cols-4',
-          dragging && 'outline-2 outline-offset-4 outline-dashed outline-[#00b8f5]/60',
-        )}
+        className="grid grid-cols-3 gap-2.5 rounded-2xl outline-offset-4 outline-accent data-[drop-target]:outline-2 data-[drop-target]:outline-dashed sm:grid-cols-4"
       >
         {/* Fixed tiles: each preview is `absolute inset-0` so it is out of flow
             and cannot stretch its frame. An aspect-ratio box only *prefers* its
             size — a tall in-flow image grows it, and the grid would jump as each
             photo decoded. */}
-        {slots.map((slot) => (
-          <figure
-            key={slot.key}
-            className="group relative aspect-3/4 overflow-hidden rounded-xl border border-white/[0.10] bg-white/[0.03]"
-          >
+        {slots.map((slot, i) => (
+          <figure key={slot.key} className="relative aspect-3/4 overflow-hidden rounded-xl border border-border bg-surface">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={slot.previewUrl}
@@ -209,83 +202,62 @@ export function PhotoUploader({
             />
 
             {slot.status === 'uploading' && (
-              <span
-                className="absolute inset-0 grid place-items-center"
-                role="status"
-                aria-label="Uploading photo"
-              >
-                <span
-                  className="size-6 animate-spin rounded-full border-2 border-white/25 motion-reduce:animate-none"
-                  style={{ borderTopColor: AZURE }}
-                />
+              <span className="absolute inset-0 grid place-items-center" role="status" aria-label="Uploading photo">
+                <Spinner className="activity-spinner" />
               </span>
             )}
 
             {slot.status === 'done' && (
-              <span
-                className="absolute bottom-1.5 left-1.5 grid size-5 place-items-center rounded-full"
-                style={{ backgroundColor: AZURE }}
-                aria-hidden
-              >
-                <IconCheck className="size-3.5 stroke-[3] text-[#04141c]" />
+              <span className="absolute bottom-1.5 left-1.5 grid size-5 place-items-center rounded-full bg-accent text-accent-foreground" aria-hidden>
+                <Check className="size-3.5" strokeWidth={3} />
               </span>
             )}
 
             {slot.status === 'error' && (
-              <button
-                type="button"
-                onClick={() => {
+              // The tile is far too small to hold the reason legibly, so it stays
+              // a plain Retry target and the message renders under the grid.
+              <RowButton
+                onPress={() => {
                   patch(slot.key, { status: 'uploading', error: undefined });
                   void upload({ ...slot, status: 'uploading' });
                 }}
-                // The tile is far too small to hold the reason legibly, so it
-                // stays a plain Retry target and the message renders full-width
-                // under the grid.
-                aria-label={`Retry upload — ${slot.error ?? 'upload failed'}`}
-                className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-red-950/70 px-1 text-center text-xs font-medium text-red-100"
+                aria-label={`Retry photo ${i + 1}: ${slot.error ?? 'upload failed'}`}
+                className="absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl bg-background/70 px-1 text-center text-xs font-medium text-danger-soft-foreground outline-none data-[focus-visible]:ring-2 data-[focus-visible]:ring-focus data-[focus-visible]:ring-inset"
               >
-                <IconRefresh className="size-4" />
+                <RotateCw className="size-4" aria-hidden />
                 Retry
-              </button>
+              </RowButton>
             )}
 
-            <button
-              type="button"
-              onClick={() => remove(slot.key)}
-              aria-label="Remove photo"
-              className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-full bg-black/65 text-white/85 transition-colors hover:bg-black/85 hover:text-white"
+            <Button
+              isIconOnly
+              size="sm"
+              variant="secondary"
+              onPress={() => remove(slot.key)}
+              aria-label={`Remove photo ${i + 1}`}
+              className="absolute top-1.5 right-1.5"
             >
-              <IconX className="size-4" />
-            </button>
+              <X className="size-4" aria-hidden />
+            </Button>
           </figure>
         ))}
 
         {!full && (
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="flex aspect-3/4 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/20 bg-white/[0.02] text-white/55 transition-colors hover:border-[#00b8f5]/60 hover:bg-[#00b8f5]/[0.06] hover:text-white focus-visible:border-[#00b8f5] focus-visible:outline-none"
+          <FileTrigger
+            acceptedFileTypes={UPLOAD_ACCEPT.split(',')}
+            allowsMultiple={max > 1}
+            onSelect={(files) => { if (files) addFiles(files); }}
           >
-            <IconPhotoPlus className="size-6" />
-            <span className="text-xs font-medium">Add</span>
-            <span className="sr-only">{addLabel}</span>
-          </button>
+            <RowButton className="flex aspect-3/4 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-separator bg-default text-muted transition-colors outline-none hover:bg-default-hover hover:text-foreground data-[focus-visible]:ring-2 data-[focus-visible]:ring-focus">
+              <ImagePlus className="size-6" aria-hidden />
+              <span className="text-xs font-medium" aria-hidden>Add</span>
+              <span className="sr-only">{addLabel}</span>
+            </RowButton>
+          </FileTrigger>
         )}
-      </div>
+      </DropZone>
 
-      <input
-        ref={inputRef}
-        type="file"
-        accept={UPLOAD_ACCEPT}
-        multiple={max > 1}
-        className="sr-only"
-        onChange={(e) => {
-          if (e.target.files) addFiles(e.target.files);
-          e.target.value = '';
-        }}
-      />
-
-      <p className="text-sm tabular-nums text-white/50" aria-live="polite">
+      <p className="text-sm text-muted tabular-nums" aria-live="polite">
         {uploading
           ? `Uploading… ${done} of ${slots.length} ready`
           : min
@@ -294,15 +266,10 @@ export function PhotoUploader({
       </p>
 
       {/* Why an upload failed. Deduplicated: five photos rejected for the same
-          reason is one problem, not five. Without this the applicant sees a
-          Retry tile with no explanation and no way to act on it. */}
+          reason is one problem, not five. */}
       {failures.length > 0 && (
         <div role="alert" className="flex flex-col gap-1">
-          {failures.map((message) => (
-            <p key={message} className="text-sm font-medium text-red-300">
-              {message}
-            </p>
-          ))}
+          {failures.map((message) => <ErrorMessage key={message}>{message}</ErrorMessage>)}
         </div>
       )}
     </div>

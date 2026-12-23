@@ -6,6 +6,7 @@ import { ChevronDown, ChevronUp, Gift, Plus, RotateCcw, Ticket, Trash2, Trophy, 
 import { Button, Card, Chip, Input, Modal, NumberField, ScrollShadow, TextField, toast } from "@heroui/react";
 import { Button as RowButton } from "react-aria-components";
 import { ConfirmDialog } from "@/components/states/ConfirmDialog";
+import { CONFETTI_Z, confettiColours, prefersReducedMotion } from "@/lib/celebrate";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -22,10 +23,6 @@ const VICTORY_SRC = "/raffle/Old victory sound roblox.mp3";
 const WHEEL_SIZE = 500;
 const SPIN_DURATION_MS = 6500;
 const AUTO_ADVANCE_SECONDS = 5;
-/** Theme tokens the confetti and the canvas are drawn from; neither can read a class. */
-const CONFETTI_TOKENS = ["--accent", "--success", "--warning", "--danger", "--foreground"];
-/** In front of the winner dialog (HeroUI overlays sit at 100000). */
-const CONFETTI_Z = 100002;
 // Above this many segments, names no longer fit on the wheel — the legend picks up the slack.
 const WHEEL_LABEL_THRESHOLD = 70;
 const DEFAULT_PRIZES = ["$75", "$60", "$55", "$45", "$35", "$30", "$25", "$25", "$25", "$25"];
@@ -55,15 +52,6 @@ function truncate(value: string, max: number): string {
 /** A theme token as a colour the canvas accepts. */
 function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
-/** The same as hex, which is all the confetti library reads. */
-function tokenHex(name: string): string {
-  const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-  if (!ctx) return "";
-  ctx.fillStyle = token(name);
-  ctx.fillRect(0, 0, 1, 1);
-  return `#${[...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
 
 const easeOutQuart = (t: number) => 1 - Math.pow(1 - t, 4);
@@ -319,8 +307,8 @@ export default function RafflePage() {
   // Confetti burst
   // -------------------------------------------------------------------------
   const fireConfetti = useCallback(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const colors = CONFETTI_TOKENS.map(tokenHex);
+    if (prefersReducedMotion()) return;
+    const colors = confettiColours();
     confetti({
       particleCount: 140,
       spread: 100,

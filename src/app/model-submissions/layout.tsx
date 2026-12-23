@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { NoTranslate } from './_components/NoTranslate';
+import { NoTranslate } from '@/components/public/NoTranslate';
 
 export const metadata: Metadata = {
   title: 'Model Application · Bluu Rock',

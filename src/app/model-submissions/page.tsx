@@ -1,58 +1,31 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IconLock } from '@tabler/icons-react';
-import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
-import { countryCodes, getFlagEmoji } from '@/lib/countryData';
+import { ArrowLeft, ArrowRight, Lock } from 'lucide-react';
+import { Button, Card, ErrorMessage, Label, ProgressBar, Spinner } from '@heroui/react';
+import { ActionBar } from '@/components/public/ActionBar';
+import { BrandLogo } from '@/components/public/BrandLogo';
+import { QuestionGroup, TextQuestion } from '@/components/public/FormFields';
 import {
   MAX_BODY_PHOTOS,
   MAX_EARNINGS_PHOTOS,
   MAX_SELFIES,
   MIN_BODY_PHOTOS,
   MIN_SELFIES,
-  SEXUALITY_OPTIONS,
   composeWhatsApp,
   fieldErrors,
   stepSchemas,
   submissionSchema,
   type StepId,
 } from '@/lib/modelSubmissions';
-import { cn } from '@/lib/utils';
 import type { Sexuality } from '@/types/modelSubmission';
-import { Field } from './_components/Field';
+import { AboutStep } from './_components/AboutStep';
+import { InfoStep } from './_components/InfoStep';
 import { PhotoUploader, type PhotoSlot } from './_components/PhotoUploader';
-import { PrefixedInput } from './_components/PrefixedInput';
-import { SocialField } from './_components/SocialField';
+import { SampleEarnings } from './_components/SampleEarnings';
 import { ThankYou } from './_components/ThankYou';
+import { CLEARS_ERRORS, EMPTY_FORM, dialCodeOf, type FormState } from './_lib/form';
 import { guessCountryCode } from './_lib/guessCountry';
-import {
-  AZURE,
-  AZURE_INK,
-  FIELD,
-  FIELD_MENU,
-  FIELD_MENU_ITEM,
-  PANEL,
-  STAGE_GROUND,
-} from './_lib/theme';
 
 // ─── Step definitions ────────────────────────────────────────────────────────
 
@@ -73,64 +46,6 @@ const STEP_COPY: Record<StepId, { heading: string; blurb: string }> = {
     heading: 'Photos',
     blurb: 'Recent, clear, and unedited. This is the part we look at closest.',
   },
-};
-
-const countryNames = countryCodes.map((c) => c.name);
-
-interface FormState {
-  name: string;
-  email: string;
-  telegram: string;
-  /** ISO country code — the dial code is derived, never stored on its own. */
-  whatsappCountry: string;
-  whatsappNumber: string;
-  hasOnlyFans: boolean | null;
-  age: string;
-  country: string;
-  city: string;
-  sexuality: Sexuality | '';
-  /** Bare usernames. The schema turns each into a full profile URL. */
-  socialInstagram: string;
-  socialTwitter: string;
-  socialReddit: string;
-  socialOther: string;
-  trialLink: string;
-}
-
-const EMPTY_FORM: FormState = {
-  name: '',
-  email: '',
-  telegram: '',
-  whatsappCountry: '',
-  whatsappNumber: '',
-  hasOnlyFans: null,
-  age: '',
-  country: '',
-  city: '',
-  sexuality: '',
-  socialInstagram: '',
-  socialTwitter: '',
-  socialReddit: '',
-  socialOther: '',
-  trialLink: '',
-};
-
-/**
- * Which error messages a given control clears as it is edited.
- *
- * Most fields clear their own, but the two cross-field rules ("one contact
- * method", "at least one social page") are reported on synthetic keys that no
- * single input owns. Without this map, a `contact` error would sit under the
- * fields the applicant is actively fixing until they pressed Continue again.
- */
-const CLEARS_ERRORS: Partial<Record<keyof FormState, readonly string[]>> = {
-  telegram: ['telegram', 'contact'],
-  whatsappCountry: ['whatsapp', 'contact'],
-  whatsappNumber: ['whatsapp', 'contact'],
-  socialInstagram: ['socialInstagram', 'socials'],
-  socialTwitter: ['socialTwitter', 'socials'],
-  socialReddit: ['socialReddit', 'socials'],
-  socialOther: ['socialOther', 'socials'],
 };
 
 // ─── Crash recovery ──────────────────────────────────────────────────────────
@@ -166,7 +81,7 @@ let draft: Draft | null = null;
 
 export default function ModelSubmissionsPage() {
   // Read once, at first render — the effect below overwrites `draft` immediately.
-  const recovered = useRef(draft).current;
+  const [recovered] = useState(() => draft);
 
   const [form, setForm] = useState<FormState>(() => recovered?.form ?? EMPTY_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -209,6 +124,7 @@ export default function ModelSubmissionsPage() {
   // globals, and it must not fight a draft recovered from a crash or a choice
   // the applicant has already made.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the time zone is the browser's; the prerendered page cannot know it
     setForm((prev) => {
       if (prev.whatsappCountry) return prev;
       const guess = guessCountryCode();
@@ -271,10 +187,7 @@ export default function ModelSubmissionsPage() {
   const doneIds = (slots: PhotoSlot[]) =>
     slots.filter((s) => s.status === 'done' && s.id).map((s) => s.id as string);
 
-  const whatsappDialCode = useMemo(
-    () => countryCodes.find((c) => c.code === form.whatsappCountry)?.dialCode ?? '',
-    [form.whatsappCountry],
-  );
+  const whatsappDialCode = dialCodeOf(form.whatsappCountry);
 
   const payload = useMemo(
     () => ({
@@ -312,6 +225,16 @@ export default function ModelSubmissionsPage() {
     });
   };
 
+  // Land on the first problem rather than leaving them to hunt for it.
+  const focusFirstError = () => {
+    window.requestAnimationFrame(() => {
+      const field = document.querySelector<HTMLElement>('main [data-invalid="true"]');
+      const control = field?.matches('input, textarea, button') ? field : field?.querySelector<HTMLElement>('button, input:not([tabindex="-1"]), textarea');
+      (control ?? field ?? document.querySelector('main [role="alert"]'))?.scrollIntoView({ block: 'center' });
+      control?.focus({ preventScroll: true });
+    });
+  };
+
   const goBack = () => {
     setErrors({});
     setStepIndex((i) => Math.max(0, i - 1));
@@ -325,6 +248,7 @@ export default function ModelSubmissionsPage() {
     const result = stepSchemas[step].safeParse(payload);
     if (!result.success) {
       setErrors(fieldErrors(result.error));
+      focusFirstError();
       return;
     }
     setErrors({});
@@ -385,614 +309,195 @@ export default function ModelSubmissionsPage() {
 
   if (submittedName !== null) {
     return (
-      <main translate="no" className="notranslate min-h-dvh text-white" style={STAGE_GROUND}>
+      <main translate="no" className="notranslate">
         <ThankYou name={submittedName} />
       </main>
     );
   }
 
+  const stepProps = { form, errors, set };
+
   return (
     // `translate="no"` is also set on <html> by <NoTranslate />, which is what
-    // actually covers Radix's portalled overlays. This static pair is the belt
-    // to that brace: it applies in the server-rendered markup, before hydration
-    // has had a chance to run the effect.
-    <main translate="no" className="notranslate min-h-dvh text-white" style={STAGE_GROUND}>
-      <div className="mx-auto flex min-h-dvh w-full max-w-xl flex-col px-5 sm:px-8">
-        {/* ── Masthead ─────────────────────────────────────────────────── */}
-        <header className="flex flex-col gap-5 pt-10 pb-8 sm:pt-14">
-          {/* Intrinsic size given so the ratio is known before the bytes land —
-              a raster logo with only a height would reserve no width and shift
-              the masthead as it decodes. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/logo/HQ2.webp"
-            alt="Bluu Rock"
-            width={1374}
-            height={868}
-            className="h-11 w-auto self-start"
-          />
-          <p className="flex items-start gap-2 text-sm leading-snug text-white/55">
-            <IconLock className="mt-0.5 size-4 shrink-0" aria-hidden />
-            All information is confidential and is never shared externally.
-          </p>
-        </header>
+    // actually covers React Aria's portalled overlays. This static pair is the
+    // belt to that brace: it applies in the server-rendered markup, before
+    // hydration has had a chance to run the effect.
+    <main translate="no" className="notranslate mx-auto flex min-h-dvh w-full max-w-xl flex-col px-5 sm:px-8">
+      <header className="flex flex-col gap-5 pt-10 pb-8 sm:pt-14">
+        <BrandLogo className="h-11" />
+        <p className="flex items-start gap-2 text-sm text-muted">
+          <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
+          All information is confidential and is never shared externally.
+        </p>
+      </header>
 
-        {/* ── Progress ─────────────────────────────────────────────────── */}
-        <div className="flex flex-col gap-2.5 pb-9">
-          <div className="flex gap-1.5" aria-hidden>
-            {steps.map((id, i) => (
-              <span
-                key={id}
-                className="h-1 flex-1 rounded-full transition-colors duration-200"
-                style={{ backgroundColor: i <= stepIndex ? AZURE : 'rgba(255,255,255,0.12)' }}
-              />
-            ))}
-          </div>
-          <p className="text-xs font-medium tracking-wide text-white/45 tabular-nums">
-            Step {stepIndex + 1} of {steps.length}
-          </p>
-        </div>
+      <ProgressBar value={stepIndex + 1} maxValue={steps.length} valueLabel={`${stepIndex + 1} of ${steps.length}`} size="sm" className="pb-9">
+        <Label className="text-muted">Step</Label>
+        <ProgressBar.Output className="text-muted" />
+        <ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track>
+      </ProgressBar>
 
-        {/* ── The step ─────────────────────────────────────────────────── */}
-        <div key={step} className="onboard-rise flex flex-1 flex-col pb-40">
-          <h1
-            ref={headingRef}
-            tabIndex={-1}
-            className="text-3xl leading-[1.12] font-semibold tracking-[-0.02em] text-balance outline-none sm:text-4xl"
-          >
-            {STEP_COPY[step].heading}
-          </h1>
-          <p className="mt-3 max-w-[46ch] leading-relaxed text-white/60">
-            {STEP_COPY[step].blurb}
-          </p>
+      <div key={step} className="onboard-rise flex flex-1 flex-col pb-48">
+        <h1 ref={headingRef} tabIndex={-1} className="text-3xl font-semibold text-balance outline-none">
+          {STEP_COPY[step].heading}
+        </h1>
+        <p className="mt-2 max-w-[46ch] leading-relaxed text-muted">{STEP_COPY[step].blurb}</p>
 
-          <div className="mt-9 flex flex-col gap-7">
-            {step === 'info' && (
-              <>
-                <Field label="Name" error={errors.name} hint="Preferably your real name">
-                  {(a) => (
-                    <input
-                      {...a}
-                      className={FIELD}
-                      value={form.name}
-                      autoComplete="name"
-                      onChange={(e) => set('name', e.target.value)}
-                    />
-                  )}
-                </Field>
+        <div className="mt-8 flex flex-col gap-7">
+          {step === 'info' && <InfoStep {...stepProps} />}
 
-                <Field label="Email" error={errors.email}>
-                  {(a) => (
-                    <input
-                      {...a}
-                      type="email"
-                      inputMode="email"
-                      autoComplete="email"
-                      className={FIELD}
-                      value={form.email}
-                      onChange={(e) => set('email', e.target.value)}
-                    />
-                  )}
-                </Field>
-
-                <Field label="Telegram" error={errors.telegram}>
-                  {(a) => (
-                    <PrefixedInput
-                      {...a}
-                      prefix="@"
-                      value={form.telegram}
-                      onChange={(e) => set('telegram', e.target.value)}
-                    />
-                  )}
-                </Field>
-
-                {/* The pair is an either/or, and this is the only thing that
-                    says so before the applicant presses Continue. Hairlines
-                    rather than a bare word, so it reads as a relationship
-                    between the two fields instead of stray text between them. */}
-                <div className="-my-2 flex items-center gap-3">
-                  <span className="h-px flex-1 bg-white/[0.08]" aria-hidden />
-                  <span className="text-xs font-medium text-white/55">Or</span>
-                  <span className="h-px flex-1 bg-white/[0.08]" aria-hidden />
-                </div>
-
-                {/* The "one of the two" rule surfaces here rather than on
-                    Telegram: it can only fire when both boxes are empty, so the
-                    message belongs under the second of the pair, where the eye
-                    already is when Continue is pressed. */}
-                <Field label="WhatsApp" error={errors.whatsapp || errors.contact}>
-                  {(a) => (
-                    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-2">
-                      <Select
-                        value={form.whatsappCountry}
-                        onValueChange={(v) => set('whatsappCountry', v)}
-                      >
-                        <SelectTrigger
-                          aria-label="Country calling code"
-                          aria-invalid={!!(errors.whatsapp || errors.contact)}
-                          aria-describedby={a['aria-describedby']}
-                          className={cn(FIELD, 'h-auto justify-between')}
-                        >
-                          {/* A `SelectValue` is REQUIRED, even though its
-                              content is overridden here. `SelectContent`
-                              defaults to `position="item-aligned"`, which
-                              positions the panel by measuring the value node —
-                              with no value node it bails out before marking
-                              itself positioned and the dropdown never appears.
-                              This trigger rendered raw spans and did exactly
-                              that: clicking it did nothing at all. */}
-                          <SelectValue>
-                            {whatsappDialCode ? (
-                              <span className="flex items-center gap-1.5 tabular-nums">
-                                <span aria-hidden>{getFlagEmoji(form.whatsappCountry)}</span>
-                                {whatsappDialCode}
-                              </span>
-                            ) : (
-                              <span className="text-white/50">Code</span>
-                            )}
-                          </SelectValue>
-                        </SelectTrigger>
-                        {/* `popper`, so a 7.5rem trigger can drop a full-width
-                            list of country names beneath it. */}
-                        <SelectContent position="popper" align="start" className={FIELD_MENU}>
-                          {countryCodes.map((c) => (
-                            // `textValue` is what Radix's type-ahead matches on.
-                            // Without it the flag emoji leads the item's text
-                            // content and typing "sou" finds nothing — the only
-                            // way through 200-odd countries with a keyboard.
-                            <SelectItem
-                              key={c.code}
-                              value={c.code}
-                              textValue={c.name}
-                              className={FIELD_MENU_ITEM}
-                            >
-                              <span className="flex w-full items-center gap-2">
-                                <span aria-hidden>{getFlagEmoji(c.code)}</span>
-                                <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                                <span className="tabular-nums text-white/55">{c.dialCode}</span>
-                              </span>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <input
-                        {...a}
-                        type="tel"
-                        inputMode="tel"
-                        autoComplete="tel-national"
-                        placeholder="82 123 4567"
-                        className={cn(FIELD, 'tabular-nums')}
-                        value={form.whatsappNumber}
-                        // Digits, spaces and the punctuation people type into a
-                        // phone number. Everything else is dropped as they type
-                        // rather than failed at the end of the step.
-                        onChange={(e) =>
-                          set(
-                            'whatsappNumber',
-                            e.target.value.replace(/[^\d\s()+-]/g, '').slice(0, 24),
-                          )
-                        }
-                      />
-                    </div>
-                  )}
-                </Field>
-              </>
-            )}
-
-            {step === 'about' && (
-              <>
-                <Field
-                  label="Do you already have an OnlyFans account that is linked to your identity?"
-                  error={errors.hasOnlyFans}
-                  group
-                >
-                  {(a) => (
-                    <RadioGroup
-                      aria-invalid={a['aria-invalid']}
-                      aria-describedby={a['aria-describedby']}
-                      value={form.hasOnlyFans === null ? '' : form.hasOnlyFans ? 'yes' : 'no'}
-                      onValueChange={(v) => {
-                        set('hasOnlyFans', v === 'yes');
-                        // The OnlyFans step appears or disappears behind them;
-                        // never let the index point past the end.
-                        setStepIndex((i) => Math.min(i, v === 'yes' ? 3 : 2));
-                      }}
-                      className="grid grid-cols-2 gap-3"
-                    >
-                      {(['yes', 'no'] as const).map((value) => {
-                        const active =
-                          form.hasOnlyFans !== null &&
-                          (form.hasOnlyFans ? 'yes' : 'no') === value;
-                        return (
-                          <Label
-                            key={value}
-                            htmlFor={`${a.id}-${value}`}
-                            className={cn(
-                              'flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3.5 text-base font-medium transition-colors',
-                              active
-                                ? 'border-[#00b8f5] bg-[#00b8f5]/10 text-white'
-                                : 'border-white/[0.10] bg-white/[0.03] text-white/75 hover:bg-white/[0.06]',
-                            )}
-                          >
-                            <RadioGroupItem id={`${a.id}-${value}`} value={value} />
-                            {value === 'yes' ? 'Yes' : 'No'}
-                          </Label>
-                        );
-                      })}
-                    </RadioGroup>
-                  )}
-                </Field>
-
-                <Field label="Your age" error={errors.age} hint="You must be 18+ to become a model.">
-                  {(a) => (
-                    <input
-                      {...a}
-                      type="number"
-                      inputMode="numeric"
-                      min={18}
-                      max={75}
-                      className={cn(FIELD, 'tabular-nums')}
-                      value={form.age}
-                      onChange={(e) => set('age', e.target.value.replace(/\D/g, '').slice(0, 3))}
-                    />
-                  )}
-                </Field>
-
-                <Field label="Where are you located?" error={errors.country || errors.city}>
-                  {(a) => (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <Select value={form.country} onValueChange={(v) => set('country', v)}>
-                        <SelectTrigger
-                          id={a.id}
-                          aria-invalid={!!errors.country}
-                          // Without this the error is announced only for the
-                          // city input beside it — a screen-reader user landing
-                          // on the invalid control hears nothing.
-                          aria-describedby={a['aria-describedby']}
-                          className={cn(FIELD, 'h-auto justify-between')}
-                        >
-                          <SelectValue placeholder="Country" />
-                        </SelectTrigger>
-                        {/* Same sizing rules as the dial-code list — console
-                            row heights are too small for a phone form. */}
-                        <SelectContent position="popper" align="start" className={FIELD_MENU}>
-                          {countryNames.map((name) => (
-                            <SelectItem key={name} value={name} className={FIELD_MENU_ITEM}>
-                              {name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <input
-                        aria-label="City"
-                        aria-invalid={!!errors.city}
-                        aria-describedby={a['aria-describedby']}
-                        placeholder="City"
-                        className={FIELD}
-                        value={form.city}
-                        onChange={(e) => set('city', e.target.value)}
-                      />
-                    </div>
-                  )}
-                </Field>
-
-                <Field label="What is your sexuality?" error={errors.sexuality} group>
-                  {(a) => (
-                    <RadioGroup
-                      aria-invalid={a['aria-invalid']}
-                      aria-describedby={a['aria-describedby']}
-                      value={form.sexuality}
-                      onValueChange={(v) => set('sexuality', v as Sexuality)}
-                      className="grid grid-cols-2 gap-3"
-                    >
-                      {SEXUALITY_OPTIONS.map((option) => (
-                        <Label
-                          key={option.value}
-                          htmlFor={`${a.id}-${option.value}`}
-                          className={cn(
-                            'flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3.5 text-base font-medium transition-colors',
-                            form.sexuality === option.value
-                              ? 'border-[#00b8f5] bg-[#00b8f5]/10 text-white'
-                              : 'border-white/[0.10] bg-white/[0.03] text-white/75 hover:bg-white/[0.06]',
-                          )}
-                        >
-                          <RadioGroupItem id={`${a.id}-${option.value}`} value={option.value} />
-                          {option.label}
-                        </Label>
-                      ))}
-                    </RadioGroup>
-                  )}
-                </Field>
-
-                {/* Social pages. Asked for as usernames, one box per platform,
-                    because a single free-text box produced answers we then had
-                    to guess at — bare handles with no platform, half-typed URLs,
-                    three accounts on one line. The schema turns each username
-                    into the full profile URL that gets stored. */}
-                <Field
-                  label="List all your social media pages"
-                  group
-                  error={errors.socials}
-                  hint="At least one."
-                >
-                  {/* Each row owns its own label and error; the group above
-                      carries the question, the hint, and the "at least one"
-                      message. */}
-                  {(a) => (
-                    <div className="flex flex-col gap-4">
-                      <SocialField
-                        label="Instagram"
-                        prefix="@"
-                        placeholder="username"
-                        value={form.socialInstagram}
-                        onChange={(v) => set('socialInstagram', v)}
-                        error={errors.socialInstagram}
-                      />
-                      <SocialField
-                        label="Twitter"
-                        prefix="@"
-                        placeholder="username"
-                        value={form.socialTwitter}
-                        onChange={(v) => set('socialTwitter', v)}
-                        error={errors.socialTwitter}
-                      />
-                      <SocialField
-                        label="Reddit"
-                        prefix="u/"
-                        placeholder="username"
-                        value={form.socialReddit}
-                        onChange={(v) => set('socialReddit', v)}
-                        error={errors.socialReddit}
-                      />
-
-                      <div className="flex flex-col gap-1.5">
-                        <Label
-                          htmlFor={`${a.id}-other`}
-                          className="text-xs font-medium text-white/55"
-                        >
-                          Anything else
-                        </Label>
-                        <Textarea
-                          id={`${a.id}-other`}
-                          rows={3}
-                          autoCapitalize="none"
-                          autoCorrect="off"
-                          placeholder="TikTok, Threads, a personal site — one per line"
-                          aria-invalid={!!errors.socialOther}
-                          className={cn(FIELD, 'resize-y')}
-                          value={form.socialOther}
-                          onChange={(e) => set('socialOther', e.target.value)}
-                        />
-                        {errors.socialOther && (
-                          <p role="alert" className="text-sm font-medium text-red-300">
-                            {errors.socialOther}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </Field>
-              </>
-            )}
-
-            {step === 'onlyfans' && session && (
-              <>
-                <Field
-                  label="1-month free trial link"
-                  optional
-                  error={errors.trialLink}
-                  hint="So we can view your account."
-                >
-                  {(a) => (
-                    <input
-                      {...a}
-                      type="url"
-                      inputMode="url"
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      placeholder="onlyfans.com/action/trial/…"
-                      className={FIELD}
-                      value={form.trialLink}
-                      onChange={(e) => set('trialLink', e.target.value)}
-                    />
-                  )}
-                </Field>
-
-                <div className="flex flex-col gap-3">
-                  <Field
-                    label="Last 4 months of earnings"
-                    optional
-                    group
-                    hint={`Up to ${MAX_EARNINGS_PHOTOS} screenshots from your OnlyFans statements page.`}
-                  >
-                    {() => (
-                      <PhotoUploader
-                        kind="earnings"
-                        slots={earnings}
-                        onChange={setEarnings}
-                        max={MAX_EARNINGS_PHOTOS}
-                        sessionId={session.sessionId}
-                        token={session.token}
-                        addLabel="Add earnings screenshot"
-                      />
-                    )}
-                  </Field>
-
-                  <Dialog>
-                    <DialogTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="h-auto self-start px-0 text-sm font-medium text-[#00b8f5] underline underline-offset-4 hover:bg-transparent hover:text-white"
-                      >
-                        See the sample photo
-                      </Button>
-                    </DialogTrigger>
-                    <DialogContent className="max-w-lg">
-                      <DialogHeader>
-                        <DialogTitle>Sample earnings screenshot</DialogTitle>
-                        <DialogDescription>
-                          Yours should show the same four-month breakdown.
-                        </DialogDescription>
-                      </DialogHeader>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src="/sample_earnings.jpg"
-                        alt="Example OnlyFans statements page showing four months of earnings"
-                        loading="lazy"
-                        className="w-full rounded-lg border border-white/10"
-                      />
-                    </DialogContent>
-                  </Dialog>
-                </div>
-
-              </>
-            )}
-
-            {step === 'photos' && session && (
-              <>
-                <Field
-                  label="Recent selfies"
-                  error={errors.selfieIds}
-                  group
-                  hint={`At least ${MIN_SELFIES}. Clear and unedited — no filters.`}
-                >
-                  {() => (
-                    <PhotoUploader
-                      kind="selfie"
-                      slots={selfies}
-                      onChange={setSelfies}
-                      min={MIN_SELFIES}
-                      max={MAX_SELFIES}
-                      sessionId={session.sessionId}
-                      token={session.token}
-                      addLabel="Add a selfie"
-                    />
-                  )}
-                </Field>
-
-                <Field
-                  label="Recent body photos"
-                  error={errors.bodyPhotoIds}
-                  group
-                  hint={`At least ${MIN_BODY_PHOTOS}. Full length, good light, unedited.`}
-                >
-                  {() => (
-                    <PhotoUploader
-                      kind="body"
-                      slots={bodyPhotos}
-                      onChange={setBodyPhotos}
-                      min={MIN_BODY_PHOTOS}
-                      max={MAX_BODY_PHOTOS}
-                      sessionId={session.sessionId}
-                      token={session.token}
-                      addLabel="Add a body photo"
-                    />
-                  )}
-                </Field>
-              </>
-            )}
-
-            {(step === 'photos' || step === 'onlyfans') && !session && (
-              <div className={cn(PANEL, 'rounded-xl px-4 py-6 text-sm text-white/60')}>
-                {sessionError ?? 'Connecting…'}
-              </div>
-            )}
-          </div>
-
-          {/* Honeypot — off-screen rather than display:none, which some bots skip. */}
-          <div aria-hidden className="pointer-events-none absolute -left-[9999px] h-0 w-0 opacity-0">
-            <label htmlFor="website">Website</label>
-            <input
-              id="website"
-              name="website"
-              type="text"
-              tabIndex={-1}
-              autoComplete="off"
-              value={website}
-              onChange={(e) => setWebsite(e.target.value)}
+          {step === 'about' && (
+            <AboutStep
+              {...stepProps}
+              onHasOnlyFans={(yes) => {
+                set('hasOnlyFans', yes);
+                // The OnlyFans step appears or disappears behind them; never let
+                // the index point past the end.
+                setStepIndex((i) => Math.min(i, yes ? 3 : 2));
+              }}
             />
-          </div>
+          )}
+
+          {step === 'onlyfans' && session && (
+            <>
+              <TextQuestion
+                label="1-month free trial link"
+                hint="So we can view your account."
+                optional
+                type="url"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                placeholder="onlyfans.com/action/trial/…"
+                value={form.trialLink}
+                onChange={(v) => set('trialLink', v)}
+                error={errors.trialLink}
+              />
+              <QuestionGroup
+                label="Last 4 months of earnings"
+                hint={`Up to ${MAX_EARNINGS_PHOTOS} screenshots from your OnlyFans statements page.`}
+                optional
+              >
+                <PhotoUploader
+                  kind="earnings"
+                  slots={earnings}
+                  onChange={setEarnings}
+                  max={MAX_EARNINGS_PHOTOS}
+                  sessionId={session.sessionId}
+                  token={session.token}
+                  addLabel="Add earnings screenshot"
+                />
+                <SampleEarnings />
+              </QuestionGroup>
+            </>
+          )}
+
+          {step === 'photos' && session && (
+            <>
+              <QuestionGroup
+                label="Recent selfies"
+                hint={`At least ${MIN_SELFIES}. Clear and unedited — no filters.`}
+                error={payload.selfieIds.length < MIN_SELFIES ? errors.selfieIds : undefined}
+              >
+                <PhotoUploader
+                  kind="selfie"
+                  slots={selfies}
+                  onChange={setSelfies}
+                  min={MIN_SELFIES}
+                  max={MAX_SELFIES}
+                  sessionId={session.sessionId}
+                  token={session.token}
+                  addLabel="Add a selfie"
+                />
+              </QuestionGroup>
+              <QuestionGroup
+                label="Recent body photos"
+                hint={`At least ${MIN_BODY_PHOTOS}. Full length, good light, unedited.`}
+                error={payload.bodyPhotoIds.length < MIN_BODY_PHOTOS ? errors.bodyPhotoIds : undefined}
+              >
+                <PhotoUploader
+                  kind="body"
+                  slots={bodyPhotos}
+                  onChange={setBodyPhotos}
+                  min={MIN_BODY_PHOTOS}
+                  max={MAX_BODY_PHOTOS}
+                  sessionId={session.sessionId}
+                  token={session.token}
+                  addLabel="Add a body photo"
+                />
+              </QuestionGroup>
+            </>
+          )}
+
+          {(step === 'photos' || step === 'onlyfans') && !session && (
+            <Card role="status" className="flex-row items-center gap-3 text-sm text-muted">
+              {!sessionError && <Spinner size="sm" className="activity-spinner" />}
+              {sessionError ?? 'Connecting…'}
+            </Card>
+          )}
         </div>
 
-        {/* ── Actions ──────────────────────────────────────────────────── */}
-        <div
-          className="fixed inset-x-0 bottom-0 border-t border-white/[0.08] px-5 pt-4 sm:px-8"
-          style={{
-            paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
-            background: 'rgba(8,9,11,0.88)',
-            backdropFilter: 'blur(12px)',
-            WebkitBackdropFilter: 'blur(12px)',
-          }}
-        >
-          <div className="mx-auto flex w-full max-w-xl flex-col gap-3">
-            {submitError && (
-              <p role="alert" className="text-sm font-medium text-red-300">
-                {submitError}
-              </p>
-            )}
-            <div className="flex items-center gap-3">
-              {stepIndex > 0 && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={goBack}
-                  className="h-12 shrink-0 px-4 text-white/60 hover:bg-white/[0.06] hover:text-white"
-                >
-                  <ArrowLeft className="size-4" />
-                  Back
-                </Button>
-              )}
-              <Button
-                type="button"
-                onClick={handleNext}
-                disabled={submitting || uploadsInFlight}
-                className="h-12 flex-1 rounded-xl text-base font-semibold hover:brightness-110 disabled:opacity-70"
-                style={{ backgroundColor: AZURE, color: AZURE_INK }}
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
-                    Sending…
-                  </>
-                ) : uploadsInFlight ? (
-                  <>
-                    <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
-                    Uploading photos…
-                  </>
-                ) : isLast ? (
-                  'Submit application'
-                ) : (
-                  <>
-                    Continue
-                    <ArrowRight className="size-4" />
-                  </>
-                )}
-              </Button>
-            </div>
-
-            {/* Collection notice. This form is the only unauthenticated write
-                path in the product and it takes photographs of a person, so the
-                privacy policy has to be reachable at the point of collection —
-                a policy nobody is shown is not notice. Only rendered on the
-                final step, where the submit button is. */}
-            {isLast && (
-              <p className="mt-4 text-center text-xs leading-relaxed text-white/50">
-                By submitting you confirm you are 18 or over and agree to our{' '}
-                <a
-                  href="/terms"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-white/80 underline underline-offset-2 transition-colors hover:text-white"
-                >
-                  Terms of Use &amp; Privacy Policy
-                </a>
-                .
-              </p>
-            )}
-          </div>
+        {/* Honeypot — off-screen rather than display:none, which some bots skip. */}
+        <div aria-hidden className="pointer-events-none absolute -left-[9999px] size-0 opacity-0">
+          <label htmlFor="website">Website</label>
+          {/* eslint-disable-next-line no-restricted-syntax -- a trap for scripts, which look for an ordinary field; people never meet it */}
+          <input
+            id="website"
+            name="website"
+            type="text"
+            tabIndex={-1}
+            autoComplete="off"
+            value={website}
+            onChange={(e) => setWebsite(e.target.value)}
+          />
         </div>
       </div>
+
+      <ActionBar>
+        {submitError && <ErrorMessage role="alert" className="text-sm">{submitError}</ErrorMessage>}
+        <div className="flex items-center gap-3">
+          {stepIndex > 0 && (
+            <Button size="lg" variant="tertiary" onPress={goBack} isDisabled={submitting}>
+              <ArrowLeft className="size-4" aria-hidden />
+              Back
+            </Button>
+          )}
+          <Button size="lg" className="flex-1" onPress={() => void handleNext()} isPending={submitting} isDisabled={uploadsInFlight}>
+            {submitting || uploadsInFlight ? (
+              <>
+                <Spinner size="sm" color="current" className="activity-spinner" />
+                {submitting ? 'Sending…' : 'Uploading photos…'}
+              </>
+            ) : isLast ? (
+              'Submit application'
+            ) : (
+              <>
+                Continue
+                <ArrowRight className="size-4" aria-hidden />
+              </>
+            )}
+          </Button>
+        </div>
+
+        {/* Collection notice. This form is the product's main unauthenticated
+            write path and it takes photographs of a person, so the privacy
+            policy has to be reachable at the point of collection. Only on the
+            final step, where the submit button is. */}
+        {isLast && (
+          <p className="text-center text-xs leading-relaxed text-muted">
+            By submitting you confirm you are 18 or over and agree to our{' '}
+            <a
+              href="/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-sm text-link underline underline-offset-2 outline-none focus-visible:status-focused"
+            >
+              Terms of Use &amp; Privacy Policy
+            </a>
+            .
+          </p>
+        )}
+      </ActionBar>
     </main>
   );
 }
