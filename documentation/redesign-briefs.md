@@ -564,6 +564,76 @@ Inventory (kept unless noted):
 8. **Fixed:** the record offered a creator menu whose change the server ignores while the page said Saved. The creator is now shown, not editable.
 9. States: skeleton, nothing outstanding, no creator chosen, none for this creator, failed read with Retry (**new**: a refused read used to load for ever).
 
+## Custom Requests (Creator Portal) — Queue pattern (mockup AWAITS APPROVAL)
+
+- **Spoke:** campaign-tracking.md, fan-base.md, notifications.md. **Purpose:** decide on each custom request before it reaches the creator, then follow it until it is made and paid. **Main action:** Approve or Reject. **Users:** holders of the Custom Requests page in the Creator Portal.
+- **First Queue page.** Model Submissions, CA Admin's Coverage tab and the CA Dashboard's disputes wait for it.
+- **Shape:** what needs a decision comes first, across all creators; then what is under way, unpaid, finished or archived; then the full list for one creator **or** one chat agent.
+
+```
+ Custom Requests                                              [ + New request ]
+ ┌ Awaiting approval ┐ ┌ In progress ┐ ┌ Unpaid        ┐ ┌ Older than 30 days ┐
+ │ 4                 │ │ 11          │ │ $1,240        │ │ 3                  │
+ └───────────────────┘ └─────────────┘ └───────────────┘ └────────────────────┘
+
+ To decide  4                                                    oldest first
+ ┌──────────────────────────────────────────────────────────────────────────┐
+ │ CR-0412 · Custom Request  ◍ Creator A    Fan: sample_fan   waiting 3 days │
+ │ "Two-minute clip, red dress, says the name twice"                         │
+ │ Length 2 min · Due 27 Dec · Paid $50 of $120 · by Agent B                 │
+ │ Priority [None ▾]                      [Open]   [Reject]   [ Approve ]    │
+ │ ── after Reject, in place ─────────────────────────────────────────────── │
+ │ Reason (the agent sees this)  [ Which name should be said?            ]   │
+ │                                              [Cancel]  [ Send back ]      │
+ ├──────────────────────────────────────────────────────────────────────────┤
+ │ CR-0415 · Call …                                                          │
+ └──────────────────────────────────────────────────────────────────────────┘
+
+ [ Under way 14 | Unpaid 9 | Finished 6 | Archived 2 ]           [Dismiss all]
+ ┌──────────┬───────────┬────────────┬──────────┬────────────┬──────────────┐
+ │ Request  │ Creator   │ Status     │ Due      │ Paid       │              │
+ └──────────┴───────────┴────────────┴──────────┴────────────┴──────────────┘
+
+ All requests    [Creator ▾]  or  [Chat agent ▾]
+ [⌕ Search code, fan, link, person   /]  [Type ▾]  [Show ▾]
+ ┌──────────┬──────┬────────┬──────────┬─────┬─────┬──────┬───────┬────────┬─┐
+ │ Request  │ Type │ Status │ Priority │ Due │ Fan │ Paid │ Total │ By     │⋯│
+ └──────────┴──────┴────────┴──────────┴─────┴─────┴──────┴───────┴────────┴─┘
+
+ The drawer: heading CR-0412, creator, type, status · Approve / Reject at the
+ top while undecided · every field · Actions ⋯ and Save changes at the foot.
+```
+
+**Proposed changes** (everything else moves across as it is):
+
+1. **Approve and Reject are on the row**, with the evidence needed to decide. Today they are only inside the record.
+2. **The reason for a rejection is typed in the row.** A failed save keeps it.
+3. **The two donuts become numbers.** Unpaid by creator and by agent moves to the Unpaid tab, which can be grouped by either; age is on every row of the queue. The number of requests waiting per creator is on the creator filter.
+4. **The four boards become one table with tabs.** Rejected requests stay under Under way.
+5. The full list still reads one creator or one agent at a time.
+
+**Question for the user.** Mark as complete does two different things today. From the record it files the request away at once; from a table row it leaves it in Recently completed until somebody dismisses it. Proposed: one behaviour, the table's, so nothing finishes unseen.
+
+### Inventory (what must survive)
+
+| # | Behaviour |
+|---|---|
+| 1 | Counts awaiting and in progress by creator; unpaid total by creator and by agent; age of open requests in four bands with the over-30-days count |
+| 2 | Finished and archived requests: open, Dismiss, Dismiss all. Outstanding: awaiting, in progress, rejected. Unpaid: any request paid less than its total |
+| 3 | Requests of archived creators are left out everywhere; campaigns never appear |
+| 4 | One creator's list, or one chat agent's (active members of CA), never both. Search spans archived; type filter; Archived only; Show completed |
+| 5 | Record: every field by type (length, address, call type, social platform and username, call time), fan name and link, money, due date and its timezone, priority, manager comment, who created and last edited it |
+| 6 | Approve (with the priority), Reject with a required reason, Approve after a rejection, Mark as complete, Mark as incomplete, Transfer, Archive (the total drops to what was paid), Unarchive, Delete |
+| 7 | New request: type, creator, account when there is a choice, fan from the fan base, details, then a check before sending. The due-date timezone starts as the creator's |
+| 8 | Archive writes `isArchived: false` explicitly (campaign-tracking.md). Transfer goes through its own route |
+
+### To fix while building
+
+- Dismiss, Dismiss all, Mark as complete or incomplete, Archive, Unarchive and Delete in the tables say they worked even when the server refused.
+- A refused read shows a skeleton or "No custom requests found" for ever.
+- The badges used as filters are not real controls.
+- The full list says "none found" while it is still loading.
+
 ## Register of approved custom components (REDESIGN.md §3.6)
 
 Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
