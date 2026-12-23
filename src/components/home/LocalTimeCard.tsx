@@ -63,12 +63,12 @@ export function LocalTimeCard() {
             <dt className={cn('order-last', primaryTz ? 'text-sm text-muted' : 'text-xs text-warning')}>
               {primaryTz ? shortTzLabel(primaryTz) : 'Time zone not configured'}
             </dt>
-            <dd className="font-mono text-2xl font-semibold tabular-nums">{primaryTz ? formatClockTime(primaryTz) : '--:--'}</dd>
+            <dd className="text-2xl font-bold tabular-nums tracking-tight">{primaryTz ? formatClockTime(primaryTz) : '--:--'}</dd>
           </div>
           {effectiveAdditional.map(tz => (
             <div key={tz} className="flex items-baseline gap-2">
               <dt className="order-last text-sm text-muted">{shortTzLabel(tz)}</dt>
-              <dd className="font-mono text-2xl font-semibold tabular-nums">{formatClockTime(tz)}</dd>
+              <dd className="text-2xl font-bold tabular-nums tracking-tight">{formatClockTime(tz)}</dd>
             </div>
           ))}
         </dl>

@@ -57,7 +57,7 @@ export function ShiftCard() {
         {isOnBreak && <span className="text-sm text-muted">break time left</span>}
       </Card.Header>
       <Card.Content className="flex flex-row flex-wrap items-center justify-between gap-4">
-        <p className="font-mono text-3xl font-semibold tabular-nums">{formatHms(timerSeconds)}</p>
+        <p className="text-3xl font-bold tabular-nums tracking-tight">{formatHms(timerSeconds)}</p>
 
         <div className="flex flex-wrap items-center gap-2">
           {displayState === 'clocked-out' && (
