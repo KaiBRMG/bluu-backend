@@ -1,8 +1,9 @@
-// electron/shell-bar.js — draws the state main sends and reports clicks. It holds
-// no state of its own, and page titles only ever enter the DOM as text.
+// electron/shell-bar.js — draws the state main sends and reports clicks. Page
+// titles only ever enter the DOM as text.
 const $ = (id) => document.getElementById(id);
 const bar = $('bar');
 const strip = $('tabs');
+let shownTab = null;
 
 function drawTab(node, tab, closable) {
   const select = node.querySelector('.tab__select');
@@ -38,9 +39,13 @@ function draw(state) {
     nodes.delete(id);
     drawTab(node, tab, state.closable);
     if (strip.children[index] !== node) strip.insertBefore(node, strip.children[index] || null);
-    if (tab.active) node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
   for (const node of nodes.values()) node.remove();
+
+  // Only when the tab changes, or a redraw would undo the person's own scrolling.
+  const active = strip.querySelector('[data-active="true"]');
+  if (active && active.dataset.id !== shownTab) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  shownTab = active ? active.dataset.id : null;
 }
 
 for (const action of ['back', 'forward', 'reload', 'add']) {

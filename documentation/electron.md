@@ -86,7 +86,7 @@ All renderer↔main communication goes through `preload.js` → `window.electron
 | `window.getWorkArea()` | invoke | `window:get-work-area` | work area of the display the calling window is on, in **DIPs** (optional; absent pre-fix) |
 | `window.maximize/minimize/focus()` | send | `window:*` | (optional) |
 | `window.close()` | send | `window:close` | **satellites only** — main ignores it for the main window, which must close through the clock-out flush (v0.10.0+) |
-| `window.setAlwaysOnTop(bool)` / `isFocused()` / `setZoom(f)` / `getZoom()` | both | `window:*` | per-window; `setZoom` is remembered on the record so a reload keeps it instead of snapping back to 0.9 (v0.10.0+) |
+| `window.setAlwaysOnTop(bool)` / `isFocused()` / `setZoom(f)` / `getZoom()` | both | `window:*` | per-window, except `setZoom`: Chromium keeps zoom per origin, so it applies to every app page, and is remembered so a reload keeps it (v0.10.0+). `isFocused` is false for a tab that is not showing |
 | `window.setOverlayIcon(dataUrl, desc)` | send | `window:set-overlay-icon` | **Windows** taskbar badge. The *renderer* draws the image, so the badge restyles without a native build. No-op elsewhere (v0.10.0+) |
 | `window.flashFrame(bool)` | send | `window:flash-frame` | Windows/Linux taskbar attention (v0.10.0+) |
 | `window.onUserResized(cb)` | main→renderer | `window:user-resized` | **user-initiated** resize/maximize only — never the programmatic auto-size (optional; absent pre-fix) |
@@ -194,7 +194,7 @@ The only other refresh path is Next's own: the App Router hard-navigates (`doMpa
 
 The shell owns **one main window and zero or more satellites**. A satellite is a co-equal top-level window loading an app route (today: GoLogin); it is *not* an Electron child window — a parented window is pinned above its parent on macOS forever, which makes the main window unusable.
 
-**The rule that makes this work: no handler may close over `mainWindow`.** Every window-scoped IPC resolves its target with `senderWindow(event)`. Before v0.10.0 they were all hardwired to the main window, so a satellite calling `setSize` silently resized the *main* window. Per-window state (geometry) lives in the `winRecords` map by `win.id`, and per-page state (remembered zoom, offline backoff, crash counters) in `views` by `webContents.id`, not in module-level variables.
+**The rule that makes this work: no handler may close over `mainWindow`.** Every window-scoped IPC resolves its target with `senderWindow(event)`. Before v0.10.0 they were all hardwired to the main window, so a satellite calling `setSize` silently resized the *main* window. Per-window state (geometry) lives in the `winRecords` map by `win.id`, and per-page state (offline backoff, crash counters) in `views` by `webContents.id`, not in module-level variables.
 
 `attachWindow(win, …)` and `attachView(win, wc, …)` apply one identical posture to every window and every page in it: navigation (app origin in-window, everything else to the system browser), `did-fail-load` → offline screen with backoff, `render-process-gone` → auto-reload with a 3-per-60s loop guard, unresponsive reporting, manual-resize reporting, focus reporting, the 90% zoom default, and the context menu. Each window's offline screen retries **its own route**, not the app root.
 
@@ -223,7 +223,7 @@ One 44px row of the shell's own chrome at the top of the **main window** (build 
 **Structure.** The main window is a `BaseWindow`, which has no page of its own. It holds one local view for the bar and one `WebContentsView` per tab.
 
 - `mainWindow.webContents` **does not exist**. Use `sendTo(mainWindow, …)` or `contentsOf(mainWindow)`, which mean the active tab.
-- `winRecords` holds what belongs to a window (geometry). `views` holds what belongs to a page (zoom, offline backoff, crash counters), by `webContents.id`.
+- `winRecords` holds what belongs to a window (geometry). `views` holds what belongs to a page (offline backoff, crash counters), by `webContents.id`.
 - A `BaseWindow` does not close its views' pages, and its `id` cannot be read after `closed`. Both are handled where the window is created.
 
 | Piece | Job |
@@ -236,9 +236,10 @@ One 44px row of the shell's own chrome at the top of the **main window** (build 
 
 **Rules.**
 
-- **One tab, until a page says otherwise.** `shellTabs.setMode({ maxTabs })` raises the limit, so allowing a second tab is a web change. Even then none opens unless the host runs time tracking, because each page would otherwise run its own tracker. Nothing in the web app sends `maxTabs` or calls `open` yet.
+- **One tab, until a page says otherwise.** `shellTabs.setMode({ maxTabs })` raises the limit, so allowing a second tab is a web change. Even then none opens unless the host runs time tracking, and a hosted service stays in the host while several tabs are open, because each page would otherwise run its own copy. Nothing in the web app sends `maxTabs` or calls `open` yet.
 - **Sign-in shows no bar**, only the empty strip that moves the window; onboarding shows the controls and one tab that cannot be closed. `AuthWrapper` reports this. A web version that never reports gets the full bar.
 - **Reload on the splash, the offline screen or a crashed page loads the app** instead of reloading that page. Those local pages are removed from history once the app loads, so Back never reaches them. Signing in or out clears history.
+- **A tab that is not showing runs at full speed.** It keeps `visibilityState` at `visible`, and `setBackgroundThrottling(true)` was measured to change nothing once the window has been shown. Count its polling before raising `maxTabs`.
 - **Closing the last tab goes Home.** It never hides or closes the window.
 - **Zoom applies to pages, never to the bar.** Window sizes are outer sizes, so a page is 44px shorter than its window.
 - **Keyboard focus returns to the page** after any click on the bar and whenever the window gains focus.
@@ -386,7 +387,7 @@ Sizing **policy lives in the renderer** — [`src/lib/windowSize.ts`](../src/lib
 - **On a manual resize** (logged in), `window:user-resized` arrives from main and is saved to the single `localStorage` key `bluu_window_size` as `{ width, height, maximized }`.
 - **On logout**, the key is cleared, so the next login re-runs the dynamic 85/80 sizing. The key is intentionally **not** per-uid: forgetting on logout is the spec, and a shared key cleared at logout is the exact implementation (this also covers the `revoked`/`displaced` forced sign-outs, which flip login state through the same effect).
 
-**Sizing runs once per sign-in, not per page load.** A `sessionStorage` flag (`windowSized`) lasts as long as the page's view, so the embed bar's Reload does not move the window.
+**Sizing runs once per sign-in, not per page load** (1.2.0+). Only the sign-in window is locked, so `window.getState().resizable` means it is already sized, and the embed bar's Reload does not move it.
 
 **The presence of the key is the entire "has the user chosen a size?" signal**, so it must only ever be written by a *genuine user resize*. Do **not** persist from the DOM `resize` event: it also fires for the auto-size itself, which writes the auto-sized value to storage and permanently disables auto-sizing (a relaunch then replays a stale hard number instead of fitting the current display). Main gates this with the window's `resized` / `maximize` / `unmaximize` events plus a short suppression window around its own `setSize` calls (`applyWindowSize`), and `setSize` passes `animate:false` because an animated setSize on macOS emits `resized` when it finishes.
 
@@ -669,7 +670,7 @@ The reset repairs the **next** scheduled capture, not the one that just failed. 
 - [ ] New native IPC → type it **optional** in `src/types/electron.d.ts` and **feature-detect** in the renderer (older installed builds lack it).
 - [ ] **Never close over `mainWindow` in a window-scoped handler.** Resolve the window from `event.sender`, and put per-window state on the `winRecords` record — not in a module-level variable. See [Multi-window](#multi-window-the-main-window-and-its-satellites).
 - [ ] A new satellite **route** is renderer-only (any path under an allowlisted prefix). A new **prefix** needs a native build, because the prefix names the server-side access route that guards it.
-- [ ] Sending to "every window" → iterate `appWindows()`, never `BrowserWindow.getAllWindows()`, which includes the hidden service host.
+- [ ] Sending to every app page → `sendToAppPages()`, which includes tabs that are not showing. Never `BrowserWindow.getAllWindows()`, which includes the hidden service host.
 - [ ] A channel that belongs to a service goes through `sendToService(name, …)`, never straight to `mainWindow`. If it switches something on natively, add it to `RELEASE_NATIVE`.
 - [ ] New satellite window → it inherits crash/offline handling from `attachWindow` + `attachView`. Don't hand-roll a second copy.
 - [ ] A notification raised from a satellite must carry `target` (or default to the sender) — routing it to `'main'` drags the operator out of the window they were working in.

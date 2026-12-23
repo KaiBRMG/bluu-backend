@@ -113,31 +113,33 @@ if (process.defaultApp) {
 // embed bar and one per tab), so `mainWindow.webContents` does not exist. Two
 // registries keep that out of the rest of the file:
 //   • `winRecords`: what belongs to a WINDOW (its geometry), by win.id;
-//   • `views`: what belongs to an app PAGE (zoom, offline backoff, crash
+//   • `views`: what belongs to an app PAGE (offline backoff, crash
 //     counters), by webContents.id. A satellite has one page, the main window one
 //     per tab. The bar, the service host and the snip/HUD windows are in neither.
 const winRecords = new Map();
 const views = new Map();
 
-/** The main window's tabs (tabs.js) and their views, by tab id. */
+/** The main window's tabs (tabs.js). `tab.page` is its record in `views`. */
 let tabs = null;
-const tabViews = new Map(); // tab id -> { view, rec }
-
-/** The record of the tab that is showing, or null. */
-function activeView() {
-  const tab = tabs && tabs.active();
-  return (tab && tabViews.get(tab.id)?.rec) || null;
-}
 
 /** The page a window is showing: a satellite's own, or the main window's active tab. */
 function contentsOf(win) {
   if (!win || win.isDestroyed()) return null;
-  const wc = win === mainWindow ? activeView()?.wc : win.webContents;
+  const wc = win === mainWindow ? tabs?.active()?.page?.wc : win.webContents;
   return wc && !wc.isDestroyed() ? wc : null;
 }
 
+/** The record of the app page a window is showing. */
+function viewOf(win) {
+  return views.get(contentsOf(win)?.id) || null;
+}
+
+function sendToPage(wc, channel, payload) {
+  if (wc && !wc.isDestroyed()) wc.send(channel, payload);
+}
+
 function sendTo(win, channel, payload) {
-  contentsOf(win)?.send(channel, payload);
+  sendToPage(contentsOf(win), channel, payload);
 }
 
 /** The app page that sent this, or null for the bar, the host and native surfaces. */
@@ -161,8 +163,8 @@ function appWindows() {
 }
 
 /** Every app page, including tabs that are not showing. */
-function sendToAppWindows(channel, payload) {
-  for (const { wc } of views.values()) if (!wc.isDestroyed()) wc.send(channel, payload);
+function sendToAppPages(channel, payload) {
+  for (const { wc } of views.values()) sendToPage(wc, channel, payload);
 }
 
 // ─── Service host ────────────────────────────────────────────────────
@@ -277,7 +279,7 @@ const broker = createBroker({
     stopHost: destroyHostWindow,
     toHost: (channel, payload) => sendTo(hostWindow, channel, payload),
     toTabs: (channel, payload) => {
-      sendToAppWindows(channel, payload);
+      sendToAppPages(channel, payload);
       if (channel === 'services:status') drawShellBar(); // whether a tab may be added
     },
     onServiceDown: (name) => RELEASE_NATIVE[name]?.(),
@@ -287,9 +289,12 @@ const broker = createBroker({
 // Pages ↔ broker. Reads are open to satellites; anything that acts is tab-only.
 ipcMain.handle('services:status', () => broker.status());
 ipcMain.handle('services:get-state', (_event, name) => broker.getState(name));
-ipcMain.handle('services:acquire', (event, name, options) => (
-  fromTab(event) ? broker.acquire(name, options || {}) : { owner: 'none', resume: null }
-));
+ipcMain.handle('services:acquire', (event, name, { preferHost } = {}) => {
+  if (!fromTab(event)) return { owner: 'none', resume: null };
+  // With several tabs open "in the page" would mean in each of them, so a hosted
+  // service stays in the host until one tab is left.
+  return broker.acquire(name, { preferHost: !!preferHost || tabs?.count() > 1 });
+});
 ipcMain.on('services:report', (event, name, state) => {
   if (fromTab(event)) broker.report(name, state || {});
 });
@@ -315,7 +320,7 @@ handleHost('host:request-reload', () => broker.requestReload());
 /** `active`: one message for the person. `all`: an effect each window repeats. */
 handleHost('host:notice', (name, payload, audience) => {
   const notice = { service: name, payload };
-  if (audience === 'all') sendToAppWindows('services:notice', notice);
+  if (audience === 'all') sendToAppPages('services:notice', notice);
   else sendTo(mainWindow, 'services:notice', notice);
 });
 /** Ask the app to open one of its own pages (a notification or deep link). */
@@ -350,7 +355,7 @@ function requestFlush(askChannel, ackChannel, timeoutMs, onDone) {
   };
   const timer = setTimeout(done, timeoutMs);
   pendingFlushes.set(ackChannel, { waiting: new Set(pages), done });
-  for (const wc of pages) wc.send(askChannel);
+  for (const wc of pages) sendToPage(wc, askChannel);
 }
 
 for (const channel of ['app:closing-flushed', 'updater:ready-to-install']) {
@@ -3824,7 +3829,7 @@ ipcMain.handle('dialog:saveFile', async (event, { suggestedName, filters, dataBa
   }
 });
 
-// url -> { id, wc, name } for downloads we initiated, so `will-download` can
+// url -> { id, wcId, name } for downloads we initiated, so `will-download` can
 // correlate the item back to the caller.
 const pendingDownloads = new Map();
 
@@ -3842,7 +3847,7 @@ ipcMain.handle('download:start', async (event, { url, suggestedName, id } = {}) 
   const downloadId = typeof id === 'string' && id ? id : `dl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   pendingDownloads.set(parsed.href, {
     id: downloadId,
-    wc: event.sender,
+    wcId: event.sender.id,
     name: sanitizeFileName(suggestedName || path.basename(parsed.pathname), 'download'),
   });
   event.sender.downloadURL(parsed.href);
@@ -3865,11 +3870,10 @@ function takePendingDownload(item) {
 }
 
 function registerDownloadHandler() {
-  session.defaultSession.on('will-download', (_event, item, webContents) => {
+  session.defaultSession.on('will-download', (_event, item, source) => {
     const pending = takePendingDownload(item);
 
-    const wc = pending ? pending.wc : webContents;
-    const tell = (channel, payload) => { if (wc && !wc.isDestroyed()) wc.send(channel, payload); };
+    const wc = pending ? webContents.fromId(pending.wcId) : source;
     const id = pending ? pending.id : null;
     const name = (pending && pending.name) || item.getFilename();
 
@@ -3877,7 +3881,7 @@ function registerDownloadHandler() {
 
     item.on('updated', (_e, state) => {
       if (!id) return;
-      tell('download:progress', {
+      sendToPage(wc, 'download:progress', {
         id,
         state,
         received: item.getReceivedBytes(),
@@ -3888,7 +3892,7 @@ function registerDownloadHandler() {
     item.once('done', (_e, state) => {
       const filePath = item.getSavePath();
       if (state === 'completed' && filePath) savedPaths.add(filePath);
-      if (id) tell('download:done', { id, state, filePath: state === 'completed' ? filePath : null });
+      if (id) sendToPage(wc, 'download:done', { id, state, filePath: state === 'completed' ? filePath : null });
     });
   });
 }
@@ -4091,19 +4095,13 @@ function currentWindowState(win) {
   const isMaximized = win.isMaximized();
   if (!isMaximized) rec.lastNormalSize = { width, height };
   const size = rec.lastNormalSize || { width, height };
-  return { width: size.width, height: size.height, isMaximized };
-}
-
-// Sizing belongs to sign-in, which happens in the only tab there is. A further
-// tab mounts already signed in and must not re-size the window it opened in.
-function sizingWindow(event) {
-  const win = senderWindow(event);
-  return win === mainWindow && tabs && tabs.count() > 1 ? null : win;
+  // `resizable` tells a page that mounts signed in that the window is already sized.
+  return { width: size.width, height: size.height, isMaximized, resizable: win.isResizable() };
 }
 
 // IPC handler for window resizability
 ipcMain.on('window:set-resizable', (event, resizable) => {
-  const win = sizingWindow(event);
+  const win = senderWindow(event);
   if (win) win.setResizable(!!resizable);
 });
 
@@ -4112,7 +4110,7 @@ ipcMain.on('window:set-resizable', (event, resizable) => {
 ipcMain.on('window:set-size', (event, width, height) => {
   if (typeof width !== 'number' || typeof height !== 'number') return;
   if (!Number.isFinite(width) || !Number.isFinite(height)) return;
-  const win = sizingWindow(event);
+  const win = senderWindow(event);
   if (win) applyWindowSize(win, width, height);
 });
 
@@ -4130,7 +4128,7 @@ ipcMain.handle('window:get-state', (event) => currentWindowState(senderWindow(ev
 ipcMain.handle('window:get-work-area', (event) => workAreaFor(senderWindow(event)));
 
 ipcMain.on('window:maximize', (event) => {
-  const win = sizingWindow(event);
+  const win = senderWindow(event);
   if (win) win.maximize();
 });
 
@@ -4164,19 +4162,22 @@ ipcMain.on('window:set-always-on-top', (event, flag) => {
 
 ipcMain.handle('window:is-focused', (event) => {
   const win = senderWindow(event);
-  return !!(win && win.isFocused());
+  // A tab that is not showing is not in front, whatever its window is.
+  return !!win && win.isFocused() && contentsOf(win) === event.sender;
 });
 
-// Zoom is a per-page property (never the embed bar's). The 90% default is re-asserted on every full page
-// load; a renderer-set factor is remembered on the record so a reload keeps it.
+// One zoom for every app page (never the embed bar): Chromium keeps it per origin,
+// so setting it on one page sets it on all of them. The 90% default, or whatever
+// was chosen since, is re-asserted on every full page load.
+let appZoom = ZOOM_DEFAULT;
 ipcMain.on('window:set-zoom', (event, factor) => {
   const rec = senderView(event);
-  if (rec && typeof factor === 'number' && Number.isFinite(factor)) setViewZoom(rec, factor);
+  if (rec && typeof factor === 'number' && Number.isFinite(factor)) setAppZoom(rec.wc, factor);
 });
 
-function setViewZoom(rec, factor) {
-  rec.zoomFactor = Math.min(Math.max(factor, ZOOM_MIN), ZOOM_MAX);
-  rec.wc.setZoomFactor(rec.zoomFactor);
+function setAppZoom(wc, factor) {
+  appZoom = Math.min(Math.max(factor, ZOOM_MIN), ZOOM_MAX);
+  wc.setZoomFactor(appZoom);
 }
 
 ipcMain.handle('window:get-zoom', (event) => {
@@ -4248,7 +4249,7 @@ const LOCAL_PAGE_URLS = new Set([pathToFileURL(LOADING_PAGE).href, pathToFileURL
 // ─── App load + offline fallback (per page) ────────────────────────
 // The renderer IS the product (hosted on Vercel). If it fails to load we
 // show a branded offline screen and retry with backoff instead of leaving
-// the raw Chrome error page (or a blank window) on screen. Each window carries
+// the raw Chrome error page (or a blank window) on screen. Each page carries
 // its own backoff and its own app URL, so a satellite recovers to the route it
 // was opened on rather than to the app root.
 const OFFLINE_RETRY_BASE = 2000;
@@ -4265,7 +4266,7 @@ function cancelOfflineTimer(rec) {
   }
 }
 
-// Called on a SUCCESSFUL app load: the window is online again.
+// Called on a SUCCESSFUL app load: the page is online again.
 function clearOfflineRetry(rec) {
   if (!rec) return;
   cancelOfflineTimer(rec);
@@ -4339,7 +4340,7 @@ function retryAllOfflineWindows(delayMs) {
 ipcMain.on('app:retry-load', (event) => loadAppUrl(senderView(event)));
 
 // Renderer-crash reload loop-guard: if the renderer keeps dying we stop
-// auto-reloading and park on the offline/error screen. Counted per window.
+// auto-reloading and park on the offline/error screen. Counted per page.
 const RELOAD_WINDOW_MS = 60000;
 const RELOAD_MAX = 3;
 
@@ -4414,7 +4415,7 @@ function attachContextMenu({ win, wc }) {
           click: () => {
             pendingDownloads.set(params.srcURL, {
               id: null,
-              wc,
+              wcId: wc.id,
               name: sanitizeFileName(path.basename(new URL(params.srcURL).pathname), 'image'),
             });
             wc.downloadURL(params.srcURL);
@@ -4453,8 +4454,8 @@ function attachContextMenu({ win, wc }) {
 // context menu, once per app page (so once per tab). Before this existed the
 // satellite had only a zoom handler: a Vercel hiccup or a renderer crash left the
 // operator staring at a blank window with no retry.
-function attachWindow(win, { isMain, minWidth, minHeight, satelliteKey = null }) {
-  const rec = { win, isMain, minWidth, minHeight, lastNormalSize: null, suppressResizedUntil: 0 };
+function attachWindow(win, { minWidth, minHeight, satelliteKey = null }) {
+  const rec = { win, isMain: !satelliteKey, minWidth, minHeight, lastNormalSize: null, suppressResizedUntil: 0 };
   const id = win.id; // unreadable once a BaseWindow has closed
   winRecords.set(id, rec);
 
@@ -4478,10 +4479,7 @@ function attachWindow(win, { isMain, minWidth, minHeight, satelliteKey = null })
   win.on('focus', () => sendTo(win, 'window:focus-changed', { focused: true }));
   // Coming back to a window parked on the offline screen retries at once rather
   // than at the end of whatever backoff step it had reached while nobody looked.
-  const retryView = () => {
-    const wc = contentsOf(win);
-    if (wc) retryIfOffline(views.get(wc.id));
-  };
+  const retryView = () => retryIfOffline(viewOf(win));
   win.on('focus', retryView);
   win.on('show', retryView);
   // The host never gains focus itself, and the tracker re-checks for a missed
@@ -4493,7 +4491,6 @@ function attachWindow(win, { isMain, minWidth, minHeight, satelliteKey = null })
     winRecords.delete(id);
     if (satelliteKey) satelliteWindows.delete(satelliteKey);
   });
-  return rec;
 }
 
 /**
@@ -4514,13 +4511,22 @@ function forgetLocalPages(wc) {
   }
 }
 
-function attachView(win, wc, { isMain, appUrl, label = 'main' }) {
+/** For every page that gets `electronAPI`: a tab or a satellite. */
+const APP_PAGE_PREFERENCES = {
+  preload: path.join(__dirname, 'preload.js'),
+  contextIsolation: true,     // important for security
+  nodeIntegration: false,     // important for security
+  sandbox: true,              // harden the renderer (preload only uses contextBridge + ipcRenderer)
+  spellcheck: true,           // suggestions surface through the context menu (attachContextMenu)
+  backgroundThrottling: false, // keep renderer timers (heartbeat, idle checks, screenshot scheduler) running when minimized
+};
+
+function attachView(win, wc, { isMain, appUrl, label }) {
   const rec = {
     win,
     wc,
     isMain,
     appUrl,
-    zoomFactor: ZOOM_DEFAULT,
     offlineTimer: null,
     offlineDelay: OFFLINE_RETRY_BASE,
     offline: false,
@@ -4573,7 +4579,7 @@ function attachView(win, wc, { isMain, appUrl, label = 'main' }) {
       forgetLocalPages(wc);
       // Default the app to 90% zoom — screenshots showed users' screens overly
       // zoomed in. A renderer-chosen factor (window:set-zoom) wins.
-      wc.setZoomFactor(rec.zoomFactor);
+      wc.setZoomFactor(appZoom);
     }
 
     if (!isMain) return;
@@ -4762,18 +4768,11 @@ async function openSatelliteWindow(options = {}) {
     backgroundColor: '#0A0A0A',
     title: typeof title === 'string' && title ? title.slice(0, 120) : target.prefix.title,
     alwaysOnTop: !!alwaysOnTop,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      spellcheck: true,
-      backgroundThrottling: false,
-    },
+    webPreferences: APP_PAGE_PREFERENCES,
   });
 
   satelliteWindows.set(key, win);
-  attachWindow(win, { isMain: false, minWidth, minHeight, satelliteKey: key });
+  attachWindow(win, { minWidth, minHeight, satelliteKey: key });
   attachView(win, win.webContents, { isMain: false, appUrl: `${BASE_URL}${target.relative}`, label: key });
 
   // A GoLogin window must not be closed while a profile is still committing its
@@ -4883,7 +4882,7 @@ function gologinSnapshot(profileId) {
 
 function broadcastGoLoginSession(profileId) {
   const payload = gologinSnapshot(profileId);
-  sendToAppWindows('gologin:session-changed', payload);
+  sendToAppPages('gologin:session-changed', payload);
 }
 
 function setGoLoginStatus(profileId, patch) {
@@ -5025,7 +5024,7 @@ function broadcastOrbita(force = false) {
   if (!force && now - orbitaLastBroadcastMs < GOLOGIN_ORBITA_PROGRESS_MS) return;
   orbitaLastBroadcastMs = now;
   const payload = { ...orbitaState };
-  sendToAppWindows('gologin:orbita-changed', payload);
+  sendToAppPages('gologin:orbita-changed', payload);
 }
 
 function setOrbitaPhase(phase, patch = {}) {
@@ -5561,8 +5560,10 @@ let shellBar = null;
 function layoutViews(win) {
   const { width, height } = win.contentView.getBounds();
   shellBar?.setBounds({ x: 0, y: 0, width, height: SHELL_BAR_HEIGHT });
-  const page = { x: 0, y: SHELL_BAR_HEIGHT, width, height: Math.max(0, height - SHELL_BAR_HEIGHT) };
-  for (const { view } of tabViews.values()) view.setBounds(page);
+  // Only the page in front: `show` sizes the others when their turn comes.
+  tabs?.active()?.page?.view.setBounds({
+    x: 0, y: SHELL_BAR_HEIGHT, width, height: Math.max(0, height - SHELL_BAR_HEIGHT),
+  });
 }
 
 function mountShellBar(win) {
@@ -5574,6 +5575,7 @@ function mountShellBar(win) {
       sandbox: true,
     },
   });
+  shellBarDrawn = '';
   shellBar.setBackgroundColor(BAR_BACKGROUND);
   win.contentView.addChildView(shellBar);
 
@@ -5595,25 +5597,37 @@ function mountShellBar(win) {
   win.on('focus', () => contentsOf(win)?.focus());
 }
 
+// One page load reports several times over, mostly the same thing: gather a burst
+// into one draw, and send only what differs from the last.
+let shellBarDraw = null;
+let shellBarDrawn = '';
+
 function drawShellBar() {
-  const wc = shellBar?.webContents;
-  if (!wc || wc.isDestroyed() || !tabs || !mainWindow || mainWindow.isDestroyed()) return;
-  const rec = activeView();
+  shellBarDraw ??= setImmediate(sendShellBarState);
+}
+
+function sendShellBarState() {
+  shellBarDraw = null;
+  if (!shellBar || !tabs || !mainWindow || mainWindow.isDestroyed()) return;
   const active = tabs.active();
-  const history = rec && !rec.wc.isDestroyed() ? rec.wc.navigationHistory : null;
-  wc.send('shell-bar:state', {
+  const history = contentsOf(mainWindow)?.navigationHistory;
+  const state = {
     platform: process.platform,
     fullscreen: mainWindow.isFullScreen(),
     version: app.getVersion(),
     // No bar at sign-in, only the strip that moves the window — unless the page
     // could not load, when Reload is the control that is needed.
-    blank: tabs.mode() === 'login' && !rec?.offline,
-    canGoBack: !!history && history.canGoBack(),
-    canGoForward: !!history && history.canGoForward(),
+    blank: tabs.mode() === 'login' && !active?.page?.offline,
+    canGoBack: !!history?.canGoBack(),
+    canGoForward: !!history?.canGoForward(),
     canAdd: tabs.canAdd(),
-    closable: tabs.mode() === 'full',
+    closable: tabs.canClose(),
     tabs: tabs.list().map(tab => ({ id: tab.id, title: tab.title, active: tab === active })),
-  });
+  };
+  const drawn = JSON.stringify(state);
+  if (drawn === shellBarDrawn) return;
+  shellBarDrawn = drawn;
+  sendToPage(shellBar.webContents, 'shell-bar:state', state);
 }
 
 const tabEffects = {
@@ -5622,73 +5636,74 @@ const tabEffects = {
   canAddTab: () => broker.isHosted('tracking'),
   create: (tab, target) => {
     const view = new WebContentsView({
-      webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true,     // important for security
-        nodeIntegration: false,     // important for security
-        sandbox: true,              // harden the renderer (preload only uses contextBridge + ipcRenderer)
-        spellcheck: true,           // suggestions surface through the context menu (attachContextMenu)
-        backgroundThrottling: false, // keep renderer timers (heartbeat, idle checks, screenshot scheduler) running when minimized
-        v8CacheOptions: 'code',  // Enable V8 code caching for faster startup
-      },
+      webPreferences: { ...APP_PAGE_PREFERENCES, v8CacheOptions: 'code' }, // V8 code caching, for a faster start-up
     });
     view.setBackgroundColor(SHELL_BACKGROUND);
-    const rec = attachView(mainWindow, view.webContents, { isMain: true, appUrl: BASE_URL, label: `tab ${tab.id}` });
-    tabViews.set(tab.id, { view, rec });
+    const rec = attachView(mainWindow, view.webContents, {
+      isMain: true, appUrl: `${BASE_URL}${target || ''}`, label: `tab ${tab.id}`,
+    });
+    Object.assign(rec, { view, tab });
     for (const event of ['did-navigate', 'did-navigate-in-page', 'did-finish-load', 'did-fail-load', 'render-process-gone']) {
       rec.wc.on(event, drawShellBar);
     }
     mainWindow.contentView.addChildView(view);
-    layoutViews(mainWindow);
 
-    if (target) {
-      rec.wc.loadURL(`${BASE_URL}${target}`).catch(() => {});
-    } else if (isDev) {
+    if (target || isDev) {
       loadAppUrl(rec);
     } else {
       // Show local loading screen instantly, then navigate to the hosted app once it's ready
       rec.wc.once('did-finish-load', () => loadAppUrl(rec));
       rec.wc.loadFile(LOADING_PAGE).catch(() => {});
     }
+    return rec;
   },
-  show: (tab) => {
-    for (const [id, { view }] of tabViews) view.setVisible(id === tab.id);
-    if (mainWindow?.isFocused()) contentsOf(mainWindow)?.focus();
+  show: (tab, previous) => {
+    layoutViews(mainWindow);
+    tab.page.view.setVisible(true);
+    if (previous && previous !== tab) {
+      previous.page.view.setVisible(false);
+      if (mainWindow.isFocused()) {
+        sendToPage(previous.page.wc, 'window:focus-changed', { focused: false });
+        sendToPage(tab.page.wc, 'window:focus-changed', { focused: true });
+      }
+    }
+    if (mainWindow.isFocused()) tab.page.wc.focus();
   },
-  destroy: (tab) => {
-    const { view, rec } = tabViews.get(tab.id);
-    tabViews.delete(tab.id);
-    mainWindow.contentView.removeChildView(view);
-    rec.wc.close();
+  destroy: ({ page }) => {
+    mainWindow.contentView.removeChildView(page.view);
+    page.wc.close();
   },
   // The last tab stands in for a new one, so it starts with no history.
-  goHome: (tab) => {
-    const { rec } = tabViews.get(tab.id);
-    rec.wc.once('did-finish-load', () => {
-      rec.wc.navigationHistory.clear();
+  goHome: ({ page }) => {
+    page.appUrl = BASE_URL;
+    page.wc.once('did-finish-load', () => {
+      page.wc.navigationHistory.clear();
       drawShellBar();
     });
-    loadAppUrl(rec);
+    loadAppUrl(page);
   },
 };
 
 /** What the bar's buttons and the menu's shortcuts do, for one app page. */
 const viewActions = {
-  back: (rec) => stepHistory(rec, 'goBack', 'canGoBack'),
-  forward: (rec) => stepHistory(rec, 'goForward', 'canGoForward'),
-  reload: (rec) => {
-    // A splash, offline or crashed page has nothing of its own to reload.
-    if (rec.offline || rec.wc.isCrashed() || !isAppUrl(rec.wc.getURL())) loadAppUrl(rec);
-    else rec.wc.reload();
-  },
+  back: (rec) => stepHistory(rec, -1),
+  forward: (rec) => stepHistory(rec, 1),
+  reload: (rec) => reloadPage(rec),
 };
 
-function stepHistory(rec, go, canGo) {
+function reloadPage(rec, { ignoreCache = false } = {}) {
+  // A splash, offline or crashed page has nothing of its own to reload.
+  if (rec.offline || rec.wc.isCrashed() || !isAppUrl(rec.wc.getURL())) loadAppUrl(rec);
+  else if (ignoreCache) rec.wc.reloadIgnoringCache();
+  else rec.wc.reload();
+}
+
+function stepHistory(rec, offset) {
   const history = rec.wc.navigationHistory;
-  if (!history[canGo]()) return;
+  if (!history.canGoToOffset(offset)) return;
   // Off the offline screen: keep one retry pending in case this load hangs too.
   if (rec.offline) scheduleOfflineRetry(rec, LOAD_HANG_TIMEOUT_MS);
-  history[go]();
+  history.goToOffset(offset);
 }
 
 /** `+` and Cmd/Ctrl+T: the page draws *Go to*, and what is chosen there opens. */
@@ -5700,11 +5715,15 @@ function fromShellBar(event) {
   return !!shellBar && event.sender === shellBar.webContents;
 }
 
-ipcMain.on('shell-bar:ready', (event) => { if (fromShellBar(event)) drawShellBar(); });
+ipcMain.on('shell-bar:ready', (event) => {
+  if (!fromShellBar(event)) return;
+  shellBarDrawn = ''; // a fresh bar has drawn nothing
+  drawShellBar();
+});
 
 ipcMain.on('shell-bar:action', (event, action, tabId) => {
   if (!fromShellBar(event) || !tabs) return;
-  const rec = activeView();
+  const rec = viewOf(mainWindow);
   if (action === 'activate') tabs.activate(tabId);
   else if (action === 'close') tabs.close(tabId);
   else if (action === 'add') openGoTo();
@@ -5712,28 +5731,24 @@ ipcMain.on('shell-bar:action', (event, action, tabId) => {
   contentsOf(mainWindow)?.focus();
 });
 
-// Pages → tabs. Only a tab may speak for itself; a satellite is not one.
-function senderTab(event) {
-  for (const [id, { rec }] of tabViews) if (rec.wc === event.sender) return { id, rec };
-  return null;
-}
-
+// Pages → tabs. Only a tab may speak, and only for itself; a satellite's record
+// has no `tab`.
 ipcMain.on('shell-tabs:report', (event, page) => {
-  const tab = senderTab(event);
+  const tab = senderView(event)?.tab;
   if (tab) tabs.report(tab.id, page);
 });
 
 ipcMain.on('shell-tabs:set-mode', (event, mode) => {
-  const tab = senderTab(event);
+  const tab = senderView(event)?.tab;
   // The next person at this machine must not step back into the last one's pages.
   if (tab && tabs.setMode(tab.id, mode || {})) {
-    tab.rec.wc.navigationHistory.clear();
+    tab.page.wc.navigationHistory.clear();
     drawShellBar();
   }
 });
 
 ipcMain.handle('shell-tabs:open', (event, { pageId, path: raw } = {}) => {
-  const target = senderTab(event) && normalizeAppPath(raw);
+  const target = senderView(event)?.tab && normalizeAppPath(raw);
   return target ? tabs.open({ pageId, path: target.relative }) : { handled: false };
 });
 
@@ -5743,12 +5758,11 @@ ipcMain.handle('shell-tabs:open', (event, { pageId, path: raw } = {}) => {
 // that menu with the page items pointed at the page in the focused window.
 function installAppMenu() {
   const onPage = (fn) => (_item, win) => {
-    const wc = winRecords.has(win?.id) ? contentsOf(win) : null;
-    const rec = wc && views.get(wc.id);
+    const rec = viewOf(win);
     if (rec) fn(rec);
   };
   const page = (label, accelerator, fn) => ({ label, accelerator, click: onPage(fn) });
-  const zoomBy = (levels) => (rec) => setViewZoom(rec, rec.wc.getZoomFactor() * 1.2 ** levels);
+  const zoomBy = (levels) => (rec) => setAppZoom(rec.wc, rec.wc.getZoomFactor() * 1.2 ** levels);
 
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
@@ -5775,10 +5789,10 @@ function installAppMenu() {
         page('Back', 'CmdOrCtrl+[', viewActions.back),
         page('Forward', 'CmdOrCtrl+]', viewActions.forward),
         page('Reload', 'CmdOrCtrl+R', viewActions.reload),
-        page('Force Reload', 'CmdOrCtrl+Shift+R', (rec) => (rec.offline ? loadAppUrl(rec) : rec.wc.reloadIgnoringCache())),
+        page('Force Reload', 'CmdOrCtrl+Shift+R', (rec) => reloadPage(rec, { ignoreCache: true })),
         page('Toggle Developer Tools', process.platform === 'darwin' ? 'Alt+Command+I' : 'Ctrl+Shift+I', (rec) => rec.wc.toggleDevTools()),
         { type: 'separator' },
-        page('Actual Size', 'CmdOrCtrl+0', (rec) => setViewZoom(rec, 1)),
+        page('Actual Size', 'CmdOrCtrl+0', (rec) => setAppZoom(rec.wc, 1)),
         page('Zoom In', 'CmdOrCtrl+Plus', zoomBy(0.5)),
         page('Zoom Out', 'CmdOrCtrl+-', zoomBy(-0.5)),
         { type: 'separator' },
@@ -5829,7 +5843,7 @@ function createWindow() {
       : { titleBarOverlay: { color: BAR_BACKGROUND, symbolColor: BAR_FOREGROUND, height: SHELL_BAR_HEIGHT } }),
   });
 
-  attachWindow(mainWindow, { isMain: true, minWidth: WINDOW_MIN_W, minHeight: WINDOW_MIN_H });
+  attachWindow(mainWindow, { minWidth: WINDOW_MIN_W, minHeight: WINDOW_MIN_H });
   mountShellBar(mainWindow);
   tabs = createTabs({ effects: tabEffects });
   tabs.start();
@@ -5891,11 +5905,10 @@ function createWindow() {
   // fire and the app would never quit.
   mainWindow.on('closed', () => {
     // A BaseWindow does not take its views' pages down with it.
-    for (const wc of [shellBar?.webContents, ...[...tabViews.values()].map(({ rec }) => rec.wc)]) {
+    for (const wc of [shellBar?.webContents, ...tabs.list().map(tab => tab.page.wc)]) {
       if (wc && !wc.isDestroyed()) wc.close();
     }
     shellBar = null;
-    tabViews.clear();
     tabs = null;
     closeAllSatellites();
     broker.shutdown();

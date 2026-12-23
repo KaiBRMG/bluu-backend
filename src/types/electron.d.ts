@@ -111,6 +111,8 @@ export interface WindowState {
   width: number;
   height: number;
   isMaximized: boolean;
+  /** Already sized for the signed-in app (1.2.0+); false on the locked sign-in window. */
+  resizable?: boolean;
 }
 
 export interface NotificationOptions {

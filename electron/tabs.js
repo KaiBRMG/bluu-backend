@@ -18,8 +18,9 @@ function cleanText(value, max) {
 }
 
 /**
- * @param effects.create(tab, path)  make its view and load `path` (null = the splash, then Home)
- * @param effects.show(tab)          put its view in front
+ * @param effects.create(tab, path)  make its page, load `path` (null = the splash, then Home) and
+ *                                  return what `tab.page` should hold
+ * @param effects.show(tab, previous) put its page in front of the one showing before, if any
  * @param effects.destroy(tab)
  * @param effects.goHome(tab)        what closing the last tab does
  * @param effects.canAddTab()        false while a second page would run a second time tracker
@@ -36,12 +37,13 @@ function createTabs({ effects }) {
 
   const find = (id) => tabs.find(tab => tab.id === id) || null;
   const active = () => find(activeId);
+  const canClose = () => mode === 'full';
   const canAdd = () => mode === 'full' && tabs.length < maxTabs && !!effects.canAddTab();
 
   function add(path, pageId) {
     const tab = { id: nextId++, pageId: pageId || null, title: DEFAULT_TITLE };
     tabs.push(tab);
-    effects.create(tab, path);
+    tab.page = effects.create(tab, path);
     activate(tab.id);
     return tab;
   }
@@ -49,16 +51,17 @@ function createTabs({ effects }) {
   function activate(id) {
     const tab = find(id);
     if (!tab) return false;
+    const previous = active();
     activeId = id;
-    effects.show(tab);
+    effects.show(tab, previous);
     effects.changed();
     return true;
   }
 
   function remove(tab) {
     const index = tabs.indexOf(tab);
+    if (tab.id === activeId) activate((tabs[index + 1] || tabs[index - 1]).id);
     tabs = tabs.filter(other => other !== tab);
-    if (tab.id === activeId) activate((tabs[index] || tabs[index - 1]).id);
     effects.destroy(tab);
     effects.changed();
   }
@@ -69,6 +72,7 @@ function createTabs({ effects }) {
     count: () => tabs.length,
     mode: () => mode,
     canAdd,
+    canClose,
     activate,
 
     start: () => add(null, null),
@@ -91,7 +95,7 @@ function createTabs({ effects }) {
     /** The last tab is never removed: the window always has a page. */
     close(id) {
       const tab = find(id);
-      if (!tab || mode !== 'full') return;
+      if (!tab || !canClose()) return;
       if (tabs.length === 1) effects.goHome(tab);
       else remove(tab);
     },
