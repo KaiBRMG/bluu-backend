@@ -8,7 +8,8 @@
 |---|---|
 | `src/lib/notificationContent.ts` | **ONLY** place notification copy (titles, messages, types, actionUrls) lives. Named factory functions returning `NotificationContent`. |
 | `src/lib/middleware/apiHelpers.ts` | `addNotificationToBatch(batch, userId, content)` — writes to Firestore with boilerplate fields |
-| `src/hooks/useNotifications.tsx` | Client-side notification stream |
+| `src/hooks/useNotifications.tsx` | The page's notifications: runs the stream here, or reads it from the desktop shell's service host |
+| `src/lib/notifications/` | The stream itself (listener, desktop banner, sound) and the host service. See [electron.md](electron.md#the-service-host) |
 | `src/components/frame/NotificationsButton.tsx` | UI surface: the bell in the page header and its HeroUI Popover (the old `NotificationTray`, rebuilt in v2.0 Phase 1). The type/read dot, the bell strike and the badge keep their behaviour. |
 | `src/hooks/useAdminNotifications.ts` | Admin broadcast/announcement management |
 | `src/lib/automatedNotifications.ts` | **Display-only catalogue** of every *automated* notification (trigger, recipients, source route). Derives its copy by calling the real factories with `{token}` placeholders — it never retypes a title or message. |
@@ -48,7 +49,7 @@ await batch.commit();
 
 ## RULE 3 — Following an `actionUrl` goes through `navigateToNotificationAction`
 
-`src/lib/notificationNavigation.ts` is the only place a notification's `actionUrl` is acted on. All three surfaces call it — the tray (`NotificationsButton`), Home's notifications card (`components/home/NotificationsCard.tsx`), and the OS toast's `notification:navigate` IPC (`useNotifications`):
+`src/lib/notificationNavigation.ts` is the only place a notification's `actionUrl` is acted on. All three surfaces call it — the tray (`NotificationsButton`), Home's notifications card (`components/home/NotificationsCard.tsx`), and a click on the OS toast (`useNotifications`, from `notification:navigate` or, when the host runs notifications, its `open` notice):
 
 ```ts
 import { navigateToNotificationAction } from '@/lib/notificationNavigation';

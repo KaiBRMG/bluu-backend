@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useUserData } from '@/hooks/useUserData';
 import { useTimeTrackingContext } from '@/contexts/TimeTrackingContext';
 import type { InputPermission } from '@/lib/inputQuality';
+import { useTabShared } from '@/lib/tabShared';
 
 type Status = { supported: boolean; status: InputPermission; needsRestart: boolean };
 
@@ -43,7 +44,9 @@ export default function InputMonitoringPrompt() {
   const { userData } = useUserData();
   const { displayState } = useTimeTrackingContext();
   const [status, setStatus] = useState<Status | null>(null);
-  const [dismissed, setDismissed] = useState(dismissedThisSession);
+  const [dismissedHere, setDismissedHere] = useState(dismissedThisSession);
+  const [dismissedInATab, shareDismissed] = useTabShared('input-monitoring-dismissed', false);
+  const dismissed = dismissedHere || dismissedInATab;
   const [busy, setBusy] = useState(false);
   const enabled = userData?.inputMonitoring === true;
 
@@ -83,7 +86,8 @@ export default function InputMonitoringPrompt() {
     } catch {
       // Private storage blocked — dismiss for this render tree only.
     }
-    setDismissed(true);
+    setDismissedHere(true);
+    shareDismissed(true);
   };
 
   const act = async () => {

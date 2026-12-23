@@ -13,7 +13,10 @@
 | `electron/snip-record-preload.js` | The recorder's bridge. Chunks out, never bytes back |
 | `electron/webm-remux.js` | Gives a finished recording a `Duration` and a `Cues` index before it enters the queue. Required **lazily** by `snip:rec-done` — see "The file is indexed before it is queued" |
 | `electron/preload.js` (`snip`, `clipboard.writeText`) | The main window's bridge |
-| `src/components/snips/SnipController.tsx` | Arms the shell, uploads a capture, copies the link. Mounted on `(main)/layout.tsx` |
+| `src/components/snips/useSnipEngine.ts` | Arms the shell, uploads a capture, copies the link. **One copy per machine.** Where this document says `SnipController` does one of these, the code is here |
+| `src/components/snips/SnipController.tsx` | The page's side, on `(main)/layout.tsx`: runs the engine unless the host does, shows its messages, follows "My Snips" |
+| `src/components/snips/SnipsHostService.tsx` | The same engine in the shell's service host ([electron.md](electron.md#the-service-host)) |
+| `src/components/snips/snipClient.ts` | The page's calls (start, pending list, retry, delete). Main answers only the side that owns snips, so **never call `electronAPI.snip` for these directly** |
 | `src/lib/snips.ts` | Shared constants: retention, accelerators, share-token validation, `SNIPPING_TOOL_PAGE_ID` |
 | `src/lib/snipUpload.ts` | The three-leg upload (sign → PUT → finalise), for both kinds. A recording's middle leg is a **resumable session driven by main** |
 | `src/app/(main)/(app)/applications/snipping-tool/_components/PendingUploads.tsx` | Recordings that have not uploaded — the visible half of the durable queue |

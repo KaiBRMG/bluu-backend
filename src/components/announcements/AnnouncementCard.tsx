@@ -13,6 +13,7 @@ import {
   fetchAnnouncements,
   type ClientAnnouncement,
 } from '@/lib/announcementConfig';
+import { useTabShared } from '@/lib/tabShared';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -22,6 +23,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+
+const NONE_SNOOZED: string[] = [];
 
 /**
  * The persistent announcement card, top-right under the top bar — or, for a
@@ -88,7 +91,8 @@ export default function AnnouncementCard() {
     pathname?.startsWith('/onboarding') === true || userData?.hasCompletedOnboarding !== true;
 
   const [announcements, setAnnouncements] = useState<ClientAnnouncement[]>([]);
-  const [snoozed, setSnoozed] = useState<string[]>([]);
+  // Shared, so "remind me later" in one tab is not asked again in the next.
+  const [snoozed, setSnoozed] = useTabShared('announcements-snoozed', NONE_SNOOZED);
   const [busy, setBusy] = useState(false);
 
   // The endpoint is `withAuth`-gated (the cohort match runs server-side so uid
@@ -132,10 +136,10 @@ export default function AnnouncementCard() {
     previousState.current = displayState;
     if (isOnboarding) return;
     if (displayState === 'clocked-out' && !wasClockedOut) {
-      setSnoozed([]);
+      setSnoozed(NONE_SNOOZED);
       load();
     }
-  }, [displayState, isOnboarding, load]);
+  }, [displayState, isOnboarding, load, setSnoozed]);
 
   const dismissed = userData?.dismissedAnnouncements ?? [];
   const announcement = announcements.find(
@@ -189,7 +193,7 @@ export default function AnnouncementCard() {
     if (!announcement) return;
     // Optimistic: the snapshot will carry the same id back a moment later, and
     // a failed write only means the card returns on the next app start.
-    setSnoozed((ids) => [...ids, announcement.id]);
+    setSnoozed([...snoozed, announcement.id]);
     try {
       if (!user) return;
       const idToken = await user.getIdToken();
@@ -201,7 +205,7 @@ export default function AnnouncementCard() {
     } catch (error: unknown) {
       console.error('[AnnouncementCard] dismiss failed:', error);
     }
-  }, [announcement, user]);
+  }, [announcement, user, snoozed, setSnoozed]);
 
   if (!announcement || isOnboarding) return null;
 
@@ -278,7 +282,7 @@ export default function AnnouncementCard() {
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setSnoozed((ids) => [...ids, announcement.id])}
+                onClick={() => setSnoozed([...snoozed, announcement.id])}
               >
                 {announcement.secondaryLabel}
               </Button>

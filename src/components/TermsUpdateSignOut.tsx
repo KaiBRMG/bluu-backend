@@ -8,6 +8,7 @@ import { useUserData } from '@/hooks/useUserData';
 import { useTimeTrackingContext } from '@/contexts/TimeTrackingContext';
 import { clearPermissionsCache } from '@/lib/permissionsCache';
 import { termsAcceptanceIsStale } from '@/lib/terms';
+import { joinTabs } from '@/lib/tabShared';
 import { isUpdateInFlight } from '@/lib/updateInFlight';
 import { hasUnsavedTyping } from '@/lib/unsavedTyping';
 
@@ -29,7 +30,7 @@ import { hasUnsavedTyping } from '@/lib/unsavedTyping';
  *     is open; never end one. Sign-out while clocked in is not this component's
  *     decision to make.
  *  2. **Inactive for `IDLE_MS`** — no pointer, key, wheel, touch or focus input
- *     in this window for that long, *and* clocked out for that long. The second
+ *     in this window, or in any other tab of it, for that long, *and* clocked out for that long. The second
  *     half is what protects the user who has just clocked out and is still
  *     using the app: clocking out is itself input, and an automatic clock-out
  *     (idle timeout) starts the same clock — nobody is signed out the moment
@@ -132,6 +133,7 @@ export default function TermsUpdateSignOut() {
   const clockedOutSinceRef = useRef<number | null>(null);
   const requiredRef = useRef<{ version: string; at: number } | null>(null);
   const busyRef = useRef(false);
+  const tabsRef = useRef<ReturnType<typeof joinTabs> | null>(null);
 
   useEffect(() => { uidRef.current = user?.uid ?? null; }, [user]);
   useEffect(() => {
@@ -205,6 +207,8 @@ export default function TermsUpdateSignOut() {
         // neither can it block forever; the next tick asks again.
         return;
       }
+      // Signing out ends every tab, so none of them may hold unsaved typing.
+      if (await tabsRef.current?.typingElsewhere()) return;
       if (!eligible()) return;
 
       const key = markerKey(uid, required.version);
@@ -233,7 +237,10 @@ export default function TermsUpdateSignOut() {
   }, [eligible, router]);
 
   useEffect(() => {
-    const onActivity = () => { lastActivityRef.current = Date.now(); };
+    const stamp = () => { lastActivityRef.current = Date.now(); };
+    const tabs = joinTabs(stamp);
+    tabsRef.current = tabs;
+    const onActivity = () => { stamp(); tabs.active(); };
     onActivity(); // mounting is the baseline: the window has just been loaded
     for (const evt of ACTIVITY_EVENTS) {
       window.addEventListener(evt, onActivity, { passive: true, capture: true });
@@ -248,6 +255,8 @@ export default function TermsUpdateSignOut() {
       }
       window.removeEventListener('focus', onActivity);
       clearInterval(ticker);
+      tabsRef.current = null;
+      tabs.leave();
     };
   }, [check]);
 

@@ -255,7 +255,7 @@ One 44px row of the shell's own chrome at the top of the **main window** (build 
 
 ## The service host
 
-One hidden window, `/shell/host`, for work that must run exactly once per machine whatever tabs or pages are open (build **1.1.0+**). Time tracking is its first service. **Inert until a page asks for it**: with the rollout switch off no window is created and every channel behaves as before.
+One hidden window, `/shell/host`, for work that must run exactly once per machine whatever tabs or pages are open (build **1.1.0+**). It can run time tracking, notifications, snips and presence, each with its own switch. **Inert until a page asks for it**: with the rollout switch off no window is created and every channel behaves as before.
 
 | Piece | Job |
 |---|---|
@@ -264,6 +264,20 @@ One hidden window, `/shell/host`, for work that must run exactly once per machin
 | [`electron/host-preload.js`](../electron/host-preload.js) | `window.bluuHost`, the host's own bridge: no sign-in, window, satellite, GoLogin or file surface |
 | [`src/app/shell/host/`](../src/app/shell/host/) | The page: auth + user doc, then one error boundary per service ([`hostServices.ts`](../src/lib/services/hostServices.ts)) |
 | [`shellServicesConfig.ts`](../src/lib/shellServicesConfig.ts) → `GET /api/shell/config` | The rollout switch, by uid / group / everyone. **Ships off** |
+
+**The services.** Every one is written once and runs in the page or in the host.
+
+| Service | In the host | Stays in the page |
+|---|---|---|
+| `tracking` | The engine ([time-tracking.md](time-tracking.md)) | The clock and its commands |
+| `notifications` | The listener, desktop banner and sound; publishes the unread count and the latest 50 | The tray, Home's card, the in-app toast, following a link |
+| `snips` | Shortcut and tray item, uploads, clipboard ([snipping-tool.md](snipping-tool.md)) | The Snipping Tool page, through [`snipClient.ts`](../src/components/snips/snipClient.ts) |
+| `presence` | Presence, app version, timezone | Nothing |
+
+- **Page side:** `useServiceOwner(name, uid, label)` says where it runs (`undecided`, `page`, `host`, `stopped`); start nothing while `undecided`. `usePublishedState` reads what the host publishes. A browser and an old shell always answer `page`.
+- **Host side:** add the component to `SERVICES` in `hostServices.ts`. Call `useHostClaim` **after** the effects that subscribe, because the shell replies with whatever was held while no copy ran. `installHostBridge` gives the host a `window.electronAPI`, so page code runs there unchanged.
+- **When a host gives up,** a single tab takes the work back. With several tabs it stays stopped and the page offers Retry.
+- **Not services:** each page handles displacement itself, since each has its own `users/{uid}` listener. Prompts are drawn by every page, but only the front tab is visible. What must hold across tabs (a dismissed prompt, recent input, unsaved typing) goes through [`tabShared.ts`](../src/lib/tabShared.ts). Deep links already go to the front tab only.
 
 **Ownership.**
 - A page calls `services.acquire(name, { preferHost })` **before** starting its own copy. That is the only place the decision is made, so there is never a second engine.

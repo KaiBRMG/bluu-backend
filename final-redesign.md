@@ -750,11 +750,12 @@ Snapshot, 2026-12-23; the Delivery log is the record.
 | 8 Phases 3–6 | Phases 3 and 4 built and approved (2026-12-23). Phase 5: Creator Management, Onboarding, Content Planning, Custom Requests, Creator Earnings built. Phase 6: Campaigns, CA Custom Requests, Shift Calendar, Chatter Analytics, Fan Analytics, My Salary, CA Dashboard (all but disputes), CA Admin Rates, Payroll, Overview and Sales (all but the disputes parts) built | Custom Requests, the first Queue page, approved 2026-12-23. **The remaining pages are postponed until after the release** |
 | 10 Phase 7 GoLogin | Built | A check in the real desktop window: launch, close guard, Orbita download |
 | 11 Phases 8–9 | Phase 8 built | A real training attempt with a screen share. Phase 9 not started: §3.8a wants the overlays tested in Telegram on iOS and Android first |
-| 4 Shell build A | Built, version 1.1.0, switch off. **Not tagged** | V1 overnight and on Windows, V2, V3; §2.9 signed in on both platforms; then the release (rule 14) |
-| 7 Shell build B | Built, version 1.2.0, one tab. **Not tagged**; ships together with step 4 (Q-16) | §1.9 signed in on macOS and Windows; approval of the bar against the reference screenshot; D2 (User) confirmed; then the release (rule 14) |
+| 4 Shell build A | Built. **Not tagged** | V1 overnight and on Windows, V2, V3; §2.9 signed in on both platforms; then the release (rule 14) |
+| 7 Shell build B | Built, version 1.2.0 (includes step 4), one tab. **Not tagged**; ships together with step 4 (Q-16) | §1.9 signed in on macOS and Windows; approval of the bar against the reference screenshot; D2 (User) confirmed; then the release (rule 14) |
 | 7a Sidebar in the shell | Added to the plan 2026-12-23. **Not started** | Q-15 |
 | 5 Tracking switch | On for `admin` (`8700dbc`); no effect until Release 2 | Release 2 |
-| 5a, 9 (web half) | Not started | Nothing; built next |
+| 5a Other services | Built (`c99f930`), switches off | Release 2, then the rollout |
+| 9 Tabs, web half | Not started | Nothing; built after 7a |
 | 12, 13 | Postponed | Release 3 |
 
 The step numbers are §0.3's and have not changed; only the order has. Every step ends with:
@@ -1009,14 +1010,15 @@ Order: one user, then one group, then everyone, through `/api/shell/config`. Eac
 
 ### Step 5a: Move the other services to the host (web, then config)
 
-Order: notifications (D20: the tray reads published state) → session → presence (update the cost method in `CLAUDE.md`) → snips → prompts → routing.
+**Built 2026-12-23, every switch off.** Notifications, snips and presence run in the host or the page, each with its own switch in `shellServicesConfig.ts`. Three parts of the plan turned out not to need the host:
 
-For each service:
-- Write it once, mountable in the page or in the host.
-- Give it its own switch and cohort rollout.
-- The safe point for changing where it runs is the next host restart; for snips, never mid-upload.
+- **Session.** Every tab keeps its own `users/{uid}` listener (REDESIGN.md §5.5), so each already handles displacement, and the clock-out before it is safe to repeat. The real fault was the terms sign-out: a tab left alone for 20 minutes would have signed out someone working in another one. Tabs now share recent input and unsaved typing.
+- **Prompts.** A tab that is not in front cannot be seen, so no prompt shows twice. Tabs share what was dismissed.
+- **Routing.** The shell already sends deep links and tray clicks to the front tab. Opening them in their own tab is part of step 9.
 
-**Depends on:** step 4 built. Written with every switch off; each is turned on only after Release 2. **Done when:** §5.10 holds with five tabs simulated. Until step 9, use one tab plus the host plus GoLogin, and verify one listener, one toast and one ping per machine.
+This differs from D19 (all seven services move).
+
+**Rollout, after Release 2:** `presence`, then `notifications`, then `snips`, each to one person, a group, everyone. **Done when:** REDESIGN.md §5.10 holds with five tabs. Simulated checks pass (delivery log); the real check needs Release 2.
 
 ### Step 9: A second tab is allowed (config, or shell if not built into B)
 
@@ -1277,4 +1279,6 @@ app.whenReady().then(async () => {
 | 2026-12-23 | 8 Phase 6, CA Admin Sales | `454c88f` | Ledger, attention lines, bulk and single moves and the OnlyMonster mapping rebuilt; the page split into `components/ca-admin/sales/`. No API change; request bodies unchanged. **Pay check:** every row, figure and view count identical to the previous build, on made-up data. Run: load failure, empty, clean, no match, paging, focus and back, move and undo, bulk with a refusal, reassign done and refused, opening a claim, mapping and its failure, 1024px. **Waits:** the disputes feed and claim dialog (Queue) |
 | 2026-12-23 | 8 Phases 5–6, polish of the pages since `2255d1e` (`/impeccable polish`) | `6661abe` | Every state of eleven pages measured in headless Chrome with mocked data (overflow, hidden controls, unnamed controls, text under 12px, contrast); detector clean. **Fixed:** red text used `--danger` (3.8:1) in 36 finished files, now the approved `text-danger-soft-foreground`, with a lint rule so it cannot return; creator chip names were 10–11px, now 12px; the Payroll roster hid Salary at 960px, now sticky. **Left:** small text in the dispute parts, which are rebuilt with the Queue pattern |
 | 2026-12-23 | 8 Phases 5–6, simplify pass | `334a178` | Four review angles. **Shared:** `data-pin` in `globals.css` replaces hand-built sticky cells in five tables; one `LoadError`; `OptionSelect` and `MonthPicker` moved to `components/filters`, `Hint` to `components/Hint.tsx`; one `SOURCE_NAME`. **Fewer redraws:** the Sales ledger and Sales report tables no longer redraw per keystroke; a due date's deadline is worked out once; fan links no longer call the permissions API per table. **Simpler:** `ShiftCalendar` lost three props that repeated `view`. **Left for later:** one shared salary-tabs part, table density and header parts, one error-text helper, a guarded record drawer, no Insights request on the All fans tab, Payroll roster caching (risk of stale pay). Pay check repeated: identical. Build passes; 331 tests pass, the same 8 fail as before |
-| 2026-12-23 | Plan reordered for release | this commit | **User's decision:** page redesigns wait until after the release; architecture and desktop work first. Three releases (web, desktop, switches) replace the old order. Custom Requests approved. Steps 4, 7 and 7a proposed as one desktop build (Q-16) |
+| 2026-12-23 | Plan reordered for release | `db70ef3` | **User's decision:** page redesigns wait until after the release; architecture and desktop work first. Three releases (web, desktop, switches) replace the old order. Custom Requests approved. Steps 4, 7 and 7a proposed as one desktop build (Q-16) |
+| 2026-12-23 | Merge `main` | merge commit | The date-picker fix (`341796d`) had nothing left to apply to: the rebuilt pickers reach 2099. The branch now holds everything on `main` |
+| 2026-12-23 | 5a Services in the host | `c99f930` + this commit | **Built:** notifications, snips and presence in the host, a shared ownership hook, tabs sharing dismissals, input and unsaved typing. **Also fixed:** turning off desktop alerts or sounds had no effect until a reload, or at all; a page reload during a screen recording told the shell to stop it. **Verified** by simulation, with the real broker and up to five pages and one host: one listener, banner, sound, ping and upload; a snip taken during a host restart is kept; the page takes over from a host that keeps crashing; sign-out leaves nothing running; an old shell and a switched-off service behave as before. **Not run:** the real desktop window, a signed-in session, a real recording |

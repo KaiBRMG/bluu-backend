@@ -5,6 +5,7 @@ import { Download, Loader2, RefreshCw, X } from 'lucide-react';
 import { canAutoUpdate, getAppInfo } from '@/lib/appVersion';
 import { compareSemver } from '@/lib/semver';
 import { APP_UPDATE, fetchAppUpdateConfig, resolvePlatformUpdate } from '@/lib/appUpdateConfig';
+import { useTabShared } from '@/lib/tabShared';
 import { setUpdateInFlight } from '@/lib/updateInFlight';
 import { useTimeTrackingContext } from '@/contexts/TimeTrackingContext';
 import { useAuth } from '@/components/AuthProvider';
@@ -152,7 +153,7 @@ export default function UpdateAvailableBanner() {
   const [delivery, setDelivery] = useState<Delivery>('manual');
   const [current, setCurrent] = useState<string | null>(null);
   const [target, setTarget] = useState<string | null>(null);
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useTabShared('update-dismissed', false);
   // Manual-install landing page, taken from the live config (see below) so a
   // long-running renderer can't send the user to a stale URL.
   const [downloadUrl, setDownloadUrl] = useState(APP_UPDATE.downloadUrl);
@@ -229,7 +230,7 @@ export default function UpdateAvailableBanner() {
     // re-offer it as a plain card.
     setPhase(p => (p === 'error' ? 'prompt' : p));
     setClockOutTick(t => t + 1);
-  }, [displayState, delivery, phase]);
+  }, [displayState, delivery, phase, setDismissed]);
 
   // Decide whenever the user is clocked OUT and we have not already decided.
   // This is re-checked for the whole app session rather than latched at boot:
