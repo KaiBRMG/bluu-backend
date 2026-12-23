@@ -8,6 +8,8 @@
 // passes clicks on. So a new page, or a changed permission, needs no desktop
 // release. See documentation/electron.md "The shell's sidebar".
 
+const { cleanText } = require('./tabs');
+
 const ACK_MS = 4000; // a page that has not answered a click by then is stuck
 const WAIT_MS = 30000; // a command older than this no longer means what it did
 const MAX_ROWS = 100;
@@ -25,11 +27,7 @@ const SHAPE_ATTRIBUTES = {
 const IMAGE = /^data:image\/(?:png|webp|svg\+xml);base64,[A-Za-z0-9+/]+=*$/;
 const COLOUR = /^#[0-9a-fA-F]{6}$/;
 
-function text(value, max = 80) {
-  if (typeof value !== 'string') return '';
-  // eslint-disable-next-line no-control-regex
-  return value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
-}
+const text = (value, max = 80) => cleanText(value, max);
 
 /** An icon is `{ image }`, a data URL, or `{ shapes: [[tag, attributes]] }`. Anything else is no icon. */
 function cleanIcon(icon) {
@@ -74,7 +72,7 @@ function cleanList(raw, cleanPath) {
       fullName: text(row.fullName, 120) || name,
       icon: cleanIcon(row.icon),
       // No path = only the page can open it (GoLogin's own window).
-      path: cleanPath(row.path) || null,
+      path: row.ownWindow === true ? null : cleanPath(row.path) || null,
       ownWindow: row.ownWindow === true,
     }];
   });
@@ -112,7 +110,7 @@ function cleanLayout(raw) {
  * @param effects.cleanPath(raw)    a path inside the app, or null
  * @param effects.activeTab()       the id of the tab in front, or null
  * @param effects.openTab(row)      true when a tab took it (more than one tab allowed)
- * @param effects.send(tabId, msg)  give the page `{ id }` to open or do
+ * @param effects.send(tabId, msg)  give the page `{ id }` to open or do, or a `{ path }` to go to
  * @param effects.load(tabId, path) load an address into a tab without asking its page
  * @param effects.reload(tabId)
  * @param effects.changed()         something drawn, or the layout, has changed
@@ -153,7 +151,7 @@ function createSidebar({ saved = null, effects }) {
 
   function ask() {
     const { tabId, message } = waiting;
-    effects.send(tabId, { id: message.id });
+    effects.send(tabId, message.id ? { id: message.id } : { path: message.path });
     waiting.timer = setTimeout(() => {
       if (message.path) {
         settle();
@@ -175,13 +173,22 @@ function createSidebar({ saved = null, effects }) {
 
   const rowOf = (id) => list && [...list.top, ...list.groups.flatMap(group => group.rows)].find(row => row.id === id);
 
+  function choose(item) {
+    const tabId = effects.activeTab();
+    if (!item || tabId === null || covered.has(tabId)) return;
+    if (item.path && effects.openTab(item)) return;
+    give(tabId, { id: item.id, path: item.path });
+  }
+
+  const currentLayout = () => layout || cleanLayout(null);
+
   return {
     isOn: () => on,
-    layout: () => layout || cleanLayout(null),
+    layout: currentLayout,
     menu: () => (list ? { items: list.menu, user: list.user } : null),
     isCovered: () => covered.has(effects.activeTab()),
     canAsk: () => listens(effects.activeTab()),
-    state: () => ({ list, ...(layout || cleanLayout(null)) }),
+    list: () => list, // the same object until it changes
     saved: () => ({ on, layout }),
 
     /** A page asked whether to draw its own sidebar. It asks before its first paint. */
@@ -198,7 +205,8 @@ function createSidebar({ saved = null, effects }) {
       if (enabled) {
         layout ??= cleanLayout(theirs);
         const next = cleanList(raw, effects.cleanPath);
-        if (next) list = next;
+        // A reload sends the same again: nothing to redraw.
+        if (next && JSON.stringify(next) !== JSON.stringify(list)) list = next;
         if (on) effects.changed();
       }
       setOn(enabled);
@@ -233,9 +241,7 @@ function createSidebar({ saved = null, effects }) {
     /** The next person must never see this one's pages. */
     signedOut() {
       settle();
-      list = null;
       setOn(false);
-      effects.changed();
     },
 
     cover(tabId, isCovered) {
@@ -250,33 +256,24 @@ function createSidebar({ saved = null, effects }) {
     },
 
     toggle() {
-      layout = { ...this.layout(), collapsed: !this.layout().collapsed };
+      layout = { ...currentLayout(), collapsed: !currentLayout().collapsed };
       effects.changed();
     },
 
     setGroup(id, isOpen) {
       if (!list?.groups.some(group => group.id === id)) return;
-      layout = { ...this.layout(), open: { ...this.layout().open, [id]: isOpen === true } };
+      layout = { ...currentLayout(), open: { ...currentLayout().open, [id]: isOpen === true } };
       effects.changed();
     },
 
     /** A row was clicked. */
-    open(id) {
-      const tabId = effects.activeTab();
-      const row = rowOf(id);
-      if (!row || tabId === null || covered.has(tabId)) return;
-      if (row.path && !row.ownWindow && effects.openTab(row)) return;
-      give(tabId, { id: row.id, path: row.ownWindow ? null : row.path });
-    },
+    open: (id) => choose(rowOf(id)),
 
     /** An item of the account menu was chosen. */
-    command(id) {
-      const tabId = effects.activeTab();
-      const item = list?.menu.find(entry => entry.id === id);
-      if (!item || tabId === null || covered.has(tabId)) return;
-      if (item.path && effects.openTab(item)) return;
-      give(tabId, { id: item.id, path: item.path });
-    },
+    command: (id) => choose(list?.menu.find(item => item.id === id)),
+
+    /** Moves the page already open in a tab to `path`. */
+    go: (tabId, path) => give(tabId, { path }),
   };
 }
 

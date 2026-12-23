@@ -5708,7 +5708,8 @@ let sidebarWritten = '';
 
 function readSavedSidebar() {
   try {
-    return JSON.parse(fs.readFileSync(sidebarFile(), 'utf8'));
+    sidebarWritten = fs.readFileSync(sidebarFile(), 'utf8');
+    return JSON.parse(sidebarWritten);
   } catch {
     return null; // first run, or unreadable
   }
@@ -5746,17 +5747,16 @@ const sidebarEffects = {
   },
 };
 
+/** Made when it first has to show, so it costs nothing while it is switched off. */
 function mountSidebar(win) {
-  sidebarDrawn = '';
-  sidebar = createSidebar({ saved: readSavedSidebar(), effects: sidebarEffects });
   sidebarView = mountShellView(win, {
     page: path.join(__dirname, 'shell-sidebar.html'), preload: 'shell-sidebar-preload.js', label: 'sidebar',
   });
-  sidebarView.setVisible(false);
 }
 
 let sidebarDraw = null;
 let sidebarDrawn = '';
+let sidebarListSent = null;
 
 function drawSidebar() {
   sidebarDraw ??= setImmediate(sendSidebarState);
@@ -5764,12 +5764,20 @@ function drawSidebar() {
 
 function sendSidebarState() {
   sidebarDraw = null;
-  if (!sidebarView || !tabs || !mainWindow || mainWindow.isDestroyed()) return;
+  if (!sidebar || !tabs || !mainWindow || mainWindow.isDestroyed()) return;
+  if (!sidebarView && sidebarWidth()) mountSidebar(mainWindow);
   layoutViews(mainWindow);
   saveSidebar();
+  if (!sidebarView) return;
+  // On its own: it is large, with every icon in it, and seldom changes.
+  const list = sidebar.list();
+  if (list !== sidebarListSent) {
+    sidebarListSent = list;
+    sendToPage(sidebarView.webContents, 'shell-sidebar:list', list);
+  }
   const active = tabs.active();
   const state = {
-    ...sidebar.state(),
+    ...sidebar.layout(),
     key: process.platform === 'darwin' ? '⌘' : 'Ctrl+',
     zoom: appZoom, // drawn in CSS: Chromium's own zoom would change the bar with it
     active: active?.parentId || active?.pageId || null,
@@ -5807,7 +5815,9 @@ function fromSidebar(event) {
 
 ipcMain.on('shell-sidebar:ready', (event) => {
   if (!fromSidebar(event)) return;
+  // A fresh view has drawn nothing.
   sidebarDrawn = '';
+  sidebarListSent = null;
   drawSidebar();
 });
 
@@ -5835,7 +5845,7 @@ for (const [channel, handle] of Object.entries({
   answered: (tab) => sidebar.answered(tab.id),
   toggle: () => { if (sidebar.isOn()) sidebar.toggle(); },
   focus: (tab) => {
-    if (!sidebarWidth() || sidebar.isCovered() || tab !== tabs.active()) return;
+    if (!sidebarView || !sidebarWidth() || sidebar.isCovered() || tab !== tabs.active()) return;
     sidebarView.webContents.focus();
     sendToPage(sidebarView.webContents, 'shell-sidebar:focus');
   },
@@ -5898,14 +5908,7 @@ const tabEffects = {
     }
     if (mainWindow.isFocused()) tab.page.wc.focus();
   },
-  go: ({ page: rec }, target) => {
-    if (!rec.offline && !rec.wc.isCrashed() && !rec.wc.isLoading() && isAppUrl(rec.wc.getURL())) {
-      sendToPage(rec.wc, 'shell-tabs:go', target);
-      return;
-    }
-    rec.appUrl = `${BASE_URL}${target}`; // no page there to ask
-    loadAppUrl(rec);
-  },
+  go: ({ id }, target) => sidebar.go(id, target),
   destroy: ({ id, page }) => {
     sidebar?.closed(id);
     mainWindow.contentView.removeChildView(page.view);
@@ -6079,7 +6082,7 @@ function createWindow() {
 
   attachWindow(mainWindow, { minWidth: WINDOW_MIN_W, minHeight: WINDOW_MIN_H });
   mountShellBar(mainWindow);
-  mountSidebar(mainWindow);
+  sidebar = createSidebar({ saved: readSavedSidebar(), effects: sidebarEffects });
   tabs = createTabs({ effects: tabEffects });
   tabs.start(readSavedTabs());
 

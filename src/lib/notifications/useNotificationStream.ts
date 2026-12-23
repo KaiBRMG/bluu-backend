@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { db } from '@/firebase-config';
 import { useUserData } from '@/hooks/useUserData';
@@ -31,8 +31,7 @@ export function useNotificationStream(
   useEffect(() => {
     if (!uid) return;
     let seen: Set<string> | null = null;
-    // Held back at the start: what was already there, and the newest answer since.
-    let first: NotificationDocument[] | null = null;
+    // Held back at the start: the newest answer since the first one.
     let newest: NotificationDocument[] = [];
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -65,8 +64,7 @@ export function useNotificationStream(
         const docs = snapshot.docs.map(d => ({ ...d.data(), id: d.id }) as NotificationDocument);
         if (seen) return deliver(docs);
         newest = docs;
-        if (first) return;
-        first = docs;
+        if (timer) return;
         timer = setTimeout(() => {
           deliver(docs);
           if (newest !== docs) deliver(newest);
@@ -83,8 +81,10 @@ export function useNotificationStream(
     };
   }, [uid]);
 
-  const mine = uid && result?.uid === uid ? result : null;
-  return { notifications: mine?.notifications ?? NONE, loading: uid !== null && !mine };
+  return useMemo(() => {
+    const mine = uid && result?.uid === uid ? result : null;
+    return { notifications: mine?.notifications ?? NONE, loading: uid !== null && !mine };
+  }, [uid, result]);
 }
 
 const NONE: NotificationDocument[] = [];

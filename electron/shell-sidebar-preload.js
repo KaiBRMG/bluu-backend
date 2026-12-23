@@ -6,6 +6,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('shellSidebar', {
+  onList: (callback) => { ipcRenderer.on('shell-sidebar:list', (_event, list) => callback(list)); },
   onState: (callback) => { ipcRenderer.on('shell-sidebar:state', (_event, state) => callback(state)); },
   onFocus: (callback) => { ipcRenderer.on('shell-sidebar:focus', () => callback()); },
   ready: () => ipcRenderer.send('shell-sidebar:ready'),

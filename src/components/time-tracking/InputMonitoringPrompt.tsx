@@ -44,9 +44,7 @@ export default function InputMonitoringPrompt() {
   const { userData } = useUserData();
   const { displayState } = useTimeTrackingContext();
   const [status, setStatus] = useState<Status | null>(null);
-  const [dismissedHere, setDismissedHere] = useState(dismissedThisSession);
-  const [dismissedInATab, shareDismissed] = useTabShared('input-monitoring-dismissed', false);
-  const dismissed = dismissedHere || dismissedInATab;
+  const [dismissed, setDismissed] = useTabShared('input-monitoring-dismissed', dismissedThisSession);
   const [busy, setBusy] = useState(false);
   const enabled = userData?.inputMonitoring === true;
 
@@ -86,8 +84,7 @@ export default function InputMonitoringPrompt() {
     } catch {
       // Private storage blocked — dismiss for this render tree only.
     }
-    setDismissedHere(true);
-    shareDismissed(true);
+    setDismissed(true);
   };
 
   const act = async () => {

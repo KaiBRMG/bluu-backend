@@ -30,7 +30,7 @@ function openChannel(onMessage: (message: TabMessage) => void) {
 }
 
 /** `useState` whose value every open tab shares. A new tab picks up what the others hold. */
-export function useTabShared<T>(key: string, initial: T): [T, (next: T) => void] {
+export function useTabShared<T>(key: string, initial: T | (() => T)): [T, (next: T) => void] {
   const [value, setValue] = useState(initial);
   const heldRef = useRef<{ value: T } | null>(null); // what this tab knows, null until set or told
   const channelRef = useRef<ReturnType<typeof openChannel> | null>(null);

@@ -1,25 +1,22 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { watchNavigation } from '@/components/NavigationWatchdog';
 import { getRoute, type RouteAccess, type RouteEntry } from '@/lib/routes';
 import { shellSidebarPreferred } from '@/lib/services/shellConfig';
 import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
 import type { ShellSidebarList, ShellSidebarRow } from '@/types/electron';
 import { readCollapsed, readOpenGroups, sidebarGroups } from './sidebarList';
 import type { ShellIcons } from './shellIcons';
-import { useAccountActions } from './useAccountActions';
+import { ACCOUNT_MENU, useAccountActions } from './useAccountActions';
 import { useOpenRoute } from './useOpenRoute';
 
 /** What dims the page itself: HeroUI's and (until Phase 10) Radix's backdrops. Menus have none. */
 const BACKDROPS = ['modal-backdrop', 'drawer-backdrop', 'alert-dialog-backdrop', 'sheet-backdrop', 'dialog-overlay', 'sheet-overlay', 'alert-dialog-overlay']
   .map(slot => `[data-slot="${slot}"]`).join(',');
 
-const MENU: ShellSidebarList['menu'] = [
-  { id: 'settings', label: 'Settings', path: '/applications/settings' },
-  { id: 'update', label: 'Check for Update' },
-  { id: 'feedback', label: 'Give feedback' },
-  { id: 'signout', label: 'Sign out' },
-];
+const MENU = ACCOUNT_MENU.map(({ id, label, path }) => ({ id, label, path }));
 
 const bridge = () => (typeof window === 'undefined' ? undefined : window.electronAPI?.shellSidebar);
 
@@ -45,9 +42,9 @@ export function useShellSidebar({
   const [shown, setShown] = useState(() => bridge()?.isShown() ?? false);
   const [enabled, setEnabled] = useState<boolean | null>(shown || null);
   const [icons, setIcons] = useState<ShellIcons | null>(null);
-  const [updateOpen, setUpdateOpen] = useState(false);
   const openRoute = useOpenRoute();
-  const { signOut, giveFeedback } = useAccountActions();
+  const router = useRouter();
+  const { actions, updateOpen, setUpdateOpen } = useAccountActions();
 
   useEffect(() => bridge()?.onShown(setShown), []);
 
@@ -61,16 +58,18 @@ export function useShellSidebar({
 
   // Before the effect that sends the list: sending it says this page is listening.
   useEffect(
-    () => bridge()?.onOpen(({ id }) => {
-      if (id === 'update') setUpdateOpen(true);
-      else if (id === 'feedback') giveFeedback();
-      else if (id === 'signout') void signOut();
-      else {
-        const entry = getRoute(id);
-        if (entry) void openRoute(entry);
+    () => bridge()?.onOpen(target => {
+      if ('path' in target) {
+        watchNavigation(target.path, 'link');
+        router.push(target.path);
+        return;
       }
+      const act = actions[target.id];
+      const entry = getRoute(target.id);
+      if (act) act();
+      else if (entry) void openRoute(entry);
     }),
-    [openRoute, giveFeedback, signOut],
+    [openRoute, actions, router],
   );
 
   const list = useMemo<ShellSidebarList | null>(() => {
@@ -107,7 +106,13 @@ export function useShellSidebar({
   // Dialogs are portalled straight into <body>, so its own children are all there is to watch.
   useEffect(() => {
     if (!shown) return;
-    const tell = () => bridge()?.setCovered(!!document.querySelector(BACKDROPS));
+    let told: boolean | null = null; // tooltips and menus come through here too, and change nothing
+    const tell = () => {
+      const covered = !!document.querySelector(BACKDROPS);
+      if (covered === told) return;
+      told = covered;
+      bridge()?.setCovered(covered);
+    };
     tell();
     const observer = new MutationObserver(tell);
     observer.observe(document.body, { childList: true });

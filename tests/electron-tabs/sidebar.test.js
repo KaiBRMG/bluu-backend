@@ -46,7 +46,7 @@ test('off until a page turns it on, and pages are told', () => {
   assert.equal(log.shown, 1);
   sidebar.update(1, { enabled: false });
   assert.equal(sidebar.isOn(), false);
-  assert.equal(sidebar.state().list, null);
+  assert.equal(sidebar.list(), null);
   assert.equal(log.shown, 2);
 });
 
@@ -65,13 +65,13 @@ test('the list survives a reload', () => {
   const { sidebar } = running();
   sidebar.gone(1);
   assert.equal(sidebar.isOn(), true);
-  assert.equal(sidebar.state().list.groups[0].rows.length, 2);
+  assert.equal(sidebar.list().groups[0].rows.length, 2);
 });
 
 test('signing out wipes the list', () => {
   const { sidebar } = running();
   sidebar.signedOut();
-  assert.equal(sidebar.state().list, null);
+  assert.equal(sidebar.list(), null);
   assert.equal(sidebar.menu(), null);
   assert.equal(sidebar.hello(1), false);
   assert.equal(JSON.stringify(sidebar.saved()).includes('Tasks'), false);
@@ -169,6 +169,17 @@ test('GoLogin is always left to the page, for its access check', () => {
   sidebar.gone(1);
   sidebar.open('gologin');
   assert.deepEqual(log.loaded, []);
+});
+
+test('an unchanged list is not drawn again, and an address can be given to a tab', () => {
+  const { sidebar, log } = running();
+  const before = sidebar.list();
+  sidebar.update(1, { enabled: true, list: JSON.parse(JSON.stringify(list)) });
+  assert.equal(sidebar.list(), before);
+  sidebar.go(1, '/tasks?id=1');
+  sidebar.gone(1);
+  sidebar.go(1, '/tasks?id=2');
+  assert.deepEqual(log.loaded, [[1, '/tasks?id=2']]);
 });
 
 test('a dialog blocks clicks, and a reload frees them', () => {

@@ -200,4 +200,4 @@ function createTabs({ effects }) {
   };
 }
 
-module.exports = { createTabs, DEFAULT_TITLE };
+module.exports = { cleanText, createTabs, DEFAULT_TITLE };

@@ -72,8 +72,7 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
     }
     if (owner === 'page') return { ...own, unreadCount: countUnread(own.notifications) };
     return { notifications: [], unreadCount: 0, loading: uid !== null && owner !== 'stopped' };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `own` is a new object every render
-  }, [published, owner, own.notifications, own.loading, uid]);
+  }, [published, owner, own, uid]);
 
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>;
 }

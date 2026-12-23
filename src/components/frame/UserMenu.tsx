@@ -1,20 +1,16 @@
 'use client';
 
-import { useState } from 'react';
-import { ChevronsUpDown, LogOut, MessageSquare, RefreshCw, Settings } from 'lucide-react';
+import { ChevronsUpDown } from 'lucide-react';
 import { Dropdown, Label, Separator } from '@heroui/react';
 import { useAppVersion } from '@/hooks/useAppVersion';
 import CheckForUpdateDialog from '@/components/CheckForUpdateDialog';
 import { UserAvatar } from '@/components/people/UserAvatar';
-import { useAccountActions } from './useAccountActions';
+import { ACCOUNT_MENU, useAccountActions } from './useAccountActions';
 
 /**
  * The user menu at the foot of the sidebar: Settings, Check for Update, Give
  * feedback (moved here from the old Home Welcome card), sign-out. The group name
  * lives here now rather than on a Home card (REDESIGN.md §4.4).
- *
- * The desktop shell's sidebar offers the same four from a native menu
- * (`useShellSidebar`): an item added here belongs in both.
  */
 export function UserMenu({
   name,
@@ -27,11 +23,9 @@ export function UserMenu({
   photoURL?: string | null;
   collapsed: boolean;
 }) {
-  const { signOut, giveFeedback } = useAccountActions();
+  const { actions, updateOpen, setUpdateOpen } = useAccountActions();
   // Desktop-only: the version comes from the Electron shell, so it stays empty in a browser.
   const { version: appVersion } = useAppVersion();
-  // Mounted lazily — the dialog runs a network check on open.
-  const [updateOpen, setUpdateOpen] = useState(false);
 
   return (
     <>
@@ -62,30 +56,14 @@ export function UserMenu({
           </div>
           <Separator />
           <Dropdown.Menu
-            onAction={key => {
-              if (key === 'update') setUpdateOpen(true);
-              else if (key === 'feedback') giveFeedback();
-              else if (key === 'signout') void signOut();
-            }}
+            onAction={key => actions[String(key)]?.()}
           >
-            <Dropdown.Item id="settings" textValue="Settings" href="/applications/settings">
-              <Settings className="size-4 shrink-0 text-muted" aria-hidden />
-              <Label>Settings</Label>
-            </Dropdown.Item>
-            {/* Always available, on both platforms, clocked in or out — it only
-                reads the GitHub releases feed (CheckForUpdateDialog). */}
-            <Dropdown.Item id="update" textValue="Check for Update">
-              <RefreshCw className="size-4 shrink-0 text-muted" aria-hidden />
-              <Label>Check for Update</Label>
-            </Dropdown.Item>
-            <Dropdown.Item id="feedback" textValue="Give feedback">
-              <MessageSquare className="size-4 shrink-0 text-muted" aria-hidden />
-              <Label>Give feedback</Label>
-            </Dropdown.Item>
-            <Dropdown.Item id="signout" textValue="Sign out" variant="danger">
-              <LogOut className="size-4 shrink-0 text-danger-soft-foreground" aria-hidden />
-              <Label>Sign out</Label>
-            </Dropdown.Item>
+            {ACCOUNT_MENU.map(({ id, label, icon: Icon, path, danger }) => (
+              <Dropdown.Item key={id} id={id} textValue={label} href={path} variant={danger ? 'danger' : undefined}>
+                <Icon className={`size-4 shrink-0 ${danger ? 'text-danger-soft-foreground' : 'text-muted'}`} aria-hidden />
+                <Label>{label}</Label>
+              </Dropdown.Item>
+            ))}
           </Dropdown.Menu>
         </Dropdown.Popover>
       </Dropdown>

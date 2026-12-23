@@ -24,7 +24,7 @@ export function Reporters() {
  */
 export default function MachineReporters({ satellite = false }: { satellite?: boolean }) {
   const { user } = useAuth();
-  const owner = useServiceOwner('presence', user?.uid ?? null, 'Online status');
+  const owner = useServiceOwner('presence', user?.uid ?? null, 'Online status', { satellite });
   if (owner !== 'page') return null;
   return satellite ? <PresenceReporter /> : <Reporters />;
 }

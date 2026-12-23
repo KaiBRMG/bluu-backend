@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
 const side = $('side');
 const pages = $('pages');
-let drawnList = null;
+let lastState = null;
 let shown = null;
 
 function element(tag, className, text) {
@@ -102,25 +102,27 @@ function drawUser(user) {
   holder.append(photo);
 }
 
+function forgetUser() {
+  $('account').hidden = true;
+  $('account').removeAttribute('aria-label');
+  $('initials').parentElement.querySelector('img')?.remove();
+  for (const id of ['name', 'group', 'initials']) $(id).textContent = '';
+}
+
+function drawList(list) {
+  const { scrollTop } = pages;
+  pages.replaceChildren(...(list ? [drawRows(list.top), ...list.groups.map(drawGroup)] : []));
+  pages.scrollTop = scrollTop;
+  if (list) drawUser(list.user);
+  else forgetUser();
+  if (lastState) draw(lastState); // the new rows know neither which is active nor which groups are open
+}
+
 function draw(state) {
-  const { list, collapsed } = state;
+  lastState = state;
+  const { collapsed } = state;
   document.body.style.zoom = String(state.zoom);
   side.dataset.collapsed = String(collapsed);
-
-  const json = JSON.stringify(list);
-  if (json !== drawnList) {
-    drawnList = json;
-    const { scrollTop } = pages;
-    pages.replaceChildren(...(list ? [drawRows(list.top), ...list.groups.map(drawGroup)] : []));
-    pages.scrollTop = scrollTop;
-    if (list) drawUser(list.user);
-    else {
-      $('account').hidden = true;
-      $('initials').parentElement.querySelector('img')?.remove();
-      for (const id of ['name', 'group', 'initials']) $(id).textContent = '';
-      $('account').removeAttribute('aria-label');
-    }
-  }
 
   for (const row of pages.querySelectorAll('.row')) {
     if (row.dataset.id === state.active) row.setAttribute('aria-current', 'page');
@@ -179,5 +181,6 @@ window.addEventListener('keydown', (event) => {
 });
 
 window.shellSidebar.onFocus(() => (side.dataset.collapsed === 'true' ? $('toggle') : $('home')).focus());
+window.shellSidebar.onList(drawList);
 window.shellSidebar.onState(draw);
 window.shellSidebar.ready();

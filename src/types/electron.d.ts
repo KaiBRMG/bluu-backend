@@ -267,8 +267,6 @@ export interface ShellTabsAPI {
   open: (target: { pageId: string; path: string; /** An open tab also moves to `path`. */ exact?: boolean }) => Promise<{ handled: boolean }>;
   /** `+` or Cmd/Ctrl+T was pressed: show *Go to*. */
   onGoTo: (callback: () => void) => Unsubscribe;
-  /** Another tab opened an address (`exact`) whose page is already showing here. */
-  onGo: (callback: (path: string) => void) => Unsubscribe;
 }
 
 /** The drawing of an icon, as data: the shell cannot know a page added after it was built. */
@@ -301,8 +299,8 @@ export interface ShellSidebarAPI {
   update: (state:
     | { enabled: false }
     | { enabled: true; list: ShellSidebarList; layout: { collapsed: boolean; open: Record<string, boolean> } }) => void;
-  /** A row or a menu item was chosen. */
-  onOpen: (callback: (target: { id: string }) => void) => Unsubscribe;
+  /** A row or a menu item was chosen, or another tab opened an address (`exact`) whose page is this one. */
+  onOpen: (callback: (target: { id: string } | { path: string }) => void) => Unsubscribe;
   /** A dialog is open: the sidebar dims and ignores clicks. */
   setCovered: (covered: boolean) => void;
   toggle: () => void;

@@ -22,7 +22,12 @@ export type ServiceOwner = 'undecided' | 'page' | 'host' | 'stopped';
  * For every service except time tracking, whose answer also carries an open
  * shift (`useTrackingOwner`). See documentation/electron.md "The service host".
  */
-export function useServiceOwner(name: ShellServiceName, uid: string | null, label: string): ServiceOwner {
+export function useServiceOwner(
+  name: ShellServiceName,
+  uid: string | null,
+  label: string,
+  { satellite = false }: { satellite?: boolean } = {},
+): ServiceOwner {
   const services = typeof window === 'undefined' ? undefined : window.electronAPI?.services;
   const [answer, setAnswer] = useState<{ uid: string; owner: ServiceOwner } | null>(null);
 
@@ -41,7 +46,8 @@ export function useServiceOwner(name: ShellServiceName, uid: string | null, labe
       try {
         const current = (await services.status()).services[name];
         const hosted = current?.owner === 'host';
-        const preferHost = await hostPreferred(name, uid, hosted);
+        // The shell ignores a satellite's preference, so it does not look one up.
+        const preferHost = !satellite && await hostPreferred(name, uid, hosted);
         if (cancelled) return;
         const reply = await services.acquire(name, { preferHost });
         // A satellite window has no say. It works only if no host does.
@@ -73,7 +79,7 @@ export function useServiceOwner(name: ShellServiceName, uid: string | null, labe
       clearTimeout(reask);
       off();
     };
-  }, [services, name, uid]);
+  }, [services, name, uid, satellite]);
 
   const owner: ServiceOwner = !services ? 'page' : answer && answer.uid === uid ? answer.owner : 'undecided';
 

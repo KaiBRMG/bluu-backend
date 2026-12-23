@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { TEAMSPACES } from '@/lib/definitions';
 import { SIDEBAR_ROUTES } from '@/lib/routes';
 import { PageIcon } from '@/components/PageIcon';
@@ -38,15 +38,14 @@ function readShapes(svg: SVGElement): ShellIcon {
 
 /**
  * Draws every sidebar icon once, out of sight, and hands back the drawings as
- * data. Read from the DOM rather than from Lucide, so whatever `PageIcon` can
+ * data; the caller then takes it away. Read from the DOM rather than from Lucide, so whatever `PageIcon` can
  * draw the shell can too, with no second icon list to keep in step.
  */
 export function ShellIconReader({ onRead }: { onRead: (icons: ShellIcons) => void }) {
   const holder = useRef<HTMLDivElement>(null);
-  const [done, setDone] = useState(false);
 
   useLayoutEffect(() => {
-    if (done || !holder.current) return;
+    if (!holder.current) return;
     let cancelled = false;
     const reads = [...holder.current.children].map(async (node, i): Promise<[string, ShellIcon]> => {
       const svg = node.querySelector('svg');
@@ -55,14 +54,11 @@ export function ShellIconReader({ onRead }: { onRead: (icons: ShellIcons) => voi
       return [NAMES[i], src ? await readImage(src) : null];
     });
     void Promise.all(reads).then(entries => {
-      if (cancelled) return;
-      setDone(true);
-      onRead(Object.fromEntries(entries));
+      if (!cancelled) onRead(Object.fromEntries(entries));
     });
     return () => { cancelled = true; };
-  }, [done, onRead]);
+  }, [onRead]);
 
-  if (done) return null;
   return (
     <div ref={holder} hidden>
       {NAMES.map(name => <span key={name}><PageIcon name={name} /></span>)}

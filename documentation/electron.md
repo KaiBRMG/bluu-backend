@@ -239,7 +239,7 @@ One 44px row of the shell's own chrome at the top of the **main window** (build 
 **Rules.**
 
 - **One tab, until a page says otherwise.** `shellTabs.setMode({ maxTabs })` raises the limit, so allowing a second tab is a web change. Even then none opens unless the host runs time tracking, and a hosted service stays in the host while several tabs are open, because each page would otherwise run its own copy.
-- **Who may have tabs is `SHELL_TABS`** in [`shellServicesConfig.ts`](../src/lib/shellServicesConfig.ts), **off for everyone**. It only counts for someone who also has the shell's sidebar and the hosted tracker. `AuthWrapper` reads it on every page load and sends `maxTabs`.
+- **Who may have tabs is `SHELL_TABS`** in [`shellServicesConfig.ts`](../src/lib/shellServicesConfig.ts), **off for everyone**. It turns on the shell's sidebar and every hosted service for that person too, so no tab runs its own copy. `AuthWrapper` reads it on every page load and sends `maxTabs`.
 - **Go anywhere in the app through [`openPage`](../src/lib/openPage.ts)** from the sidebar, *Go to*, a notification or a deep link: it switches to the page's tab, opens one, or navigates here when there are no tabs. `exact` also moves a tab that is already open to the address, for a notification about one request. A link inside a page stays a plain link and navigates its own tab.
 - **Sign-in shows no bar**, only the empty strip that moves the window; onboarding shows the controls and one tab that cannot be closed. `AuthWrapper` reports this. A web version that never reports gets the full bar.
 - **Reload on the splash, the offline screen or a crashed page loads the app** instead of reloading that page. Those local pages are removed from history once the app loads, so Back never reaches them. Signing in or out clears history.
@@ -272,6 +272,7 @@ The sidebar as a view of its own, left of the page and under the bar, so a page 
 **Rules.**
 
 - **The page decides what is listed and does the opening.** The shell draws the list and passes the row's id back, so a new page or a permission change needs no desktop release. The list is only what to show: the page guard and the server still decide access.
+- **The view is made when it first has to show**, so it costs nothing while switched off. The list travels on its own channel, only when it changes.
 - **Exactly one sidebar.** A page asks `isShown()` before its first paint. It is the one synchronous call in the preload, and main must always answer it. A page that reports itself without having asked is an older web version, which draws its own, so the shell turns its sidebar off.
 - **A click always arrives.** The page answers each one. If it is loading, offline or crashed, or has not answered in 4 seconds, main loads the address itself. An action with no address (sign out, GoLogin) waits up to 30 seconds for a page that can do it. **Sign-out is only ever done by a page**, because only a page clocks out first.
 - **A dialog in the page covers the sidebar**, so nobody leaves a half-filled form. Found by the dialog's backdrop (`BACKDROPS` in `useShellSidebar`): **a new kind of dialog must be added there**. It is cleared whenever the page is replaced, so it cannot stay locked.

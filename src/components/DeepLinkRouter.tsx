@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { watchNavigation } from '@/components/NavigationWatchdog';
 import { openPage } from '@/lib/openPage';
 
 /** Mirrors `DeepLinkRoute` in types/electron.d.ts — declared locally because
@@ -74,15 +73,6 @@ export default function DeepLinkRouter() {
 
     return () => api.removeDeepLinkListener?.();
   }, [handle]);
-
-  // Another tab opened an address whose page is already showing in this one.
-  useEffect(
-    () => window.electronAPI?.shellTabs?.onGo?.(path => {
-      watchNavigation(path, 'link');
-      router.push(path);
-    }),
-    [router],
-  );
 
   return null;
 }
