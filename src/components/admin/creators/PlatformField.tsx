@@ -1,74 +1,41 @@
 'use client';
 
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { cn } from '@/lib/utils';
+import { Chip } from '@heroui/react';
+import { OptionSelect } from '@/components/smm/shared/OptionSelect';
 import {
-  ACCOUNT_PLATFORMS,
-  ACCOUNT_PLATFORM_LABEL,
-  isAccountPlatform,
-  type AccountPlatform,
+  ACCOUNT_PLATFORMS, ACCOUNT_PLATFORM_LABEL, isAccountPlatform, type AccountPlatform,
 } from '@/lib/creators/accountPlatform';
 
+const OPTIONS = ACCOUNT_PLATFORMS.map(p => ({ value: p, label: ACCOUNT_PLATFORM_LABEL[p] }));
+
 /**
- * The platform an account or sub-account is on. It decides which OnlyFans data
- * maps to the account (lib/creators/accountPlatform.ts), so it is required on
- * create. `value: null` is a legacy account that was never set: it renders as a
- * placeholder rather than defaulting, because a silent default would be a guess.
+ * The platform an account is on. It decides which OnlyFans data the account
+ * receives, so it is required on a new one. `null` is an older account that was
+ * never set: it shows as empty, because a default would be a guess.
  */
-export function PlatformSelect({
-  id,
-  value,
-  onChange,
-  size = 'default',
-  className,
-  disabled,
-  'aria-label': ariaLabel,
-}: {
-  id?: string;
+export function PlatformSelect({ value, onChange, ...props }: {
   value: AccountPlatform | null;
   onChange: (next: AccountPlatform) => void;
-  size?: 'sm' | 'default';
-  className?: string;
-  disabled?: boolean;
+  label?: string;
   'aria-label'?: string;
+  isDisabled?: boolean;
+  isInvalid?: boolean;
+  className?: string;
 }) {
   return (
-    <Select value={value ?? undefined} onValueChange={v => isAccountPlatform(v) && onChange(v)} disabled={disabled}>
-      <SelectTrigger
-        id={id}
-        size={size}
-        aria-label={ariaLabel}
-        className={cn('border-zinc-700 bg-zinc-800', className)}
-      >
-        <SelectValue placeholder="Platform" />
-      </SelectTrigger>
-      <SelectContent>
-        {ACCOUNT_PLATFORMS.map(p => (
-          <SelectItem key={p} value={p}>
-            {ACCOUNT_PLATFORM_LABEL[p]}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <OptionSelect
+      {...props}
+      value={value ?? ''}
+      options={OPTIONS}
+      placeholder="Platform"
+      onChange={next => { if (isAccountPlatform(next)) onChange(next); }}
+    />
   );
 }
 
-/**
- * Attribute chip (DESIGN.md §5 — greyscale, `rounded-md`): a platform is a label
- * the account carries, not a state. A missing platform says so in words, in the
- * attention orange, because it silently excludes the account from OnlyFans data.
- */
+/** A missing platform is a warning: it quietly leaves the account out of OnlyFans data. */
 export function PlatformChip({ platform }: { platform: AccountPlatform | null | undefined }) {
-  if (!platform) {
-    return (
-      <span className="rounded-md bg-orange-500/10 px-1.5 py-0.5 text-[11px] font-medium text-orange-300">
-        No platform
-      </span>
-    );
-  }
-  return (
-    <span className="rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[11px] font-medium text-zinc-300">
-      {ACCOUNT_PLATFORM_LABEL[platform]}
-    </span>
-  );
+  return platform
+    ? <Chip size="sm">{ACCOUNT_PLATFORM_LABEL[platform]}</Chip>
+    : <Chip size="sm" color="warning" variant="soft">No platform</Chip>;
 }

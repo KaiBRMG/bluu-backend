@@ -56,6 +56,9 @@ const FINISHED = [
   // Phase 4: Growth Tracking (Report).
   "components/growth/**",
   "app/(main)/(app)/smm-portal/growth-tracking/**",
+  // Phase 5: Creator Management (Index).
+  "components/admin/creators/**",
+  "app/(main)/(app)/creator-portal/creator-management/**",
   // Phase 3: login and the signed-out screens (one AuthCard).
   "components/Login.tsx",
   "components/auth/**",

@@ -2,12 +2,12 @@
 
 import { useRef, type Key } from 'react';
 import { Button, SearchField, Tag, TagGroup } from '@heroui/react';
-import { FacetMenu, type Facet } from '@/components/filters/FacetMenu';
+import { FacetMenu, type Facet } from './FacetMenu';
 import { useSlashFocus } from '@/hooks/useSlashFocus';
 
-export interface UserFilterGroup {
+export interface FilterGroup {
   /** The address's parameter name. */
-  key: 'stage' | 'account' | 'group' | 'type';
+  key: string;
   label: string;
   facets: Facet[];
   selected: string[];
@@ -16,19 +16,24 @@ export interface UserFilterGroup {
 }
 
 /**
- * Search, then one menu per facet, in one row above the index; active filters
+ * An Index page's filter bar (REDESIGN.md §4.4): search, then one menu per facet, in one row above the index; active filters
  * sit underneath as removable tags. `/` focuses search.
  */
-export function UserFilterBar({
+export function FilterBar({
+  searchLabel,
+  placeholder,
   query,
   onQueryChange,
   filters,
   hasFilters,
   onClearAll,
 }: {
+  /** Says what the search matches. */
+  searchLabel: string;
+  placeholder: string;
   query: string;
   onQueryChange: (q: string) => void;
-  filters: UserFilterGroup[];
+  filters: FilterGroup[];
   hasFilters: boolean;
   onClearAll: () => void;
 }) {
@@ -56,12 +61,12 @@ export function UserFilterBar({
         <SearchField
           value={query}
           onChange={onQueryChange}
-          aria-label="Search people by name or email"
+          aria-label={searchLabel}
           className="min-w-56 flex-1"
         >
           <SearchField.Group>
             <SearchField.SearchIcon />
-            <SearchField.Input ref={searchRef} placeholder="Search by name or email" />
+            <SearchField.Input ref={searchRef} placeholder={placeholder} />
             <SearchField.ClearButton />
           </SearchField.Group>
         </SearchField>

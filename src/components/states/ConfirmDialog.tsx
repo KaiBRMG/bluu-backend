@@ -14,6 +14,7 @@ export function ConfirmDialog({
   pending = false,
   confirmDisabled = false,
   confirmVariant = 'danger',
+  alternative,
   onCancel,
   onConfirm,
 }: {
@@ -28,6 +29,8 @@ export function ConfirmDialog({
   /** Confirm is not yet allowed — e.g. a name still to be typed. */
   confirmDisabled?: boolean;
   confirmVariant?: 'primary' | 'danger';
+  /** A safer way to get what they want, e.g. archiving instead of deleting. */
+  alternative?: { label: string; onPress: () => void };
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -49,6 +52,11 @@ export function ConfirmDialog({
             {cancelLabel && (
               <Button variant="tertiary" onPress={onCancel} isDisabled={pending}>
                 {cancelLabel}
+              </Button>
+            )}
+            {alternative && (
+              <Button variant="secondary" onPress={alternative.onPress} isDisabled={pending}>
+                {alternative.label}
               </Button>
             )}
             <Button variant={confirmVariant} onPress={onConfirm} isPending={pending} isDisabled={confirmDisabled}>

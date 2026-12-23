@@ -517,6 +517,23 @@ Converted one to one: same pages, same flows, same requests. Only the parts REDE
 7. Admin schedule: every user's posts by week, poster shown; no scheduling from here.
 8. Admin bonus: round picker with the current one marked, submissions grouped by person, approve/reject, payout override, start a round, previous rounds, page suggestions (approve may offer to create the account).
 
+## Creator Management — Index pattern (Resources approved; BUILT)
+
+Spokes: `documentation/ca-salary.md`, `documentation/telegram.md`. Purpose: keep creators' portal accounts, the other accounts they run, and how each signs in. Main action: **Add creator**. Users: holders of the Creator Management page.
+
+Inventory (kept unless noted):
+
+1. Table of creators with sub-accounts indented beneath, expanded by default. **Changed:** the handle sits under the name.
+2. **New:** search (name, handle, Telegram name, sub-account) and filters Status, Platform, Telegram with counts, all in the address (`status, platform, telegram, q`). Archived creators show only when that filter is chosen, as before behind a toggle.
+3. Telegram state per row; not connected and no platform are warnings.
+4. Add creator: photo, stage name, handle, platform (OnlyFans to start), Drive link, AI creator (only when adding). Ends on the Telegram link. A failed photo warns and does not read as a failed add.
+5. **Changed:** one record drawer replaces the edit dialog and the sub-accounts dialog: details, Telegram link, detected timezone (read only), sub-accounts, account actions, unsaved-changes guard.
+6. Sub-accounts: add with a preview of the name, change platform in place, archive, restore, delete (refused by the server once used on a shift).
+7. Copy (new) Telegram link, disconnect Telegram, deactivate, reactivate, archive, restore, delete with "Archive instead". Telegram and access actions are absent for an AI creator. Restoring does not give access back.
+8. An archive reports what it did to the schedule, including shifts left with no account.
+9. Every write refreshes the shared creator store.
+10. States: skeleton, none yet, nothing matches with Clear filters, failed load with Retry.
+
 ## Register of approved custom components (REDESIGN.md §3.6)
 
 Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.

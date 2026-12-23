@@ -3,12 +3,12 @@
 import { useCallback, useMemo, useState } from "react";
 import { SearchX, Users } from "lucide-react";
 import { Button, Skeleton, Surface, toast } from "@heroui/react";
+import { FilterBar, type FilterGroup } from "@/components/filters/FilterBar";
 import { PageActions } from "@/components/frame/PageTitleContext";
 import { PageEmptyState } from "@/components/states/PageEmptyState";
 import { LoadError } from "@/components/states/LoadError";
 import { useAdminUsers, type AdminFullUser } from "@/hooks/useAdminUsers";
 import { EmployeeIndex, type IndexSection } from "@/components/admin/user-management/EmployeeIndex";
-import { UserFilterBar, type UserFilterGroup } from "@/components/admin/user-management/UserFilterBar";
 import { GroupSelect } from "@/components/admin/user-management/GroupSelect";
 import NewUserDialog from "@/components/admin/user-management/NewUserDialog";
 import UserDetailDrawer from "@/components/admin/user-management/UserDetailDrawer";
@@ -243,7 +243,7 @@ export default function UserManagementPage() {
 
   /* --------------------------------- Chrome -------------------------------- */
 
-  const filterGroups: UserFilterGroup[] = [
+  const filterGroups: FilterGroup[] = [
     {
       key: "stage", label: "Status", facets: stageFacets, single: true,
       selected: filters.stage ? [filters.stage] : [],
@@ -285,7 +285,9 @@ export default function UserManagementPage() {
           <LoadError message={error} onRetry={refetch} />
         ) : (
           <>
-            <UserFilterBar
+            <FilterBar
+              searchLabel="Search people by name or email"
+              placeholder="Search by name or email"
               query={filters.q}
               onQueryChange={(q) => patch({ q })}
               filters={filterGroups}
