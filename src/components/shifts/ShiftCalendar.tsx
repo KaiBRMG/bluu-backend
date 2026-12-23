@@ -11,14 +11,14 @@ import { useLeaveRequests, type LeaveRequest } from '@/hooks/useLeaveRequests';
 import { useNow } from '@/hooks/useNow';
 import { useShiftCalendar } from '@/hooks/useShiftCalendar';
 import {
-  addDays, currentDayKey, currentMonthKey, dayOfWeek, daysInMonth, enumerateMonthDays, enumerateWeekDays,
-  formatDayLabel, formatDayLabelWithWeekday, formatMonthLabel, monthOfDay, startOfWeek, toDayKey,
+  addDays, currentMonthKey, dayOfWeek, daysInMonth, enumerateMonthDays, enumerateWeekDays,
+  formatDayLabel, formatDayLabelWithWeekday, formatMonthLabel, monthOfDay, startOfWeek,
 } from '@/lib/salary/salaryDate';
 import { pluralise } from '@/lib/salary/salaryFormat';
 import { cn } from '@/lib/utils';
 import { matchLeaveToOccurrences, occurrenceKey } from '@/lib/utils/leaveMatch';
 import type { ExpandedShift } from '@/lib/utils/recurrence';
-import { safeTimezone } from '@/lib/utils/timezone';
+import { safeTimezone, toLocalDateStr, todayStr } from '@/lib/utils/timezone';
 import { OfferPopover } from './OfferPopover';
 import { MIN_LEAVE_NOTICE_DAYS, RequestLeaveDialog, type LeaveTarget } from './RequestLeaveDialog';
 import { ShiftEntry } from './ShiftEntry';
@@ -40,7 +40,12 @@ import { ShiftEntry } from './ShiftEntry';
  * week" while accounts wait for next Tuesday costs somebody money.
  *
  * Leave is requested on the shift itself: approving it releases exactly that
- * shift's accounts. Every time is in the viewer's own timezone.
+ * shift's accounts.
+ *
+ * Every time is in the viewer's own timezone, and **so is the date**: a shift sits
+ * under the day it starts on for the viewer (19:00 SAST on the 24th is 01:00 on
+ * the 25th in Manila), and so do overtime offers and "Today". Pay still counts it
+ * on the SAST day, which is the salary surfaces' business, not the roster's.
  */
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -62,9 +67,15 @@ export function ShiftCalendar({ month: monthProp, timezone, view, onOpenFullSche
 }) {
   const isWeek = view === 'week';
   const month = monthProp ?? currentMonthKey();
-  const [weekStart, setWeekStart] = useState(() => startOfWeek(currentDayKey()));
+  // Every day key here is the **viewer's** calendar day, matching the times beside
+  // it, never the salary day.
+  const tz = safeTimezone(timezone);
+  const today = todayStr(tz);
+  // `null` follows today, so a timezone that arrives after mount still opens on
+  // the right week.
+  const [pickedWeek, setWeekStart] = useState<string | null>(null);
+  const weekStart = useMemo(() => pickedWeek ?? startOfWeek(today), [pickedWeek, today]);
   const weekEnd = addDays(weekStart, 6);
-  const today = currentDayKey();
 
   // A week can straddle two months. Whole months are fetched either way, so the
   // weeks of one month share a request.
@@ -77,8 +88,10 @@ export function ShiftCalendar({ month: monthProp, timezone, view, onOpenFullSche
 
   const { shifts, loading, error, refetch } = useShiftCalendar(months);
   const { offers, setClaim, loading: offersLoading, error: offersError, refetch: refetchOffers } = useCoverageOffers({
-    from: rangeStart,
-    to: addDays(rangeEnd, 7),
+    // Offers are stored by salary day, which can be a day either side of the
+    // viewer's. Fetch wide, then bucket by the viewer's day.
+    from: addDays(rangeStart, -1),
+    to: addDays(rangeEnd, 8),
     status: 'available',
   });
   const { leaveRequests, requestLeave, cancelLeave, error: leaveError, refetch: refetchLeave } = useLeaveRequests();
@@ -109,17 +122,16 @@ export function ShiftCalendar({ month: monthProp, timezone, view, onOpenFullSche
     const byDay = new Map<string, DayCell>(
       (isWeek ? enumerateWeekDays(weekStart) : enumerateMonthDays(month)).map(day => [day, { day, shifts: [], offers: [] }]),
     );
-    for (const shift of shifts) byDay.get(toDayKey(shift.occurrenceStart))?.shifts.push(shift);
-    for (const offer of offers) byDay.get(offer.day)?.offers.push(offer);
+    for (const shift of shifts) byDay.get(toLocalDateStr(shift.occurrenceStart, tz))?.shifts.push(shift);
+    for (const offer of offers) byDay.get(toLocalDateStr(offer.windowStart, tz))?.offers.push(offer);
     const built = [...byDay.values()];
     for (const cell of built) {
       cell.shifts.sort((a, b) => a.occurrenceStart - b.occurrenceStart);
       cell.offers.sort((a, b) => a.windowStart - b.windowStart);
     }
     return built;
-  }, [isWeek, weekStart, month, shifts, offers]);
+  }, [isWeek, weekStart, month, shifts, offers, tz]);
 
-  const tz = safeTimezone(timezone);
   const formatTime = useMemo(() => {
     const format = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true });
     return (ms: number) => format.format(ms);
@@ -255,7 +267,10 @@ export function ShiftCalendar({ month: monthProp, timezone, view, onOpenFullSche
             <OvertimeSummary
               loading={offersLoading}
               inView={totalOffers}
-              later={offers.filter(offer => offer.day > rangeEnd)}
+              laterDays={offers
+                .map(offer => toLocalDateStr(offer.windowStart, tz))
+                .filter(day => day > rangeEnd && day <= addDays(rangeEnd, 7))
+                .sort()}
               view={view}
               onNextWeek={isWeek ? () => setWeekStart(addDays(weekStart, 7)) : undefined}
             />
@@ -298,14 +313,15 @@ function monthRows(cells: DayCell[]): Array<Array<DayCell | null>> {
  * What is going spare in view, then what is waiting just past it. Two sentences,
  * because they are claims about two different weeks.
  */
-function OvertimeSummary({ loading, inView, later, view, onNextWeek }: {
+function OvertimeSummary({ loading, inView, laterDays, view, onNextWeek }: {
   loading: boolean;
   inView: number;
-  later: CoverageOfferRow[];
+  /** The viewer's day of each offer just past the view, earliest first. */
+  laterDays: string[];
   view: 'week' | 'month';
   onNextWeek?: () => void;
 }) {
-  const firstLater = later.map(o => o.day).sort()[0];
+  const firstLater = laterDays[0];
   const dot = <span className="mr-2 inline-block size-1.5 rounded-full bg-warning align-middle" aria-hidden />;
   return (
     <>
@@ -320,7 +336,7 @@ function OvertimeSummary({ loading, inView, later, view, onNextWeek }: {
           {/* The month's lookahead is only seven days, so a count there would read as all of next month. */}
           <p>
             {dot}
-            {view === 'week' ? `${pluralise(later.length, 'account')} available next week` : 'More overtime is on the board after this month'}, the
+            {view === 'week' ? `${pluralise(laterDays.length, 'account')} available next week` : 'More overtime is on the board after this month'}, the
             first on {formatDayLabelWithWeekday(firstLater)}.
           </p>
           {onNextWeek && <Button size="sm" variant="ghost" onPress={onNextWeek}>View next week <ChevronRight className="size-3.5" aria-hidden /></Button>}

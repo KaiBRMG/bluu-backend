@@ -6,10 +6,12 @@ import { Button, Card, Chip, Skeleton } from '@heroui/react';
 import { LoadError } from '@/components/states/LoadError';
 import { useBootPhase } from '@/contexts/BootLoaderContext';
 import { useUserData } from '@/hooks/useUserData';
+import { useViewerTimezone } from '@/hooks/useViewerTimezone';
+import { toLocalDateStr } from '@/lib/utils/timezone';
 import { useLeaveRequests, type LeaveRequest } from '@/hooks/useLeaveRequests';
 import { computeLeaveBalance, describeLeaveBalance, leavePeriodOf } from '@/lib/leave/leaveBalance';
 import { useNow } from '@/hooks/useNow';
-import { currentMonthKey, formatDayLabelWithWeekday, formatMonthName, toDayKey } from '@/lib/salary/salaryDate';
+import { currentMonthKey, formatDayLabelWithWeekday, formatMonthName } from '@/lib/salary/salaryDate';
 import { pluralise } from '@/lib/salary/salaryFormat';
 
 /**
@@ -157,6 +159,7 @@ function Decisions({ leaveRequests }: { leaveRequests: LeaveRequest[] }) {
   // Refreshed when the window comes back to the user, which is when they would
   // next look at it.
   const now = useNow();
+  const { timezone } = useViewerTimezone();
 
   const dismiss = useCallback((leaveId: string) => {
     setDismissed(prev => {
@@ -183,7 +186,7 @@ function Decisions({ leaveRequests }: { leaveRequests: LeaveRequest[] }) {
     <ul className="flex flex-col divide-y divide-separator border-t border-separator pt-1">
       {recent.map(leave => {
         const outcome = leave.status === 'approved' ? 'approved' : 'denied';
-        const day = formatDayLabelWithWeekday(toDayKey(leave.occurrenceStart));
+        const day = formatDayLabelWithWeekday(toLocalDateStr(leave.occurrenceStart, timezone));
         return (
           <li key={leave.leaveId} className="flex items-center gap-3 py-1.5 text-sm">
             <span className="min-w-0 flex-1">Time off on {day}</span>
