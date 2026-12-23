@@ -548,6 +548,22 @@ Inventory (kept unless noted):
 6. Inbox: Needs a look, Replied, Filtered out, All with counts; sender, outcome, time, website form, who replied, subject, message with working links, reasons, send error, Send reply.
 7. States: skeleton, an empty text per filter, nothing matches with Clear filters, failed load with Retry. **Fixed:** a failed read of the answers left the drawer loading for ever.
 
+## Content Planning — Index pattern (Resources approved; BUILT)
+
+Spokes: `documentation/campaign-tracking.md` (due dates), `documentation/telegram.md`. Purpose: ask creators for content, see what is late, and clear what they finished. Main action: **New request**. Users: holders of the Content Planning page.
+
+Inventory (kept unless noted):
+
+1. **Changed:** one page instead of a creator menu that swapped it. Finished requests to review, then everything outstanding, both across all creators; one creator's full list below, creator first (REDESIGN §4.4). Creator and Show completed are in the address (`creator, completed`).
+2. Finished: open, Dismiss, Dismiss all (asks first). **Changed:** a table, five rows until Show all; the section is absent when there is nothing to review.
+3. Outstanding grouped by creator, overdue judged in the creator's own timezone. **Changed:** creators with something overdue come first, and the due date still shows beside Overdue.
+4. Requests of archived creators are left out of every section and count.
+5. Full list: one creator at a time, 20 to a page, Show completed. Nothing is read until a creator is chosen.
+6. New request: creator, summary, type, due date, lines of quantity and content, comment, then a check before sending. **Changed:** the check says the creator is told on Telegram; it used to ask staff to do it, which the server already does.
+7. Record: every field, created and completed dates, Mark as complete (the creator is not told), Delete (asks first), unsaved-changes guard. **Changed:** a drawer; only edited fields are sent.
+8. **Fixed:** the record offered a creator menu whose change the server ignores while the page said Saved. The creator is now shown, not editable.
+9. States: skeleton, nothing outstanding, no creator chosen, none for this creator, failed read with Retry (**new**: a refused read used to load for ever).
+
 ## Register of approved custom components (REDESIGN.md §3.6)
 
 Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.

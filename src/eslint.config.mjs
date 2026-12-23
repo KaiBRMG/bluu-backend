@@ -60,6 +60,7 @@ const FINISHED = [
   "components/admin/creators/**",
   "app/(main)/(app)/creator-portal/creator-management/**",
   "app/(main)/(app)/creator-portal/onboarding/**",
+  "app/(main)/(app)/creator-portal/content-planning/**",
   // Phase 3: login and the signed-out screens (one AuthCard).
   "components/Login.tsx",
   "components/auth/**",
