@@ -1,23 +1,24 @@
 'use client';
 
+import { memo } from 'react';
 import { Button, Checkbox, Chip, type ChipProps } from '@heroui/react';
 import { Button as TextButton } from 'react-aria-components';
 import { AttrChip, BasisTag, FanLabel, LEDGER_NET_NOTE } from '@/components/analytics/analyticsUi';
 import { CreatorChip } from '@/components/creators/CreatorChip';
 import { OUTCOME_LABEL } from '@/components/disputes/disputeStatus';
 import { PersonLabel } from '@/components/people/PersonLabel';
-import { HintedLabel } from '@/components/salary/SalaryClock';
+import { HintedLabel } from '@/components/Hint';
 import { holderName, SaleHolderNote } from '@/components/salary/SaleHolderNote';
 import { PlainTable } from '@/components/tables/PlainTable';
-import { usePermissions } from '@/hooks/usePermissions';
+import { useCanOpenFanReports } from '@/hooks/useCanOpenFanReports';
 import type { SaleDisputeMark, SaleDisputeOutcome } from '@/lib/disputes/disputeRules';
 import { round2 } from '@/lib/salary/salaryEngine';
 import { formatSaleDateTime, formatUsd, pluralise, signedMoneyClass } from '@/lib/salary/salaryFormat';
-import { saleTypeLabel } from '@/lib/salary/saleTypes';
+import { saleTypeLabel, SOURCE_NAME } from '@/lib/salary/saleTypes';
 import type { SalarySale } from '@/lib/salary/salaryTypes';
 import type { ScheduleMatch } from '@/lib/salary/scheduleMatch';
 import { cn } from '@/lib/utils';
-import { movable, scheduleTarget, SOURCE_NAME, type AllSalesResponse } from './salesLedger';
+import { movable, scheduleTarget, type AllSalesResponse } from './salesLedger';
 
 const OUTCOME_COLOR: Record<SaleDisputeOutcome, ChipProps['color']> = {
   open: 'warning',
@@ -29,8 +30,11 @@ const OUTCOME_COLOR: Record<SaleDisputeOutcome, ChipProps['color']> = {
   rejected: 'danger',
 };
 
-/** One page of the ledger. An off-schedule row carries its own fix; every other correction is Reassign. */
-export function LedgerTable({ rows, data, staleLocks, picked, onPick, showDispute, openingDispute, moving, timezone, onOpenClaim, onMoveToSchedule, onReassign }: {
+/**
+ * One page of the ledger. An off-schedule row carries its own fix; every other correction is Reassign.
+ * Memoised: typing in the search box must not redraw fifty rows.
+ */
+export const LedgerTable = memo(function LedgerTable({ rows, data, staleLocks, picked, onPick, showDispute, openingDispute, moving, timezone, onOpenClaim, onMoveToSchedule, onReassign }: {
   rows: SalarySale[];
   data: AllSalesResponse;
   staleLocks: Set<string>;
@@ -46,7 +50,7 @@ export function LedgerTable({ rows, data, staleLocks, picked, onPick, showDisput
   onMoveToSchedule: (sale: SalarySale) => void;
   onReassign: (sale: SalarySale) => void;
 }) {
-  const fanReports = usePermissions().canAccess('/ca-portal/fan-analytics');
+  const fanReports = useCanOpenFanReports();
   const { names, schedule, flags } = data;
   const duplicates = new Set(flags.possibleDuplicates);
   const zero = new Set(flags.zeroGross);
@@ -89,8 +93,8 @@ export function LedgerTable({ rows, data, staleLocks, picked, onPick, showDisput
           </th>
           <th scope="col" className="table__column">Fan</th>
           <th scope="col" className="table__column">Type</th>
-          {/* Sticky, so Reassign stays in reach where the table scrolls sideways. */}
-          <th scope="col" className="table__column sticky right-0 z-10 bg-surface-secondary"><span className="sr-only">Actions</span></th>
+          {/* Pinned, so Reassign stays in reach where the table scrolls sideways. */}
+          <th scope="col" data-pin="end" className="table__column"><span className="sr-only">Actions</span></th>
         </tr>
       </thead>
       <tbody className="table__body">
@@ -164,7 +168,7 @@ export function LedgerTable({ rows, data, staleLocks, picked, onPick, showDisput
                   )}
                 </div>
               </td>
-              <td className="table__cell sticky right-0 z-10 bg-surface text-right">
+              <td data-pin="end" className="table__cell text-right">
                 {!sale.removedAt && (canMove
                   ? <Button size="sm" variant="ghost" onPress={() => onReassign(sale)}>{sale.userId ? 'Reassign' : 'Assign'}</Button>
                   // Said in words: a disabled button cannot be focused to ask why.
@@ -176,7 +180,7 @@ export function LedgerTable({ rows, data, staleLocks, picked, onPick, showDisput
       </tbody>
     </PlainTable>
   );
-}
+});
 
 function RowCheckbox({ label, ...props }: {
   label: string;

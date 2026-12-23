@@ -184,7 +184,7 @@ export function ShiftCalendarGrid({ rows, weekDays, today, now, timezone, people
     >
       <thead className="table__header">
         <tr>
-          <th scope="col" className="table__column sticky left-0 z-10 w-44 bg-surface-secondary">Creator</th>
+          <th scope="col" data-pin="start" className="table__column w-44">Creator</th>
           {header.map(({ day, weekday, date }) => (
             <th
               key={day}
@@ -202,7 +202,8 @@ export function ShiftCalendarGrid({ rows, weekDays, today, now, timezone, people
           <tr key={account.creatorID} className="table__row">
             <th
               scope="row"
-              className={cn('table__cell sticky left-0 z-10 bg-surface text-left align-top font-normal', account.isSubAccount && 'pl-7')}
+              data-pin="start"
+              className={cn('table__cell text-left align-top font-normal', account.isSubAccount && 'pl-7')}
             >
               <div className="flex min-w-0 items-center gap-2">
                 <CreatorAvatar creatorId={account.creatorID} className="size-7 text-[11px]" />

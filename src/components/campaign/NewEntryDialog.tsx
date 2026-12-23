@@ -6,7 +6,7 @@ import { AccountField, FanField } from '@/components/fans/FanField';
 import { EMPTY_FAN_PICK, isFanPickComplete, type FanPickValue } from '@/components/fans/fanPick';
 import { accountSummary, showAccountSummary, useWizardAccount } from '@/components/fans/wizardAccount';
 import { parseMoney } from '@/components/filters/MoneyField';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import type { EntryWrites } from '@/hooks/useCampaignEntries';
 import { formatAmount, type Creator, type CRType } from '@/lib/campaignTracking';
 import { formatDueDay } from '@/lib/utils/dayFormat';

@@ -6,7 +6,7 @@ import { Button, Card, Link, Skeleton, Switch } from '@heroui/react';
 import { codeOf, paidOf, typeLabel, unpaidOf } from './entryModel';
 import { EntryMenu, StatusChip, type EntryAction } from './entryUi';
 import { FilterBar } from '@/components/filters/FilterBar';
-import { OptionSelect, type Option } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect, type Option } from '@/components/filters/OptionSelect';
 import { LoadError } from '@/components/states/LoadError';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { Pages } from '@/components/tables/Pages';

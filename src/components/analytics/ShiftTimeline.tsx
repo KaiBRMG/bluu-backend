@@ -2,7 +2,8 @@
 
 import { useMemo } from 'react';
 import { Skeleton } from '@heroui/react';
-import { LegendSwatch, LoadError } from '@/components/analytics/analyticsUi';
+import { LegendSwatch } from '@/components/analytics/analyticsUi';
+import { LoadError } from '@/components/states/LoadError';
 import { useAnalytics } from '@/hooks/useAnalytics';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
 import { cn } from '@/lib/utils';
@@ -54,7 +55,7 @@ export function ShiftTimeline({ uid, startMs, endMs, scheduled }: { uid: string;
   const url = `/api/analytics/chatters/${encodeURIComponent(uid)}/shift?start=${startMs}&end=${endMs}${scheduled ? '&scheduled=1' : ''}`;
   const { data, loading, error, reload } = useAnalytics<ShiftDetail>(url);
   if (loading && !data) return <Skeleton className="h-52 rounded-2xl" />;
-  if (error && !data) return <LoadError error={error} onRetry={() => void reload(true)} />;
+  if (error && !data) return <LoadError message={error} onRetry={() => void reload(true)} />;
   if (!data) return null;
   return <TimelineBody detail={data} />;
 }

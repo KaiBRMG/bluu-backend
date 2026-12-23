@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { addDays, endOfMonth, format, startOfMonth, subMonths } from 'date-fns';
 import { Skeleton } from '@heroui/react';
-import { LoadError } from '@/components/analytics/analyticsUi';
+import { LoadError } from '@/components/states/LoadError';
 import { monthName, PeriodPicker } from '@/components/analytics/PeriodPicker';
 import { Segmented } from '@/components/filters/Segmented';
 import { SyncFreshness } from '@/components/onlymonster/SyncFreshness';
@@ -91,7 +91,7 @@ export default function CreatorEarningsPage() {
   // Choosing a creator keeps everyone's figures up; only the part below is new.
   const data = answer?.from === range.from && answer.to === range.to ? answer : null;
   const detail = data?.creatorId === creatorId ? data : null;
-  const failure = error && <LoadError error={error} onRetry={() => reload(true)} />;
+  const failure = error && <LoadError message={error} onRetry={() => reload(true)} />;
 
   let body;
   if (!url) {

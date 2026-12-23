@@ -7,7 +7,7 @@ import { DecisionBar } from '@/components/campaign/DecisionBar';
 import { PRIORITY_OPTIONS, codeOf, paidOf, titleOf, toPriority } from '@/components/campaign/entryModel';
 import { CreatorAvatar } from '@/components/creators/CreatorChip';
 import { FacetMenu } from '@/components/filters/FacetMenu';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import type { EntryWrites } from '@/hooks/useCampaignEntries';
 import type { CampaignEntry } from '@/lib/campaignTracking';

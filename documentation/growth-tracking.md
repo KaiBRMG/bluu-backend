@@ -583,7 +583,7 @@ this module calls is metadata and is free and unmetered. Two consequences:
 
 Three details are load-bearing:
 
-- **The month picker is UTC, and is deliberately not `components/salary/MonthPicker`.**
+- **The month picker is UTC, and is deliberately not `components/filters/MonthPicker`.**
   That control looks identical and steps months in `Africa/Harare` because a
   salary day does (rule 9f). Runs are bucketed by UTC day, so a picker two hours
   out from the aggregation is a bug that appears once a month at the worst

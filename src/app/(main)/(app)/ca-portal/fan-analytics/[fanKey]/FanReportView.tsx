@@ -6,7 +6,8 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, ExternalLink, Pencil, RotateCcw } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
 import { Alert, Button, Chip, Description, Input, Label, Skeleton, TextField, toast } from '@heroui/react';
-import { AttrChip, Fact, KpiTile, LoadError, ReportSection, fanReportHref } from '@/components/analytics/analyticsUi';
+import { AttrChip, Fact, KpiTile, ReportSection, fanReportHref } from '@/components/analytics/analyticsUi';
+import { LoadError } from '@/components/states/LoadError';
 import { SaleKindLegend } from '@/components/analytics/SalesBoard';
 import { STATUS_CHIP } from '@/components/campaign/entryModel';
 import { AXIS, ChartFrame, ChartTooltip } from '@/components/charts/Chart';
@@ -78,7 +79,7 @@ export function FanReportView({ fanKey }: { fanKey: string }) {
       ) : notFound ? (
         <PageEmptyState title="Fan not found" description="There is no fan with this id among the creators you can see." />
       ) : error && !loading ? (
-        <LoadError error={error} onRetry={() => reload(true)} />
+        <LoadError message={error} onRetry={() => reload(true)} />
       ) : (
         <FanReportSkeleton />
       )}

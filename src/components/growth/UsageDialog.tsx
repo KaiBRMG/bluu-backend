@@ -24,7 +24,7 @@ import { useSlowNow } from './postUi';
 // ─── Month arithmetic ────────────────────────────────────────────────
 
 /**
- * Stepped locally rather than with `components/salary/MonthPicker`, which looks
+ * Stepped locally rather than with `components/filters/MonthPicker`, which looks
  * identical and is not interchangeable: that control's month boundary is
  * `Africa/Harare` because a salary day is (cross-cutting rule 9f). Runs are
  * bucketed by UTC day in the service, so the picker has to be UTC too — a

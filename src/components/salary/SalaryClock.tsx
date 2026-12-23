@@ -1,8 +1,7 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { Tooltip } from '@heroui/react';
 import { AttrChip } from '@/components/analytics/analyticsUi';
+import { Hint } from '@/components/Hint';
 import { formatDayLabel, formatDayLabelWithWeekday } from '@/lib/salary/salaryDate';
 import {
   formatSaleDateTime,
@@ -13,7 +12,6 @@ import {
   localDayKey,
   readsSalaryClock,
 } from '@/lib/salary/salaryFormat';
-import { cn } from '@/lib/utils';
 
 /**
  * The two clocks on the salary surfaces, made explicit.
@@ -29,23 +27,6 @@ import { cn } from '@/lib/utils';
 /** Declared once so every surface explains the boundary in the same words. */
 export const SALARY_DAY_HINT =
   'Salary days run midnight to midnight SAST (UTC+2) for every agent, wherever they are. A shift is paid on the day it starts; each sale counts on the SAST day it happened.';
-
-/** Something that explains itself on hover or keyboard focus. The trigger is a `div`: never put it in a `p`. */
-export function Hint({ hint, children, className }: { hint: ReactNode; children: ReactNode; className?: string }) {
-  return (
-    <Tooltip delay={0}>
-      <Tooltip.Trigger className={cn('inline-flex cursor-help items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus', className)}>
-        {children}
-      </Tooltip.Trigger>
-      <Tooltip.Content className="max-w-72">{hint}</Tooltip.Content>
-    </Tooltip>
-  );
-}
-
-/** A column label with a dotted underline that explains itself. */
-export function HintedLabel({ label, hint, className }: { label: ReactNode; hint: string; className?: string }) {
-  return <Hint hint={hint} className={cn('border-b border-dotted border-muted', className)}>{label}</Hint>;
-}
 
 /** The ledger's "When" cell: local time, plus the salary day when the two differ. */
 export function SaleWhen({ occurredAt, day, timezone }: { occurredAt: string; day: string; timezone: string }) {

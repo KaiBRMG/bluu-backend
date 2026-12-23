@@ -1,7 +1,7 @@
 'use client';
 
 import { Description, Switch } from '@heroui/react';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { isBonusAccountType } from '@/types/firestore';
 import type { SmmTier } from '@/types/firestore';
 

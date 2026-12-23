@@ -156,6 +156,25 @@
     @apply text-danger-soft-foreground;
   }
 
+  /* `data-pin` keeps a table column in view while the rest scrolls sideways. The
+     background is opaque, over HeroUI's see-through row hover, so nothing shows through. */
+  .table__content [data-pin] {
+    position: sticky;
+    z-index: 10;
+  }
+  .table__content [data-pin="start"] {
+    left: 0;
+  }
+  .table__content [data-pin="end"] {
+    right: 0;
+  }
+  .table__content .table__column[data-pin] {
+    background-color: var(--surface-secondary);
+  }
+  .table__content .table__row .table__cell[data-pin] {
+    background-color: var(--surface);
+  }
+
   /* The required-field asterisk: the same selectors as label.css */
   .label--required,
   [data-required="true"]:not([role="group"]):not([role="radiogroup"]):not([role="checkboxgroup"]) > .label,

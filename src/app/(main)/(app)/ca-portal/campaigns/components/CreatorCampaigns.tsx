@@ -6,7 +6,7 @@ import { Button, Card, Chip, Link, Skeleton, Switch } from '@heroui/react';
 import { isEntryArchived, paidOf, typeLabel, unpaidOf } from '@/components/campaign/entryModel';
 import { EntryMenu, type EntryAction } from '@/components/campaign/entryUi';
 import { FilterBar } from '@/components/filters/FilterBar';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { LoadError } from '@/components/states/LoadError';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { Pages } from '@/components/tables/Pages';

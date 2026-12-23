@@ -9,7 +9,7 @@ import { Alert, Card, Skeleton, Tabs } from '@heroui/react';
 import { BasisTag, LEDGER_NET_NOTE } from '@/components/analytics/analyticsUi';
 import { StatTile } from '@/components/charts/StatTile';
 import { CommissionLadder } from '@/components/salary/CommissionLadder';
-import { MonthPicker } from '@/components/salary/MonthPicker';
+import { MonthPicker } from '@/components/filters/MonthPicker';
 import { SalaryDerivation } from '@/components/salary/SalaryDerivation';
 import { LoadError } from '@/components/states/LoadError';
 import { useSalaryEarliestMonth } from '@/hooks/useSalaryEarliestMonth';

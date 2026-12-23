@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Ellipsis, ListChecks, UserRound } from 'lucide-react';
 import { Button, Card, Chip, Link, Skeleton, Switch } from '@heroui/react';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { LoadError } from '@/components/states/LoadError';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { Pages } from '@/components/tables/Pages';

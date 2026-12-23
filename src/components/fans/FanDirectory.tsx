@@ -5,10 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Users } from 'lucide-react';
 import { Button, Skeleton } from '@heroui/react';
-import { AttrChip, BasisTag, LoadError, fanReportHref } from '@/components/analytics/analyticsUi';
+import { AttrChip, BasisTag, fanReportHref } from '@/components/analytics/analyticsUi';
+import { LoadError } from '@/components/states/LoadError';
 import { CreatorChip } from '@/components/creators/CreatorChip';
 import { FilterBar } from '@/components/filters/FilterBar';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { Pages } from '@/components/tables/Pages';
 import { PlainTable } from '@/components/tables/PlainTable';
@@ -74,7 +75,7 @@ export function FanDirectory({ creatorId, q: input, filter, sort, onChange }: Di
 
   let body;
   if (error && !loading) {
-    body = <LoadError error={error} onRetry={() => reload(true)} />;
+    body = <LoadError message={error} onRetry={() => reload(true)} />;
   } else if (!data) {
     body = (
       <div className="flex flex-col gap-2" aria-busy="true" aria-label="Loading fans">

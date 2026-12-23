@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { CalendarX2, Plus, X } from 'lucide-react';
 import { Button, Tooltip } from '@heroui/react';
 import { CreatorChipList } from '@/components/creators/CreatorChip';
-import { Hint } from '@/components/salary/SalaryClock';
+import { Hint } from '@/components/Hint';
 import type { LeaveRequest } from '@/hooks/useLeaveRequests';
 import { isWithinRequestWindow } from '@/lib/leave/leaveBalance';
 import { formatDayLabelWithWeekday } from '@/lib/salary/salaryDate';

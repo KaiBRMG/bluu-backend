@@ -5,7 +5,7 @@ import { format } from 'date-fns';
 import { Button, Dropdown, Input, Label, Modal, TextArea, TextField, toast } from '@heroui/react';
 import { PersonLabel } from '@/components/people/PersonLabel';
 import { ConfirmDialog } from '@/components/states/ConfirmDialog';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { useUserName } from '@/hooks/useUserName';
 import { useBasicUsers } from '@/hooks/useBasicUsers';
 import { DateTimePicker } from '@/components/smm/shared/DateTimePicker';

@@ -27,7 +27,7 @@ import { ArrowLeftRight, CalendarClock, UserX, type LucideIcon } from 'lucide-re
 import { Chip } from '@heroui/react';
 import { statusClassOf } from '@/lib/onlymonster/classify';
 import type { SalarySale } from '@/lib/salary/salaryTypes';
-import { Hint } from './SalaryClock';
+import { Hint } from '@/components/Hint';
 
 const INFO = 'accent';
 const ATTENTION = 'warning';

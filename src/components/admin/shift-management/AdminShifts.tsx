@@ -6,7 +6,7 @@ import { Button, Skeleton, Switch } from '@heroui/react';
 import { PageActions } from '@/components/frame/PageTitleContext';
 import { WeekNav } from '@/components/filters/WeekNav';
 import { PersonLabel } from '@/components/people/PersonLabel';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { LoadError } from '@/components/states/LoadError';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { PlainTable } from '@/components/tables/PlainTable';
@@ -112,7 +112,7 @@ export default memo(function AdminShifts({ onOpenPerson }: { onOpenPerson: (uid:
         <PlainTable aria-label={`Shifts, week of ${dayLabel(weekStart, { day: 'numeric', month: 'long' })}`} className="[&_table]:min-w-272 [&_table]:table-fixed">
           <thead className="table__header">
             <tr>
-              <th scope="col" className="table__column sticky left-0 z-10 w-44 bg-surface-secondary">Person</th>
+              <th scope="col" data-pin="start" className="table__column w-44">Person</th>
               {days.map(({ day, weekday: name, date }) => (
                 <th
                   key={day}
@@ -128,7 +128,7 @@ export default memo(function AdminShifts({ onOpenPerson }: { onOpenPerson: (uid:
           <tbody className="table__body">
             {rows.map(user => (
               <tr key={user.uid} className="table__row">
-                <th scope="row" className="table__cell sticky left-0 z-10 bg-surface px-2 text-left align-top font-normal">
+                <th scope="row" data-pin="start" className="table__cell px-2 text-left align-top font-normal">
                   <Button
                     variant="ghost"
                     className="w-full justify-start px-2 font-normal"

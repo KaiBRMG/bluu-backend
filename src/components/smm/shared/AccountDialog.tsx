@@ -9,7 +9,7 @@ import { AccountContentTable } from '@/components/smm/shared/AccountContentTable
 import { LinkWithCopy } from '@/components/smm/shared/LinkWithCopy';
 import { MultiSelect } from '@/components/smm/shared/MultiSelect';
 import { STATUS_OPTIONS, UNASSIGNED, assigneeOptions } from '@/components/smm/shared/accountOptions';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { TierField, ViralAccountField, tierError } from '@/components/smm/shared/TierField';
 import { AccountStatusBadge, NetworkBadge, TierBadge, TypeBadges, accountDisplayName } from '@/components/smm/shared/badges';
 import { arrayEquals, buildDiff } from '@/lib/smm/diff';

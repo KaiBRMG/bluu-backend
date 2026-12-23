@@ -7,7 +7,7 @@ import {
   Alert, Button, Calendar, Checkbox, DateField, DatePicker, Label, Modal, NumberField, Radio, RadioGroup,
   ToggleButton, ToggleButtonGroup,
 } from '@heroui/react';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { CalendarBody } from '@/components/states/CalendarBody';
 import type { ShiftUser, CreateShiftPayload, UpdateShiftPayload } from '@/hooks/useShifts';
 import { useSalaryConfig } from '@/hooks/useSalaryConfig';

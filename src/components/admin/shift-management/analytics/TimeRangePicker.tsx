@@ -1,7 +1,7 @@
 'use client';
 
 import { DateRangeField } from '@/components/filters/DateRangeField';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { type PresetId, type DateRange, PRESET_LABELS, presetRange, yesterdayStr } from './analyticsTypes';
 
 const OPTIONS = [

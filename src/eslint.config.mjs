@@ -75,6 +75,7 @@ const FINISHED = [
   "components/campaign/{DecisionBar,EntriesByCreator,EntryDrawer,EntryFields,NewEntryDialog,RequestList,TransferEntryDialog,entryUi,useEntryActions}.tsx",
   "app/(main)/(app)/ca-portal/fan-analytics/**",
   "components/fans/**",
+  "components/Hint.tsx",
   "app/(main)/(app)/ca-portal/dashboard/salary/**",
   "components/salary/**",
   "app/(main)/(app)/ca-portal/dashboard/page.tsx",

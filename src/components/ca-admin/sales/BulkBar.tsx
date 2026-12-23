@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Button, Input, TextField } from '@heroui/react';
 import { holderName } from '@/components/salary/SaleHolderNote';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { activeChatAgents, useBasicUsers } from '@/hooks/useBasicUsers';
 import { round2 } from '@/lib/salary/salaryEngine';
 import { formatUsd, pluralise } from '@/lib/salary/salaryFormat';

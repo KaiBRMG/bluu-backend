@@ -99,6 +99,25 @@ export function dueDeadlineMs(
   timezone?: string | null,
 ): number | null {
   if (!dueDate) return null;
+  // A deadline never changes for a date and a zone, and each one costs three
+  // `Intl` formatters: a list sorted by lateness asks a thousand times.
+  const key = `${dueDate}|${timezone ?? ''}`;
+  let deadline = deadlines.get(key);
+  if (deadline === undefined) {
+    if (deadlines.size >= MAX_DEADLINES) deadlines.clear();
+    deadline = readDeadline(dueDate, timezone);
+    deadlines.set(key, deadline);
+  }
+  return deadline;
+}
+
+const MAX_DEADLINES = 5000;
+const deadlines = new Map<string, number | null>();
+
+function readDeadline(
+  dueDate: string,
+  timezone: string | null | undefined,
+): number | null {
   const [datePart, timePart] = dueDate.split('T');
   if (!datePart || !/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return null;
 

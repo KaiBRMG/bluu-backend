@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Alert, Button, Modal, toast } from '@heroui/react';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import type { ContentPlanWrites } from '@/hooks/useContentPlan';
 import type { Creator } from '@/lib/campaignTracking';
 import { formatDueDay } from './contentUi';

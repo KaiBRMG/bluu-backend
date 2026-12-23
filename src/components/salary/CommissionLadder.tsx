@@ -30,7 +30,6 @@ interface CommissionLadderProps {
   cumulativeGross: number;
   /** `compact` drops the axis labels for the dashboard card. */
   variant?: 'compact' | 'full';
-  className?: string;
 }
 
 /** Width given to the open-ended top band, relative to the widest real band. */
@@ -41,7 +40,6 @@ export function CommissionLadder({
   config,
   cumulativeGross,
   variant = 'full',
-  className,
 }: CommissionLadderProps) {
   const segments = useMemo(() => {
     const tiers = [...config.commissionTiers].sort((a, b) => a.minGross - b.minGross);
@@ -55,7 +53,7 @@ export function CommissionLadder({
 
     return tiers.map((t, i) => {
       const next = tiers[i + 1];
-      const span = next ? next.minGross - t.minGross : widest * TOP_BAND_RATIO;
+      const span = next ? spans[i] : widest * TOP_BAND_RATIO;
 
       // How full this segment is: complete for bands already passed, partial for
       // the one the agent is in, empty ahead. The top band fills as soon as it
@@ -71,7 +69,6 @@ export function CommissionLadder({
         index: i,
         percent: t.percent,
         floor: t.minGross,
-        ceiling: next?.minGross ?? null,
         span,
         fill: Math.min(1, Math.max(0, fill)),
         // By position, not by percent: two tiers sharing a rate would otherwise
@@ -79,7 +76,6 @@ export function CommissionLadder({
         // a negative month (reversals) sits in the first.
         isCurrent:
           (cumulativeGross >= t.minGross || i === 0) && (next === undefined || cumulativeGross < next.minGross),
-        isPassed: next !== undefined && cumulativeGross >= next.minGross,
       };
     });
   }, [config.commissionTiers, cumulativeGross]);
@@ -89,7 +85,7 @@ export function CommissionLadder({
   const totalSpan = segments.reduce((sum, s) => sum + s.span, 0);
 
   return (
-    <div className={cn('w-full', className)}>
+    <div className="w-full">
       {/* Rate labels sit above their own band, so the reader never has to map a
           legend onto a bar. The current one is the only one inked. */}
       <div className="flex w-full items-end gap-1" aria-hidden>

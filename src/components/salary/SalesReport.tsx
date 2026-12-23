@@ -1,6 +1,6 @@
 'use client';
 
-import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
+import { memo, useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Receipt, Trash2, Undo2 } from 'lucide-react';
 import { Alert, Button, Card, Chip, Skeleton, toast } from '@heroui/react';
@@ -21,14 +21,15 @@ import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { PlainTable } from '@/components/tables/PlainTable';
 import { useAnalytics } from '@/hooks/useAnalytics';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
-import { usePermissions } from '@/hooks/usePermissions';
+import { useCanOpenFanReports } from '@/hooks/useCanOpenFanReports';
 import { ONLYMONSTER_CUTOVER_AT, SALARY_TZ_OFFSET_MINUTES, SALES_CUTOVER_AT } from '@/lib/salary/salaryConstants';
 import { currentDayKey, daysInMonth, formatDayLabel, formatDayLabelWithWeekday, toDayKey } from '@/lib/salary/salaryDate';
 import { formatUsd, pluralise, signedMoneyClass } from '@/lib/salary/salaryFormat';
 import type { SalarySale } from '@/lib/salary/salaryTypes';
-import { saleTypeLabel } from '@/lib/salary/saleTypes';
+import { saleTypeLabel, SOURCE_NAME } from '@/lib/salary/saleTypes';
 import { cn } from '@/lib/utils';
-import { HintedLabel, SALARY_DAY_HINT, SaleWhen } from './SalaryClock';
+import { HintedLabel } from '@/components/Hint';
+import { SALARY_DAY_HINT, SaleWhen } from './SalaryClock';
 import { SaleHolderNote } from './SaleHolderNote';
 
 /** A source cutover in the salary clock — from the one constant, not retyped. */
@@ -38,8 +39,6 @@ function cutoverLabel(at: number): string {
   const mm = String(local.getUTCMinutes()).padStart(2, '0');
   return `${hh}:${mm} on ${formatDayLabel(toDayKey(at))} ${local.getUTCFullYear()}`;
 }
-
-const SOURCE_LABEL = { infloww: 'Infloww', buddyx: 'BuddyX', onlymonster: 'OnlyMonster' } as const;
 
 /** Rows drawn before "Show the remaining…": a busy month runs to hundreds of sales. */
 const INITIAL_ROWS = 150;
@@ -308,7 +307,7 @@ function Ledger({ data, month, day, onClearDay, timezone, viewerUid, onDeleted }
   const total = counted(filtered);
   const reversed = counted(reversals);
   const inScope = day ? data.sales.filter(s => s.day === day).length : data.sales.length;
-  const visible = showAll ? filtered : filtered.slice(0, INITIAL_ROWS);
+  const visible = useMemo(() => (showAll ? filtered : filtered.slice(0, INITIAL_ROWS)), [filtered, showAll]);
   const hidden = filtered.length - visible.length;
 
   return (
@@ -408,7 +407,8 @@ function Ledger({ data, month, day, onClearDay, timezone, viewerUid, onDeleted }
 
 // ─── Pieces ──────────────────────────────────────────────────────────
 
-function SalesTable({ rows, names, timezone, showSource, away = false, viewerUid = null, onRemove }: {
+/** Memoised: typing in the search box must not redraw every sale of the month. */
+const SalesTable = memo(function SalesTable({ rows, names, timezone, showSource, away = false, viewerUid = null, onRemove }: {
   rows: SalarySale[];
   names: Record<string, string>;
   timezone: string;
@@ -419,7 +419,7 @@ function SalesTable({ rows, names, timezone, showSource, away = false, viewerUid
   onRemove?: (sale: SalarySale) => void;
 }) {
   // A fan's name opens their report, for anyone who can read Fan Analytics.
-  const fanReports = usePermissions().canAccess('/ca-portal/fan-analytics');
+  const fanReports = useCanOpenFanReports();
   return (
     <PlainTable aria-label={away ? 'Sales transferred away' : 'Individual sales'} className="[&_table]:min-w-2xl [&_td]:py-2">
       <thead className="table__header">
@@ -447,7 +447,7 @@ function SalesTable({ rows, names, timezone, showSource, away = false, viewerUid
             <td className="table__cell">
               <div className="flex flex-wrap items-center gap-1.5">
                 <AttrChip>{saleTypeLabel(sale.type)}</AttrChip>
-                {showSource && <AttrChip>{SOURCE_LABEL[sale.source]}</AttrChip>}
+                {showSource && <AttrChip>{SOURCE_NAME[sale.source]}</AttrChip>}
                 {sale.status === 'reverse' && <Chip size="sm" variant="soft" color="danger">Reversed</Chip>}
                 {away ? (
                   <span className="inline-flex items-center gap-1 text-xs">
@@ -491,7 +491,7 @@ function SalesTable({ rows, names, timezone, showSource, away = false, viewerUid
       </tbody>
     </PlainTable>
   );
-}
+});
 
 function BreakdownList({ title, rows }: { title: string; rows: Array<{ key: string; label: ReactNode; gross: number }> }) {
   const max = Math.max(...rows.map(r => Math.abs(r.gross)), 1);

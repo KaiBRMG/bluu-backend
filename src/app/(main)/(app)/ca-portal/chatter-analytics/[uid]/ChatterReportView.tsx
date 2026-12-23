@@ -4,7 +4,8 @@ import { Fragment, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { Button, Skeleton } from '@heroui/react';
-import { KpiTile, LoadError, ReportSection } from '@/components/analytics/analyticsUi';
+import { KpiTile, ReportSection } from '@/components/analytics/analyticsUi';
+import { LoadError } from '@/components/states/LoadError';
 import { chatterAnalyticsUrl, useChatterPeriod } from '@/components/analytics/chatterPeriods';
 import { FlagList, integrityBasis } from '@/components/analytics/integrityUi';
 import { PeriodPicker } from '@/components/analytics/PeriodPicker';
@@ -67,7 +68,7 @@ export function ReportView({ uid }: { uid: string }) {
       ) : data ? (
         <ReportBody report={data} />
       ) : error && !loading ? (
-        <LoadError error={error} onRetry={() => reload(true)} />
+        <LoadError message={error} onRetry={() => reload(true)} />
       ) : (
         <ReportSkeleton />
       )}

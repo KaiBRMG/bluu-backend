@@ -8,7 +8,7 @@ import { CreatorChip } from '@/components/creators/CreatorChip';
 import { DataFreshness, type FreshnessStatus } from '@/components/onlymonster/DataFreshness';
 import { activeChatAgents, useBasicUsers } from '@/hooks/useBasicUsers';
 import { PersonLabel } from '@/components/people/PersonLabel';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { LoadError } from '@/components/states/LoadError';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
 import { formatUsd, pluralise } from '@/lib/salary/salaryFormat';

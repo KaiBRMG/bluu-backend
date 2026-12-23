@@ -42,7 +42,6 @@ export const SCHEDULE_REASON = 'Matched to the shift schedule — on shift for t
 export const NOBODY = '__nobody__';
 
 /** A row's source, as the ledger names it (BuddyX rows are frozen history). */
-export const SOURCE_NAME = { infloww: 'Infloww', buddyx: 'BuddyX', onlymonster: 'OnlyMonster' } as const;
 
 export type SalesView = 'all' | 'unassigned' | 'off-schedule' | 'disputed' | 'removed';
 

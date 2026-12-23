@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
 import { Chip, Skeleton, Tabs } from '@heroui/react';
-import { BasisTag, Fact, KpiTile, LoadError, ReportSection } from '@/components/analytics/analyticsUi';
+import { BasisTag, Fact, KpiTile, ReportSection } from '@/components/analytics/analyticsUi';
+import { LoadError } from '@/components/states/LoadError';
 import { CreatorCombobox } from '@/components/analytics/CreatorCombobox';
 import { SaleKindLegend } from '@/components/analytics/SalesBoard';
 import { AXIS, ChartFrame, ChartTooltip } from '@/components/charts/Chart';
@@ -76,7 +77,7 @@ export default function FanAnalyticsPage() {
 
   let insights;
   if (error && !loading) {
-    insights = <LoadError error={error} onRetry={() => reload(true)} />;
+    insights = <LoadError message={error} onRetry={() => reload(true)} />;
   } else if (loading || !data) {
     insights = (
       <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading fan insights">

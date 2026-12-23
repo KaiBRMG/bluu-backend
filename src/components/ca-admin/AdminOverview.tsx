@@ -8,8 +8,8 @@ import { BasisTag } from '@/components/analytics/analyticsUi';
 import { StatTile } from '@/components/charts/StatTile';
 import { CreatorAvatar } from '@/components/creators/CreatorChip';
 import { UserAvatar } from '@/components/people/UserAvatar';
-import { MonthPicker } from '@/components/salary/MonthPicker';
-import { HintedLabel } from '@/components/salary/SalaryClock';
+import { MonthPicker } from '@/components/filters/MonthPicker';
+import { HintedLabel } from '@/components/Hint';
 import { LoadError } from '@/components/states/LoadError';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { PlainTable } from '@/components/tables/PlainTable';
@@ -480,7 +480,7 @@ function EarningsMatrix({ agents, creators, month }: {
           <PlainTable aria-labelledby={id} className="[&_td]:px-3 [&_thead_th]:px-3">
             <thead className="table__header">
               <tr>
-                <th scope="col" className="table__column sticky left-0 z-10 bg-surface-secondary">Agent</th>
+                <th scope="col" data-pin="start" className="table__column">Agent</th>
                 {shown.map(creator => (
                   <th key={creator.name} scope="col" className="table__column" title={creator.name}>
                     <span className="flex items-center justify-end gap-1.5">
@@ -507,7 +507,7 @@ function EarningsMatrix({ agents, creators, month }: {
                   (agent.saleCount === 0 ? ' · no sales' : '');
                 return (
                   <tr key={agent.uid} className="table__row">
-                    <th scope="row" className="table__cell sticky left-0 z-10 bg-surface text-left font-normal">
+                    <th scope="row" data-pin="start" className="table__cell text-left font-normal">
                       <AgentCell agent={agent} meta={meta} />
                     </th>
                     {shown.map(c => <ShadedCell key={c.name} value={agent.byCreator[c.name]} scale={scale} />)}
@@ -519,7 +519,7 @@ function EarningsMatrix({ agents, creators, month }: {
             </tbody>
             <tfoot>
               <tr className="text-right text-sm font-semibold tabular-nums">
-                <th scope="row" className="sticky left-0 z-10 bg-surface-secondary px-4 py-3 text-left">All agents</th>
+                <th scope="row" data-pin="start" className="bg-surface-secondary px-4 py-3 text-left">All agents</th>
                 {shown.map(c => <td key={c.name}>{formatUsdCompact(c.gross)}</td>)}
                 {folded.length > 0 && <td>{formatUsdCompact(folded.reduce((sum, c) => sum + c.gross, 0))}</td>}
                 <td>{formatUsd(agents.reduce((sum, a) => sum + a.gross, 0))}</td>

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button, Description, Input, Label, Modal, TextArea, TextField, toast } from '@heroui/react';
 import { MultiSelect } from '@/components/smm/shared/MultiSelect';
 import { UNASSIGNED, assigneeOptions } from '@/components/smm/shared/accountOptions';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { extractAccountHandle } from '@/lib/smm/linkUtils';
 import { TierField, ViralAccountField, tierError } from '@/components/smm/shared/TierField';
 import { SMM_ACCOUNT_TYPES, SMM_NETWORKS } from '@/types/firestore';

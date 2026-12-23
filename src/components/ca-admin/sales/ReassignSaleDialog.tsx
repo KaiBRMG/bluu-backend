@@ -5,15 +5,15 @@ import { Button, Label, Modal, TextArea, TextField, toast } from '@heroui/react'
 import { AttrChip, BasisTag, FanLabel } from '@/components/analytics/analyticsUi';
 import { CreatorChip } from '@/components/creators/CreatorChip';
 import { holderName, SaleHolderNote } from '@/components/salary/SaleHolderNote';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
 import { activeChatAgents, useBasicUsers } from '@/hooks/useBasicUsers';
 import { reassignRefusal } from '@/lib/disputes/disputeRules';
 import { formatMonthLabel } from '@/lib/salary/salaryDate';
 import { formatSaleDateTime, formatUsd } from '@/lib/salary/salaryFormat';
-import { saleTypeLabel } from '@/lib/salary/saleTypes';
+import { saleTypeLabel, SOURCE_NAME } from '@/lib/salary/saleTypes';
 import type { SalarySale } from '@/lib/salary/salaryTypes';
-import { NOBODY, SCHEDULE_REASON, scheduleTarget, SOURCE_NAME, type Schedule } from './salesLedger';
+import { NOBODY, SCHEDULE_REASON, scheduleTarget, type Schedule } from './salesLedger';
 
 /**
  * Assign or reassign one sale. The agents the shift schedule had on the account

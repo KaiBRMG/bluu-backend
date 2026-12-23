@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button, ComboBox, Description, FieldError, Input, Label, ListBox, TextField } from '@heroui/react';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { FAN_NAME_MAX, FAN_NAME_SOURCE_LABEL, FAN_PLATFORM_LABEL, cleanFanName, parseFanLink, type FanPlatform } from '@/lib/fans/fanIdentity';
 import { EMPTY_FAN_PICK, FAN_COPY, fanIdentity, hitMeta, pickPlatform, useFanLookup, type AccountRef, type FanPickValue } from './fanPick';
 import { platformLabel, type WizardAccount } from './wizardAccount';

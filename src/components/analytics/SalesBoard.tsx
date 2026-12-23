@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card, Chip } from '@heroui/react';
 import { cn } from '@/lib/utils';
+import { SEVERITY_DOT } from './integrityUi';
 import { BasisTag, LegendSwatch } from '@/components/analytics/analyticsUi';
 import { AXIS, ChartFrame, ChartTooltip } from '@/components/charts/Chart';
 import { UserAvatar } from '@/components/people/UserAvatar';
@@ -76,7 +77,6 @@ function SplitBar({ ppv, tips, scale, className }: { ppv: number; tips: number; 
   );
 }
 
-const SEVERITY_DOT = { high: 'bg-danger', medium: 'bg-warning' } as const;
 
 /** Column template: rank · agent · bar · gross · detail (stacked below 640px). */
 const ROW_GRID =

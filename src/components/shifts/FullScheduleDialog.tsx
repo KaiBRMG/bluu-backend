@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Modal } from '@heroui/react';
-import { MonthPicker } from '@/components/salary/MonthPicker';
+import { MonthPicker } from '@/components/filters/MonthPicker';
 import { addMonths, currentMonthKey } from '@/lib/salary/salaryDate';
 import { ShiftCalendar } from './ShiftCalendar';
 
@@ -43,8 +43,7 @@ export function FullScheduleDialog({ open, onOpenChange, timezone }: {
             </div>
           </Modal.Header>
           <Modal.Body>
-            {/* `gateBoot` off: the boot screen is long gone, and its phase key is the dashboard calendar's. */}
-            <ShiftCalendar view="month" month={month} timezone={timezone} showOvertime bare gateBoot={false} />
+            <ShiftCalendar view="month" month={month} timezone={timezone} />
           </Modal.Body>
         </Modal.Dialog>
       </Modal.Container>

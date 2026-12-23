@@ -12,6 +12,9 @@
  */
 import { salesSourceFor, type SaleKind, type SalesSource } from './salaryConstants';
 
+/** What each source is called on screen. */
+export const SOURCE_NAME: Record<SalesSource, string> = { infloww: 'Infloww', buddyx: 'BuddyX', onlymonster: 'OnlyMonster' };
+
 export const SALE_TYPES = ['tips_messages', 'tips_posts', 'tips_profile', 'tips', 'ppv'] as const;
 export type SaleType = (typeof SALE_TYPES)[number];
 

@@ -46,7 +46,7 @@ export default function CaDashboardPage() {
       </div>
 
       <div className="min-w-0">
-        <ShiftCalendar view="week" timezone={timezone} showOvertime onOpenFullSchedule={() => setFullScheduleOpen(true)} />
+        <ShiftCalendar view="week" timezone={timezone} onOpenFullSchedule={() => setFullScheduleOpen(true)} />
       </div>
 
       <FullScheduleDialog open={fullScheduleOpen} onOpenChange={setFullScheduleOpen} timezone={timezone} />

@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { PersonPicker } from '@/components/people/PersonPicker';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { useBasicUsers } from '@/hooks/useBasicUsers';
 import type { AnalyticsScope } from '@/hooks/useAnalyticsData';
 

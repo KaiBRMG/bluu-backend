@@ -1,7 +1,7 @@
 'use client';
 
 import { Chip } from '@heroui/react';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import {
   ACCOUNT_PLATFORMS, ACCOUNT_PLATFORM_LABEL, isAccountPlatform, type AccountPlatform,
 } from '@/lib/creators/accountPlatform';

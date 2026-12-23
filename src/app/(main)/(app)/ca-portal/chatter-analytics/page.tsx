@@ -3,7 +3,8 @@
 import { useMemo } from 'react';
 import { Skeleton } from '@heroui/react';
 import { useAuth } from '@/components/AuthProvider';
-import { Fact, KpiTile, LEDGER_PPV_ATTRIBUTION, LEDGER_TIPS_ATTRIBUTION, LoadError, ReportSection } from '@/components/analytics/analyticsUi';
+import { Fact, KpiTile, LEDGER_PPV_ATTRIBUTION, LEDGER_TIPS_ATTRIBUTION, ReportSection } from '@/components/analytics/analyticsUi';
+import { LoadError } from '@/components/states/LoadError';
 import { chatterAnalyticsUrl, chatterReportHref, useChatterPeriod } from '@/components/analytics/chatterPeriods';
 import { FlagList } from '@/components/analytics/integrityUi';
 import { PeriodPicker } from '@/components/analytics/PeriodPicker';
@@ -49,7 +50,7 @@ export default function ChatterAnalyticsPage() {
       ) : data ? (
         <ChatterBody data={data} hrefFor={uid => chatterReportHref(uid, data.period, from, to)} />
       ) : error && !loading ? (
-        <LoadError error={error} onRetry={() => reload(true)} />
+        <LoadError message={error} onRetry={() => reload(true)} />
       ) : (
         <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading sales">
           <Skeleton className="h-60 rounded-3xl" />

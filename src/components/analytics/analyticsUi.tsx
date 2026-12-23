@@ -13,7 +13,6 @@ import { Info } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { Button, Card, Tooltip } from '@heroui/react';
 import { StatTile } from '@/components/charts/StatTile';
-import { LoadError as LoadErrorAlert } from '@/components/states/LoadError';
 import { cn } from '@/lib/utils';
 import { profileLinkForKey } from '@/lib/fans/fanIdentity';
 
@@ -216,9 +215,4 @@ export function Fact({ label, value, meta, basis }: { label: string; value: stri
       {meta && <dd className="text-xs text-muted">{meta}</dd>}
     </div>
   );
-}
-
-/** `LoadError` under the name and props the analytics pages use. */
-export function LoadError({ error, onRetry }: { error: string; onRetry: () => void }) {
-  return <LoadErrorAlert message={error} onRetry={onRetry} />;
 }

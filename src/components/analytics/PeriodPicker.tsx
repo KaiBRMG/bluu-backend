@@ -2,7 +2,7 @@
 
 import { format, subMonths } from 'date-fns';
 import { DateRangeField } from '@/components/filters/DateRangeField';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 
 /**
  * The period control of the analytics and sales pages: a list of presets, then

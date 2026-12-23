@@ -6,7 +6,7 @@ import { ClockField } from '@/components/filters/ClockField';
 import { DayField } from '@/components/filters/DayField';
 import { MoneyField } from '@/components/filters/MoneyField';
 import { TimezoneComboBox } from '@/components/settings/TimezoneComboBox';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import type { CallType, CRType } from '@/lib/campaignTracking';
 import { PRIORITY_OPTIONS, hasDueDate, hasLength, toPriority, type EntryDraft, type Problem } from './entryModel';
 

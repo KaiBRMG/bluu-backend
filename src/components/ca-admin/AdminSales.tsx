@@ -24,6 +24,7 @@ import { SALARY_HISTORY_START_MONTH } from '@/lib/salary/salaryConstants';
 import { addDays, addMonths, currentDayKey, enumerateDays, formatDayLabel, formatMonthName } from '@/lib/salary/salaryDate';
 import { formatUsd, pluralise } from '@/lib/salary/salaryFormat';
 import type { SalarySale } from '@/lib/salary/salaryTypes';
+import { undoToast } from '@/lib/undoToast';
 import type { DisputeDocument } from '@/types/firestore';
 import { DisputeMovesFeed } from './DisputeMovesFeed';
 import { OnlyMonsterMappingSection } from './OnlyMonsterMappingSection';
@@ -167,7 +168,7 @@ export default function AdminSales({ timezone, initialView = 'all' }: { timezone
   }, []);
 
   /** A ledger row carries only its outcome; the claim itself is read on demand. */
-  const openClaim = async (disputeId: string) => {
+  const openClaim = useCallback(async (disputeId: string) => {
     setOpeningDispute(disputeId);
     try {
       openDetail(await fetchDispute(disputeId));
@@ -176,7 +177,7 @@ export default function AdminSales({ timezone, initialView = 'all' }: { timezone
     } finally {
       setOpeningDispute(null);
     }
-  };
+  }, [fetchDispute, openDetail]);
 
   /** One dispute write: its toast, the refetches, and a throw so the caller keeps its form open. */
   const disputeWrite = async (write: () => Promise<string>, fallback: string) => {
@@ -298,7 +299,7 @@ export default function AdminSales({ timezone, initialView = 'all' }: { timezone
                   timezone={timezone}
                   reload={reload}
                   openingDispute={openingDispute}
-                  onOpenClaim={id => void openClaim(id)}
+                  onOpenClaim={openClaim}
                   onPageChange={() => {
                     const top = ledgerTop.current;
                     if (top && top.getBoundingClientRect().top < 0) scrollToLedger();
@@ -436,22 +437,23 @@ function Ledger({ data, range, rangeLabel, filters, patch, onClear, timezone, re
   const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const page = Math.min(paged.listing === listing ? paged.page : 1, totalPages);
   const first = (page - 1) * PAGE_SIZE;
-  const pageRows = rows.slice(first, first + PAGE_SIZE);
+  const pageRows = useMemo(() => rows.slice(first, first + PAGE_SIZE), [rows, first]);
+  const gross = useMemo(() => rows.reduce((sum, s) => sum + (s.removedAt ? 0 : s.signedGross), 0), [rows]);
   // Only rows on screen are ever acted on, so no page or filter change can carry
   // an invisible sale into the next move.
   const selected = pageRows.filter(s => picked.has(s.saleId) && movable(s, staleLocks));
 
   /** One request for one sale or a hundred, each its own transaction server-side. */
-  const move = async (moves: SaleMove[], reason: string) => {
+  const move = useCallback(async (moves: SaleMove[], reason: string) => {
     const result = (await authFetch('/api/ca-sales/transfer-bulk', {
       method: 'POST',
       body: JSON.stringify({ moves, reason }),
     })) as { moved: string[]; refused: Array<{ saleId: string; error: string }> };
     await reload(true);
     return result;
-  };
+  }, [authFetch, reload]);
 
-  const undoMove = async (saleId: string, toUserId: string | null) => {
+  const undoMove = useCallback(async (saleId: string, toUserId: string | null) => {
     try {
       const { refused } = await move([{ saleId, toUserId }], 'Undo — moved onto the shift schedule by mistake');
       if (refused.length) toast.danger(refused[0].error);
@@ -459,10 +461,10 @@ function Ledger({ data, range, rangeLabel, filters, patch, onClear, timezone, re
     } catch (err) {
       toast.danger(errorText(err, 'Could not undo'));
     }
-  };
+  }, [move, data]);
 
   /** The off-schedule fix: one press onto the scheduled agent, with Undo back to whoever held it. */
-  const moveToSchedule = async (sale: SalarySale) => {
+  const moveToSchedule = useCallback(async (sale: SalarySale) => {
     const target = scheduleTarget(sale, data.schedule);
     if (!target) return;
     setMoving(sale.saleId);
@@ -470,22 +472,19 @@ function Ledger({ data, range, rangeLabel, filters, patch, onClear, timezone, re
       const { moved, refused } = await move([{ saleId: sale.saleId, toUserId: target }], SCHEDULE_REASON);
       if (refused.length) toast.danger(refused[0].error);
       else if (moved.length) {
-        const id = toast.success(`${formatUsd(sale.signedGross)} moved to ${holderName(target, data.names)}`, {
-          actionProps: {
-            children: 'Undo',
-            onPress: () => {
-              toast.close(id);
-              void undoMove(sale.saleId, sale.userId);
-            },
-          },
-        });
+        undoToast(`${formatUsd(sale.signedGross)} moved to ${holderName(target, data.names)}`, () => void undoMove(sale.saleId, sale.userId), { success: true });
       }
     } catch (err) {
       toast.danger(errorText(err, 'Could not move the sale'));
     } finally {
       setMoving(null);
     }
-  };
+  }, [move, undoMove, data]);
+
+  const openReassign = useCallback(
+    (sale: SalarySale) => setReassign(prev => ({ key: (prev?.key ?? 0) + 1, sale, open: true })),
+    [],
+  );
 
   const moveSelected = async (moves: SaleMove[], reason: string) => {
     try {
@@ -588,8 +587,8 @@ function Ledger({ data, range, rangeLabel, filters, patch, onClear, timezone, re
             moving={moving}
             timezone={timezone}
             onOpenClaim={onOpenClaim}
-            onMoveToSchedule={sale => void moveToSchedule(sale)}
-            onReassign={sale => setReassign(prev => ({ key: (prev?.key ?? 0) + 1, sale, open: true }))}
+            onMoveToSchedule={moveToSchedule}
+            onReassign={openReassign}
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm tabular-nums text-muted">
@@ -598,7 +597,7 @@ function Ledger({ data, range, rangeLabel, filters, patch, onClear, timezone, re
               {(view !== 'removed' || focus) && (
                 <>
                   {' · '}
-                  <span className="font-medium text-foreground">{formatUsd(rows.reduce((sum, s) => sum + (s.removedAt ? 0 : s.signedGross), 0))}</span> gross
+                  <span className="font-medium text-foreground">{formatUsd(gross)}</span> gross
                 </>
               )}
             </p>

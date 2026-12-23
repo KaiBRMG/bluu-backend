@@ -26,7 +26,7 @@ import { UserAvatar } from '@/components/people/UserAvatar';
 import { FormSection, FormSkeleton } from '@/components/settings/FormSection';
 import { SwitchRow } from '@/components/settings/SwitchRow';
 import { useServerDraft } from '@/components/settings/useServerDraft';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { LoadError } from '@/components/states/LoadError';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { PlainTable } from '@/components/tables/PlainTable';

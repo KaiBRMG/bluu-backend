@@ -8,7 +8,7 @@ import { BasisTag } from '@/components/analytics/analyticsUi';
 import { StatTile } from '@/components/charts/StatTile';
 import { UserAvatar } from '@/components/people/UserAvatar';
 import { CommissionLadder } from '@/components/salary/CommissionLadder';
-import { MonthPicker } from '@/components/salary/MonthPicker';
+import { MonthPicker } from '@/components/filters/MonthPicker';
 import { SalaryDayTable } from '@/components/salary/SalaryDayTable';
 import { SalesReport } from '@/components/salary/SalesReport';
 import { ConfirmDialog } from '@/components/states/ConfirmDialog';
@@ -204,13 +204,13 @@ export default function AdminSalaries({ month, onMonthChange, agentUid, onAgentC
 
       {data && data.rows.length > 0 && (
         <>
-            {/* Salary is sticky: it is the figure the page is for, so it never scrolls out of sight. */}
+            {/* Salary is pinned: it is the figure the page is for, so it never scrolls out of sight. */}
             <PlainTable aria-label={`${formatMonthLabel(month)} payroll, sorted by ${sortColumn?.label ?? 'name'}`} className="[&_td]:px-3 [&_th]:px-3">
               <thead className="table__header">
                 <tr>
                   <SortHeader label="Agent" sortKey="name" sort={sort} onSort={setSort} />
                   {COLUMNS.map(c => (
-                    <SortHeader key={c.key} label={c.label} basis={c.basis} sortKey={c.key} sort={sort} onSort={setSort} className={cn('text-right', c.key === 'salary' && 'sticky right-0 bg-surface-secondary')} />
+                    <SortHeader key={c.key} label={c.label} basis={c.basis} sortKey={c.key} sort={sort} onSort={setSort} className="text-right" pin={c.key === 'salary' ? 'end' : undefined} />
                   ))}
                 </tr>
               </thead>
@@ -233,7 +233,7 @@ export default function AdminSalaries({ month, onMonthChange, agentUid, onAgentC
                       </div>
                     </td>
                     {COLUMNS.map(c => (
-                      <td key={c.key} className={cn('table__cell whitespace-nowrap text-right tabular-nums', c.key === 'salary' && 'sticky right-0 bg-surface font-medium')}>
+                      <td key={c.key} data-pin={c.key === 'salary' ? 'end' : undefined} className={cn('table__cell whitespace-nowrap text-right tabular-nums', c.key === 'salary' && 'font-medium')}>
                         {c.format(c.value(row.totals ?? ZERO_TOTALS))}
                       </td>
                     ))}
@@ -241,7 +241,7 @@ export default function AdminSalaries({ month, onMonthChange, agentUid, onAgentC
                 ))}
                 <tr className="table__row">
                   <th scope="row" colSpan={5} className="table__cell text-left font-medium">Payroll total</th>
-                  <td className="table__cell sticky right-0 bg-surface text-right text-base font-semibold tabular-nums">{formatUsd(data.payrollTotal)}</td>
+                  <td data-pin="end" className="table__cell text-right text-base font-semibold tabular-nums">{formatUsd(data.payrollTotal)}</td>
                 </tr>
               </tbody>
             </PlainTable>
@@ -270,7 +270,8 @@ export default function AdminSalaries({ month, onMonthChange, agentUid, onAgentC
   );
 }
 
-function SortHeader({ label, sortKey, sort, onSort, basis, className }: {
+function SortHeader({ label, sortKey, sort, onSort, basis, className, pin }: {
+  pin?: 'end';
   label: string;
   basis?: 'gross';
   sortKey: SortKey;
@@ -282,7 +283,7 @@ function SortHeader({ label, sortKey, sort, onSort, basis, className }: {
   const Arrow = sort.desc ? ArrowDown : ArrowUp;
   return (
     // aria-sort belongs on the header cell, not the button inside it.
-    <th scope="col" aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : 'none'} className={cn('table__column', className)}>
+    <th scope="col" data-pin={pin} aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : 'none'} className={cn('table__column', className)}>
       <TextButton
         // Names ascend first; figures descend first — the biggest one is what payroll checks.
         onPress={() => onSort({ key: sortKey, desc: active ? !sort.desc : sortKey !== 'name' })}

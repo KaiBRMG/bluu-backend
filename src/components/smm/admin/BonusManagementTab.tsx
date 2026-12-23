@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Skeleton, toast } from '@heroui/react';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { LoadError } from '@/components/states/LoadError';
 import { SubmissionsTable } from '@/components/smm/admin/SubmissionsTable';
 import { SubmissionDetailDialog } from '@/components/smm/admin/SubmissionDetailDialog';

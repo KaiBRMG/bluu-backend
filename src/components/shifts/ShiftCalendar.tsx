@@ -51,19 +51,14 @@ interface DayCell {
   offers: CoverageOfferRow[];
 }
 
-export function ShiftCalendar({ month: monthProp, timezone, showOvertime = false, view = 'week', onOpenFullSchedule, bare = false, gateBoot = true }: {
+export function ShiftCalendar({ month: monthProp, timezone, view, onOpenFullSchedule }: {
   /** The month to draw, `YYYY-MM`. Month view only — the week view navigates itself. */
   month?: string;
   timezone: string;
-  /** Render available overtime alongside the agent's own shifts. */
-  showOvertime?: boolean;
-  view?: 'month' | 'week';
+  /** `week` is the dashboard card; `month` is the body of the Full schedule dialog, which brings its own heading. */
+  view: 'month' | 'week';
   /** Renders the Full Schedule button in the header. */
   onOpenFullSchedule?: () => void;
-  /** Drop the card and the heading — for a dialog that already provides both. */
-  bare?: boolean;
-  /** Hold the boot screen until the first load finishes (rule 8). Off for the dialog copy: the phase is keyed by name. */
-  gateBoot?: boolean;
 }) {
   const isWeek = view === 'week';
   const month = monthProp ?? currentMonthKey();
@@ -85,7 +80,6 @@ export function ShiftCalendar({ month: monthProp, timezone, showOvertime = false
     from: rangeStart,
     to: addDays(rangeEnd, 7),
     status: 'available',
-    enabled: showOvertime,
   });
   const { leaveRequests, requestLeave, cancelLeave, error: leaveError, refetch: refetchLeave } = useLeaveRequests();
   const [leaveTarget, setLeaveTarget] = useState<LeaveTarget | null>(null);
@@ -96,12 +90,13 @@ export function ShiftCalendar({ month: monthProp, timezone, showOvertime = false
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => {
     setRefreshing(true);
-    await Promise.allSettled([refetch(), refetchLeave(), showOvertime ? refetchOffers() : null]);
+    await Promise.allSettled([refetch(), refetchLeave(), refetchOffers()]);
     setRefreshing(false);
   };
 
   // `!refreshing`: a refresh hours into a session must not re-arm the boot screen.
-  useBootPhase('shift-calendar', gateBoot && loading && !refreshing);
+  // Week only (rule 8): the phase is keyed by name, and the dialog opens long after boot.
+  useBootPhase('shift-calendar', isWeek && loading && !refreshing);
 
   // Tiered, not a strict id lookup: an admin edit re-homes the occurrence onto a
   // new document id, and its pending request must still show.
@@ -115,14 +110,14 @@ export function ShiftCalendar({ month: monthProp, timezone, showOvertime = false
       (isWeek ? enumerateWeekDays(weekStart) : enumerateMonthDays(month)).map(day => [day, { day, shifts: [], offers: [] }]),
     );
     for (const shift of shifts) byDay.get(toDayKey(shift.occurrenceStart))?.shifts.push(shift);
-    if (showOvertime) for (const offer of offers) byDay.get(offer.day)?.offers.push(offer);
+    for (const offer of offers) byDay.get(offer.day)?.offers.push(offer);
     const built = [...byDay.values()];
     for (const cell of built) {
       cell.shifts.sort((a, b) => a.occurrenceStart - b.occurrenceStart);
       cell.offers.sort((a, b) => a.windowStart - b.windowStart);
     }
     return built;
-  }, [isWeek, weekStart, month, shifts, offers, showOvertime]);
+  }, [isWeek, weekStart, month, shifts, offers]);
 
   const tz = safeTimezone(timezone);
   const formatTime = useMemo(() => {
@@ -173,7 +168,7 @@ export function ShiftCalendar({ month: monthProp, timezone, showOvertime = false
     <>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
-          {!bare && <h2 className="text-base font-medium">My schedule</h2>}
+          {isWeek && <h2 className="text-base font-medium">My schedule</h2>}
           {firstLoad ? (
             <Skeleton className="mt-1 h-4 w-48 rounded" />
           ) : (
@@ -256,7 +251,7 @@ export function ShiftCalendar({ month: monthProp, timezone, showOvertime = false
 
       {!firstLoad && !error && (
         <div className="flex flex-col gap-2 text-sm text-muted">
-          {showOvertime && !offersError && (
+          {!offersError && (
             <OvertimeSummary
               loading={offersLoading}
               inView={totalOffers}
@@ -270,7 +265,7 @@ export function ShiftCalendar({ month: monthProp, timezone, showOvertime = false
             for this month or next. Leave not requested at least {MIN_LEAVE_NOTICE_DAYS} days in advance may be rejected.
           </p>
           {/* Never "no overtime available": a failed read is not an empty board. */}
-          {showOvertime && offersError && <LoadError message="Available overtime could not be checked." onRetry={refetchOffers} />}
+          {offersError && <LoadError message="Available overtime could not be checked." onRetry={refetchOffers} />}
           {/* An unreadable leave list changes what every day above means. */}
           {leaveError && (
             <LoadError message="Your time-off requests could not be read, so the schedule may not show them. Requesting time off is unavailable until they load." onRetry={refetchLeave} />
@@ -289,7 +284,7 @@ export function ShiftCalendar({ month: monthProp, timezone, showOvertime = false
     </>
   );
 
-  return bare ? <div className="flex flex-col gap-4">{content}</div> : <Card className="gap-4">{content}</Card>;
+  return isWeek ? <Card className="gap-4">{content}</Card> : <div className="flex flex-col gap-4">{content}</div>;
 }
 
 /** Monday-first rows of seven, padded so the 1st lands under its weekday. */

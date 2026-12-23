@@ -3,7 +3,7 @@
 import { Plus, X } from 'lucide-react';
 import { Button, FieldError, Input, Label, TextArea, TextField } from '@heroui/react';
 import { DayField } from '@/components/filters/DayField';
-import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { CONTENT_TYPES, type ContentRequest, type ContentRequestInput, type ContentType, type DescriptionRow } from '@/hooks/useContentPlan';
 
 const TYPE_OPTIONS = CONTENT_TYPES.map(type => ({ value: type, label: type }));

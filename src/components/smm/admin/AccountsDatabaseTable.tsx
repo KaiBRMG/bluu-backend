@@ -7,7 +7,7 @@ import { LoadError } from '@/components/states/LoadError';
 import { PlainTable } from '@/components/tables/PlainTable';
 import { GroupHeaderRow } from '@/components/smm/shared/GroupHeaderRow';
 import { MultiSelect } from '@/components/smm/shared/MultiSelect';
-import { OptionSelect, type Option } from '@/components/smm/shared/OptionSelect';
+import { OptionSelect, type Option } from '@/components/filters/OptionSelect';
 import { RowMenu } from '@/components/smm/shared/RowMenu';
 import { STATUS_OPTIONS, UNASSIGNED, assigneeOptions } from '@/components/smm/shared/accountOptions';
 import { TIER_OPTIONS } from '@/components/smm/shared/TierField';

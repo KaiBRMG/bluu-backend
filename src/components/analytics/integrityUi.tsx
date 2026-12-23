@@ -41,7 +41,7 @@ export function flagSentence(flag: IntegrityFlag, withName: boolean): string {
   }
 }
 
-const SEVERITY_DOT = { high: 'bg-danger', medium: 'bg-warning' } as const;
+export const SEVERITY_DOT = { high: 'bg-danger', medium: 'bg-warning' } as const;
 const SEVERITY_LABEL = { high: 'High', medium: 'Medium' } as const;
 
 /**
