@@ -70,7 +70,7 @@ function PinnedRow({ doc }: { doc: ResourceDocument }) {
  * resource is no longer shared with them simply disappears.
  */
 export function PinnedResourcesCard() {
-  const { documents, loading } = useResources();
+  const { documents, loading, error, refresh } = useResources();
   const { pinned } = usePinnedResources();
   useBootPhase('home-resources', loading);
 
@@ -94,6 +94,10 @@ export function PinnedResourcesCard() {
           <div className="flex flex-col gap-2" aria-hidden>
             {[0, 1, 2].map(i => <Skeleton key={i} className="h-9 w-full rounded-lg" />)}
           </div>
+        ) : error && !documents ? (
+          <p role="alert" className="text-sm text-muted">
+            Could not load your pinned resources. <Link onPress={refresh}>Try again</Link>
+          </p>
         ) : pinnedDocs.length === 0 ? (
           <p className="text-sm text-muted">
             No pinned resources yet. Pin the ones you use most from <Link href={RESOURCES_HREF}>Resources</Link>.

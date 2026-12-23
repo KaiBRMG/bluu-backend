@@ -26,7 +26,7 @@ const MAX_RECURRING_CHIPS = 3;
  * assignee filter here is what keeps the widget personal.
  */
 export function TasksHomeWidget() {
-  const { tasks, loading, actor, setStatus } = useTasks();
+  const { tasks, loading, error, refresh, actor, setStatus } = useTasks();
   const { timezone } = useViewerTimezone();
   useBootPhase('home-tasks', loading);
   const today = todayStr(timezone);
@@ -80,6 +80,11 @@ export function TasksHomeWidget() {
               </div>
             ))}
           </div>
+        ) : error && !tasks ? (
+          <p role="alert" className="text-sm text-muted">
+            Could not load your tasks.{' '}
+            <Link onPress={() => void refresh().catch(() => toast.danger('Could not load your tasks'))}>Try again</Link>
+          </p>
         ) : open.length === 0 && recurring.length === 0 ? (
           <p className="text-sm text-muted">
             Nothing outstanding.{' '}

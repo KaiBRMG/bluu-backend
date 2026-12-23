@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Card, Skeleton } from '@heroui/react';
+import { Button, Card, Link, Skeleton } from '@heroui/react';
 import { useTimeTracking } from '@/hooks/useTimeTracking';
 import { useBootPhase } from '@/contexts/BootLoaderContext';
 import { STATE_CONFIG } from '@/lib/stateColors';
@@ -79,6 +79,16 @@ export function ShiftCard() {
             </Button>
           )}
         </div>
+
+        {/* The two states with no button here say why, and where to go. */}
+        {displayState === 'idle' && (
+          <p className="basis-full text-sm text-muted">No activity detected. Timer will resume when you return.</p>
+        )}
+        {displayState === 'paused' && (
+          <p className="basis-full text-sm text-muted">
+            Your timer is paused. Resume or clock out on <Link href="/applications/time-tracking">Time Tracking</Link>.
+          </p>
+        )}
       </Card.Content>
     </Card>
   );
