@@ -32,11 +32,14 @@ export function SignInErrorNotice({ error }: { error: GoogleSignInError }) {
   );
 }
 
-/** "Sign in with Google", for the login and the terms-updated screen. */
+/**
+ * "Sign in with Google", for the login and the terms-updated screen. Neutral,
+ * not primary: the blue of Google's G disappears on the azure fill.
+ */
 export function GoogleSignInButton({ loading, onPress }: { loading: boolean; onPress: () => void }) {
   return (
-    <Button variant="primary" size="lg" fullWidth isPending={loading} onPress={onPress}>
-      {!loading && <GoogleMark className="size-5" />}
+    <Button variant="tertiary" size="lg" fullWidth isPending={loading} onPress={onPress}>
+      {!loading && <GoogleMark className="size-5!" />}
       {loading ? 'Signing in…' : 'Sign in with Google'}
     </Button>
   );
