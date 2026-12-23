@@ -27,7 +27,7 @@ import { usePageTitleState } from './PageTitleContext';
  */
 export default function PageHeader({ access }: { access: RouteAccess }) {
   const pathname = usePathname();
-  const { record, headingRef, setActionsTarget } = usePageTitleState();
+  const { record, setActionsTarget } = usePageTitleState();
   const headerRef = useRef<HTMLElement>(null);
   usePublishPageHeaderEdge(headerRef);
 
@@ -36,7 +36,7 @@ export default function PageHeader({ access }: { access: RouteAccess }) {
   const title = record ?? entry?.shortName ?? '';
 
   const h1 = (
-    <h1 ref={headingRef} tabIndex={-1} className="min-w-0 truncate text-base font-semibold outline-none">
+    <h1 className="min-w-0 truncate text-base font-semibold">
       {title}
     </h1>
   );

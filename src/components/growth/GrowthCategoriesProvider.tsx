@@ -1,34 +1,24 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { Modal } from '@heroui/react';
 import type { CategoryDef } from '@/lib/growth/category';
 import type { GrowthPlatform } from '@/lib/growth/platform';
 import type { CreateCategoryPayload } from '@/hooks/useGrowthTracking';
 import { GrowthCategoriesContext } from './categoryContext';
-import { CreateCategoryDialog } from './CreateCategoryDialog';
+import { CreateCategoryStep } from './CreateCategoryStep';
 
-/**
- * Provides the category registry — and owns the **one** create dialog.
- *
- * Every category picker ends in "New category…", and the Manage table renders a
- * picker per account. A dialog per picker would be a hundred Radix roots and
- * their state for a dialog that can only ever be open once; instead a picker
- * asks for it through `requestCreate`, and the answer comes back through the
- * callback it passed.
- */
-export function GrowthCategoriesProvider({
-  categories,
-  createCategory,
-  children,
-}: {
+/** The registry, and the one "New category" dialog every picker shares. */
+export function GrowthCategoriesProvider({ categories, createCategory, children }: {
   categories: readonly CategoryDef[];
   createCategory: (payload: CreateCategoryPayload) => Promise<CategoryDef>;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   const [request, setRequest] = useState<{
     platform: GrowthPlatform;
     onCreated: (category: CategoryDef) => void;
   } | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const requestCreate = useCallback(
     (platform: GrowthPlatform, onCreated: (category: CategoryDef) => void) => {
@@ -36,20 +26,38 @@ export function GrowthCategoriesProvider({
     },
     [],
   );
-
-  const value = useMemo(() => ({ categories, requestCreate }), [categories, requestCreate]);
+  const value = useMemo(
+    () => ({ categories, createCategory, requestCreate }),
+    [categories, createCategory, requestCreate],
+  );
+  const close = () => setRequest(null);
 
   return (
     <GrowthCategoriesContext.Provider value={value}>
       {children}
-      <CreateCategoryDialog
-        open={request !== null}
-        onOpenChange={(open) => { if (!open) setRequest(null); }}
-        platform={request?.platform ?? 'twitter'}
-        categories={categories}
-        createCategory={createCategory}
-        onCreated={(category) => request?.onCreated(category)}
-      />
+      <Modal.Backdrop
+        isOpen={request !== null}
+        onOpenChange={(open) => { if (!open && !saving) close(); }}
+        isDismissable={!saving}
+        isKeyboardDismissDisabled={saving}
+      >
+        <Modal.Container scroll="inside">
+          <Modal.Dialog>
+            {request && (
+              <CreateCategoryStep
+                platform={request.platform}
+                cancelLabel="Cancel"
+                onCancel={close}
+                onSavingChange={setSaving}
+                onCreated={(category) => {
+                  close();
+                  request.onCreated(category);
+                }}
+              />
+            )}
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
     </GrowthCategoriesContext.Provider>
   );
 }

@@ -3,25 +3,21 @@
 import { createContext, useContext } from 'react';
 import type { CategoryDef } from '@/lib/growth/category';
 import type { GrowthPlatform } from '@/lib/growth/platform';
+import type { CreateCategoryPayload } from '@/hooks/useGrowthTracking';
 
 /**
- * The category registry, for every chip, dot and picker under the Growth
- * Tracking page — provided by `GrowthCategoriesProvider`.
- *
- * A context rather than a prop because the registry is needed six levels deep
- * in places that otherwise know nothing about it (a card's category dot, the
- * panel's picker, the add dialog), and it changes only when someone creates a
- * category.
- *
- * **No default.** Everything that reads it sits under the page's provider; a
- * component rendered outside it would otherwise colour every created category
- * grey without a word, so it throws instead.
+ * The category registry for every dot and picker under the Growth Tracking page,
+ * provided by `GrowthCategoriesProvider`. It has **no default**: a component
+ * rendered outside it would colour every created category grey without a word,
+ * so it throws instead.
  */
 export interface GrowthCategoriesValue {
   categories: readonly CategoryDef[];
+  createCategory: (payload: CreateCategoryPayload) => Promise<CategoryDef>;
   /**
-   * Open the one "New category" dialog, scoped to `platform`; `onCreated` runs
-   * with the new category once it exists (a picker files its account under it).
+   * Open the "New category" dialog, scoped to `platform`; `onCreated` runs with
+   * the new category once it exists. Not from inside another dialog: that one
+   * shows `CreateCategoryStep` in place.
    */
   requestCreate: (platform: GrowthPlatform, onCreated: (category: CategoryDef) => void) => void;
 }

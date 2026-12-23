@@ -5,28 +5,19 @@ import { cn } from '@/lib/utils';
 import type { SeriesPoint } from '@/lib/growth/metrics';
 
 /**
- * An inline trend mark for a table row.
- *
- * Hand-drawn SVG rather than a recharts instance: a dozen `ResponsiveContainer`s
- * in a table body each add a resize observer and a render tree for something
- * that is forty path points and no interaction. This is the cheaper primitive,
- * not a rejection of the house chart component.
- *
- * It is decoration in the strict sense — the number beside it carries the fact —
- * so it is drawn greyscale unless the row is highlighted, and it is
- * `aria-hidden`: the delta cell already states the same thing in words.
+ * An inline trend mark. Hand-drawn SVG rather than recharts: a page of chart
+ * instances would each add a resize observer for forty points and no
+ * interaction. `aria-hidden`, because the number beside it carries the fact.
  */
 export const Sparkline = memo(function Sparkline({
   points,
-  highlighted = false,
   width = 88,
   height = 24,
-  stroke: strokeOverride,
+  stroke = 'var(--muted)',
   zeroBased = false,
   className,
 }: {
   points: SeriesPoint[];
-  highlighted?: boolean;
   /**
    * Also the viewBox width — pass `className="w-full"` to let it stretch.
    *
@@ -40,12 +31,7 @@ export const Sparkline = memo(function Sparkline({
    */
   width?: number;
   height?: number;
-  /**
-   * Force the trace's colour. Left undefined the mark is greyscale (or Action
-   * Blue while highlighted), which is right on a shared axis where hue is
-   * reserved for the selected trace. On an account card there is no shared axis,
-   * so the caller tints it to match the delta beside it — one fact, stated twice.
-   */
+  /** The trace's colour; an account card matches it to the delta beside it. */
   stroke?: string;
   /**
    * Anchor the vertical scale at zero instead of at the series' own minimum.
@@ -74,7 +60,7 @@ export const Sparkline = memo(function Sparkline({
       >
         <line
           x1={0} y1={height / 2} x2={width} y2={height / 2}
-          stroke="rgba(255,255,255,0.12)" strokeWidth={1} strokeDasharray="2 3"
+          stroke="var(--border)" strokeWidth={1} strokeDasharray="2 3"
           // Without this, the non-uniform scale stretches the dashes too.
           vectorEffect="non-scaling-stroke"
         />
@@ -99,10 +85,6 @@ export const Sparkline = memo(function Sparkline({
     const y = height - pad - ((p.value - min) / span) * (height - pad * 2);
     return `${x.toFixed(2)},${y.toFixed(2)}`;
   });
-
-  // Highlight still wins: it marks the row the cursor is on, which must read
-  // even on a card whose trace is already tinted.
-  const stroke = highlighted ? '#3b82f6' : strokeOverride ?? 'rgba(255,255,255,0.32)';
 
   return (
     <svg
@@ -135,7 +117,6 @@ export const Sparkline = memo(function Sparkline({
         // on horizontal ones — one line drawn at two weights. This keeps 1.5px
         // meaning 1.5px whatever the box does.
         vectorEffect="non-scaling-stroke"
-        style={{ transition: 'stroke 120ms ease-out' }}
       />
     </svg>
   );

@@ -2,7 +2,7 @@
  * Growth Tracking — the category registry.
  *
  * The five built-in groupings ship in code (`lib/growth/category.ts`); anything
- * created from Manage accounts lives in `growth-categories/{id}` and is merged
+ * created on the page lives in `growth-categories/{id}` and is merged
  * in here. Every route that reads or writes an account's category works from
  * {@link listCategoryDefs} — never from the built-ins alone — so a created
  * category validates exactly like a shipped one.

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@heroui/react';
 import type { TrackPostsResult } from '@/hooks/useGrowthTracking';
 import type { GrowthAccount } from '@/types/firestore';
 
@@ -45,7 +45,7 @@ export function useTrackPosts(
         toast.success(`Finding new posts from @${account.handle} from tonight.`);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not update that account.');
+      toast.danger(err instanceof Error ? err.message : 'Could not update that account.');
     } finally {
       setBusyId(null);
     }

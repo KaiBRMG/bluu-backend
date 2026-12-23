@@ -1,13 +1,13 @@
 'use client';
 
 import { memo, useEffect, useRef, useState } from 'react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
+import { Chip } from '@heroui/react';
+import { UserAvatar } from '@/components/people/UserAvatar';
 import { cn } from '@/lib/utils';
 import {
   STOPPED_HINT, STOPPED_SUMMARY, formatCount, readProblemOf,
 } from '@/lib/growth/metrics';
-import { StoppedBadge } from './growthUi';
+import { ReadProblemBadge, trendClass } from './growthUi';
 import {
   REFRESH_STATE_LABEL,
   ageHoursOf,
@@ -50,21 +50,27 @@ import type { GrowthPost } from '@/types/firestore';
 // ─── Ticking, without re-rendering the page ──────────────────────────
 
 /**
- * A slow clock for relative-time strings ("4h ago").
+ * The time, refreshed every 30 seconds, for "4h ago" strings and cooldowns.
  *
- * 30 seconds, not one: these strings change once a minute at the very fastest,
- * and this **is** a React state update, so every consumer re-renders on it.
- * CLAUDE.md's navigation known-issue #2 is precisely this pattern at 1 Hz
- * interrupting pending transitions — a page-wide second-by-second tick is not
- * something to add here.
+ * 30 seconds, not one: this **is** a React state update, and a per-second one
+ * anywhere on the page can preempt a navigation (CLAUDE.md, sidebar issue #2).
  */
-export function useSlowTick(): number {
-  const [tick, setTick] = useState(0);
+export function useSlowNow(): number {
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = setInterval(() => setTick((t) => t + 1), 30_000);
+    const id = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(id);
   }, []);
-  return tick;
+  return now;
+}
+
+/** Minutes until a manual refresh is allowed again; 0 when it is. The server owns the rule. */
+export function useCooldownMinutes(lastAt: string | null | undefined, windowMs: number): number {
+  const now = useSlowNow();
+  if (!lastAt) return 0;
+  // `now` can be up to 30s behind a refresh that has just landed.
+  const left = Math.min(windowMs, windowMs - (now - Date.parse(lastAt)));
+  return Math.max(0, Math.ceil(left / 60_000));
 }
 
 /**
@@ -102,9 +108,9 @@ export const RefreshCountdown = memo(function RefreshCountdown({
     return () => clearInterval(id);
   }, [target, prefix]);
 
-  if (frozen) return <span className={cn('text-zinc-400', className)}>no more refreshes</span>;
+  if (frozen) return <span className={cn('text-muted', className)}>no more refreshes</span>;
   if (target === null || !Number.isFinite(target)) {
-    return <span className={cn('text-zinc-400', className)}>not scheduled</span>;
+    return <span className={cn('text-muted', className)}>not scheduled</span>;
   }
 
   // Rendered with a placeholder rather than the real remaining time, because
@@ -184,7 +190,7 @@ export const AnimatedCount = memo(function AnimatedCount({
     return () => cancelAnimationFrame(raf);
   }, [value, subject]);
 
-  if (value === null) return <span className={cn('text-zinc-400', className)}>—</span>;
+  if (value === null) return <span className={cn('text-muted', className)}>—</span>;
   return (
     <span ref={ref} className={cn('tabular-nums', className)}>
       {formatCount(value)}
@@ -194,35 +200,17 @@ export const AnimatedCount = memo(function AnimatedCount({
 
 // ─── Identity ────────────────────────────────────────────────────────
 
-/**
- * The post author's picture, scraped inside the already-billed result.
- *
- * Seeded from the author handle, which is the only name a post carries. The
- * Avatar Seed Rule (DESIGN.md §5) names `displayName` because that is the field
- * on a `users` doc; what it protects is that one identity hashes to one colour
- * on every surface, and here the handle is that identity — the same seed the
- * account avatars use, so a post and its account render the same colour.
- */
-export function PostAuthorAvatar({
-  post,
-  className,
-}: {
+/** The author's picture, seeded from the handle so it matches the account's own avatar. */
+export function PostAuthorAvatar({ post, className }: {
   post: Pick<GrowthPost, 'authorHandle' | 'authorProfilePictureUrl'>;
   className?: string;
 }) {
-  const seed = post.authorHandle || 'Post';
   return (
-    <Avatar className={cn('size-6 shrink-0', className)}>
-      {post.authorProfilePictureUrl && (
-        <AvatarImage src={post.authorProfilePictureUrl} alt="" />
-      )}
-      <AvatarFallback
-        className="text-[10px] font-medium"
-        style={{ background: getAvatarColor(seed), color: '#fff' }}
-      >
-        {getInitials(seed)}
-      </AvatarFallback>
-    </Avatar>
+    <UserAvatar
+      name={post.authorHandle || 'Post'}
+      photoURL={post.authorProfilePictureUrl}
+      className={cn('size-6 shrink-0 text-[10px]', className)}
+    />
   );
 }
 
@@ -241,57 +229,6 @@ export function postExcerpt(text: string, max = 120): string {
 
 // ─── State marks ─────────────────────────────────────────────────────
 
-/**
- * Where a post sits on the refresh ladder. Greyscale for every state except
- * `live` — the ladder is a category, not a status, and colouring five rungs
- * would spend hue on something no one needs to scan for. `live` earns the one
- * Action Blue tint because it is the only rung where the numbers are still
- * moving fast enough to be worth coming back to.
- */
-export function RefreshStatePill({
-  post,
-  now,
-}: {
-  post: Pick<GrowthPost, 'postedAt' | 'isActive' | 'consecutiveFailures' | 'lastReadError'>;
-  now?: Date;
-}) {
-  // Switched off by a person. Not "Stopped": that word belongs to the automatic
-  // state below, and two different states sharing one word is how a reader
-  // concludes the system stopped something they turned off themselves.
-  if (!post.isActive) {
-    return (
-      <span className="shrink-0 rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[11px] font-medium text-zinc-300">
-        Not refreshing
-      </span>
-    );
-  }
-
-  // Given up on after repeated failed reads — the queue skips it until a manual
-  // refresh succeeds. It replaces the rung, which no longer describes anything.
-  if (readProblemOf(post) === 'stopped') {
-    return <StoppedBadge subject="post" error={post.lastReadError} className="shrink-0" />;
-  }
-
-  const state: RefreshState = refreshStateFor(ageHoursOf(post.postedAt, now));
-  const isLive = state === 'live';
-  return (
-    <span
-      title={REFRESH_STATE_LABEL[state]}
-      className={cn(
-        'inline-flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium',
-        isLive ? 'bg-[#3b82f6]/15 text-[#93c5fd]' : 'bg-white/[0.08] text-zinc-300',
-      )}
-    >
-      {isLive && (
-        // A steady dot, not a pulsing one. A blinking indicator on a surface
-        // that reads every six hours claims a tempo the data does not have.
-        <span className="size-1.5 rounded-full bg-[#60a5fa]" aria-hidden />
-      )}
-      {LADDER_LABEL[state]}
-    </span>
-  );
-}
-
 const LADDER_LABEL: Record<RefreshState, string> = {
   live: 'Live',
   hourly: '12h',
@@ -301,113 +238,78 @@ const LADDER_LABEL: Record<RefreshState, string> = {
 };
 
 /**
- * When this post's numbers were actually taken.
+ * Where a post sits on the refresh ladder. Only `live` is coloured: it is the
+ * one rung where the numbers still move fast enough to come back for.
  *
- * The page's honesty valve: everything else on screen is a number without a
- * timestamp, and this is what stops that being a claim of liveness. Quiet when
- * healthy, loud only when a read has failed — a status pill on every row trains
- * people to stop reading the column, which is the column's only job.
+ * "Not refreshing" (switched off by a person) and "Stopped" (the schedule gave
+ * up) are different states and never share a word.
  */
-/**
- * The schedule half of a post's live line — when it was last read and when it
- * is read next — shared by the open post card and the standalone post sheet so
- * the two cannot state a post's schedule differently.
- *
- * A Stopped post's `nextRefreshAt` is parked on the frozen sentinel, so the
- * countdown would claim "no more refreshes": true of the schedule, but not why
- * and not how to undo it. It says Stopped instead, with the way out beneath.
- */
+export function RefreshStatePill({ post }: { post: GrowthPost }) {
+  if (!post.isActive) return <Chip size="sm">Not refreshing</Chip>;
+  if (readProblemOf(post) === 'stopped') return <ReadProblemBadge item={post} subject="post" />;
+
+  const state = refreshStateFor(ageHoursOf(post.postedAt));
+  return (
+    <Chip size="sm" color={state === 'live' ? 'accent' : 'default'} variant="soft" title={REFRESH_STATE_LABEL[state]}>
+      {LADDER_LABEL[state]}
+    </Chip>
+  );
+}
+
+/** When a post was last read and when it is read next. */
 export function PostScheduleLine({ post }: { post: GrowthPost }) {
   const stopped = readProblemOf(post) === 'stopped';
   return (
-    <div className="min-w-0 space-y-0.5">
-      <p className="text-[11px] text-zinc-400">
-        Refreshed <ReadFreshness post={post} className="inline" />
-      </p>
-      <p className="text-sm text-zinc-200">
+    <div className="min-w-0">
+      <p className="text-sm">
         {stopped ? STOPPED_SUMMARY : post.isActive ? (
-          <>
-            Next refresh{' '}
-            <RefreshCountdown to={post.nextRefreshAt} prefix="in " className="font-medium text-white" />
-          </>
-        ) : (
-          'No further refreshes scheduled'
-        )}
+          <>Next refresh <RefreshCountdown to={post.nextRefreshAt} prefix="in " className="font-medium" /></>
+        ) : 'No further refreshes scheduled'}
       </p>
-      {stopped && <p className="text-[11px] text-zinc-400">{STOPPED_HINT}</p>}
+      <p className="text-xs text-muted">Refreshed <ReadFreshness post={post} /></p>
+      {stopped && <p className="text-xs text-muted">{STOPPED_HINT}</p>}
     </div>
   );
 }
 
-export function ReadFreshness({
-  post,
-  className,
-}: {
+/** When this post's numbers were taken. Loud only when the last read failed. */
+export function ReadFreshness({ post }: {
   post: Pick<GrowthPost, 'lastReadAt' | 'lastReadStatus' | 'lastReadError'>;
-  className?: string;
 }) {
-  // Subscribed so "4h ago" is not frozen at whatever it said when the tab
-  // mounted. 30s granularity, well under the smallest unit rendered.
-  useSlowTick();
+  const now = useSlowNow();
 
   if (post.lastReadStatus === 'failed') {
     return (
-      <span
-        className={cn('rounded-full bg-red-500/10 px-2 py-0.5 text-[11px] font-medium text-red-400', className)}
-        title={post.lastReadError ?? undefined}
-      >
+      <span className="text-xs text-danger-soft-foreground" title={post.lastReadError ?? undefined}>
         Refresh failed
-        {/* As with `ScrapeStatus`: the reason cannot live in `title` alone. */}
         {post.lastReadError && <span className="sr-only">: {post.lastReadError}</span>}
       </span>
     );
   }
-  if (!post.lastReadAt) {
-    return <span className={cn('text-[11px] text-zinc-400', className)}>First refresh soon</span>;
-  }
+  if (!post.lastReadAt) return <span className="text-xs text-muted">First refresh soon</span>;
   return (
-    <span className={cn('text-[11px] tabular-nums text-zinc-400', className)}>
-      {formatAge(post.lastReadAt)}
+    <span className="text-xs tabular-nums text-muted">
+      {formatAge(post.lastReadAt, new Date(now))}
     </span>
   );
 }
 
-/**
- * A measured rate of change, with the window it was measured over in the title.
- *
- * `null` — fewer than two readings — renders as an em dash, never as zero. "We
- * have not measured this twice yet" and "this did not move" are different facts,
- * and a 0 that means the first is a lie the reader cannot detect (the same rule
- * `DeltaValue` follows for followers).
- */
-export function VelocityValue({
-  velocity,
-  className,
-}: {
-  velocity: PostVelocity | null;
-  className?: string;
-}) {
+/** A measured rate. `null` (fewer than two readings) is a dash, never a zero. */
+export function VelocityValue({ velocity, className }: { velocity: PostVelocity | null; className?: string }) {
   if (!velocity) {
     return (
-      <span
-        className={cn('tabular-nums text-zinc-400', className)}
-        title="A rate needs two refreshes — there is only one so far"
-      >
+      <span className={cn('tabular-nums text-muted', className)} title="A rate needs two refreshes. There is only one so far.">
         —
       </span>
     );
   }
-
-  const tone = velocity.change > 0
-    ? 'text-green-400'
-    : velocity.change < 0 ? 'text-red-400' : 'text-zinc-400';
-
+  const span = velocity.hours < 1
+    ? `${Math.round(velocity.hours * 60)} minutes`
+    : `${velocity.hours.toFixed(1)} hours`;
   return (
     <span
-      className={cn('tabular-nums', tone, className)}
-      title={`Measured over the ${velocity.hours < 1
-        ? `${Math.round(velocity.hours * 60)} minutes`
-        : `${velocity.hours.toFixed(1)} hours`} between the last two refreshes`}
+      className={cn('tabular-nums', trendClass(velocity.change), className)}
+      title={`Measured over the ${span} between the last two refreshes`}
     >
       {formatVelocity(velocity.perDay)}
     </span>

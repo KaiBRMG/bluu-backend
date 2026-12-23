@@ -1,190 +1,161 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
-import { Loader2Icon } from 'lucide-react';
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
-import { PLATFORM_LABEL, parseProfileUrl, type GrowthPlatform } from '@/lib/growth/platform';
-import { findCategory, type GrowthCategory } from '@/lib/growth/category';
+import { useState } from 'react';
+import { Button, Description, FieldError, Form, Input, Label, Modal, TextField, toast } from '@heroui/react';
+import { Segmented } from '@/components/filters/Segmented';
+import { GROWTH_PLATFORMS, PLATFORM_LABEL, parseProfileUrl, type GrowthPlatform } from '@/lib/growth/platform';
+import { findCategory, type CategoryDef, type GrowthCategory } from '@/lib/growth/category';
 import type { AddGrowthAccountPayload } from '@/hooks/useGrowthTracking';
 import { CategorySelect } from './CategorySelect';
+import { CreateCategoryStep } from './CreateCategoryStep';
 import { useGrowthCategories } from './categoryContext';
 
 const PLACEHOLDER: Record<GrowthPlatform, string> = {
-  facebook: 'https://www.facebook.com/adamtwinkx',
-  twitter: 'https://x.com/TwinkLoad',
+  facebook: 'https://www.facebook.com/page',
+  twitter: 'https://x.com/handle',
 };
+const PLATFORM_OPTIONS = GROWTH_PLATFORMS.map((p) => ({ value: p, label: PLATFORM_LABEL[p] }));
 
-/**
- * Add an account to the nightly scrape.
- *
- * Two things shape this dialog, both about cost:
- *
- * The URL is parsed **client-side as you type** with the same function the
- * server uses, so a malformed link is caught before it becomes a billed request.
- * The parse result is shown as the resolved handle rather than a green tick —
- * seeing "@TwinkLoad" is what actually confirms you pasted the right link.
- *
- * Submitting runs a real scrape, so it takes 10–30 seconds and the button says
- * so. That wait is the validation: the server writes nothing unless the account
- * genuinely resolves, and the message on failure is the one the user needs.
- */
-export function AddAccountDialog({
-  open,
-  onOpenChange,
-  onAdd,
-}: {
+/** Track an account. The server checks it exists, so saving takes a few seconds. */
+export function AddAccountDialog({ open, onOpenChange, onAdd }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onAdd: (payload: AddGrowthAccountPayload) => Promise<void>;
 }) {
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <Modal.Backdrop
+      isOpen={open}
+      onOpenChange={(next) => { if (!busy) onOpenChange(next); }}
+      isDismissable={!busy}
+      isKeyboardDismissDisabled={busy}
+    >
+      <Modal.Container scroll="inside">
+        <Modal.Dialog>
+          {/* Mounted per opening, so a cancelled draft never comes back. */}
+          {open && <AddAccountSteps onAdd={onAdd} onBusyChange={setBusy} onDone={() => onOpenChange(false)} />}
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
+  );
+}
+
+function AddAccountSteps({ onAdd, onBusyChange, onDone }: {
+  onAdd: (payload: AddGrowthAccountPayload) => Promise<void>;
+  onBusyChange: (busy: boolean) => void;
+  onDone: () => void;
+}) {
+  const { categories } = useGrowthCategories();
   const [platform, setPlatform] = useState<GrowthPlatform>('twitter');
   const [profileUrl, setProfileUrl] = useState('');
   const [category, setCategory] = useState<GrowthCategory | null>(null);
-  const { categories } = useGrowthCategories();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Set while the "New category" step is showing. */
+  const [creating, setCreating] = useState<{ onCreated: (category: CategoryDef) => void } | null>(null);
 
-  // Mounted only while open (below), so this resets the draft per opening
-  // without an effect syncing props into state.
-  useEffect(() => { setError(null); }, [platform, profileUrl, category]);
+  if (creating) {
+    const back = () => setCreating(null);
+    return (
+      <CreateCategoryStep
+        platform={platform}
+        cancelLabel="Back"
+        onCancel={back}
+        onSavingChange={onBusyChange}
+        onCreated={(created) => { creating.onCreated(created); back(); }}
+      />
+    );
+  }
 
-  const parsed = profileUrl.trim() ? parseProfileUrl(platform, profileUrl) : null;
-  const canSubmit = parsed !== null && !saving;
+  const typed = profileUrl.trim();
+  const parsed = typed ? parseProfileUrl(platform, typed) : null;
 
   const submit = async () => {
-    if (!parsed) return;
+    if (!parsed || saving) return;
     setSaving(true);
+    onBusyChange(true);
     setError(null);
     try {
-      await onAdd({
-        platform,
-        profileUrl: profileUrl.trim(),
-        category,
-      });
+      await onAdd({ platform, profileUrl: typed, category });
       toast.success(`Now tracking @${parsed.handle}`);
-      onOpenChange(false);
-      setProfileUrl('');
-      setCategory(null);
+      onBusyChange(false);
+      onDone();
     } catch (err) {
-      // Stays open with the draft intact — the message usually asks for a
-      // correction to the very field they just filled in.
+      // Stays open with the draft: the message usually asks for a correction to it.
       setError(err instanceof Error ? err.message : 'Could not add that account.');
-    } finally {
       setSaving(false);
+      onBusyChange(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next); }}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Track an account</DialogTitle>
-          <DialogDescription>
-            Its follower count is read once a night, at midnight UTC. We check the account
-            exists now, which takes a few seconds.
-          </DialogDescription>
-        </DialogHeader>
+    <Form className="contents" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <Modal.Header>
+        <Modal.Heading>Add account</Modal.Heading>
+        <p className="text-sm text-muted">
+          Its follower count is read once a night, at midnight UTC. We check the account exists now,
+          which takes a few seconds.
+        </p>
+      </Modal.Header>
 
-        <div className="space-y-4">
-          <div>
-            <Label htmlFor="growth-platform" className="mb-1 text-xs text-zinc-400">Platform</Label>
-            <Select
-              value={platform}
-              onValueChange={(v) => {
-                const next = v as GrowthPlatform;
-                setPlatform(next);
-                // Clear a grouping the new platform cannot hold. Left in place
-                // it would show as a blank trigger over a list that does not
-                // contain it, and submit a value the server refuses.
-                setCategory((current) => (
-                  current !== null
-                    && !findCategory(categories, current)?.platforms.includes(next)
-                      ? null
-                      : current
-                ));
-              }}
-            >
-              <SelectTrigger id="growth-platform" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(PLATFORM_LABEL) as GrowthPlatform[]).map((p) => (
-                  <SelectItem key={p} value={p}>{PLATFORM_LABEL[p]}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div>
-            <Label htmlFor="growth-url" className="mb-1 text-xs text-zinc-400">Profile link</Label>
-            <Input
-              id="growth-url"
-              value={profileUrl}
-              onChange={(e) => setProfileUrl(e.target.value)}
-              placeholder={PLACEHOLDER[platform]}
-              autoComplete="off"
-              spellCheck={false}
-              aria-describedby="growth-url-hint"
-            />
-            <p id="growth-url-hint" className="mt-1 text-[11px] text-zinc-400">
-              {parsed
-                ? <>Reads as <span className="text-zinc-300">@{parsed.handle}</span></>
-                : profileUrl.trim()
-                  ? `Not a ${PLATFORM_LABEL[platform]} profile link yet.`
-                  : 'Paste the link to the page itself.'}
-            </p>
-          </div>
-
-
-          <div>
-            <Label htmlFor="growth-category" className="mb-1 text-xs text-zinc-400">Category</Label>
-            {/* This platform's groupings only — see `category.ts`. Switching
-                platform above clears a selection the new one cannot hold,
-                rather than leaving a value the server would refuse. The shared
-                picker ends in "New category…", so a grouping that does not
-                exist yet can be made without leaving the dialog. */}
-            <CategorySelect
-              id="growth-category"
-              className="h-9! w-full text-sm"
-              platform={platform}
-              value={category}
-              noneLabel="No category"
-              onChange={setCategory}
-            />
-            {/* Optional, and said so — the account is tracked either way, and the
-                category only decides which filter chip finds it. It can be
-                changed later from Manage accounts. */}
-            <p className="mt-1 text-[11px] text-zinc-400">
-              Optional. Groups the account on the overview; can be changed later.
-            </p>
-          </div>
-
-          {error && (
-            <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-400">
-              {error}
-            </p>
-          )}
+      <Modal.Body className="flex flex-col gap-5 text-foreground">
+        <div className="flex flex-col gap-2">
+          <Label id="growth-platform">Platform</Label>
+          <Segmented
+            aria-labelledby="growth-platform"
+            fullWidth
+            value={platform}
+            options={PLATFORM_OPTIONS}
+            isDisabled={saving}
+            onChange={(next) => {
+              setPlatform(next);
+              setError(null);
+              // Clear a category the new platform cannot hold; the server would refuse it.
+              if (category && !findCategory(categories, category)?.platforms.includes(next)) setCategory(null);
+            }}
+          />
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancel
-          </Button>
-          <Button onClick={submit} disabled={!canSubmit}>
-            {saving && <Loader2Icon className="activity-spinner size-4 animate-spin" aria-hidden />}
-            {saving ? 'Checking the account…' : 'Start tracking'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <TextField
+          autoFocus
+          isRequired
+          fullWidth
+          variant="secondary"
+          value={profileUrl}
+          onChange={(v) => { setProfileUrl(v); setError(null); }}
+          isDisabled={saving}
+          isInvalid={!!error}
+          autoComplete="off"
+        >
+          <Label>Profile link</Label>
+          <Input placeholder={PLACEHOLDER[platform]} spellCheck={false} />
+          <Description>
+            {parsed
+              ? `Reads as @${parsed.handle}`
+              : typed
+                ? `Not a ${PLATFORM_LABEL[platform]} profile link yet.`
+                : 'Paste the link to the page itself.'}
+          </Description>
+          <FieldError>{error}</FieldError>
+        </TextField>
+
+        <CategorySelect
+          label="Category"
+          platform={platform}
+          value={category}
+          onChange={setCategory}
+          isDisabled={saving}
+          onRequestCreate={(onCreated) => setCreating({ onCreated })}
+        />
+      </Modal.Body>
+
+      <Modal.Footer>
+        <Button variant="tertiary" onPress={onDone} isDisabled={saving}>Cancel</Button>
+        <Button type="submit" isPending={saving} isDisabled={!parsed && !saving}>
+          {saving ? 'Checking the account' : 'Start tracking'}
+        </Button>
+      </Modal.Footer>
+    </Form>
   );
 }

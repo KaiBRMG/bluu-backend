@@ -34,7 +34,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { SEGMENT_ITEM_CLASS } from '@/components/growth/growthUi';
+import { SEGMENT_ITEM_CLASS } from '@/lib/surfaces';
 import { DatePicker } from '@/components/ui/date-picker';
 import { useAuth } from '@/components/AuthProvider';
 import { useMappedCreators } from '@/hooks/useMappedCreators';

@@ -433,7 +433,7 @@ shift" opens with nobody chosen.
 
 ---
 
-## Growth Tracking — Report pattern (mockup APPROVED 2026-12-23)
+## Growth Tracking — Report pattern (mockup APPROVED 2026-12-23, BUILT, page awaiting approval)
 
 - **Spoke:** growth-tracking.md. **Purpose:** see how follower counts are moving
   and what moved them. **Main action:** open an account. **Users:** everyone
@@ -477,6 +477,13 @@ shift" opens with nobody chosen.
 | 7 | Posts: track by link, sync, stop/resume, delete, full history, spend | `PostsTab`, `PostsTable`, `TrackPostBar` |
 | 8 | Accounts: add, track, track posts, category (create), delete; usage and cost dialog | `ManageAccountsTab`, `UsageDialog` |
 | 9 | **No new way to start an Apify run**; cooldowns and breakers untouched (rule 9d) | services, `UsageDialog` |
+
+**Changed while building.** Signals follow the page's period instead of a fixed
+seven days, as the mockup shows. The 1d and 3d windows are only in the account
+drawer. The "largest account" figure is gone. View, period, filter and search are
+in the address. Focus stays on the chosen tab instead of moving to the heading.
+Stop tracking now asks first from the Accounts table too. The drawer counted
+stopped posts among those Refresh now would read; it no longer does.
 
 ---
 
@@ -522,5 +529,7 @@ Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
 | `components/timesheet/DayTimeline.tsx` | Session evidence timeline: percentage-positioned segments with a roving tab stop (raw `<button>`, reasoned lint disable) |
 | `components/tables/PlainTable.tsx` | Rows that hold their own controls (the Sharing matrix, the training roster). HeroUI's `Table` is an arrow-key grid, which would take those controls out of the Tab order; a real `<table>` with HeroUI's table classes keeps them Tab stops with row and column headers |
 | Shift Management's schedule grid (`AdminShifts`, on `PlainTable`) and `ShiftCard` | People by day, with several controls in a cell; HeroUI's calendars pick dates and hold no content. A shift is a React Aria button, its leave status a second one |
+| `components/growth/Sparkline.tsx` | A hand-drawn SVG trend, one per card and table row; a recharts instance each would load the library on every visit |
+| Growth Tracking's `AccountCard`, and the sortable headings in `PostsTable` (on `PlainTable`) | HeroUI's `Card` is not pressable, so the card holds a React Aria button under its content. HeroUI's `Table` cannot group rows by author |
 | `components/charts/Chart.tsx` | HeroUI has no charts. The shared recharts frame, axis, tooltip and legend on theme tokens |
 | `components/smm/dashboard/WeekCalendar.tsx` | A seven-day schedule of posts; HeroUI's calendars pick dates and hold no content. A post card and the empty part of a day column are plain buttons (reasoned lint disables) |

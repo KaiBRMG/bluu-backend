@@ -23,7 +23,6 @@ const FINISHED = [
   "app/(main)/(app)/page.tsx",
   "components/home/**",
   "components/tasks/TasksHomeWidget.tsx",
-  "components/growth/GrowthHomeWidget.tsx",
   "components/ClockOutButton.tsx",
   "hooks/useClockOutGuard.tsx",
   // Phase 3: Tasks (Index) and the rich-text editor it shares with Prompt Library.
@@ -54,6 +53,9 @@ const FINISHED = [
   "components/charts/**",
   "components/admin/shift-management/**",
   "app/(main)/(app)/admin-portal/shift-management/**",
+  // Phase 4: Growth Tracking (Report).
+  "components/growth/**",
+  "app/(main)/(app)/smm-portal/growth-tracking/**",
   // Phase 3: login and the signed-out screens (one AuthCard).
   "components/Login.tsx",
   "components/auth/**",

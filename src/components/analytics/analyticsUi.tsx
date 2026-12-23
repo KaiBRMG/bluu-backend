@@ -137,7 +137,7 @@ export function LegendSwatch({ color }: { color: string }) {
  * The segmented-control item class — re-exported from Growth Tracking, which
  * owns the measured on-state (DESIGN.md §5, ToggleGroup). One definition.
  */
-export { SEGMENT_ITEM_CLASS as SEGMENT } from '@/components/growth/growthUi';
+export { SEGMENT_ITEM_CLASS as SEGMENT } from '@/lib/surfaces';
 
 /** The house summary tile: label (+ optional InfoTip), Display-step figure, Meta line. */
 export function KpiTile({

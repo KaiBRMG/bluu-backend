@@ -8,8 +8,8 @@
  * this page could not answer before.
  *
  * ── Five built in, the rest made by the people who run the roster ───────────
- * The five below ship in code. Anyone holding the page can add more from Manage
- * accounts (the "New category…" item at the bottom of every category picker);
+ * The five below ship in code. Anyone holding the page can add more on the page
+ * (the "New category…" item at the bottom of every category picker);
  * those live in `growth-categories/{id}` and are merged in by
  * `listCategoryDefs()` on the server. Every consumer works from the merged list
  * — a {@link CategoryDef} array — never from the built-ins alone, so a new
@@ -31,18 +31,10 @@
  * a question you have to ask twice.
  *
  * ── Why these carry a hue, when the platform chip does not ───────────────────
- * DESIGN.md forbids hashing an *open-ended* label onto N colours, and the
- * platform mark stays greyscale for exactly that reason. A category is the other
- * case the same rule names: a **vocabulary with a meaning per value**, whose
- * colour was *chosen with the grouping* rather than derived from its spelling.
- * That is still true of a created category — the person creating it picks its
- * colour from {@link CATEGORY_TONES}, a fixed, contrast-measured palette — so the
- * hue stays learnable. Nothing here ever hashes a name to a colour.
- *
- * They are declared here rather than pulled from `campaignTracking.ts` for the
- * same reason `stateColors.ts` keeps its own: these hues mean *this grouping*,
- * not "success" or "warning". Same triad shape as every other tinted chip in the
- * app — `-400` foreground, `/10` wash, `/30` border.
+ * A category is a vocabulary with a meaning per value, whose colour was *chosen
+ * with the grouping* rather than derived from its spelling: the person creating
+ * one picks from {@link CATEGORY_TONES}. Nothing here hashes a name to a colour.
+ * The colour is only ever a dot beside the name, never the text itself.
  *
  * NOT part of an account's identity. The Firestore document id is built from
  * platform + handle only (see `platform.ts`), so a category can be corrected at
@@ -55,111 +47,32 @@ import { GROWTH_PLATFORMS, PLATFORM_LABEL, type GrowthPlatform } from './platfor
 export type GrowthCategory = string;
 
 interface CategoryTone {
-  /** Chip in its resting state — the tinted triad. */
-  chip: string;
-  /** Chip while it is the selected filter: the same hue, filled. */
-  active: string;
-  /**
-   * The bare dot, for surfaces too tight for a chip — the account card's
-   * category line and the signal card's leading mark. It is the same `-400`
-   * foreground step as `chip`, as a fill: a non-text mark, so it answers to the
-   * 3:1 floor rather than to AA, and every one of these clears it on the card
-   * ground. The label always sits beside it, so the dot never carries the
-   * meaning alone.
-   */
-  dot: string;
   /** How the colour is named in the create dialog. */
   label: string;
+  /**
+   * The dot's fill. Hex, because the colour picker parses it. Every one clears
+   * the 3:1 floor for a non-text mark on the dark surfaces.
+   */
+  color: string;
 }
 
 /**
  * The palette a category may be given. Closed: a category stores the *key*, and
- * a created one can only pick from here.
- *
- * The filled step carries white text, so it is a deeper step of each hue rather
- * than the `-400` used for the label: white on a `-400` fill sits under the AA
- * floor at this size, the same arithmetic that makes the page's other filter
- * chips fill at `#2563eb` rather than `#3b82f6` (DESIGN.md §2).
- *
- * **The depth is per hue, measured, not assumed.** `-600` is not one step that
- * clears the floor everywhere — it depends entirely on the hue's luminance, and
- * two of these were shipped failing on the assumption that it did:
- *
- * | Fill | White on it | Verdict |
- * |---|---|---|
- * | `purple-600` `#9333ea` | 5.39:1 | passes |
- * | `blue-600`   `#2563eb` | 5.17:1 | passes |
- * | `zinc-600`   `#52525b` | 7.60:1 | passes |
- * | `green-600`  `#16a34a` | **3.30:1** | failed — now `green-700`  `#15803d`, 5.02:1 |
- * | `orange-600` `#ea580c` | **3.54:1** | failed — now `orange-700` `#c2410c`, 5.18:1 |
- * | `pink-700`   `#be185d` | 6.04:1 | passes (`pink-600` is 4.60 — too close to the floor) |
- * | `teal-700`   `#0f766e` | 5.47:1 | passes (`teal-600` is 3.74 — fails) |
- * | `lime-700`   `#4d7c0f` | 4.99:1 | passes |
- * | `indigo-600` `#4f46e5` | 6.29:1 | passes |
- *
- * The chips carry 12px non-bold text, so the floor is 4.5:1 with no large-text
- * exemption. Anything added below is measured against white before it ships.
- * Yellow and red are deliberately absent: they already mean *attention* and
- * *error* on this page (a red chip would read as the Stopped filter).
+ * a created one can only pick from here. Yellow and red are deliberately absent:
+ * they already mean *attention* and *error* on this page.
  */
 export const CATEGORY_TONES = {
-  purple: {
-    label: 'Purple',
-    chip: 'bg-purple-500/10 text-purple-400 border-purple-500/30',
-    active: 'bg-purple-600 text-white border-purple-600',
-    dot: 'bg-purple-400',
-  },
-  orange: {
-    label: 'Orange',
-    chip: 'bg-orange-500/10 text-orange-400 border-orange-500/30',
-    active: 'bg-orange-700 text-white border-orange-700',
-    dot: 'bg-orange-400',
-  },
-  green: {
-    label: 'Green',
-    chip: 'bg-green-500/10 text-green-400 border-green-500/30',
-    active: 'bg-green-700 text-white border-green-700',
-    dot: 'bg-green-400',
-  },
-  blue: {
-    label: 'Blue',
-    chip: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
-    active: 'bg-blue-600 text-white border-blue-600',
-    dot: 'bg-blue-400',
-  },
-  pink: {
-    label: 'Pink',
-    chip: 'bg-pink-500/10 text-pink-400 border-pink-500/30',
-    active: 'bg-pink-700 text-white border-pink-700',
-    dot: 'bg-pink-400',
-  },
-  teal: {
-    label: 'Teal',
-    chip: 'bg-teal-500/10 text-teal-400 border-teal-500/30',
-    active: 'bg-teal-700 text-white border-teal-700',
-    dot: 'bg-teal-400',
-  },
-  lime: {
-    label: 'Lime',
-    chip: 'bg-lime-500/10 text-lime-400 border-lime-500/30',
-    active: 'bg-lime-700 text-white border-lime-700',
-    dot: 'bg-lime-400',
-  },
-  indigo: {
-    label: 'Indigo',
-    chip: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30',
-    active: 'bg-indigo-600 text-white border-indigo-600',
-    dot: 'bg-indigo-400',
-  },
-  // The absence of a distinguishing grouping — GENERAL, and what an unknown
-  // category falls back to. Always available to a new category too: it is the
-  // one step that may be shared without two hues meaning the same thing.
-  neutral: {
-    label: 'Grey',
-    chip: 'bg-white/[0.08] text-zinc-300 border-white/[0.12]',
-    active: 'bg-zinc-600 text-white border-zinc-600',
-    dot: 'bg-zinc-400',
-  },
+  purple: { label: 'Purple', color: '#c084fc' },
+  orange: { label: 'Orange', color: '#fb923c' },
+  green: { label: 'Green', color: '#4ade80' },
+  blue: { label: 'Blue', color: '#60a5fa' },
+  pink: { label: 'Pink', color: '#f472b6' },
+  teal: { label: 'Teal', color: '#2dd4bf' },
+  lime: { label: 'Lime', color: '#a3e635' },
+  indigo: { label: 'Indigo', color: '#818cf8' },
+  // The absence of a distinguishing grouping: GENERAL, and what an unknown
+  // category falls back to. The one step that may be shared.
+  neutral: { label: 'Grey', color: '#a1a1aa' },
 } as const satisfies Record<string, CategoryTone>;
 
 export type CategoryToneKey = keyof typeof CATEGORY_TONES;
@@ -292,7 +205,7 @@ export function categoryListFor(defs: readonly CategoryDef[], platform: GrowthPl
 }
 
 /**
- * A category's colour triad. An unfiled account, or a name nothing defines any
+ * A category's colour. An unfiled account, or a name nothing defines any
  * more, renders in the neutral step — never in a colour derived from its text.
  */
 export function toneFor(

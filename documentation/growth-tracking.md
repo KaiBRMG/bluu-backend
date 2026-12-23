@@ -14,7 +14,7 @@ Not a shared id, not a join, not a lookup, not a shared normalizer. The accounts
 | `apidojo/twitter-user-scraper` | $0.004 / profile URL | 60 profiles | $0.240 |
 | `kaitoeasyapi/twitter-x-data-tweet-scraper-…-cheapest` | **$0.00025 / result** | see [post analytics](#post-analytics) | ~$0.03–0.10 |
 
-**Those unit prices are planning figures, not the invoice** — what Apify actually charged is read from its own billing records and shown in **Manage accounts → Usage**; see [usage & real cost](#usage--real-cost--what-apify-actually-billed). Check the measured number before trusting the table above.
+**Those unit prices are planning figures, not the invoice** — what Apify actually charged is read from its own billing records and shown in **Usage**, in the page header; see [usage & real cost](#usage--real-cost--what-apify-actually-billed). Check the measured number before trusting the table above.
 
 **≈ $0.36/night, ≈ $10.90/month** at the full managed roster (72 accounts, imported 2026-09-09 — see [the roster import](#the-roster-import)), linear per account added. It was ≈ $0.078/night at the original twelve-account seed list. Four things hold that line, and each is easy to undo by accident:
 
@@ -48,7 +48,7 @@ Both actors return extra fields **inside the same billed result**, so these cost
 | Client hook | `src/hooks/useGrowthTracking.ts` (roster, series **and the category registry**) |
 | Client hook | `src/hooks/usePinnedGrowthAccounts.ts` — the home-widget pins, on `users/{uid}.pinnedGrowthAccounts` |
 | Home widget | `src/components/growth/GrowthHomeWidget.tsx`, mounted in `src/app/(main)/(app)/page.tsx` |
-| Categories | `src/lib/services/growthCategoryService.ts`, `src/app/api/smm/growth/categories`, `CategorySelect` / `CreateCategoryDialog` / `GrowthCategoriesProvider` / `categoryContext` in `src/components/growth/` |
+| Categories | `src/lib/services/growthCategoryService.ts`, `src/app/api/smm/growth/categories`, `CategorySelect` / `CreateCategoryStep` / `GrowthCategoriesProvider` / `categoryContext` in `src/components/growth/` |
 | API route | `src/app/api/smm/growth/pinned` — the widget's projected payload |
 | Pure logic | `src/lib/growth/access.ts` — `GROWTH_PAGE_IDS` (shared by `checkGrowthAccess` and the home page) and `MAX_PINNED_GROWTH_ACCOUNTS` |
 | Client hook | `src/hooks/useGrowthPosts.ts` |
@@ -78,11 +78,11 @@ Both denied in `firestore.rules` (the subcollection match is explicit — rules 
 
 **A `category` is a label, not identity.** Each account carries the name of one category, or `null` for an unfiled account. Because it is not part of the document id, it can be corrected freely (the manage view has a per-row picker, and re-running the roster import re-files in bulk) without orphaning a single reading.
 
-**Five categories are built in; the rest are created by the people who run the roster.** The built-ins ship in [`src/lib/growth/category.ts`](../src/lib/growth/category.ts) (`BUILT_IN_CATEGORIES`). Every category picker — the per-row picker in Manage accounts, the add dialog and the account panel, all one shared [`CategorySelect`](../src/components/growth/CategorySelect.tsx) — ends in **New category…**, which opens [`CreateCategoryDialog`](../src/components/growth/CreateCategoryDialog.tsx): a name (2–20 characters, stored upper-case), a colour, and the platforms it is for (defaulting to the account being filed, which lands in the new category on creation). `POST /api/smm/growth/categories` validates all three again and writes `growth-categories/{slug}` with `create()` on a deterministic id, so a duplicate name is refused atomically. Capped at 20 (`MAX_CUSTOM_CATEGORIES`). **There is no rename or delete yet** — a mistaken category has to be removed in the console, after re-filing its accounts.
+**Five categories are built in; the rest are created by the people who run the roster.** The built-ins ship in [`src/lib/growth/category.ts`](../src/lib/growth/category.ts) (`BUILT_IN_CATEGORIES`). Every category picker — the per-row picker on Accounts, the add dialog and the account drawer, all one shared [`CategorySelect`](../src/components/growth/CategorySelect.tsx) — ends in **New category…**, which opens [`CreateCategoryStep`](../src/components/growth/CreateCategoryStep.tsx) (a dialog of its own, or a step inside the add dialog): a name (2–20 characters, stored upper-case), a colour, and the platforms it is for (defaulting to the account being filed, which lands in the new category on creation). `POST /api/smm/growth/categories` validates all three again and writes `growth-categories/{slug}` with `create()` on a deterministic id, so a duplicate name is refused atomically. Capped at 20 (`MAX_CUSTOM_CATEGORIES`). **There is no rename or delete yet** — a mistaken category has to be removed in the console, after re-filing its accounts.
 
 **The registry is a `CategoryDef[]`, merged server-side.** `listCategoryDefs()` ([`growthCategoryService.ts`](../src/lib/services/growthCategoryService.ts)) returns the built-ins, then created categories oldest first. It rides on the `/series` payload as `categories` (the page cannot draw a chip without it, so a separate request would only serialise first paint) and reaches every chip, dot and picker through [`categoryContext`](../src/components/growth/categoryContext.tsx) rather than props. The context's default is the built-ins with creation unavailable, so a component rendered outside the page still colours a shipped category. Every function that interprets a category takes the registry: `categoriesFor(defs, platform)`, `normalizeCategory(defs, …)`, `normalizeCategoryFor(defs, platform, …)`, `toneFor(defs, name)`.
 
-**Why a created category may still carry a hue.** DESIGN.md bans *hashing* an open-ended label onto N colours, because the result is unlearnable. That never happens here: a category's colour is **chosen when it is made**, from the fixed, contrast-measured palette `CATEGORY_TONES` (purple · orange · green · blue · pink · teal · lime · indigo · grey), and stored with it. The dialog preselects the first hue nothing uses yet and says which category already wears each colour, so a repeat is a decision rather than an accident. Yellow and red are deliberately absent — they mean *attention* and *error* on this page. Measure any hue added to the palette against white before it ships (the table is in `category.ts`).
+**Why a created category may still carry a hue.** Hashing an open-ended label onto N colours would be unlearnable. That never happens here: a category's colour is **chosen when it is made**, from the fixed, contrast-measured palette `CATEGORY_TONES` (purple · orange · green · blue · pink · teal · lime · indigo · grey), and stored with it. The dialog preselects the first hue nothing uses yet and says which category already wears each colour, so a repeat is a decision rather than an accident. Yellow and red are deliberately absent — they mean *attention* and *error* on this page. The colour is only ever a dot beside the name, so a hue added to the palette needs 3:1 against the dark surfaces.
 
 **The vocabulary is scoped to the platform.** Every definition carries the platforms it may be assigned on, and `categoriesFor` — never the whole registry — is the menu. The built-ins:
 
@@ -99,7 +99,7 @@ The whole registry is only for rendering chips for values already present in the
 
 **Retired: `FACEBOOK`.** Until 2026-09-09 every Facebook page sat in a single `FACEBOOK` category — a "category" that only restated the platform mark already on the row. It is out of the vocabulary, so any document still holding it reads as **unfiled** rather than as a sixth colour, which is a state the manage view can fix. The one-off [`src/scripts/recategorise-facebook.js`](../src/scripts/recategorise-facebook.js) (`--dry-run` first) re-files every Facebook page as `GENERAL`, or `CREATOR` for the handles listed in `CREATOR_HANDLES`. It writes **only** `category`, is idempotent, and should be deleted once it has run.
 
-**An account is named by its `handle` and nothing else.** There is no display name: every surface renders the handle, sorting is by handle, and the avatar fallback is seeded from it. DESIGN.md's Avatar Seed Rule names `displayName` because that is the field on a `users` doc; what it protects is that one account hashes to one colour everywhere, and here the handle is the stable identity. Consequently `PATCH` accepts only `isActive`, `trackPosts` and `category` — platform, handle and profile URL are the document id, so changing one would orphan the history rather than move it. Documents created before this may still carry a stray `displayName` field; nothing reads it.
+**An account is named by its `handle` and nothing else.** There is no display name: every surface renders the handle, sorting is by handle, and the avatar fallback is seeded from it. People are seeded by `displayName`; here the handle is the stable identity, so one account keeps one colour everywhere. Consequently `PATCH` accepts only `isActive`, `trackPosts` and `category` — platform, handle and profile URL are the document id, so changing one would orphan the history rather than move it. Documents created before this may still carry a stray `displayName` field; nothing reads it.
 
 ### Why a day-keyed map and not a document per day
 
@@ -144,7 +144,7 @@ So after `MAX_CONSECUTIVE_FAILURES` (**3**, in [`metrics.ts`](../src/lib/growth/
 
 - **The streak** is `consecutiveFailures` on `growth-accounts` and `growth-posts`, reset to 0 by any successful read.
 - **Only the item's own failures count.** A run that succeeded but left this account/post out increments it; a whole run that fell over (an Apify outage, exhausted credit) does not — counting it would stop the entire roster after three bad nights. The cron keeps the two kinds as separate lists and passes `recordScrapeFailures` an explicit boolean for each.
-- **Accounts:** the follower cron and post discovery skip them (`isReadHalted`). They stay on the overview (they are still tracked) and are collected by a red **Stopped** filter chip, which only renders when something is Stopped.
+- **Accounts:** the follower cron and post discovery skip them (`isReadHalted`). They stay on the overview (they are still tracked) and are collected by a **Stopped** filter, which only renders when something is Stopped.
 - **Posts:** `nextRefreshFor(postedAt, readAt, streak)` — the one function that sets `nextRefreshAt` — parks a Stopped post on the frozen sentinel, so the refresh queue (ordered by that field) stops reaching it with no new index. `selectPostsForRefresh` and the padding query also filter them in memory, so a Stopped post is not even read as free padding.
 - **The way back is always a person.** *Refresh now* (account) or *Refresh now* on a post card is not refused for a Stopped item — clicking it is exactly the decision to spend one more read; a success clears the streak and the item rejoins the schedule, a failure extends it. Stopping and resuming tracking also resets the streak (the PATCH routes, on a real `isActive` flip; a resumed Stopped post is made due immediately). The cooldowns still apply, so "retry until it works" stays bounded.
 - **One derivation, one set of words.** `readProblemOf(item)` in `metrics.ts` returns `'stopped' | 'failed' | null` (nothing for an untracked item, Stopped outranks failed), `ReadProblemBadge` renders it, and `STOPPED_SUMMARY` / `STOPPED_HINT` are the only copy. Every card, row, panel header and the home widget goes through them.
@@ -152,7 +152,7 @@ So after `MAX_CONSECUTIVE_FAILURES` (**3**, in [`metrics.ts`](../src/lib/growth/
 
 **Remove is `isActive: false`, not a delete.** Stopping ends the cost and takes the account off the active roster while keeping every reading, and it is one click to resume. `DELETE` exists but only from the stopped list, behind a confirm that names what it destroys — `recursiveDelete` takes the `series` subtree with it, and the scrapers only ever return *today's* number, so deleted history cannot be re-collected.
 
-**Stopping cascades to the account's posts. Resuming does not.** Stopping is the instruction to stop spending, and an account's posts are a line on the *same* bill — so `PATCH` sets `isActive: false` on every one of them ([`stopPostsForAccount`](../src/lib/services/growthPostsService.ts)) on the true → false edge only, and returns `postsStopped` so the UI can state the number instead of guessing it. It is a batched write over the same `accountId` OR handle union as above, and posts already stopped are skipped — writing `false` over `false` is a billed write that changes nothing (rule 9). The asymmetry is deliberate: resuming an account buys one cheap follower read, while resuming twenty posts would restart twenty billed refreshes nobody asked for, so posts come back one at a time from the account panel that still lists them. **This is the one cascade — `DELETE` still never touches posts** (see the route comment: their engagement history is exactly as unrecoverable as the follower history).
+**Stopping cascades to the account's posts. Resuming does not.** Stopping is the instruction to stop spending, and an account's posts are a line on the *same* bill — so `PATCH` sets `isActive: false` on every one of them ([`stopPostsForAccount`](../src/lib/services/growthPostsService.ts)) on the true → false edge only, and returns `postsStopped` so the UI can state the number instead of guessing it. It is a batched write over the same `accountId` OR handle union as above, and posts already stopped are skipped — writing `false` over `false` is a billed write that changes nothing (rule 9). The asymmetry is deliberate: resuming an account buys one cheap follower read, while resuming twenty posts would restart twenty billed refreshes nobody asked for, so posts come back one at a time from the account drawer that still lists them. **This is the one cascade — `DELETE` still never touches posts** (see the route comment: their engagement history is exactly as unrecoverable as the follower history).
 
 **Both surfaces that stop an account share one handler** (`handleSetTracking` in `page.tsx`), because what stopping costs is the thing the user is deciding about, and two surfaces stopping an account by different amounts is the drift this subsystem's shared `useTrackPosts` already guards against elsewhere. It is also the third seam between the two independent hooks: the posts payload is refetched only when `postsStopped > 0`.
 
@@ -160,100 +160,70 @@ So after `MAX_CONSECUTIVE_FAILURES` (**3**, in [`metrics.ts`](../src/lib/growth/
 
 ## The page
 
-**Three full-width surfaces, one on screen at a time** — Overview, Tracked posts, Manage accounts — **plus one account, which is a side panel over whichever of them is showing.** The three are **page state, not routes** (`View` in `page.tsx`): both hooks already hold their whole payload in memory, so switching costs no Firestore read and returning from a detail is instant, where routes would remount the app shell and re-run both fetches for data that is already there (rule 9). The cost is that a view is not linkable — accepted, because nothing here is shared by URL.
+**Three tabs — Overview, Posts, Accounts — plus one account in a drawer over whichever is showing.** The tabs are page state, not routes: both hooks already hold their whole payload, so switching costs no Firestore read (rule 9). `view`, `period`, `filter` and `q` are written to the address, so a view can be linked. `?account=<id>` opens that account once and then leaves the address, so a reload does not reopen a drawer that was closed. **Usage** and **Add account** are in the page header on every tab.
 
-**An account is not a `View` variant**, because it does not replace the page. `openAccountId` is its own state and [`AccountSheet`](../src/components/growth/AccountSheet.tsx) renders outside the view switch — it is reachable from the roster grid *and* from the Signals band, and both of those stay on screen behind it.
+Focus stays on the chosen tab, which is the tab pattern's own behaviour; the panel is announced from it. (The page used to move focus to its heading because its views replaced each other.)
 
-**Page state means the page owes what a route would have given.** A `<Link>` navigation resets the scroll, moves focus and re-announces the document; `setView` does none of that — focus falls to `<body>` when the clicked control unmounts, so the next Tab restarts at the top of the app shell and a screen reader is never told the main region was replaced. `page.tsx` therefore focuses the new view's `<h1>` on every view change (`tabIndex={-1}`, removed again on blur) and scrolls to top uniformly. Focusing the heading is also why there is **no** `role="status"` line beside it: moving focus to a heading announces that heading, and a live region would say it twice. Any surface that trades routes for page state inherits this obligation.
-
-**The panel body and the post sheet are `next/dynamic`.** They hold the only two recharts charts in the subsystem — the roster's sparklines are hand-drawn SVG specifically to avoid the library — so a static import made every first paint of the overview parse a chart tree it never renders.
-
-**The dynamic boundary sits *inside* the Sheet, not around it.** `AccountSheet` is static and owns nothing but the `Sheet`; `AccountPanel` is the dynamic import. Put the boundary around the Sheet instead and the first click on a card does nothing visible until the chunk lands — this way the skeleton is panel-shaped and slides in immediately. Its `sr-only` `SheetTitle` is load-bearing: Radix names the dialog from that element, and for the frame or two the skeleton stands in there would otherwise be none. On `PostsTab` the standalone post sheet is still mounted behind a latch (`everOpened`) rather than `openPost !== null`, so its chunk is not fetched until a post is opened and the sheet still keeps its close animation.
-
-The layout was rebuilt on 2026-09-09 from a supplied reference design. Its **structure** was adopted wholesale — stat row, Signals band, a grid of account cards, an account detail with post tracking inside it (full-page then; a side panel since — see [the account panel](#the-account-panel)). Its **skin** was not: the reference carried a second typeface (Space Grotesk + Manrope), its own oklch palette, a gradient wash with a pulsing dot, and brand-coloured platform tiles. Each of those is a named rule in [DESIGN.md](../DESIGN.md) — the One-Family Rule, the Semantic-Only Rule, "nothing that asks to be watched", and this subsystem's own greyscale platform marks — so the page renders in the house voice throughout. **This is not a divergence surface; do not reintroduce the reference's chrome.**
+**The charts and the Usage dialog are `next/dynamic`.** [`HistoryChart`](../src/components/growth/HistoryChart.tsx) and [`UsageDialog`](../src/components/growth/UsageDialog.tsx) are the only recharts users here. The sparklines are hand-drawn SVG so the overview never loads the library.
 
 ### The overview
 
-**The overview is the ACTIVE roster; Manage accounts is the full ledger.** `roster` in `page.tsx` is `accounts.filter(a => a.isActive)`, and the grid, the category chips, the platform facet counts, the four stat tiles, the Signals band and the staleness banner all read from it — so the totals always describe what is on screen. A stopped account leaving the page it is read from every day is the point: leaving its card there made "stop tracking" look like it had not taken. `accountsById` is deliberately built from the **whole** list, because the panel has to keep rendering the account that was just stopped, and has to open for a stopped one reached from Manage accounts.
+**One period drives everything on it**: the figures, Signals and the cards. `7d · 30d · 90d · All`, 30 days by default. Beside it is the newest read across the roster, in the viewer's timezone.
 
-**A failed read is marked on the card.** A scrape that fails leaves the last good reading in place, so the card's figure and sparkline still look like current data — the failure state was previously invisible on the one surface the roster is actually read from, and visible only in the manage table and in the account panel. `ScrapeFailedBadge` (red, `CircleAlertIcon`, "Read failed") sits in the card's top-right, stacked above the spike badge when both apply, since a spike is computed from history and can be true on the same night a read failed. Deliberately **not** the manage table's `TriangleAlertIcon` — that glyph already means "posts faster than one nightly read can see" here, and two warnings separated by hue alone is what the colour rules exist to prevent. It is gated on `isActive`: a stopped account's `lastScrapeStatus` is frozen at whatever it was when tracking was switched off, and rendering that as a live failure reports a job that is not running.
+**The overview is the active roster; Accounts is everything.** `roster` in `page.tsx` is `accounts.filter(a => a.isActive)`, so the totals always describe what is on screen. The drawer looks its account up in the **whole** list, because it has to keep showing one that was just stopped.
 
-**The design problem is scale, and the grid dissolves it.** TwinkUniversity sits near 684k followers and Connor near 13k. The previous overview drew them on one shared axis and needed a re-basing mode (indexed / net / absolute) to stop the big accounts flattening the small ones into the baseline. Each card now carries **its own** sparkline on **its own** scale, so the problem stops existing rather than being worked around, and cross-account comparison is carried by the ranked figures and the Signals band instead of by seventy overlapping traces. `GrowthChart`, `GrowthLeaderboard`, `GrowthSummary` and the old `AccountDetailSheet` are gone; `MODE_LABEL`, `toChartRows` and `axisDays` went with them. (Today's `AccountSheet` is not that component returning — the old one was three facts and a chart; this one is the full detail, which is why the detour through a full-width page happened at all.) `GROWTH_MODES` and `pointsFor`'s modes stay — every caller asks for `absolute` today, and they are the projection this data needs the moment two accounts share an axis again.
+**The four figures** ([`KeyFigures`](../src/components/growth/KeyFigures.tsx)) are followers (with the split by platform beneath, because an X follower and a page follower are not the same unit), change over the period, accounts tracked, and the fastest growing account. They ignore the filter and the search. Only growth qualifies as fastest growing: when every account slipped, it is a dash.
 
-**The four stat tiles are roster-wide and range-independent, on purpose.** X followers · Facebook followers · Biggest Mover · Fastest Growing. Everything else on the page answers "over the window and filter I picked"; these are the standing facts the reader checks *before* choosing a filter, and tiles whose meaning changed with the chips above them would make the same glance mean something different every time. Followers are **not** summed across platforms — an X follower and a Facebook page follower are not the same unit, they are scraped by different actors on different bills, and the roster is managed as two lists.
+**Each card is on its own scale.** Accounts differ by two orders of magnitude, so no two share an axis. Comparison across accounts is the job of the figures and Signals.
 
-**The last two tiles name an account rather than counting something**, and they answer two questions that are easy to conflate: **Biggest Mover** is who is *largest* (the denormalized `latest` reading, stopped accounts included — their last reading is still part of the operation's reach, the same rule the totals follow), **Fastest Growing** is who is *moving*, over the fixed seven-day window `signals.ts` owns (active accounts only, because a stopped account's last week is frozen history rather than news — the rule `signalsFor` already applies). Both read `spikePercent`/`latest` rather than re-deriving, so a tile can never disagree with the Signals band about who is growing. Neither follows the range control. Each keeps the Display-step figure on the **metric** and puts the identity in the Meta line beneath — four tiles whose big text were sometimes a handle and sometimes a figure would not scan as a row. Only positive movement qualifies as fastest-growing: on a week when the whole roster slipped, the least-shrinking account renders `—`, not a false headline.
+**A failed read is marked on the card.** The last good reading stays in place, so the figure still looks current and the badge is the only thing that says otherwise. An account nobody is tracking never shows one.
 
-They replaced *Posts tracked* and *Active signals* (2026-09-09). Neither figure was lost: the post count is on the **Tracked posts** button in the page header, and the signal count is stated in the Signals band itself — the tiles were restating what the surfaces below them already said, where an account name is something no other tile carries.
+**The card opens; its star pins.** A button cannot hold another, so the open target is an `inset-0` overlay under the content and the star sits above it. Pins live on `users/{uid}.pinnedGrowthAccounts` (at most 5, enforced in `/api/user/update`) and feed the [home widget](#the-home-widget).
 
-**Colour on a card is rationed to five jobs, each a state**: the delta's direction (green / red, which the sparkline echoes), a spike (orange — the app's *attention needed* hue), a failed or Stopped read (red), the category dot, and a pinned star (Action Blue — the user's own selection). The platform mark stays greyscale; brand colour would be decoration.
+**The filter is one choice, not two.** All, the platforms, the categories, Stopped. Categories are already platform-shaped, so two controls would mostly produce empty intersections. Only filters that would find something are shown, and a chosen filter that disappears falls back to All. A category's colour is a dot beside its name, never the text or the fill.
 
-**The card opens; its star pins.** The whole card used to be one `<button>`, honest while nothing else inside it was interactive. The pin star is a second control and a button cannot contain one, so the card is now a plain surface with an **`inset-0` overlay button** that opens the account and the star sitting `relative` above it — the construction `SaleDisputesPanel` uses. The content between is `pointer-events-none`, so a click anywhere but the star still opens the card (which is why the exact-follower tooltip moved onto the overlay). The star shows on hover and `:focus-within`, and stays visible while pinned. Pins live on `users/{uid}.pinnedGrowthAccounts` (at most 5, enforced in `/api/user/update`) and feed the [home widget](#the-home-widget).
+**The search narrows the cards only.** It matches the handle anywhere and `platformAccountId` from its start: the id is the one key a renamed account keeps. `/` focuses it.
+
+**Staleness is roster-wide.** One account going private is that account's failure; *nothing* read for 36 hours means the job stopped, which is worth a banner. It is 36 rather than 24 so one late run does not cry wolf.
 
 ### Signals
 
-**A signal is derived, never stored.** [`src/lib/growth/signals.ts`](../src/lib/growth/signals.ts) reads the same day-keyed series everything else does; no document gained a field and there is nothing to backfill.
+**A signal is derived, never stored.** [`src/lib/growth/signals.ts`](../src/lib/growth/signals.ts) reads the same day-keyed series everything else does.
 
-- **The window is fixed at seven days** while everything around it follows the range control. The range answers "how did the roster do over the period I care about"; a signal answers "what changed *recently*", and it has to mean the same thing every time it appears or the band becomes a restatement of whichever range happens to be selected.
-- **The threshold is a slider on the band, defaulting to 12%.** There is no correct value — a repost farm at +12%/week is ordinary, a 684k page at +12%/week is extraordinary — so rather than pick one and defend it, the page exposes it. It is view state; nothing is written. It lives on the band because the band is the only thing the bar decides the visibility of, so an empty band and an over-full one are both fixed in the same glance. **The band never disappears** — a control whose surface vanishes as you drag it reads as broken — but its orange tint does: with nothing above the bar it drops to the ordinary overlay recipe, because a box that is orange every day of the year is a box people stop reading.
-- **Signals ignore the platform/category filter**, deliberately: the band's job is to interrupt with something the reader was *not* already looking at. The grid below it is the filtered view.
-- **Only upward movement counts, and stopped accounts are excluded.** A collapse is worth knowing about but is a different alarm with a different hue and a different threshold; folding it in would put "up 20%" and "down 20%" in one undifferentiated row. A stopped account's last week is frozen history, not news.
-- A card's spike badge uses the **same** threshold as the band, so the two always agree.
+- **It follows the page's period**, as in the approved design. (It was fixed at seven days until 2026-12-23, when the period moved to the top of the page and began to drive everything under it.) The band says which period it means.
+- **The threshold is a slider on the band, 12% by default.** There is no correct value: 12% is ordinary for a repost farm and extraordinary for a page with 684k followers. It is view state; nothing is written. The band never disappears, because a control whose surface vanishes as you drag it reads as broken.
+- **It ignores the filter**: its job is to show something the reader was not already looking at.
+- **Only growth counts.** Accounts that are Stopped are listed in the band too, as their own kind of entry.
+- A card's badge uses the **same** threshold, over the same period, so the two always agree. The cards take it through `useDeferredValue`, or each step of a drag would redraw every sparkline.
 
-### The account panel
+### The account drawer
 
-**The panel's body scrolls, not the panel.** `SheetContent` is `overflow-hidden`; the header is `shrink-0` and the body is `min-h-0 flex-1 overflow-y-auto`. When the whole sheet scrolled, two things left with it: the header's controls (then including the Window control), ~2,600px above the reader by post 14 — and shadcn's own close button, which is `absolute` inside that box and therefore scrolls with its content. A panel whose argument is "a peek" had no visible exit from its second screenful. `min-h-0` is load-bearing: a flex child's default `min-height: auto` refuses to shrink below its content, so without it the body grows full-height and the sheet scrolls as a whole again.
+[`AccountDrawer`](../src/components/growth/AccountDrawer.tsx). It is a drawer and not a page so the roster stays behind it.
 
-**Section headings are the section rail, not the eyebrow.** A plain `text-xs font-medium text-zinc-400` label, an `h-px bg-white/[0.07]` rule filling the width, and anything the section states on the same line (a count, a countdown) — the pattern DESIGN.md §5 already defines. The panel previously rendered the uppercase 11px eyebrow five times, which DESIGN.md §3 reserves for sidebar section headers as "a deliberate, single-use brand device, **not a per-section scaffold**" — and which failed at the job anyway, since `space-y-5` gives sections the same gap as the elements inside them, leaving the eye nothing to catch on down a 3,000px column. Heading levels now run `SheetTitle` `<h2>` → `SectionLabel` `<h3>` → the open card's log `<h4>`; they used to skip from a second `<h2>` straight to `<h4>`.
+- **The header holds what is true of the account**: category, **Pin to home**, **Stop / Resume tracking**. The star is repeated here because the overview lists only tracked accounts, so a pinned one that was stopped could not otherwise be unpinned.
+- **The refresh line** says when followers were read, when the next read is, what **Refresh now** will read and that it is billed. The price is in the text, not a tooltip, which reaches neither a keyboard nor a glance. It counts the posts still being refreshed, the only ones the server reads.
+- **The followers chart has its own window**, `1d · 3d · 7d · 30d · 90d · All`, starting from the page's period and never writing back to it.
+- **Posts ignore that window** and always cover the time they have been tracked. A post does almost all of its moving in its first day or two, so follower-sized steps either clipped its rise or drew nothing.
+- **Posts are newest first, and nothing re-sorts them.** Engagement is cumulative, so ranking by it lists the oldest posts for ever.
+- **A post opens inside its own card**, one at a time, so its neighbours stay in view for comparison and there is never a second drawer.
 
-**A panel, not a page.** It was a full-width page for exactly one reason — `PostsTable` is five columns wide with three sortable headers, and that does not fit a panel. A column of [`PostCard`](../src/components/growth/PostCard.tsx)s removed the reason, and the panel bought back what a page cannot give: the roster stays on screen behind it, so opening an account is a peek rather than a departure, and moving between accounts does not bounce through an overview you never left. `sm:max-w-2xl`, wider than the post sheet's `max-w-xl`, because this one carries a chart, a control deck *and* a list.
+**An account's posts are matched by `accountId` OR author handle** (`postsOf` in [`useStopTracking.tsx`](../src/components/growth/useStopTracking.tsx)). A post pasted by hand carries no `accountId`, and filing by that alone would hide it from its own author.
 
-**A post's detail opens inside its own card. There is no second level and no second sheet.** Both alternatives were built and both are wrong here. A second `Sheet` means two overlays darkening the canvas twice, two focus traps and an `Esc` that only closes the top one. Replacing the panel's contents avoids that and still loses the thing that matters: **the list is the context for every number in it** — with it covered, comparing two posts is a round trip with nothing on screen in between. Expanded in place, the neighbours stay visible and the reading log lands directly under the sparkline it explains. `Accordion type="single" collapsible` keeps one open at a time, so the panel never becomes a page of stacked detail.
+**There is no cadence control to offer.** A post's cadence is set by its own age (see [post analytics](#post-analytics)). The one choice is **Find new posts automatically** (`trackPosts`), a separate line on the bill.
 
-**`account === null` is both the close signal and the reset.** The panel content unmounts with it — the same construction `PostDetailSheet` already used — which is what makes reopening an account always start with nothing expanded instead of wherever the previous visit was abandoned. No effect, no latch, no key juggling.
+### Accounts
 
-**Posts are ordered newest first, and nothing re-sorts them.** Ranking by engagement is the obvious move and it is wrong: engagement is cumulative, so that list is simply the oldest posts, permanently, while the ones still accumulating — the only ones the next refresh can change — sink out of sight. The timeline is also the order the reader already holds in their head. A post with no publish time sinks either way; it is missing from the timeline, not the oldest thing in it.
+[`AccountsTab`](../src/components/growth/AccountsTab.tsx) lists every account: category, followers, last read, the Track posts switch, and **Stop tracking**. Facebook rows show a dash instead of a switch, because the platform has no such reader; a disabled switch would suggest it could be turned on. `postsWindowSaturated` is a warning beside the switch. Accounts not being tracked are in a second table, with **Resume** and **Delete**.
 
-**The live line sits above the Controls deck, and is the post card's live line one level up.** Same construction, same grouping: when the number was taken, when the next one is due, and the control that buys one now — together, because they answer one question, and apart they are three unrelated facts scattered down a panel. It sits *outside* the Controls deck for a reason that is not cosmetic: that deck is X-only (post tracking is a capability Facebook does not have here) and a Facebook page still has followers worth refreshing. One placement, every platform. `AccountFacts` lost its "Last reading" line in the same change — a freshness claim in two places is the start of the two drifting apart.
+**Stopping confirms, here and in the drawer, through one dialog** ([`useStopTracking`](../src/components/growth/useStopTracking.tsx)). It says how many posts stop with the account and that the history is kept, and it is not styled as destructive, because nothing is destroyed. Resume needs no confirmation: it costs one nightly read.
 
-**The price is on screen, not in the tooltip.** The meta line names both halves and counts the posts ("Reads followers and 12 tracked posts. Both are billed."); the `title` carries only what does not fit — that the post read is padded to the 20-result floor, so the longest-waiting posts ride along free. A tooltip reaches neither a keyboard nor a glance, and the discipline this feature runs on is that whoever spends can see what they are spending.
-
-**Order is an argument about priority, and controls win.** Live line → Controls → followers → tracked posts → folded-away facts. The page version had it backwards: its only two decisions (post discovery, and pasting a link) sat at the very bottom, below a table, which put the surface's actions behind its longest read. The one exception to the order is a failed read, which sits directly under the header — it is the only thing that explains why the chart below it has a flat tail, and folding it away would leave stale numbers looking current.
-
-**The Window control belongs to the Followers section, not to the roster and not to the posts.** One account is on this axis, so the window that suits it has nothing to do with the window the grid behind it is showing. It seeds from the page's range and diverges from there; nothing is written back. The follower axis is scaled to the data rather than zero-based — only one account is on it, so the scale can simply be its own.
-
-**Post cards ignore it and always show a post's whole tracked life (2026-09-29).** The window used to sit in the panel header and scope every post card's change figure, sparkline, breakdown column and reading log too. That was the wrong clock for posts: a post does almost all of its moving in its first day or two, read every 6–12 hours, so follower-sized range steps (`1d · 3d · 7d · 30d…`) either clipped its rise or held a single reading and drew nothing. Every post figure is now first reading → latest ("since tracked"), the rate sparkline draws the whole spike-and-decay, and the open card's breakdown column is headed **Since tracked** with an unwindowed reading log. With posts gone from its reach the control moved off the header onto the Followers section rail — left in the header it would have claimed a scope it no longer has. (The list payload ships a post's newest 24 readings; opening a card loads the full history, so its column and log are the whole record. A collapsed card on a post read more than 24 times — only possible through repeated manual syncs — measures from the oldest reading shipped.)
-
-**Every tracked post is always listed** — a window never decides membership. (An earlier version cut the list to posts *published* inside the window, which made the control look broken: under a 7-day window "change over 7 days" was every post's lifetime total.) A post with fewer than two readings renders `—` and a dashed hairline, never a zero — the same "never invent a value for a gap" rule the follower chart follows.
-
-**The panel header carries what is true of the *account*, not of the view.** The chip row holds the **category picker** on the left and, on the right, **Pin to home** and **Stop / Resume tracking**. Everything else on the panel describes what is being shown (the window, the refresh, the posts); these change the account itself — or the viewer's relationship to it — which is why they sit above the rail rather than inside the Controls deck.
-
-- **Pin to home** duplicates the overview card's star on purpose: the overview lists only *tracked* accounts, so a pinned account whose tracking is stopped would otherwise have nowhere left to be unpinned from.
-- The category was a read-only `CategoryDot`. It became the picker *in place* rather than gaining one beside it — one element for one fact. [`CategorySelect`](../src/components/growth/CategorySelect.tsx) is shared with the manage table and the add dialog so they cannot offer different vocabularies; its `dot` prop is the single thing they disagree about, and the reason is written at the definition (this is the only place the account's category colour appears on the panel, so the mark moves inside the trigger).
-- **Stop tracking is `outline`, not `destructive`, and confirms.** Nothing is destroyed, so a red button would misread — but "stop" next to a button that looks destructive is exactly what stops people stopping accounts they should. The dialog states the three true things: the card leaves the overview, *n* tracked posts stop refreshing, and every reading is kept in Manage accounts where it can be resumed. **Resume needs no confirm** — it costs one nightly read and undoes nothing, and without it the panel would be a dead end for the account it had just stopped.
-- **The panel takes its own opening focus.** Radix hands it to the first tabbable descendant, which is now the category picker — so every account opened with a focus ring on a control that writes data, and the first Tab started past the header. `AccountSheet` prevents that (`onOpenAutoFocus` + `tabIndex={-1}`) and focuses the panel, which is also what a screen reader should announce.
-
-**Post tracking is inside the account, not a separate tab.** The reference put a "check every 15 min / 1 hour / 1 day" picker in that slot; **there is no such control to expose** — a post's cadence is set by its own age (see [post analytics](#post-analytics)), because engagement can only ever be read as its value right now. What occupies the slot is the one thing that *is* a choice: the `trackPosts` switch, which is a separate line on the bill. It is offered here *and* in the manage table, through the shared [`useTrackPosts`](../src/components/growth/useTrackPosts.ts) hook — the cost wording must not drift between the two. On a Facebook account the deck is not rendered at all, just a quiet line: a bordered box around one sentence is a container pretending there is content in it.
-
-**An account's posts are matched by `accountId` OR author handle.** A post pasted by hand carries no `accountId`, and filing only by that field would hide a manually tracked post from the very page its author lives on.
-
-**Tracked posts survives as its own surface** because it is the only home an orphan has: a pasted link whose author is not on the roster belongs to no account panel. It also carries the monthly spend ledger.
+The category picker ([`CategorySelect`](../src/components/growth/CategorySelect.tsx)), its save (`useSetCategory`) and the Track posts switch (`useTrackPosts`, which owns the wording about cost) are shared by every place that offers them.
 
 ### Shared behaviour
 
-**Gaps are the normal case, and nothing may invent a value for one.** The imported months skip most weekends and a scrape can fail, so: `connectNulls` on the detail chart, `deltaFor` returns `change: null` (rendered `—`) until there are two readings, `spikePercent` returns `null` on the same terms, and a sparkline with one point draws a dashed hairline rather than a flat line implying a measurement. A freshly added account reads "First reading tonight".
+**Gaps are the normal case, and nothing may invent a value for one.** The imported months skip most weekends and a scrape can fail, so the charts connect over gaps, `deltaFor` returns `change: null` (shown as a dash) until there are two readings, and a sparkline with one point draws a dashed line rather than a flat one implying a measurement. A new account reads "First reading tonight".
 
-**Selection in the segmented controls is inked in-component** (`SEGMENT_ITEM_CLASS` in `growthUi.tsx`). shadcn's `outline` toggle variant paints hover *and* the on-state with `bg-accent` — indistinguishable from each other and ~1.5:1 against the card, under the 3:1 floor for a state indicator — so date range and post metric take the same filled Action Blue Deep as the page's filter chips.
-
-**The range control is N days of *change*, not N readings.** `rangeStart` starts a `7d` window seven days back, so it holds last week's reading *and* today's. That is what makes `1d` usable at all: under the previous "N days including today" reading it would have contained a single reading, and every delta on the page — which requires two — would have rendered `—`, looking broken rather than empty. Options are `1d · 3d · 7d · 30d · 90d · All`; the default is 30d.
-
-**The filter row is one facet, not two.** All accounts · Facebook · X · then the categories, separated by a hairline. Single-select: the roster's categories are already platform-shaped in practice (the Facebook pages are their own category), so two independent rows would mostly produce empty intersections and a second control to reset. Only categories the roster actually uses get a chip — a chip reading "0" is a filter that leads nowhere.
-
-**The category chips carry their category's hue in both states**, where every other chip on the page fills with Action Blue when selected. Deliberate: the colour coding *is* the feature, and a chip that turned blue the moment it was picked would teach a hue and then withdraw it exactly when it is being used. `CATEGORY_TONE` carries a third step for this layout — `dot`, the bare `-400` fill used on the card and signal card where a bordered chip would be the loudest thing in a 250px box. The filter row renders a chip per category **actually present in the roster**, so it needs the union rather than a platform's menu; `GENERAL` takes the neutral step it inherited from the retired `FACEBOOK` value, since "a page that is not a creator's" is the absence of a distinguishing grouping rather than a sixth hue. **The filled step is measured per hue**: white on `green-600` (3.30:1) and `orange-600` (3.54:1) failed AA at the chip's 12px, so CREATOR and BONUS fill at `-700`; purple, blue and zinc pass at `-600`. The table is in `category.ts` — measure any hue added there against white before it ships.
-
-**The search narrows the grid only.** It matches the handle as a substring and `platformAccountId` as a prefix — the id is the one key a renamed account keeps, and it is an opaque number nobody remembers the middle of. The tiles and the Signals band above it stay on the whole roster: they are its summary, and re-computing them per keystroke would rewrite content sitting off-screen above the input.
-
-**Staleness is roster-wide, not per account** — one page going private is a per-account failure the manage view reports; *nothing* read for 36h means the job itself stopped, which is the only thing worth a banner. `STALE_AFTER_HOURS` is 36 rather than 24 so one late run does not cry wolf.
+**A period is N days of *change*, not N readings.** `rangeStart` starts `7d` seven days back, so it holds last week's reading *and* today's. That is what makes `1d` usable at all.
 
 ## The historical import
 
@@ -275,7 +245,7 @@ Current seed: 453 readings across 12 accounts, 2026-07-03 → 2026-08-31 (Facebo
 
 - **The label before the URL is ignored.** It is a hand-typed nickname ("💌 TWINKLOAD"); the handle comes from the URL, which is the only authoritative field on the line. An account is named by its handle and nothing else.
 - **It never overwrites tracked data.** An account that already exists gets exactly one field written — `category`, merged. `latest`, `previous`, `isActive`, `trackPosts`, the scrape stamps and the whole `series` subtree are untouched. About a dozen accounts in the file already carry two months of hand-collected history, and the scrapers only ever return *today's* number.
-- **It never calls Apify.** The single-add route pays for a validating scrape because a typo would otherwise bill every night forever; ~60 billed profile reads to learn what tonight's cron learns for free is not the same trade. New accounts start with `latest: null` ("First reading tonight"), and a handle that does not resolve surfaces as a `failed` status in Manage Accounts after one night.
+- **It never calls Apify.** The single-add route pays for a validating scrape because a typo would otherwise bill every night forever; ~60 billed profile reads to learn what tonight's cron learns for free is not the same trade. New accounts start with `latest: null` ("First reading tonight"), and a handle that does not resolve surfaces as a `failed` status on the Accounts tab after one night.
 - **It refuses to exceed `MAX_TRACKED_ACCOUNTS`** and prints the projected nightly/monthly bill for the accounts in the file before writing anything. Past the breaker the cron scrapes *nothing at all*, so importing anyway would stop the whole job.
 - **Idempotent**, and re-running after editing a category in the file is the bulk way to re-file. Duplicate lines pointing at one account are reported; the first listing wins.
 - It carries a **hand-copied mirror of `parseProfileUrl`/`growthAccountId`** and of `MAX_TRACKED_ACCOUNTS`/`UNIT_COST`/the category list. **Keep them in lockstep.**
@@ -476,7 +446,7 @@ A search returns ~20 posts and the vendor documents pagination as unreliable, so
 an account posting more than ~20/day cannot be fully seen by one daily discovery
 — and *silently* missing posts is the problem, not missing them. The cron detects
 it (`isWindowSaturated`: a full window whose oldest post is under a day old) and
-stamps `postsWindowSaturated` on the account for the manage tab to surface. Fix
+stamps `postsWindowSaturated` on the account for the Accounts tab to surface. Fix
 it per-account; do not raise the cadence for the whole roster.
 
 ### Gaps, failures and backfill
@@ -500,158 +470,37 @@ Identical to the follower rules, for the same reasons:
 
 ### Where tracked posts are read
 
-Two surfaces, both inside the same page and permission — never a separate route.
+Two surfaces in the same page and permission: the account drawer, and the Posts tab.
 
-**An account's own posts live in that account's panel**, under the follower
-chart, matched by `accountId` OR author handle so a hand-pasted post is not
-hidden from the very account its author lives on. That is where someone looking
-at one account expects them.
+**In the drawer, posts are cards** ([`PostCard`](../src/components/growth/PostCard.tsx)), because a table of five columns does not fit. The author is left out: every post there has the same one.
 
-**At panel width they are cards, not a table.** [`PostCard`](../src/components/growth/PostCard.tsx)
-is `AccountCard` one level down — the same three bands in the same order (identity
-block with its state marks pushed right, then the headline figure with its rate
-beside it, then a full-width sparkline on its own scale), because a post inside an
-account is the same *kind* of object as an account inside the roster and should be
-read with the same eye movement. The author avatar is dropped: every post in this
-list has the same author, so a column of identical faces states nothing.
+- **The line is the rate, not the running total** ([`ratePointsFor`](../src/lib/growth/postMetrics.ts), from zero). A total only ever rises, so its line has the same shape on every post, and `Sparkline` scales to its own range, so a post that gained 3 and one that gained 1,600 would look the same. The rate shows whether a post is still moving. It is a rate rather than a raw increase because the ladder's intervals are unequal (6h → 12h → daily → weekly).
+- **`Sparkline`'s `zeroBased` exists for exactly this and must not become the default.** On follower counts a zero baseline flattens a good month into a straight line.
+- **The line stays grey.** Engagement essentially cannot fall, so a green line would be green on every post, every day.
+- **The strip is X's own five metrics** (replies, reposts, likes, views, bookmarks) in fixed columns, so they line up from card to card. A metric X did not report is a dash, never 0. `quotes` is only in the opened card.
+- **The opened card adds what each metric gained since it was tracked**, the refresh log, and stop / resume / delete. It has no chart: the log states every moment a number was taken, and a recharts instance per open card is what the hand-drawn sparklines avoid.
 
-**Two bands are deliberately not copied: colour, and what the sparkline draws.**
+[`PostDetail`](../src/components/growth/PostDetail.tsx) is that detail, shared with [`PostDrawer`](../src/components/growth/PostDrawer.tsx), which adds the author, the metric choice and the chart. It is mounted only while open, because it holds a clock: a list of twenty posts runs one timer, not twenty.
 
-*Colour.* `AccountCard` tints its delta and its trace green or red because a
-follower count genuinely falls. **Cumulative engagement essentially cannot** —
-carried over unchanged, every post card would be green every day, and a hue that
-never varies encodes nothing. So the post trace stays greyscale and the card's
-colour is spent on what does vary: the refresh state (Action Blue while a post is
-young enough for its numbers to move), a failed read (red, gated on `isActive`),
-and the open state. **Check what a hue distinguishes before copying a card's
-palette down a level.**
+**The Posts tab** ([`PostsTab`](../src/components/growth/PostsTab.tsx)) is the only home of a pasted post whose author is not a tracked account.
 
-*The sparkline draws the **rate**, not the running total* —
-[`ratePointsFor`](../src/lib/growth/postMetrics.ts), zero-based. The same test
-applied to the other half of that vocabulary fails there too: a trace of the
-total is a rise that flattens on *every* post that ever worked, and `Sparkline`
-normalises to its own min/max, so a post that gained 3 and one that gained 1,600
-draw an identical full-height climb. The rate rises while a post spreads and
-decays to nothing as it settles, so "is this still moving?" — the one question a
-refresh can still change the answer to — is legible at 36px. It is a rate rather
-than a raw increment because the ladder's intervals are unequal (6h → 12h → daily
-→ weekly); raw increments would draw the weekly reading as a spike when it merely
-accumulated over seven times as long. `from` clips the output, not the input, so
-the window's first pair still bases on the last reading *before* it.
-`VelocityValue` sits at the end of that line stating the current rate — which is
-what keeps the mark from being decoration, since it names in words the series the
-line is drawing.
+- **Pasting a link is a permanent bar, not a dialog.** The add runs a live scraper call, so it takes 10–30 seconds and says so. A link the actor cannot resolve writes nothing.
+- **It lists only what is being refreshed.** Every column describes movement. A stopped post keeps its readings and stays in its account's drawer, which lists posts in every state and is where one is resumed.
+- **Posts are grouped by account**, one `<tbody>` each under a `scope="colgroup"` heading. The sort applies inside each group and between groups, which are ordered by their best row. A value that was never measured sinks in both directions: it is unknown, not the worst.
+- **One metric choice** sets the number, the rate and the trend columns together.
+- **The month's cost is on the same line as the next refresh**, because whoever turns tracking on should see the price.
 
-**`Sparkline`'s `zeroBased` exists for exactly this and must not become the
-default.** Zero is a meaningful floor for a decaying rate; on the follower counts
-this mark usually draws, a zero baseline flattens a good month into a straight
-line (the whole reason this subsystem scales to data).
+**How it feels live without inventing anything.** Readings land every 6, 12 or 24 hours, so nothing here can claim to be current. Exactly two things move, and both are true: the **countdown** to the next reading (`RefreshCountdown`; the server already committed to that time), and a number moving from one **measured** reading to the next when a refresh lands (`AnimatedCount`).
 
-**The card carries X's own metric strip, where X puts it.** Replies · reposts · likes · views · bookmarks, with the platform's own glyphs (`MessageCircle`, `Repeat2`, `Heart`, `ChartNoAxesColumnIncreasing`, `Bookmark`), sitting directly under the post the way they do on X. This **replaced a segmented `Total · Likes · Reposts · Replies · Views` picker** above the list: all five fit on one 16px line, and the person reading this panel already knows those glyphs by heart from the platform the data came from — a control that hides four facts to reveal one is a worse deal than the line that shows all five. Each glyph is `aria-hidden` with the metric named in `sr-only` text; a heart means nothing to a screen reader. An unreported metric renders `—`, never `0`, because X reports `views` and `bookmarks` inconsistently and "nobody bookmarked this" is not "X did not say".
+**Permanently banned: extrapolating a counter forward from a rate.** Engagement slows sharply, so the projection overshoots, the next real reading looks like lost data, and a screenshot of an invented number cannot be told from a measured one.
 
-`quotes` is the one engagement component **not** on the strip — X does not surface it under a post either — but it keeps its row in the open card's breakdown. `STRIP_METRICS` is exported so the panel builds exactly the five figures the strip renders; it briefly built all six and threw `quotes` away on every card, every render.
-
-**The strip is a five-column grid, not a flex row.** Under `flex … gap-x-5` each glyph's x-position depended on the digit width of the value before it, so three stacked cards put their five metrics at three different sets of positions and the column could not be read downward at all — which is most of what a strip like this is for. `tabular-nums` aligns digits *inside* one figure and does nothing for this.
-
-**Open is raised above every hover step, and takes the Action Blue edge.** It was not: the trigger's hover wash composites on top of the item's ground, so a rest of `0.025` + a hover of `0.03` rendered ≈`0.054` against an open card's `0.04` — every neighbour the cursor touched was brighter than the one actually open, and both states drew the same `white/[0.12]` border. Open now sits at `bg-white/[0.07]` with `border-action-blue/40`. An open card is the current selection, which is the one job DESIGN.md licenses that hue for, and it is the only cue hover cannot imitate.
-
-**The card is the trigger and the detail is its `AccordionContent`.** The excerpt
-stays clamped in the header even while open: repeating the opening line is the
-accordion convention, it holds the header at a predictable height instead of
-reflowing every card below it on each open, and it keeps the post's own words
-selectable *outside* the trigger button, where selecting them does not fight the
-click.
-
-**The open card's job is the second column.** It used to be a grid of the same
-figures the strip now shows, which made opening a card mostly a restatement. It
-is now a real `<table>` — metric · **Now** · **Since tracked** — for all six
-metrics with engagement summed under a rule. The strip says where a post stands;
-this says what each metric gained while it was watched, which is the one thing
-no amount of space on the collapsed card could hold. Around it: the full text,
-the tag row, the live line with **Refresh now**, the full reading log (like the
-card's sparkline, the post's whole tracked life — see [the account
-panel](#the-account-panel)), and stop/resume/delete.
-
-**No chart in the expansion, on purpose.** The standalone sheet on the roster-wide
-view draws one because it is one post, alone, with the width for it. Here the
-reading log states every moment a number was actually taken — the same truth in
-the form that survives at this size — and a recharts instance per open card in a
-scrolling panel is exactly the cost this subsystem hand-draws its sparklines to
-avoid. The clock (`useSlowTick`) lives in the detail component rather than the
-card for the same reason: `AccordionContent` unmounts when closed, so a twenty-post
-list runs **one** timer, not twenty.
-
-**The roster-wide Tracked posts view** (`PostsTab`) survives beside it because it
-is the only home an orphan has: a pasted link whose author is not on the roster
-belongs to no account panel. It also carries the monthly spend ledger.
-
-**Pasting a link is the primary verb, so it is a permanent bar, not a dialog.**
-Someone arrives here holding a link. The add fires a live scraper call, so it
-takes 10–30s and says so; a link the actor cannot resolve writes nothing.
-
-**How it feels live without inventing anything.** Readings land every 6/12/24
-hours, so nothing here can honestly claim to be current. Exactly two things
-animate, and both are true:
-
-1. **The countdown to the next reading** (`RefreshCountdown`). `nextRefreshAt` is
-   a timestamp the server already committed to, so counting down to it stays
-   true with no new information. It is the page's pulse — in the status strip for
-   the roster, and in the sheet for one post.
-2. **The gap between two measured readings** (`AnimatedCount`). When a sync
-   lands, the number tweens from the previous *observed* value to the new
-   *observed* value. Both endpoints were measured.
-
-Everything else is stated: an "as of" stamp per row, a measured `+240/day` rate
-with the window it was measured over in its title, and a refresh log in the sheet
-listing every moment something was actually read.
-
-**Permanently banned: extrapolating a counter forward from a velocity** so
-numbers tick while nothing is being read. Engagement velocity decays sharply, so
-the projection overshoots and the next real reading lands as a visible drop — a
-page that appears to lose data — and it would make a screenshot of a fabricated
-number indistinguishable from a measured one.
-
-**Both tickers write to the DOM, not to React state.** A 1 Hz `setState` is
-precisely CLAUDE.md's navigation known-issue #2 (a per-second update anywhere in
-the tree preempts pending transitions per-root). `useSlowTick` — the one that
-*is* state, for relative-time strings — runs at 30s.
-
-**The month's spend sits in the status strip**, beside the data rather than in a
-settings page, because the discipline this feature runs on is that whoever turns
-tracking on can see the price.
-
-`PostsTable` — still the roster-wide **Tracked posts** view's reading surface,
-where the width exists for it — carries the construction of the follower
-leaderboard this subsystem used to have, down to the reasons, which outlived it:
-real `<table>` semantics, the
-interactive element being the excerpt *inside* the first cell (not
-`role="button"` on the `<tr>`, which orphans the cells and whose focus ring is
-never painted under `border-collapse: collapse`), and one metric selector
-re-keying the number column, the rate column and the sparkline together rather
-than eight columns of numbers nobody can scan.
-
-**The `trackPosts` switch appears twice** — in the account panel and in the
-manage table — and both go through [`useTrackPosts`](../src/components/growth/useTrackPosts.ts),
-which owns the toast copy. It says what was armed rather than confirming
-silently, because the discipline this feature runs on is that whoever switches it
-on sees what they switched on. Two copies of that wording is how one of them ends
-up describing a schedule the system no longer runs.
-
-**The Tracked posts page groups posts by account.** One `<tbody>` per author, headed by a `scope="colgroup"` row — the section rail as a table row: avatar, `@handle`, category dot, a hairline, the post count, and an **Open** button that opens that account's panel over the page. The author avatar and handle left the rows, since every row under a heading has the same author. The sort applies inside each group *and* between groups, which are ordered by their best-ranked post (a `Map` built over the already-sorted rows, so no second sort) — sorting by rate floats the account with the fastest-moving post to the top rather than re-alphabetising. An author who is not a tracked account still gets a group, marked "Not on the roster": this page is its only home.
-
-**The Tracked posts page lists only what is being refreshed.** `activePosts` in `page.tsx` filters `isActive` before the tab sees it, and the `stopped` facet is gone with it — every column on that page describes movement, and a frozen row can only mislead. Nothing is deleted: a stopped post keeps its readings and stays on its **account panel**, which lists an account's posts regardless of state and is therefore the one place a post is resumed. That is also the recovery path for a post stopped by the account cascade above.
-
-**Manage accounts** shows the switch per **X** account. Facebook rows show a dash
-rather than a disabled switch — post tracking is a capability that platform does
-not have here, not a permission the user lacks, and a greyed control would
-suggest it could be turned on. `postsWindowSaturated` renders as an amber warning
-beside the switch.
+**Both write to the DOM, not to React state.** A `setState` every second is CLAUDE.md's navigation known issue 2. `useSlowNow`, the one that *is* state, for relative times, runs at 30 seconds.
 
 ## The home widget
 
 [`GrowthHomeWidget`](../src/components/growth/GrowthHomeWidget.tsx) shows the accounts a person starred, in Home's side column under Pinned resources. It mounts only for holders of `GROWTH_PAGE_IDS` — the same list `checkGrowthAccess` uses, so it never renders for someone the API refuses.
 
-- **Pinning.** The star on each overview card (revealed on hover/focus, Action Blue while pinned) and **Pin to home** in the account panel's header — the latter because the overview lists only *tracked* accounts, so a pinned account whose tracking is stopped would otherwise have nowhere to be unpinned from. At most 5, checked in the hook for the toast and enforced in `/api/user/update` (distinct, well-formed ids via `isGrowthAccountId`). The page owns the only instance of `usePinnedGrowthAccounts`; cards and panel get its state as props. The hook content-compares the server list (presence rewrites the user doc every ten minutes) and keeps `togglePin` stable, so a star click re-renders one card, not the grid. Pins whose account has been **deleted** are pruned silently when the page loads, or they would hold a slot forever.
+- **Pinning.** The star on each overview card (revealed on hover/focus, Action Blue while pinned) and **Pin to home** in the account drawer's header — the latter because the overview lists only *tracked* accounts, so a pinned account whose tracking is stopped would otherwise have nowhere to be unpinned from. At most 5, checked in the hook for the toast and enforced in `/api/user/update` (distinct, well-formed ids via `isGrowthAccountId`). The page owns the only instance of `usePinnedGrowthAccounts`; cards and panel get its state as props. The hook content-compares the server list (presence rewrites the user doc every ten minutes) and keeps `togglePin` stable, so a star click re-renders one card, not the grid. Pins whose account has been **deleted** are pruned silently when the page loads, or they would hold a slot forever.
 - **What a row is.** `AccountCard` compressed, not redesigned: identity with its read badge, the follower figure with its 30-day change, a 24px sparkline on the account's own scale. No category line, no range picker — **one fixed window, 30 days** (the page's default), stated in the header. Rows sit on the overlay's list-item step inside the widget card, never a card inside a card.
 - **Clicking a row** follows a `<Link prefetch={false}>` to `/smm-portal/growth-tracking?account=<id>`. The page seeds `openAccountId` from that param in its state initialiser (no `useSearchParams`, no Suspense boundary; no hydration risk, because the panel only opens once the roster has loaded) and strips it from the URL.
 - **Data.** `GET /api/smm/growth/pinned?ids=…` reads only the pinned documents and their series (two `getAll`s, in parallel) and ships each account's last 30 days projected to the follower count. The ids are in the URL so it can be browser-cached: `private, max-age=900` + `Vary: Authorization` — fifteen minutes, the manual-refresh cooldown, bounds how long a Refresh now takes to show. The fetch is keyed on the pin ids as a string, never on the user-doc snapshot (rule 9i).
@@ -715,12 +564,10 @@ this module calls is metadata and is free and unmetered. Two consequences:
 
 ### Where the numbers surface
 
-- **Manage accounts → Usage** ([`UsageDialog.tsx`](../src/components/growth/UsageDialog.tsx)):
+- **Usage**, in the page header ([`UsageDialog.tsx`](../src/components/growth/UsageDialog.tsx)):
   a wide centred dialog, month-stepped. Three tiles (billed, runs, against last
-  month), Apify's cycle line, a hand-drawn per-day bar row, the per-actor
-  breakdown, and a log of the last 60 individual runs with a cost on each. The
-  button sits on Manage accounts because that is the page where the bill is
-  *incurred* — every switch on it adds or removes a nightly scrape.
+  month), Apify's cycle line, a chart of spend per day, the per-actor
+  breakdown, and a log of the last 60 individual runs with a cost on each.
 - **The month-on-month tile compares like for like.** `comparison.toDateUsd` is
   last month summed *only as far into it as we have got into this one*, and that
   is what the percentage is against; `comparison.totalUsd` (last month complete)
@@ -730,8 +577,8 @@ this module calls is metadata and is free and unmetered. Two consequences:
   month's stored snapshot — one document read, no API call — and is `null` when
   no such snapshot exists, which renders as "no record of last month yet" rather
   than as growth from zero.
-- **Tracked posts** shows `actualUsd` when it has been synced and falls back to
-  the estimate **labelled `est.`**. The bare unlabelled figure is what let a
+- **The Posts tab** shows `actualUsd` when it has been synced and falls back to
+  the figure marked **estimated**. The bare unlabelled figure is what let a
   guess be read as the bill.
 
 Three details are load-bearing:

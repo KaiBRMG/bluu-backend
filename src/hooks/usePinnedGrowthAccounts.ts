@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@heroui/react';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
 import { useUserData } from '@/hooks/useUserData';
 import { MAX_PINNED_GROWTH_ACCOUNTS } from '@/lib/growth/access';
@@ -66,7 +66,7 @@ export function usePinnedGrowthAccounts(): UsePinnedGrowthAccountsResult {
     const wasPinned = list.includes(id);
 
     if (!wasPinned && list.length >= MAX_PINNED_GROWTH_ACCOUNTS) {
-      toast.error(`You can pin up to ${MAX_PINNED_GROWTH_ACCOUNTS} accounts. Unpin one to add @${handle}.`);
+      toast.danger(`You can pin up to ${MAX_PINNED_GROWTH_ACCOUNTS} accounts. Unpin one to add @${handle}.`);
       return;
     }
 
@@ -79,7 +79,7 @@ export function usePinnedGrowthAccounts(): UsePinnedGrowthAccountsResult {
         : `Pinned @${handle} to your home page`);
     } catch {
       setOptimistic(null); // back to the server's list
-      toast.error('Could not update your pinned accounts. Please try again.');
+      toast.danger('Could not update your pinned accounts. Please try again.');
     }
   }, [write]);
 

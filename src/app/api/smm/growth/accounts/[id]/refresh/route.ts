@@ -101,7 +101,7 @@ export const POST = withAuth(async (
     // billed actor runs (rule 10).
     if (!account.isActive) {
       return NextResponse.json({
-        error: `Tracking is stopped for @${account.handle}, so nothing is being spent on it. Resume it from Manage accounts to read it again.`,
+        error: `Tracking is stopped for @${account.handle}, so nothing is being spent on it. Resume it from the Accounts tab to read it again.`,
       }, { status: 409 });
     }
 

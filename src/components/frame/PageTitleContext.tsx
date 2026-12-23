@@ -11,13 +11,12 @@
  * page not yet redesigned keeps its own buttons until its phase (REDESIGN.md §4.8).
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 interface PageTitleState {
   record: string | null;
   setRecord: (name: string | null) => void;
-  headingRef: React.RefObject<HTMLHeadingElement | null>;
   actionsTarget: HTMLElement | null;
   setActionsTarget: (el: HTMLElement | null) => void;
 }
@@ -33,9 +32,8 @@ function useState_(): PageTitleState {
 export function PageTitleProvider({ children }: { children: ReactNode }) {
   const [record, setRecord] = useState<string | null>(null);
   const [actionsTarget, setActionsTarget] = useState<HTMLElement | null>(null);
-  const headingRef = useRef<HTMLHeadingElement | null>(null);
   const value = useMemo(
-    () => ({ record, setRecord, headingRef, actionsTarget, setActionsTarget }),
+    () => ({ record, setRecord, actionsTarget, setActionsTarget }),
     [record, actionsTarget],
   );
   return <PageTitleContext.Provider value={value}>{children}</PageTitleContext.Provider>;
@@ -43,8 +41,8 @@ export function PageTitleProvider({ children }: { children: ReactNode }) {
 
 /** The header's read side. */
 export function usePageTitleState() {
-  const { record, headingRef, setActionsTarget } = useState_();
-  return { record, headingRef, setActionsTarget };
+  const { record, setActionsTarget } = useState_();
+  return { record, setActionsTarget };
 }
 
 /**
@@ -58,13 +56,6 @@ export function usePageTitle({ record }: { record?: string | null }) {
     setRecord(name);
     return () => setRecord(null);
   }, [name, setRecord]);
-}
-
-/** Move keyboard focus to the header's `<h1>` (Growth Tracking does this on a view change). */
-export function usePageHeading() {
-  const { headingRef } = useState_();
-  const focus = useCallback(() => headingRef.current?.focus(), [headingRef]);
-  return { focus };
 }
 
 /** Render children in the header's actions slot (middle of the header). */

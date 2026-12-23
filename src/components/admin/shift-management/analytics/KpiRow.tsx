@@ -1,19 +1,8 @@
 'use client';
 
-import { Card } from '@heroui/react';
+import { StatTile } from '@/components/charts/StatTile';
 import type { AnalyticsData } from '@/hooks/useAnalyticsData';
 import { formatDuration, formatPercent } from './analyticsTypes';
-
-/** A headline number's job is to be read; a chart around it would only add ink. */
-function StatTile({ label, value, hint }: { label: string; value: string; hint: string }) {
-  return (
-    <Card className="gap-1">
-      <span className="text-sm text-muted">{label}</span>
-      <span className="text-2xl font-semibold tabular-nums">{value}</span>
-      <span className="text-xs text-muted">{hint}</span>
-    </Card>
-  );
-}
 
 export function KpiRow({ data }: { data: AnalyticsData }) {
   const { totals, adherence, focus } = data;
