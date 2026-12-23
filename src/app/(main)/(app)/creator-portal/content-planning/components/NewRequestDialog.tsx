@@ -86,7 +86,7 @@ export function NewRequestDialog({ creators, creatorId, onCreate, onClose }: {
               ) : (
                 <>
                   <OptionSelect
-                    label="Creator" placeholder="Choose a creator" value={creatorID} onChange={setCreatorID}
+                    label="Creator" isRequired placeholder="Choose a creator" value={creatorID} onChange={setCreatorID}
                     options={creators.map(c => ({ value: c.creatorID, label: c.stageName }))} isInvalid={missing && !creatorID}
                   />
                   <RequestFields

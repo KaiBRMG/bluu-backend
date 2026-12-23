@@ -11,13 +11,14 @@ export interface Option {
  * One choice from a list. `onChange` only fires for a different value, so
  * re-picking the current one never stages an edit.
  */
-export function OptionSelect({ label, 'aria-label': ariaLabel, value, options, onChange, placeholder, isDisabled, isInvalid, variant = 'secondary', className }: {
+export function OptionSelect({ label, 'aria-label': ariaLabel, value, options, onChange, placeholder, isRequired, isDisabled, isInvalid, variant = 'secondary', className }: {
   label?: string;
   'aria-label'?: string;
   value: string;
   options: Option[];
   onChange: (value: string) => void;
   placeholder?: string;
+  isRequired?: boolean;
   isDisabled?: boolean;
   isInvalid?: boolean;
   variant?: 'primary' | 'secondary';
@@ -32,6 +33,8 @@ export function OptionSelect({ label, 'aria-label': ariaLabel, value, options, o
       value={value || null}
       onChange={next => { if (next !== null && String(next) !== value) onChange(String(next)); }}
       placeholder={placeholder}
+      isRequired={isRequired}
+      validationBehavior="aria"
       isDisabled={isDisabled}
       isInvalid={isInvalid}
     >

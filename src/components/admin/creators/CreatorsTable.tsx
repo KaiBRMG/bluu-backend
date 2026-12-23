@@ -57,7 +57,7 @@ export function CreatorsTable({ creators, onAction }: {
                     <CreatorAvatar creatorId={creator.uid} name={creator.stageName} photoURL={creator.photoURL} className="size-8 text-xs" />
                     <span className="flex min-w-0 flex-col items-start">
                       <Link onPress={() => onAction('open', creator)} className="font-medium text-foreground">{creator.stageName}</Link>
-                      <span className="text-xs font-normal text-muted">{creator.OFID}</span>
+                      <span className="text-xs font-normal text-muted [overflow-wrap:anywhere]">{creator.OFID}</span>
                     </span>
                     {subs.length > 0 && !expanded && (
                       <span className="whitespace-nowrap text-xs font-normal text-muted">+{subs.length} sub-account{subs.length === 1 ? '' : 's'}</span>
@@ -83,7 +83,7 @@ export function CreatorsTable({ creators, onAction }: {
                       <CreatorAvatar creatorId={sub.subAccountId} name={sub.stageName} photoURL={creator.photoURL} className="size-6 text-[10px]" />
                       <span className="flex min-w-0 flex-col">
                         {sub.stageName}
-                        {sub.OFID && <span className="text-xs text-muted">{sub.OFID}</span>}
+                        {sub.OFID && <span className="text-xs text-muted [overflow-wrap:anywhere]">{sub.OFID}</span>}
                       </span>
                     </span>
                   </th>
