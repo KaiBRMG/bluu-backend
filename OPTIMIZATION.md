@@ -2,7 +2,7 @@
 
 **Prompt**: Implement Phase 1. Ensure you make safe changes, with riskier changes checked properly first. Do not make assumptions -- read relevant documentation first. Errors should be minimised.
 
-**Status of this document.** Fixes 1–3 of the audit are **implemented** (see "Already shipped" below). This file is the plan for fixes 4–10, in the order they should be done. The measurement, the root-cause analysis and the standing rule that came out of this work live in [`CLAUDE.md`](CLAUDE.md) — the "Known Issues: Vercel Fast Origin Transfer" section and cross-cutting **rule 9i**. Read those first; this file assumes them and does not repeat them.
+**Status of this document.** Fixes 1–3 of the audit are **implemented** (see "Already shipped" below). This file is the plan for fixes 4–10, in the order they should be done. The measurement, the root-cause analysis and the standing rule that came out of this work live in [`documentation/origin-traffic.md`](documentation/origin-traffic.md) and in [`CLAUDE.md`](CLAUDE.md) cross-cutting **rule 9i**. Read those first; this file assumes them and does not repeat them.
 
 **The one-line version.** Fast Origin Transfer is this project's most expensive Vercel metric, and the cause is not load. Production telemetry (24h, 2026-09-18) showed **60,922 middleware invocations, 61,354 Data Cache reads and only 4,924 function invocations** across roughly **8 open windows** — about **7,600 page requests per window per day**, ~5 a minute, continuously, while nobody was clicking. The top three paths were pages, not APIs.
 

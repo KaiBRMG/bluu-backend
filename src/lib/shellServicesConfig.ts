@@ -13,7 +13,7 @@ import { matchesUpdateCohort, type UpdateAudience, type UpdateCohort } from '@/l
  * split does not ask the shell and would run a second tracker.
  */
 export const SHELL_SERVICES = {
-  tracking: { allUsers: false, uids: [], groups: [] },
+  tracking: { allUsers: false, uids: [], groups: ['admin'] },
 } satisfies Record<string, UpdateCohort>;
 
 export type ShellServiceName = keyof typeof SHELL_SERVICES;

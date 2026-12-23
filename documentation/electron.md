@@ -603,7 +603,7 @@ Each entry in `appUpdateConfig.ts` (`mac`, `win`, **and** `releaseNote`) carries
 
 ## Screen-capture permission repair (macOS TCC, temporary)
 
-> **Temporary migration — remove once the fleet is off pre-signing builds.** Tracked in [CLAUDE.md](../CLAUDE.md#temporary-screenshot-tcc-repair-remove-after-fleet-migrates-off-pre-signing-builds), which owns the removal checklist.
+> **Temporary migration — remove once the fleet is off pre-signing builds.** The removal checklist is at the end of this section.
 
 Builds before the app was Developer ID signed left a **stale ScreenCapture TCC record** keyed to the old (unsigned/ad-hoc) code identity. After signing + notarization, macOS sees a different identity for `com.bluu.app` and **re-prompts on every capture** even though the Screen Recording toggle still shows "on" — the toggle is displaying the stale record, so flipping it off/on does nothing. Only `tccutil reset` clears it.
 
@@ -631,6 +631,8 @@ The cap was restored in the **renderer** (latch the flag) rather than the shell 
 The flag is latched when the reset **fires**, not when it succeeds: a reset that didn't take won't take on an identical retry either, and that user is precisely who the Settings button is for.
 
 The reset repairs the **next** scheduled capture, not the one that just failed. Residual: an affected user may still see one stale prompt on the very first capture (before the reset fires) and then the clean prompt after — acceptable, and the common case resolves before the 3-failure "Screenshot Failed" notification ever shows.
+
+- **To remove** (once effectively all users are on a signed build and have been fixed): delete the `permissions:resetScreenCapture` handler in `main.js`, its `preload.js`/`electron.d.ts` entries, the reset in `onboarding/permission/screen/page.tsx` plus its once-per-machine claim (`claimOnboardingTccReset` / `TCC_RESET_DONE_KEY` in `onboarding/resume.ts`), the `tccResetAttemptedRef` block in `contexts/time-tracking/engine.ts`, the Settings field in `AppSettingsForm.tsx`, `src/lib/markScreenshotBugFixed.ts` + its `/api/user/update` allowlist entry, and the `screenshotBugFixed` field (type + `ensureUserExists`). All lines are tagged `TEMPORARY`.
 
 ## Build & release
 

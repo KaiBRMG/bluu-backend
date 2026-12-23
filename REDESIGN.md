@@ -1,7 +1,7 @@
 # REDESIGN.md — Bluu v2.0
 
-**Status:** final review done (iteration 15). This is the build plan for v2.0. Nothing is built yet. Building starts once the open decisions in §0.4 are settled. Until then, any decision still open is built to its proposed default, and the default is written into the delivery notes.
-**How to use it:** follow the order in §0.3. Before each step, read the section it names and the spokes listed in §0.2. A step is done when its "Done when" line or acceptance criteria pass and its simplify pass has run (§0.1).
+**Status:** final review done (iteration 16). This is the build plan for v2.0. Nothing is built yet. Building starts once the open decisions in §0.4 are settled. Until then, any decision still open is built to its proposed default, and the default is written into the delivery notes.
+**How to use it:** follow the order in §0.3. Before each step, read the section it names and the spokes listed in §0.2. A step is done when its "Done when" line or acceptance criteria pass, its polish pass has run if it redesigned pages (§0.2, Rule 6), and its simplify pass has run (§0.1).
 **Related:** [`DESIGN.md`](DESIGN.md) (visual system of record, to be revised alongside this), [`documentation/electron.md`](documentation/electron.md) (the shell this redesign changes).
 
 ---
@@ -26,8 +26,10 @@ This build covers five requirements:
 - The renderer a user runs may be **weeks old** (rule 9c). Nothing new may depend on a compiled-in constant.
 - **Exactly one time-tracking engine runs per machine.** Today that is the main window's page; under §2 it is an engine the shell owns. Nothing in the redesign may start a second one.
 - UI is built from **HeroUI** components on the §3 theme. Pages that have not been migrated yet stay on `src/components/ui`, and no page mixes the two.
+- **Components look like `Screenshot 2026-12-22 at 11.37.04.png` at all times**, and every build takes inspiration from the three dashboard screenshots. A redesigned page passes only when its screenshots, beside the four references, convince a viewer that all of them come from the same app (§0.2, Rule 5).
 - **The relevant spoke in [`documentation/`](documentation/) is read before any code is touched** (§0.2), as `CLAUDE.md` rule 12 already requires.
 - **Functionality is preserved** (§0.2). A redesign changes how things look and are arranged, never what they do.
+- **Every set of redesigned pages gets `/impeccable polish`** (§0.2, Rule 6), before its simplify pass.
 - **A simplify pass closes every critical iteration** (§0.1). The next iteration does not start until it is done.
 
 ### 0.1 The simplify pass
@@ -55,7 +57,7 @@ Step 3 of §2.8 is a configuration change and step 4 is a decision, so neither n
 - **Visual review stays with a person.** The pass does not use a headless browser to check the result.
 - **The log records it.** Each iteration's line in the delivery notes says what the pass removed, even if the answer is "nothing".
 
-### 0.2 Three working rules
+### 0.2 Six working rules
 
 **Rule 1: read the documentation first.** Before touching any code in an area, read the spoke for it in [`documentation/`](documentation/), through the index in [`CLAUDE.md`](CLAUDE.md). The spokes record rules and past failures that the code does not show, and several of them (time tracking, the salary engine, permissions) carry invariants that a layout change can break without anyone noticing. Starting points:
 
@@ -86,13 +88,55 @@ If the code and its spoke disagree, **the code is right**: correct the spoke in 
 - **Where this plan sends you to it, use the plan.** A reference to `DESIGN.md` here is not a gap to fill from that file. If the plan lacks a rule you need, raise it as an open decision (§0.4) rather than looking it up there.
 - **It overrides every other mention of it**, in this file and in `CLAUDE.md`, because this rule is the later and the more specific one.
 
+**Rule 4: use the HeroUI skills for all HeroUI work.** Three skills live in `.claude/skills/`: `/heroui-react`, `/heroui-theming` and `/heroui-migration`. Whoever writes or changes HeroUI code, theme CSS or a page's conversion invokes the matching skill **first** and works from what it returns, not from memory.
+
+| Work | Skill | What it is for |
+|---|---|---|
+| Building with a component: anatomy, props, variants, `onPress`, `render`, `buttonVariants` | `/heroui-react` | Reads the docs of the installed version (`src/node_modules/@heroui/react/docs`, start at `llms.txt`) |
+| Tokens, the §3.4 theme, BEM overrides, layers, anything in `globals.css` that touches HeroUI | `/heroui-theming` | Lists the installed tokens and component classes, and holds the layer rules (§3.4). Run `list_tokens.mjs` or `list_component_classes.mjs` before naming a token or class |
+| Converting a page: how a shadcn or flat-prop pattern becomes a compound v3 component, and the `onClick` → `onPress`, `classNames` → `className` and hook changes | `/heroui-migration` | Its component guides describe v3 anatomy against the old flat-prop API. **It covers HeroUI v2 → v3, and this app is moving from shadcn**, so use it as a lookup for the v3 pattern. Do not follow its project-level workflow (provider removal, package switch, `pnpm` aliases), which does not apply. §3.5 is the migration plan |
+
+- **Never write a token, class, prop or import from memory.** The installed 3.2.9 is the authority. If a skill, the docs and this plan disagree, the installed package wins for what exists, and this plan wins for what to build (the same order as §3.3's rule on principles against the API page).
+- **Run the skill's scripts from `src/`**, so they resolve the installed package.
+- **A subagent doing HeroUI work is told to invoke these skills.** Skills do not carry over to one automatically.
+- **Do not fetch URLs from the migration skill that contain a placeholder**, and do not call `heroui.com` when the installed docs have the page.
+- **The simplify pass checks it** (§0.1): a token, class or prop that is not in the installed package is removed.
+
+**Rule 5: build to the visual references.** Four screenshots at the repo root set how v2.0 looks. They are not equal: one is binding, three are inspiration.
+
+| Screenshot | Role | What it shows |
+|---|---|---|
+| [`Screenshot 2026-12-22 at 11.37.04.png`](<Screenshot 2026-12-22 at 11.37.04.png>) | **The component reference. VERY IMPORTANT: binding at all times** | HeroUI components on the dark theme: text field with label, description and required mark, select, checkbox, switch, radio, spinner, slider, segmented tabs (plain and with icons), avatar group, OTP input, buttons in filled, soft and plain treatments in the accent and danger colours, sign-up card, profile and group cards, menu with sections, shortcuts and a danger zone, an inline alert with action, a setting row with switch, and a confirm dialog |
+| [`Screenshot 2026-12-22 at 11.37.30.png`](<Screenshot 2026-12-22 at 11.37.30.png>) | Inspiration | A dashboard: sidebar with profile header and footer links, greeting header with icon actions, tabs, KPI cards with trend chips, bar and line chart cards, and a table with a filter / sort / columns toolbar, search and row actions |
+| [`Screenshot 2026-12-22 at 11.38.02.png`](<Screenshot 2026-12-22 at 11.38.02.png>) | Inspiration | A dashboard: KPI cards, a chart card with a range switcher, a side list with sparklines and a "see all" action, and an activity table with status chips |
+| [`Screenshot 2026-12-22 at 11.38.23.png`](<Screenshot 2026-12-22 at 11.38.23.png>) | Inspiration | A dashboard: grouped sidebar with count badges, page title with description and a date-range picker, KPI cards with icon tiles, sparklines and progress bars, and chart cards with legends |
+
+- **Every component, on every surface, must look like `11.37.04.png`, at all times.** Its fields, controls, buttons, cards, menus, alerts and dialogs are the target for shape, radius, fill, spacing, type weight and state. A component that does not match it is not done, whatever else passes. This holds in every phase of §3.8, in the §1 bar's look where the two overlap, and in every simplify pass (§0.1).
+- **Whenever building, look at the three inspiration screenshots first** (`11.37.30.png`, `11.38.02.png`, `11.38.23.png`). They show how components come together into a page: the sidebar, the page header, KPI rows, chart cards, lists and tables. Take layout, density and hierarchy from them where they fit the page's pattern (§4.4). They are not to be copied pixel for pixel, and they never override this plan's frame (§4.2), patterns (§4.4) or a page's behaviour inventory (Rule 2).
+- **They show a product that is not Bluu.** Take no names, copy, logos, data or branding from them. Colours come from the §3.4 theme; where the screenshots and the theme differ, the theme wins and the difference is raised as an open decision (§0.4).
+- **If the reference and this plan disagree on what to build** (a component the plan rules out, a pattern §4 does not have), the plan wins and the conflict is raised in §0.4. If they disagree on how a component looks, the reference wins.
+- **The pass test: the same-app test.** Put screenshots of a redesigned page beside the four references. A viewer must be convinced that all of them were taken from the same app. If any screenshot looks like it came from a different product, the page is not done, even if every component matches `11.37.04.png` on its own.
+  - The test judges the whole page, not just its parts: the type, the surfaces, the spacing rhythm, the density and the way cards, headers, lists and charts sit together.
+  - The content is still Bluu's own, as the bullet above requires. The test asks whether the pages look like the same product. It does not ask for the same data, names or layout. A page can follow its own pattern (§4.4) and still pass.
+  - The test applies to every redesigned page and to the frame around it (§4.2), from Phase 1 to Phase 9.
+- **A person checks the match from screenshots**, as for the bar (§1.9), and gives the same-app verdict. It is not checked with a headless browser (§0.1).
+
+**Rule 6: polish every set of redesigned pages.** Whenever a set of pages has been redesigned, run **`/impeccable polish` on those surfaces** before the set is called done. A set is the pages delivered together: a phase, a batch within a large phase, or the first page of a pattern on its own (§4.8).
+
+- **It comes after each page's five steps (§3.8) and before the simplify pass (§0.1)**, so the clean-up also covers what polish changed.
+- **It is its own commit or commits**, kept apart from the build and from the simplify pass.
+- **It works inside Rules 2 to 5.** Polish does not apply a fix that would remove or change behaviour, an API, a Firestore rule or index, pay or a permission, or that departs from `11.37.04.png`. It lists that fix as *Left* for the user to decide.
+- **It may spawn the sub-agents its reference file requires without asking** (`CLAUDE.md` rule 16). A sub-agent applying HeroUI fixes is told to invoke the HeroUI skills (Rule 4).
+- **The log records it.** The delivery notes give one line per pass: what was fixed, what was left and why, and the checks that ran.
+- **Phase 2 is already covered.** Settings and Resources had their polish passes on 2026-12-22.
+
 ### 0.3 Build order
 
 The four requirements share files and depend on each other, so they are built in this order. A **web** step is a Vercel deploy. A **shell** step is a new Electron build released in two pushes (rule 14). Web steps can carry on while a shell step's release waits.
 
 | # | Step | Kind | Needs | Section |
 |---|---|---|---|---|
-| 1 | **Phase 0, Foundation.** Theme, Inter, token rename, route list, lint rule, overlay test, dead code. `CLAUDE.md` UI rules updated | Web | – | §3.8, §3.4, §3.5, §4.3 |
+| 1 | **Phase 0, Foundation.** Theme, Inter, token rename and `globals.css` clean-up, layer stack, React Aria dependencies, route list, lint rule, overlay test, dead code. `CLAUDE.md` UI rules updated | Web | – | §3.8, §3.4, §3.5, §3.7, §4.3 |
 | 2 | **Phase 1, App frame.** `AppLayout` moves into a shared layout; header, sidebar, *Go to* | Web | 1 | §3.8, §4.2, §4.8 |
 | 3 | **Tracking step 1.** Engine and view split, `appendEvent` fix | Web | – | §2.8 |
 | 4 | **Shell build A: the service host, the broker and the channel reroutes**, with tracking as the first service (tracking step 2). Built generic, so later services need no native build. The checks in §2.10 and §5.11 come first | Shell | 3 | §2.4–§2.6, §5.6, §5.7 |
@@ -135,6 +179,8 @@ Each open question has a **proposed default**. Where a decision is still open wh
 | D12 | §3.11 Q1: does JetBrains Mono go? | Yes, in Phase 10. Codes use the system monospace font | 13 |
 | D13 | §4.9 Q1: does *Go to* find people, creators and fans? | No, for v2.0 | – |
 | D14 | §3.4: tooltip delay | 500ms, against HeroUI's 1.5s, so collapsed-sidebar names show promptly | 1 |
+| D21 | §3.4: field edges measure 1.5:1, below WCAG 1.4.11's 3:1 | **User.** Proposed default: fix it in the theme. The dark `--field-shadow` ring goes to 58% lightness (at least 3.49:1 on every surface), and fields keep the default variant inside Cards. Visible effect: a grey 1px ring around every input, select, checkbox, radio and switch thumb, including a checked checkbox. The alternative is to record 1.4.11 as an exception in §3.10 and drop the token | 1 |
+| D22 | §3.7: HeroUI's overlays (z 100000) cover the app's banners (60) and `NoConnectionModal` (50) | Keep HeroUI's stack and raise the app's layers above it. Lowering HeroUI's is not possible, because React Aria sets popovers at 100000 inline | 1 |
 
 **Gates that are not decisions.** The checks in §2.10 and §5.11 must pass before build A is tagged.
 
@@ -220,7 +266,7 @@ Consequences of A, to be designed in the iteration that builds it:
 ### 1.6 Visual treatment
 
 - **It is a replica of the reference** (§1.2): the same layout, proportions, tab shape, states and truncation, measured from the screenshot.
-- **Colours come from the §3.4 dark theme**, the tokens nearest the reference: `--background` for the bar, `--surface` for inactive tabs, `--surface-secondary` with a `--border` outline for the active tab, `--muted` for the version and dimmed controls. The reference's near-black is warmer than Bluu's blue-tinted one. Matching its exact hue would put two different blacks on one window, so the bar takes the app's own. It uses the bundled HeroUI stylesheet (§3.9).
+- **Colours come from the §3.4 dark theme**, the tokens nearest the reference: `--background` for the bar, `--surface` for inactive tabs, `--surface-secondary` for the active tab, `--muted` for the version and dimmed controls. The active tab's 1px outline uses the §3.4 edge colour (`oklch(58% 0.0135 241.02)`, 4.75:1 on the bar), not `--border`. Neither the fill nor `--border` reaches the 3:1 a state indicator needs (1.30:1 and 1.39:1 on the bar's background). The reference's near-black is warmer than Bluu's blue-tinted one. Matching its exact hue would put two different blacks on one window, so the bar takes the app's own. It uses the bundled HeroUI stylesheet (§3.9).
 - One row, fixed height, the same height on both platforms: about 44px, measured from the reference (§4.5).
 - Active tab is distinguished by surface and outline, not by colour alone (accessibility).
 - The bar is draggable in empty space so it still moves the window, and tabs and controls are the only non-drag regions.
@@ -462,7 +508,11 @@ Measured on 2026-12-21 in `src/app` and `src/components`, excluding `components/
 | Raw `<button>` / `<input>` / `<table>` | 243 / 83 / 23 | Custom controls that HeroUI should replace |
 | `onClick` / `asChild` | 956 / 170 | HeroUI uses `onPress`, and most parts take `render` instead of `asChild` (§3.7) |
 
-HeroUI **3.2.9** is the current release and is already in `src/package.json` (uncommitted). It needs React 19 and Tailwind 4, which the app has. Its styling needs no provider and is plain CSS variables. The app adds `I18nProvider`, `RouterProvider` and the toast region for its own reasons (§3.5, §3.7). Every component in §3.6 was checked against the installed 3.2.9 on 2026-12-22.
+HeroUI **3.2.9** is the current release and is already in `src/package.json` (uncommitted). It needs React 19 and Tailwind 4, which the app has. Its styling needs no provider and is plain CSS variables. The app adds `I18nProvider`, `RouterProvider` and the toast region for its own reasons (§3.5, §3.7). On 2026-12-22 these were checked against the installed 3.2.9 package and its bundled docs:
+- every component in §3.6
+- the tokens, selectors and contrast figures in §3.4
+- the `globals.css` collisions in §3.5
+- the layer stack and dependencies in §3.7
 
 This is a **web-only change**: it ships through Vercel, with no Electron build. The one exception is the shell's own local pages (§3.9).
 
@@ -477,7 +527,7 @@ This is a **web-only change**: it ships through Vercel, with no Electron build. 
 | 5. Predictable behaviour | Standard `sm` / `md` / `lg` sizes and variants only. The same job uses the same component on every page |
 | 6. Type safety first | Use HeroUI's exported prop types. No `any` and no re-declared props |
 | 7. Separation of styles and logic | Style a `next/link` with `buttonVariants` / `linkVariants` instead of making a custom link button |
-| 8. Developer experience | Install the HeroUI agent skill or MCP server in the project, so code is written from the docs of the installed version |
+| 8. Developer experience | Write code from the docs of the installed version: `src/node_modules/@heroui/react/docs` (start at `llms.txt`), through the `heroui-react`, `heroui-theming` and `heroui-migration` skills in `.claude/skills`, as Rule 4 in §0.2 requires. Never write a token, class or prop from memory. `heroui-migration` covers v2 → v3 and is used as a lookup for v3 patterns only |
 | 9. Complete customization | Customise through **theme variables**. A global `.button {}` override needs a recorded reason. `className` is for layout, not for colour, radius or type |
 | 10. Open and extensible | Extend with `tv({ extend: … })`, and only once a second page needs the result |
 
@@ -492,129 +542,167 @@ This is a **web-only change**: it ships through Vercel, with no Electron build. 
 
 ### 3.4 Theme
 
-The CSS below is the theme's source of truth. It goes in `globals.css` after `@import "@heroui/styles"`, outside any `@layer`, so that it overrides HeroUI's defaults.
+The CSS below is the theme's source of truth. It goes in `globals.css` directly after `@import "@heroui/styles"`.
+
+**Tokens go in `@layer theme` and component overrides in `@layer components`, never unlayered.** A later rule in the same layer beats HeroUI's own rule, which is all an override needs. Unlayered CSS would also beat every `className` utility on those parts, and any named theme added later.
+
+Because the light block matches `:root`, it also outranks HeroUI's built-in dark values in dark mode. **Every colour token set in the light block is therefore set again in the dark block.** Tokens that are the same in both modes go in the shared block.
 
 ```css
-:root,
-.light,
-.default,
-[data-theme="light"],
-[data-theme="default"] {
-  /* Theme Colors (Light Mode) */
-  --accent: oklch(68.97% 0.1230 241.02);
-  --accent-foreground: oklch(15% 0.0246 241.02);
-  --background: oklch(97.02% 0.0135 241.02);
-  --border: oklch(90.00% 0.0135 241.02);
-  --danger: oklch(65.32% 0.2391 24.20);
-  --danger-foreground: oklch(99.11% 0 0);
-  --default: oklch(94.00% 0.0135 241.02);
-  --default-foreground: oklch(21.03% 0.0059 241.02);
-  --field-background: oklch(100.00% 0.0067 241.02);
-  --field-border: transparent;
-  --field-foreground: oklch(21.03% 0.0135 241.02);
-  --field-placeholder: oklch(55.17% 0.0270 241.02);
-  --focus: oklch(68.97% 0.1230 241.02);
-  --foreground: oklch(21.03% 0.0135 241.02);
-  --muted: oklch(55.17% 0.0270 241.02);
-  --overlay: oklch(100.00% 0.0040 241.02);
-  --overlay-foreground: oklch(21.03% 0.0135 241.02);
-  --scrollbar: oklch(87.10% 0.0135 241.02);
-  --segment: oklch(100.00% 0.0135 241.02);
-  --segment-foreground: oklch(21.03% 0.0135 241.02);
-  --separator: oklch(92.00% 0.0135 241.02);
-  --success: oklch(73.29% 0.1987 149.27);
-  --success-foreground: oklch(21.03% 0.0059 149.27);
-  --surface: oklch(100.00% 0.0067 241.02);
-  --surface-foreground: oklch(21.03% 0.0135 241.02);
-  --surface-secondary: oklch(95.24% 0.0108 241.02);
-  --surface-secondary-foreground: oklch(21.03% 0.0135 241.02);
-  --surface-tertiary: oklch(93.73% 0.0108 241.02);
-  --surface-tertiary-foreground: oklch(21.03% 0.0135 241.02);
-  --warning: oklch(78.19% 0.1628 70.79);
-  --warning-foreground: oklch(21.03% 0.0059 70.79);
+@layer theme {
+  /* Shared: the same in every mode */
+  :root {
+    --radius: 0.5rem;
+    --field-radius: 0.5rem;
+    --font-sans: var(--font-inter);  /* Inter, loaded with next/font (notes below) */
+    --scrollbar-thumb: var(--scrollbar);
+    --tooltip-delay: 500ms;          /* HeroUI default 1500ms (§0.4 D14) */
+  }
 
-  /* Border Radius */
-  --radius: 0.5rem;
-  --field-radius: 0.5rem;
+  :root,
+  .light,
+  .default,
+  [data-theme="light"],
+  [data-theme="default"] {
+    /* Theme Colors (Light Mode) */
+    --accent: oklch(68.97% 0.1230 241.02);
+    --accent-foreground: oklch(15% 0.0246 241.02);
+    --background: oklch(97.02% 0.0135 241.02);
+    --border: oklch(90.00% 0.0135 241.02);
+    --danger: oklch(65.32% 0.2391 24.20);
+    --danger-foreground: oklch(99.11% 0 0);
+    --default: oklch(94.00% 0.0135 241.02);
+    --default-foreground: oklch(21.03% 0.0059 241.02);
+    --field-background: oklch(100.00% 0.0067 241.02);
+    --field-border: transparent;
+    --field-foreground: oklch(21.03% 0.0135 241.02);
+    --field-placeholder: oklch(55.17% 0.0270 241.02);
+    --focus: oklch(68.97% 0.1230 241.02);
+    --foreground: oklch(21.03% 0.0135 241.02);
+    --muted: oklch(55.17% 0.0270 241.02);
+    --overlay: oklch(100.00% 0.0040 241.02);
+    --overlay-foreground: oklch(21.03% 0.0135 241.02);
+    --scrollbar: oklch(87.10% 0.0135 241.02);
+    --segment: oklch(100.00% 0.0135 241.02);
+    --segment-foreground: oklch(21.03% 0.0135 241.02);
+    --separator: oklch(92.00% 0.0135 241.02);
+    --success: oklch(73.29% 0.1987 149.27);
+    --success-foreground: oklch(21.03% 0.0059 149.27);
+    --surface: oklch(100.00% 0.0067 241.02);
+    --surface-foreground: oklch(21.03% 0.0135 241.02);
+    --surface-secondary: oklch(95.24% 0.0108 241.02);
+    --surface-secondary-foreground: oklch(21.03% 0.0135 241.02);
+    --surface-tertiary: oklch(93.73% 0.0108 241.02);
+    --surface-tertiary-foreground: oklch(21.03% 0.0135 241.02);
+    --warning: oklch(78.19% 0.1628 70.79);
+    --warning-foreground: oklch(21.03% 0.0059 70.79);
+  }
 
-  /* Font Family */
-  /* Make sure to load Inter font in your app */
-  --font-sans: var(--font-inter);
+  .dark,
+  [data-theme="dark"] {
+    color-scheme: dark;
+    /* Theme Colors (Dark Mode) */
+    --accent: oklch(68.97% 0.1230 241.02);
+    --accent-foreground: oklch(15% 0.0246 241.02);
+    --background: oklch(12.00% 0.0135 241.02);
+    --border: oklch(28.00% 0.0135 241.02);
+    --danger: oklch(58.50% 0.2020 23.09); /* supplied 59.40%; approved contrast change */
+    --danger-foreground: oklch(99.11% 0 0);
+    --default: oklch(27.40% 0.0135 241.02);
+    --default-foreground: oklch(99.11% 0 0);
+    --field-background: oklch(21.03% 0.0270 241.02);
+    --field-border: transparent;
+    --field-foreground: oklch(99.11% 0.0135 241.02);
+    --field-placeholder: oklch(70.50% 0.0270 241.02);
+    --focus: oklch(68.97% 0.1230 241.02);
+    --foreground: oklch(99.11% 0.0135 241.02);
+    --muted: oklch(70.50% 0.0270 241.02);
+    --overlay: oklch(21.03% 0.0270 241.02);
+    --overlay-foreground: oklch(99.11% 0.0135 241.02);
+    --scrollbar: oklch(70.50% 0.0135 241.02);
+    --segment: oklch(39.64% 0.0135 241.02);
+    --segment-foreground: oklch(99.11% 0.0135 241.02);
+    --separator: oklch(25.00% 0.0135 241.02);
+    --success: oklch(73.29% 0.1987 149.27);
+    --success-foreground: oklch(21.03% 0.0059 149.27);
+    --surface: oklch(21.03% 0.0270 241.02);
+    --surface-foreground: oklch(99.11% 0.0135 241.02);
+    --surface-secondary: oklch(25.70% 0.0203 241.02);
+    --surface-secondary-foreground: oklch(99.11% 0.0135 241.02);
+    --surface-tertiary: oklch(27.21% 0.0203 241.02);
+    --surface-tertiary-foreground: oklch(99.11% 0.0135 241.02);
+    --warning: oklch(82.03% 0.1425 74.80);
+    --warning-foreground: oklch(21.03% 0.0059 74.80);
+
+    /* Addition to the supplied theme: field edge at 3:1 or more (WCAG 1.4.11; §0.4 D21).
+       Never set a shadow token to `none`: it would also remove the focus ring. */
+    --field-shadow: 0 0 0 1px oklch(58.00% 0.0135 241.02), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  }
 }
 
-.dark,
-[data-theme="dark"] {
-  color-scheme: dark;
-  /* Theme Colors (Dark Mode) */
-  --accent: oklch(68.97% 0.1230 241.02);
-  --accent-foreground: oklch(15% 0.0246 241.02);
-  --background: oklch(12.00% 0.0135 241.02);
-  --border: oklch(28.00% 0.0135 241.02);
-  --danger: oklch(58.50% 0.2020 23.09); /* supplied 59.40%; approved contrast change */
-  --danger-foreground: oklch(99.11% 0 0);
-  --default: oklch(27.40% 0.0135 241.02);
-  --default-foreground: oklch(99.11% 0 0);
-  --field-background: oklch(21.03% 0.0270 241.02);
-  --field-border: transparent;
-  --field-foreground: oklch(99.11% 0.0135 241.02);
-  --field-placeholder: oklch(70.50% 0.0270 241.02);
-  --focus: oklch(68.97% 0.1230 241.02);
-  --foreground: oklch(99.11% 0.0135 241.02);
-  --muted: oklch(70.50% 0.0270 241.02);
-  --overlay: oklch(21.03% 0.0270 241.02);
-  --overlay-foreground: oklch(99.11% 0.0135 241.02);
-  --scrollbar: oklch(70.50% 0.0135 241.02);
-  --segment: oklch(39.64% 0.0135 241.02);
-  --segment-foreground: oklch(99.11% 0.0135 241.02);
-  --separator: oklch(25.00% 0.0135 241.02);
-  --success: oklch(73.29% 0.1987 149.27);
-  --success-foreground: oklch(21.03% 0.0059 149.27);
-  --surface: oklch(21.03% 0.0270 241.02);
-  --surface-foreground: oklch(99.11% 0.0135 241.02);
-  --surface-secondary: oklch(25.70% 0.0203 241.02);
-  --surface-secondary-foreground: oklch(99.11% 0.0135 241.02);
-  --surface-tertiary: oklch(27.21% 0.0203 241.02);
-  --surface-tertiary-foreground: oklch(99.11% 0.0135 241.02);
-  --warning: oklch(82.03% 0.1425 74.80);
-  --warning-foreground: oklch(21.03% 0.0059 74.80);
+@layer components {
+  /* Danger used as text reads --danger-soft-foreground (approved contrast change).
+     This is every rule in @heroui/styles 3.2.9 that paints text-danger as text
+     (the spinner is not text). Re-check after each HeroUI upgrade (notes below). */
+  .field-error,
+  .error-message,
+  .date-input-group__segment[data-invalid="true"],
+  .label--invalid,
+  [data-invalid="true"] .label,
+  [aria-invalid="true"] .label,
+  .menu-item--danger .menu-item__indicator,
+  .menu-item--danger [data-slot="label"],
+  .list-box-item--danger .list-box-item__indicator,
+  .list-box-item--danger [data-slot="label"] {
+    @apply text-danger-soft-foreground;
+  }
 
-  /* Additions to the supplied theme (§3.4 notes) */
-  --scrollbar-thumb: var(--scrollbar);
-  --tooltip-delay: 500ms; /* HeroUI default 1.5s; proposed value */
-}
-
-/* Danger used as text reads --danger-soft-foreground (approved contrast change).
-   Phase 0 finds the selectors for required marks and destructive menu items
-   in @heroui/styles and adds them here. */
-.field-error,
-.error-message,
-.date-input-group__segment[data-invalid="true"] {
-  color: var(--danger-soft-foreground);
+  /* The required-field asterisk: the same selectors as label.css */
+  .label--required,
+  [data-required="true"]:not([role="group"]):not([role="radiogroup"]):not([role="checkboxgroup"]) > .label,
+  [data-required="true"]:not([data-slot="radio"]):not([data-slot="checkbox"]) > .label {
+    @apply after:text-danger-soft-foreground;
+  }
 }
 ```
 
-The light block is kept exactly as supplied. Its approved changes, in the table below, apply only when light mode is built (§3.12). **Nothing applies the light values today, but they sit on `:root`.** Any surface that does not set `.dark` therefore renders light, so the app's `<html>` and the shell's local pages (§3.9) must always carry `class="dark"`.
+The light colours are kept exactly as supplied. Radius and font moved to the shared block. The light block's approved changes, in the table below, apply only when light mode is built (§3.12). **Nothing applies the light values today, but they sit on `:root`.** Any surface that does not set `.dark` therefore renders light, so the app's `<html>` and the shell's local pages (§3.9) must always carry `class="dark"`.
 
 **Contrast changes (approved 2026-12-21).** Some pairs in the supplied theme measure below AA, which principle 2 requires. These changes are approved. Rows marked *light* are recorded for when light mode is built (§3.12) and are not applied now:
 
 | Token | Measured | Needs | Change |
 |---|---|---|---|
 | `--danger` (light), under button text | 3.55:1 | 4.5 | *Light:* lightness 65.32% → **59%** |
-| `--danger` (dark), under button text | 4.36:1 | 4.5 | Lightness 59.40% → **58.5%** |
-| `--danger` **as text**: field errors, required marks, destructive menu items | 3.95:1 on a dark surface, 3.62:1 on a light one | 4.5 | Point those few HeroUI styles at `--danger-soft-foreground` (at least 5.1:1 in both modes with the changes above) |
+| `--danger` (dark), under button text | 4.36:1 | 4.5 | Lightness 59.40% → **58.5%**, giving 4.53:1. The margin is 0.03, so the value is never rounded or converted to hex (§3.9) |
+| `--danger` **as text**: field errors, invalid labels, required marks, invalid date segments, destructive menu and list items | 3.80:1 on a dark surface, 3.62:1 on a light one | 4.5 | Point those HeroUI rules at `--danger-soft-foreground` (the `@layer components` block above): 6.1:1 on a dark surface, 5.5:1 on a soft danger chip |
+| **Field edges** (dark), WCAG 1.4.11: inputs, selects, checkboxes, radios, date, number and OTP fields | 1.52:1 for HeroUI's 14% white ring. The field fill equals `--surface`, so the ring is the only edge. 1.28:1 for `variant="secondary"`, which has no ring | 3.0 | `--field-shadow` ring at 58% lightness: 4.13:1 on a surface and at least 3.49:1 on every dark surface. Every part with `shadow-field` takes it from the token |
 | `--muted` (light), as text | 4.41:1 on the background, 3.99:1 on `--surface-tertiary` | 4.5 | *Light:* lightness 55.17% → **52%** |
 | `--focus` (light), the focus ring | 2.51:1 on the background | 3.0 | *Light:* lightness 68.97% → **61.5%** |
 | Accent text on a soft accent chip (light) | 4.22:1 | 4.5 | *Light:* darken `--accent-soft-foreground` slightly |
 
-The dark-mode changes are already in the CSS above and apply in Phase 0. Dark mode is otherwise sound: body text 17:1 and muted text 6.8:1 on a surface, and 7.2:1 for button text on the accent. When light mode is built, `--accent`, `--success` and `--warning` are **fill colours only** there (at most 2.7:1 as text). Coloured text uses HeroUI's `*-soft-foreground` tokens.
+The dark-mode changes are already in the CSS above and apply in Phase 0. Dark mode is otherwise sound:
+- body text 17.2:1 and muted text 6.8:1 on a surface (5.7:1 on `--surface-tertiary`)
+- placeholders 6.8:1
+- button text on the accent 7.2:1
+- the focus ring at least 6.5:1
+- every soft chip (accent, success, warning, danger) at least 5.5:1
+
+`--border` (1.21:1) is for decoration only and never the edge that identifies a control. The unchecked Switch track (20% of the foreground) measures 1.86:1 on a surface. That is accepted, because the white thumb identifies the control (17.7:1 on a surface, 9.5:1 on the track) and its position shows the state. The same 58% edge is used wherever an outline has to mark a state, such as the embed bar's active tab (§1.6).
+
+Figures are WCAG ratios computed from the `oklch()` values, with translucent tokens blended in sRGB as the browser does.
+
+When light mode is built, `--accent`, `--success` and `--warning` are **fill colours only** there (at most 2.7:1 as text). Coloured text uses HeroUI's `*-soft-foreground` tokens.
 
 **Notes on using the theme:**
 
-- **Inter must be loaded** with `next/font` as `--font-inter`, set on `<html>`. It replaces Google Sans, and self-hosting removes a third-party request at start-up. The existing `--font-sans` line in `@theme inline` must be removed, or it wins.
-- **`--scrollbar-thumb` follows `--scrollbar`** (in the CSS above). Page scrollbars read `--scrollbar`, but tables, menus and drawers read `--scrollbar-thumb`, so otherwise the two differ.
-- **Do not add a `border` to a Card or field.** HeroUI 3.2.9 already draws a 1px edge in the shadow, so a border shows twice.
-- **Fields inside a Card use `variant="secondary"`.** In dark mode the field and surface colours are identical.
-- **Tooltips wait 1.5 seconds by default.** `--tooltip-delay` is set once in the theme (above). Collapsed-sidebar tooltips (§4.2) depend on it.
+- **Inter must be loaded** with `next/font` as `--font-inter`, set on `<html>`. It replaces Google Sans, and self-hosting removes a third-party request at start-up. The app's `@theme inline` lines for `--font-sans` and `--font-mono` must be removed (§3.5), or they win.
+- **`--scrollbar-thumb` follows `--scrollbar`** (shared block). Page scrollbars read `--scrollbar`, but tables, menus and drawers read `--scrollbar-thumb`, so otherwise the two differ.
+- **Do not add a `border` to a Card or field.** HeroUI draws a 1px edge in the shadow: `--surface-shadow` for Cards, and `--field-shadow`, raised above, for fields. A border would show twice. Setting `--field-border` alone draws nothing, because `--field-border-width` is `0px`.
+- **Fields use the default variant everywhere, including inside a Card.** HeroUI's docs suggest `variant="secondary"` on a Surface. In 3.2.9 that variant removes the shadow (`shadow-none`) and with it the field's only edge (1.28:1). The default field matches `--surface` in dark mode, and its ring is what marks it.
+- **Tooltip delay.** HeroUI reads `--tooltip-delay` once from `<html>`, on the first tooltip, and caches it. Change the value in the CSS, never at runtime. Collapsed-sidebar tooltips (§4.2) depend on it.
+- **Re-check the overrides after every HeroUI upgrade.**
+  - From `src/`, `grep -n 'text-danger' node_modules/@heroui/styles/dist/components/*.css` must list nothing beyond the `@layer components` block above, apart from `-soft` and `-foreground` tokens and the spinner.
+  - The heroui-theming skill's `list_tokens.mjs` must still show every token the theme sets.
 
 ### 3.5 Running both libraries during the migration
 
@@ -629,15 +717,34 @@ shadcn and HeroUI use **the same variable names for different things**, so they 
 **Approach: HeroUI's names win from day one, and old code moves onto them in one mechanical commit.**
 
 - Rename the colliding classes everywhere, including in `components/ui`: `bg-accent` and `bg-muted` → `bg-default`, `text-accent-foreground` → `text-default-foreground`, `text-muted-foreground` → `text-muted`. In dark mode shadcn's grey and HeroUI's `--default` have the same lightness, so old pages barely change.
-- Point the shadcn-only names at HeroUI tokens until they are deleted: `--card` → `--surface`, `--popover` → `--overlay`, `--primary` → `--accent`, `--secondary` → `--default`, `--destructive` → `--danger`, `--ring` → `--focus`, `--muted-foreground` → `--muted`, `--input` → `--border`. One visible change: today's near-white primary buttons become blue.
-- **Remove the old unlayered rules in `globals.css`.** Unlayered CSS beats HeroUI's layered component styles. The old `:root` and `.dark` blocks can override the new theme. The shadcn `@theme inline` block redefines the colour names and the radius scale. The global `button, a, input { transition… }` rule would disable HeroUI's press animation.
+- **Point the shadcn-only names at HeroUI tokens until they are deleted, a background and its `-foreground` together.** One `:root` rule in the theme's `@layer theme` serves both modes, because a `var()` resolves on `<html>`, which carries `.dark`. The mappings:
+  - `--card` / `--card-foreground` → `--surface` / `--surface-foreground`
+  - `--popover` / `--popover-foreground` → `--overlay` / `--overlay-foreground`
+  - `--primary` / `--primary-foreground` → `--accent` / `--accent-foreground`
+  - `--secondary` / `--secondary-foreground` → `--default` / `--default-foreground`
+  - `--destructive` → `--danger`, `--ring` → `--focus`, `--muted-foreground` → `--muted`, `--input` → `--border`
+
+  One visible change: today's near-white primary buttons become blue with dark text (7.2:1).
+- **Remove only what collides, and keep the rest until Phase 10.** Unlayered CSS beats HeroUI's layered styles, and `@theme` is global. Removing the old blocks wholesale would also stop Tailwind generating `bg-card`, `bg-primary`, `ring-ring` and the sidebar and chart classes that unmigrated pages use. In `globals.css`:
+
+  | What | Phase 0 | Why |
+  |---|---|---|
+  | Old `:root` / `.dark` values of `--background`, `--foreground`, `--border`, `--accent`, `--accent-foreground`, `--muted`, `--radius` | Remove | HeroUI owns these names. The unlayered values would override the theme |
+  | Old values of `--card`, `--popover`, `--primary`, `--secondary`, their `-foreground`s, `--destructive`, `--ring`, `--input`, `--muted-foreground` | Replace with the aliases above | |
+  | `@theme inline`: the radius scale (`--radius-sm` to `--radius-4xl`), `--font-sans`, `--font-mono` | Remove | They replace HeroUI's scale (multiples of `--radius`) and the Inter mapping |
+  | `@theme inline`: `--color-*` lines for names HeroUI also maps (background, foreground, accent, accent-foreground, muted, border) | Remove | Identical to HeroUI's own mapping |
+  | `@theme inline`: `--color-*` lines for shadcn-only names (card, popover, primary, secondary, destructive, ring, input, muted-foreground, `sidebar-*`, `chart-*`) and app names (`action-blue`, `hover-bg`, `border-subtle` and the rest) | **Keep** | Unmigrated pages use the classes they generate |
+  | App tokens in `:root`: `--z-*`, `--action-blue`, `--sidebar-*`, `--hover-background`, `--border-subtle` and the rest | **Keep** | Unmigrated pages read them. The `--z-*` values change (§3.7) |
+  | `@import "shadcn/tailwind.css"` and `@import "tw-animate-css"` | **Keep** | shadcn components use their `data-*` variants and enter/exit animations. HeroUI's CSS uses none of those variants (checked on 3.2.9), so they do not interfere |
+  | The global `button, a, [role="button"], input, select, textarea, [tabindex] { transition-property… }` rule | Remove | It drops `transform` and `box-shadow` from HeroUI's transitions, which kills the press animation and the focus-ring fade |
+
 - **IDs change typeface.** `font-mono` is mapped to Google Sans today. Once that mapping goes, codes such as CR0001 use a real monospace font.
 
 **Rules while both exist:**
 
 - A file imports from HeroUI **or** from `components/ui`, never both.
 - **Overlays on one page move together.** Radix and React Aria each trap focus and block outside clicks. A HeroUI Select inside a Radix Dialog is expected to misbehave; Phase 0 tests this.
-- **The frame is the one exception, and it is tested for.** From Phase 1 until each page is redesigned, the HeroUI frame's overlays (*Go to*, the notifications tray, the user menu) sit around pages that still use Radix. Phase 0's overlay test covers these pairings: `Cmd/Ctrl+K` while a Radix Dialog is open, a Radix Dialog opened from a HeroUI Dropdown, and `Esc` closing only the top layer. If a pairing fails, the frame's overlay waits for the page's Radix overlay to close, and the fault goes in the delivery notes.
+- **The frame is the one exception, and it is tested for.** From Phase 1 until each page is redesigned, the HeroUI frame's overlays (*Go to*, the notifications tray, the user menu) sit around pages that still use Radix. Paint order is already known: once §3.7's stack is set, every HeroUI overlay draws above every Radix one (100000 against 50), whichever opened first. The test is therefore about **focus and dismissal**. Radix's focus trap can keep focus out of *Go to*, and an outside click can close the wrong layer. Phase 0's overlay test covers these pairings: `Cmd/Ctrl+K` while a Radix Dialog is open, a Radix Dialog opened from a HeroUI Dropdown, and `Esc` closing only the top layer. If a pairing fails, the frame's overlay waits for the page's Radix overlay to close, and the fault goes in the delivery notes.
 - **Both toast systems run until Phase 10.** 116 files call Sonner's `toast` directly, and its `Toaster` is mounted once in the root layout. Phase 2 adds HeroUI's toast region **beside** it. Sonner's `Toaster` stays in the root layout, for every surface, until the last Sonner import is gone in Phase 10. A page moves to HeroUI's toast when it is redesigned. Otherwise a page still waiting for its phase, such as the Sharing page's Undo toasts, would show no toasts at all.
 - A lint rule blocks `components/ui`, hex colours and palette classes in finished folders, so they cannot slip back.
 
@@ -659,11 +766,11 @@ shadcn and HeroUI use **the same variable names for different things**, so they 
 | Tabs, Breadcrumb, Separator, Tooltip, Popover, Skeleton, Alert, Card, Avatar | Same names (Breadcrumbs) | Creators and staff keep one shared avatar component each |
 | Progress, Loader | ProgressBar, ProgressCircle, Meter, Spinner | |
 | Sonner (116 files) | Toast | `toast.error` → `toast.danger`. Both run until Phase 10 (§3.5) |
-| Hand-built empty states | EmptyState | The empty states in §4.6 |
+| Hand-built empty states | EmptyState | The empty states in §4.6. Exported in 3.2.9 but it has no docs page, so work from its types |
 | 6-digit code boxes | InputOTP | Training's emailed sign-in code |
 | Keyboard hints | Kbd | `Cmd/Ctrl+K`, `/` and the shortcuts in *Go to* |
 | Tag lists, avatar stacks | TagGroup, AvatarGroup | Filter chips that can be removed; stacks of assignees |
-| Hand-built option lists | ListBox | The list inside *Go to* |
+| Hand-built option lists | ListBox | The list inside *Go to* (§4.2) |
 | Hand-written headings and text sizes | Typography | |
 | Tabler icons (44 imports) | Lucide | Replaced page by page. Check that each Lucide icon keeps the same meaning |
 
@@ -679,7 +786,7 @@ shadcn and HeroUI use **the same variable names for different things**, so they 
 | Shift calendar | CA and Admin portals | Custom, on theme tokens |
 | Rich text editor | Prompts, tasks | Keep the current editor, with a HeroUI Toolbar |
 | Onboarding steps | First run, `/join` | ProgressBar and Typography |
-| File upload | Snips, training, applications | React Aria's DropZone (already installed with HeroUI), styled with tokens |
+| File upload | Snips, training, applications | `DropZone` from `react-aria-components`, styled with tokens. HeroUI does not export it; it becomes a direct dependency in Phase 0 (§3.7) |
 | Hover card | 6 files | Popover on press, which also works by keyboard and touch |
 | Carousel | 1 page | Redesign without one |
 
@@ -691,7 +798,31 @@ HeroUI's docs and agent tools also mention Pro components. **Do not import them,
 
 - **`onPress` does not bubble like `onClick`.** Clickable rows that contain buttons need re-testing one by one. This cannot be a find-and-replace.
 - **`asChild` becomes one of two things.** For a link that looks like a button, use `buttonVariants` on `next/link`. To change the element a HeroUI part renders, use its `render` prop.
-- **Layering.** The app's banner and toast layers assume dialogs sit at `z-50`. HeroUI manages its own layers, so Phase 0 checks that the update banner and offline screen still appear on top.
+- **Layering is set in Phase 0, not discovered.** HeroUI's stack is fixed:
+  - Modal, Drawer and Sheet sit at `--z-index-overlay` (100000, in `@heroui/styles` base).
+  - Toasts sit at 100001.
+  - React Aria places popovers, menus and tooltips at 100000 as an inline style, which CSS cannot lower.
+
+  The app's own layers sit far below:
+  - `--z-overlay: 50` holds Radix overlays, GoLogin's close guard and Orbita gate, and the timesheet tooltip.
+  - `--z-banner: 60` holds the update banner, the announcement card, the navigation progress line, and the invite and input-monitoring prompts.
+  - `--z-toast: 70` has no users.
+
+  As things stand, every HeroUI Modal, *Go to* included, would cover the banners and the progress line. It would also cover `NoConnectionModal`, the in-app offline screen, which is a Radix Dialog at 50. (`offline.html` is a separate shell page and shares no document with them.) Sonner is not affected: its own default z-index is 999999999.
+
+  **Phase 0 keeps HeroUI's stack and raises the app's above it:**
+  - `--z-banner` becomes 100010.
+  - `NoConnectionModal` gets a z-index above `--z-banner` until Phase 1 rebuilds it on HeroUI.
+  - The unused `--z-toast` is deleted.
+  - **Sonner's z-index is left alone.** Setting it to an app token would lower it.
+  - `--z-overlay` stays at 50 for the Radix overlays until Phase 10.
+
+  Find the elements with `grep -rn 'var(--z-' src/app src/components`. The overlay test (§3.5) confirms the result.
+- **React Aria packages are direct dependencies.** Today `react-aria-components` and `@internationalized/date` are only installed because HeroUI needs them, yet this plan imports both: `DropZone` for uploads, `Autocomplete` for *Go to*, and the date types for every date field.
+  - Phase 0 adds them to `src/package.json` at **exactly** the versions `@heroui/react` resolves: 1.23.0 and 3.12.4 for HeroUI 3.2.9, checked with `npm ls react-aria-components @internationalized/date`.
+  - Every HeroUI upgrade bumps them in the same commit.
+  - A second copy would split React Aria's contexts, so `I18nProvider` and `RouterProvider` would silently stop reaching HeroUI's components.
+  - Import `I18nProvider`, `RouterProvider` and `Virtualizer` from `@heroui/react`, which re-exports them. Import from `react-aria-components` only what HeroUI does not export.
 - **Links.** Use `next/link` styled with HeroUI's variant functions, with `prefetch={false}` in the sidebar, top bar and tab strips (rule 9i). Where a HeroUI component takes an `href`, `RouterProvider` must navigate through the Next.js router **and** arm `NavigationWatchdog`, which today only sees clicks on anchors.
 - **Dates.** HeroUI's date components use `@internationalized/date`. Zones always come from `useViewerTimezone()` / `safeTimezone()` (rule 9g), never from the computer. Salary dates stay in `Africa/Harare` (rule 9f). `I18nProvider` gets a **fixed locale**, so dates look the same on every machine.
 - **Do not copy HeroUI's Next.js locale example.** It reads request headers in the root layout, which would make every route dynamic.
@@ -705,7 +836,7 @@ Every phase ships on its own and leaves the app usable. Sizes are current `.tsx`
 
 | Phase | Scope | Size | Done when |
 |---|---|---|---|
-| **0. Foundation** | Theme (§3.4), Inter, token rename (§3.5), locale set-up (`I18nProvider`, §3.7), lint rule, overlay test including the frame pairings (§3.5). Route list (§4.3). `CLAUDE.md` UI rules updated (§3.9). Delete dead code: the `/dashboard` demo and its 8 components, the 9 unused shadcn files, unused CSS. `components/data-table.tsx` is the only user of `@tanstack/react-table` and `@dnd-kit`, and only `/dashboard` imports it, so both packages go too | Whole app, mechanical | Old pages look nearly the same, apart from blue primary buttons and Inter. The overlay test results are recorded |
+| **0. Foundation** | Theme (§3.4), Inter, token rename and the `globals.css` clean-up table (§3.5), the layer stack and React Aria dependencies (§3.7), locale set-up (`I18nProvider`, §3.7), lint rule, overlay test including the frame pairings (§3.5). Route list (§4.3). `CLAUDE.md` UI rules updated (§3.9). Delete dead code: the `/dashboard` demo and its 8 components, the 9 unused shadcn files, unused CSS. `components/data-table.tsx` is the only user of `@tanstack/react-table` and `@dnd-kit`, and only `/dashboard` imports it, so both packages go too | Whole app, mechanical | Old pages look nearly the same, apart from blue primary buttons, Inter and visible field edges. The banners and `NoConnectionModal` draw above a HeroUI Modal. The overlay test results and the Switch-track measurement are recorded |
 | **1. App shell** | Sidebar, page header, *Go to*, notifications, user menu, timer, update and system dialogs, as shaped in §4.2. `AppLayout` moves into a shared layout (§4.8) | 41 page files import `AppLayout` (45 files in all) | The shell renders once and no longer remounts on navigation. Every app-wide mount listed in §4.8 still runs |
 | **2. Shared parts and pilot** | Avatars, chips, people / creator / fan pickers, page header, filter bar, empty and loading states. HeroUI's toast region is added beside Sonner's (§3.5). Proven on **Settings** (forms) and **Resources** (list, filters, dialogs) | 2 pages | Both pages are approved as the new reference, and `DESIGN.md` is rewritten from them |
 | **3. Everyday apps** | Home, tasks, time tracking and timesheet, snipping tool, prompt library; login and onboarding. The Password Manager placeholder is not redesigned. It leaves the sidebar in Phase 1 (§4.2) | 78 files, 17k lines | Every page's behaviour inventory passes. Home keeps its `TEMP ANALYTICS` lines until `CLAUDE.md` says to remove them |
@@ -715,7 +846,7 @@ Every phase ships on its own and leaves the app usable. Sizes are current `.tsx`
 | **7. Satellite windows** | GoLogin (OF Manager was removed on 2026-12-21, which took this phase from 29 files and 9k lines to 18 and 5.7k). Redesigned as a window, keeping its own frame. It becomes a tab once the embed bar and §2 step 4 are both live (§0.3 step 9, §1.7 question 7) | 18 files, 5.7k lines | Launch, the close guard, the session lock and the 0.12.0 refusal behave as before |
 | **8. Public pages** | `/join`, `/model-submissions`, `/training`, `/download`, the front door (`/desktop-only`), share pages (`/p`, `/s`), terms, raffle | 57 files, 12k lines | Each page works on a phone and in an ordinary browser, and saved or in-progress forms and tests still open |
 | **9. Creator Mini App** | `/creator`: dashboard, customs, content requests, welcome guide, the shell and its sign-in screens, the time axis (spine), dialogs and both navigation bars | 18 files, 2.7k lines, plus a 4k-line data layer, theme and stylesheet that mostly stay | Tested inside Telegram on iOS and Android (§3.8a). The rules in §3.8a still hold |
-| **10. Finish** | Delete `components/ui`, shadcn, Radix, cmdk, vaul, sonner, react-day-picker, `@tabler/icons-react`, Google Sans, JetBrains Mono (if §3.11 says so) and the temporary token names. No theme switch exists to remove. `next-themes` (root layout, `defaultTheme="dark"`) is replaced by `class="dark"` on `<html>` | – | §3.10 is met |
+| **10. Finish** | Delete:<br>• `components/ui`, shadcn and the `shadcn/tailwind.css` import<br>• Radix, cmdk, vaul, sonner, react-day-picker, `tw-animate-css`<br>• `embla-carousel-react` (its one user, custom requests, loses its carousel in Phase 5)<br>• `@tabler/icons-react`, Google Sans, and JetBrains Mono if §3.11 says so<br>• the aliases, kept `--color-*` mappings and app tokens from §3.5, and `--z-overlay`<br><br>No theme switch exists to remove. `next-themes` (root layout, `defaultTheme="dark"`) is replaced by `class="dark"` on `<html>`. It goes here, not earlier, because `components/ui/sonner.tsx` reads `useTheme` | – | §3.10 is met. `git grep -nE 'next-themes\|tw-animate\|embla' -- src` finds nothing (unescape the `\|` when running it) |
 
 **Why this order.** The shell comes first because it frames every page, and moving `AppLayout` also fixes two known problems: the sidebar hang and the prefetch cost (`CLAUDE.md`). The pilot comes before the portals so the pattern is agreed on two pages, not repeated across forty. The CA portal is late because it shows pay, and by then the patterns are proven.
 
@@ -730,12 +861,14 @@ Every phase ships on its own and leaves the app usable. Sizes are current `.tsx`
 **Steps for each page:**
 
 1. Read the page's spoke in `documentation/` (§0.2). Write down what the page is for, its main action, who uses it, its pattern (§4.4), and its behaviour inventory (§0.2).
-2. Redesign it from HeroUI components, with a short mockup for approval on larger pages.
+2. Redesign it from HeroUI components, invoking the HeroUI skills first (Rule 4, §0.2), with a short mockup for approval on larger pages.
 3. Build it with its overlays, empty, loading and error states.
-4. Check behaviour against the old page and the inventory from step 1: permissions, every action, keyboard use. Visual review is by screenshots from a person, not a headless browser.
+4. Check behaviour against the old page and the inventory from step 1: permissions, every action, keyboard use. Visual review is by screenshots from a person, not a headless browser. The page must pass the same-app test (Rule 5): beside the four references, its screenshots look as if they were taken from the same app.
 5. Delete the old components, then add the folder to the lint rule.
 
-**Closing a phase.** When every page in the phase has been through those steps, run the simplify pass (§0.1) over the whole phase before the next one starts. It runs on the phase's diff, not page by page, because duplication between pages only shows up across them. Shared compositions are extracted at that point, which is when a second page makes them worth extracting (§3.3, principle 10).
+**Polishing each set.** When a set of pages has been through those steps, run `/impeccable polish` on those surfaces (§0.2, Rule 6). A large phase can polish in several sets as its batches land. Every page is polished before the phase closes.
+
+**Closing a phase.** When every page in the phase has been through those steps and been polished, run the simplify pass (§0.1) over the whole phase before the next one starts. It runs on the phase's diff, not page by page, because duplication between pages only shows up across them. Shared compositions are extracted at that point, which is when a second page makes them worth extracting (§3.3, principle 10).
 
 ### 3.8a The Creator Mini App (Phase 9)
 
@@ -746,7 +879,7 @@ Creators open it **inside Telegram**, on a phone, to answer one question: what d
 - **Every state is a shape plus a colour, never colour alone.** Urgency stays a closed set (`late`, `today`, `soon`, `later`, `undated`), now drawn from HeroUI's `danger`, `warning`, `accent` and `default` tokens.
 - **The button says "Done"**, never "Mark Completed" or "Submit for review". Every completion can be undone, from every screen that offers it. Customs need a second confirming step and content requests complete in one tap.
 - **One primary button per screen.** This matches HeroUI principle 1.
-- **Every control is at least 44px.** Check each HeroUI size on a phone before relying on it. Use the large size or extra hit area where needed.
+- **Every control is at least 44px.** HeroUI's `lg` Button is 44px below 768px wide and 40px from 768px up (`h-11 md:h-10`); `md` and `sm` are smaller everywhere. So phones get 44px from `size="lg"`, but Telegram Desktop and tablets at 768px or wider need extra hit area. Check other parts the same way before relying on them.
 - **Field text is at least 16px and zoom is never blocked**, so iOS does not zoom on focus.
 - **`min-h-dvh`, not `min-h-screen`**, because Telegram resizes its webview.
 - **A failed listener shows an error with a Retry button, never an empty list.** The empty state is reachable only from a successful load with no documents.
@@ -758,7 +891,7 @@ Creators open it **inside Telegram**, on a phone, to answer one question: what d
 
 ### 3.9 Effect on other requirements and documents
 
-- **§1 (embed bar).** The bar, `loading.html` and `offline.html` are local pages with no React. They can use the prebuilt `@heroui/styles` CSS plus the §3.4 theme, **bundled in the app and not loaded from a CDN**, because they must work offline. Each sets `class="dark"` on its `<html>`, or it renders the light half of the theme (§3.4). That part needs an Electron build (rule 14).
+- **§1 (embed bar).** The bar, `loading.html` and `offline.html` are local pages with no React. They can use the prebuilt `@heroui/styles` CSS plus the §3.4 theme, **bundled in the app and not loaded from a CDN**, because they must work offline. Each sets `class="dark"` on its `<html>`, or it renders the light half of the theme (§3.4). The theme is bundled exactly as written in `oklch()`: dark `--danger` passes button contrast by only 0.03, so rounding it or converting it to hex can fail AA. That part needs an Electron build (rule 14).
 - **§2 (time tracking).** Independent. The timer reads `useTimeTrackingContext()`, whose shape does not change.
 - **`DESIGN.md`** is rewritten in Phase 2. These rules end: Google Sans only, no shadows, white overlays instead of greys, Action Blue, and `custom-requests/page.tsx` as the reference. The separate looks for the application form, installer page, front door and training (§8–11) end in Phase 8, and the Mini App's section (§7) in Phase 9. §7's rules, listed in §3.8a, move into the new `DESIGN.md`. The email style stays, because HeroUI does not render email. Still valid: colour carries meaning, numbers use `tabular-nums`, and the avatar seed.
 - **`CLAUDE.md`** changes when Phase 0 ships: the UI rule in Context, rules 7 and 13, and the UI stack in `architecture-overview.md`. **Until then the current shadcn rules still apply.**
@@ -772,7 +905,9 @@ Creators open it **inside Telegram**, on a phone, to answer one question: what d
 - No raw `<button>`, `<input>`, `<select>`, `<textarea>` or `<table>` outside registered custom components.
 - Every custom component is in the register, with a reason.
 - No context has more than one `primary` action.
-- All text and focus rings meet AA in dark mode, and every flow works by keyboard alone.
+- All text (WCAG 1.4.3), focus rings and control edges (1.4.11) meet AA in dark mode, and every flow works by keyboard alone.
+- The banners, the navigation progress line, Sonner toasts and `NoConnectionModal` (or its HeroUI replacement) draw above every HeroUI overlay (§3.7).
+- `react-aria-components` and `@internationalized/date` are direct dependencies at the versions `@heroui/react` resolves, and `npm ls` shows one copy of each.
 - Moving between pages does not remount the shell.
 - Pay, hours and permissions are identical before and after.
 - Every line of each page's behaviour inventory (§0.2) still works, and nothing was removed without an approved entry in the page's brief.
@@ -840,7 +975,11 @@ On an old shell the embed bar is absent and nothing else moves. **The header nev
 
 **Timer.** State icon, state word and time, so state is never colour alone. It stays a link to Time Tracking, because `NavigationWatchdog` only sees links. People without that page do not see it. Its once-a-second update stays inside the timer and never re-renders the header (§2.12).
 
-**Go to.** A Modal with a search field and a list, opened from the header or with `Cmd/Ctrl+K`. It lists the pages this person can open, by full name ("CA Portal · Dashboard"), with recent pages first. It works from the permissions already in memory: **no API call and no Firestore read.** It finds pages only. Searching people, creators and fans is an open question (§4.9).
+**Go to.** A Modal holding a HeroUI SearchField and ListBox, opened from the header or with `Cmd/Ctrl+K`.
+- **Keyboard wiring.** The two are joined by React Aria's `Autocomplete` from `react-aria-components` (§3.7). Focus stays in the search field while the arrow keys move through the list and `Enter` opens the highlighted page. HeroUI's own `Autocomplete` component is a select-style popover, not this.
+- **If HeroUI's parts do not work inside it,** *Go to* goes in the register (§3.6) as a custom component.
+
+It lists the pages this person can open, by full name ("CA Portal · Dashboard"), with recent pages first. It works from the permissions already in memory: **no API call and no Firestore read.** It finds pages only. Searching people, creators and fans is an open question (§4.9).
 
 **Sidebar**
 
@@ -1146,5 +1285,8 @@ Each reroute is **conditional**: until the host claims the service, the channel 
 | 13 | 2026-12-22 | Final review before the build. Status changed to build plan; out-of-scope areas named (§0). Added §0.3 (build order) and §0.4 (open decisions with proposed defaults). GoLogin-as-tab now also needs §2 step 4, and its 0.12.0 gate has a named home. §3.4 CSS made final for dark mode (danger 58.5%, `--scrollbar-thumb`, `--tooltip-delay`, danger-as-text selectors), and `class="dark"` made required. §3.5: both toast systems run until Phase 10; the frame's overlays over Radix pages are tested. §3.6 gains EmptyState, InputOTP, Kbd, TagGroup, AvatarGroup, ListBox. §3.8: Done-when filled in, Password Manager out of Phase 3, Phase 10's theme-switch line corrected, counts refreshed. §4.8 lists what `AppLayout` and `(main)/layout.tsx` must keep doing. Acceptance criteria no longer drafts |
 | 14 | 2026-12-22 | §0.4 D1 decided: the embed bar is part of the shell and replicates the reference (`documentation/redesign/embed-bar-reference.png`) in look and function, with the renderer below. One view per tab. D3 decided for the sidebar: a click opens the page in a new tab, or switches to it if open. §1.2, §1.3, §1.6, §1.7 and §4.5 updated, and the bar is about 44px tall. §1.4 adds the per-tab duplication that must run once per shell. New defaults: D15 (`+`), D16 (utility icon), D17 (tab limit) |
 | 15 | 2026-12-22 | §5 added: critical processes (notifications, snips, presence, session checks, deep-link routing, prompt decisions) move into one shell-owned service host, generalising §2's engine. Three layers: main holds capability, the host holds stateful work and rules, tabs hold the interface. Generic `services.*` / `host.*` interface so later services ship as web deploys; §5.7 lists the `mainWindow`-only channels build A must reroute. §1.4's lead-tab idea replaced by §5. §0.3 build A widened and step 5a added. New decisions D18 to D20 |
+| 16 | 2026-12-22 | §3 audited against the installed HeroUI 3.2.9 and its theming rules.<br>• §3.4: tokens moved into `@layer theme` and overrides into `@layer components`, with a shared block for mode-independent tokens. The danger-as-text list is completed from the package, and contrast figures are re-measured (danger text 3.80:1). Field edges raised to WCAG 1.4.11 through `--field-shadow` (D21), and the secondary-field-in-Card rule dropped.<br>• §3.5: the `globals.css` clean-up is now a table of what goes and what stays until Phase 10. Aliases pair each background with its `-foreground`.<br>• §3.7: the z-index stack is set rather than tested (D22). `react-aria-components` and `@internationalized/date` become direct dependencies.<br>• Also: §3.8 Phases 0 and 10 updated (`tw-animate-css`, embla, the `shadcn/tailwind.css` import, why `next-themes` waits), §3.8a's 44px rule settled, *Go to*'s keyboard wiring named (§4.2), §1.6's active-tab outline moved to the 58% edge, §0.3 step 1 synced, and §3.10 adds 1.4.11, layering and dependency checks. D21 is open for the user. Rule 4 added to §0.2: the HeroUI skills are invoked first for all HeroUI work |
+| 17 | 2026-12-22 | §0.2 Rule 6: every set of redesigned pages gets `/impeccable polish` on those surfaces, after the per-page steps and before the simplify pass. §0, the "How to use it" line and §3.8 point to it |
+| 18 | 2026-12-22 | §0.2 Rule 5: the same-app pass test. A redesigned page is done only when its screenshots, beside the four references, convince a viewer that all of them come from the same app. §0 and §3.8 step 4 point to it |
 
 Future iterations append numbered sections (§5, §6, …) above this log and add a row to it.
