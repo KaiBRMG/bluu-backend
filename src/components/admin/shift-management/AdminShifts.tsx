@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Calendar } from '@/components/ui/calendar';
+import { schedulePickerEndMonth } from '@/lib/utils/schedulePicker';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   DropdownMenu,
@@ -166,6 +167,7 @@ export default function AdminShifts({ onOpenPerson }: { onOpenPerson?: (uid: str
                 mode="single"
                 selected={weekStart ? new Date(weekStart + 'T00:00:00') : undefined}
                 captionLayout="dropdown"
+                endMonth={schedulePickerEndMonth()}
                 onSelect={(date: Date | undefined) => {
                   if (date) setWeekStart(getMondayOfWeek(date.toLocaleDateString('en-CA')));
                   setWeekPickerOpen(false);

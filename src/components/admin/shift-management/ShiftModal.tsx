@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Calendar } from '@/components/ui/calendar';
+import { schedulePickerEndMonth } from '@/lib/utils/schedulePicker';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
@@ -355,6 +356,7 @@ export default function ShiftModal({
                     mode="single"
                     selected={startDate ? new Date(startDate + 'T00:00:00') : undefined}
                     captionLayout="dropdown"
+                    endMonth={schedulePickerEndMonth()}
                     onSelect={(date: Date | undefined) => {
                       if (date) {
                         const val = date.toLocaleDateString('en-CA');
@@ -394,6 +396,7 @@ export default function ShiftModal({
                     mode="single"
                     selected={endDate ? new Date(endDate + 'T00:00:00') : undefined}
                     captionLayout="dropdown"
+                    endMonth={schedulePickerEndMonth()}
                     onSelect={(date: Date | undefined) => {
                       if (date) setEndDate(date.toLocaleDateString('en-CA'));
                       setEndDateOpen(false);
@@ -555,6 +558,7 @@ export default function ShiftModal({
                             mode="single"
                             selected={recurEndDate ? new Date(recurEndDate + 'T00:00:00') : undefined}
                             captionLayout="dropdown"
+                            endMonth={schedulePickerEndMonth()}
                             onSelect={(date: Date | undefined) => {
                               if (date) setRecurEndDate(date.toLocaleDateString('en-CA'));
                               setRecurEndOpen(false);

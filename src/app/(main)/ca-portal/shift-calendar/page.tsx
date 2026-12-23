@@ -20,6 +20,7 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Calendar } from '@/components/ui/calendar';
+import { schedulePickerEndMonth } from '@/lib/utils/schedulePicker';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 // Editors only — readers never download the dialog.
@@ -122,6 +123,7 @@ export default function ShiftCalendarPage() {
                   mode="single"
                   selected={new Date(weekStart + 'T00:00:00')}
                   captionLayout="dropdown"
+                  endMonth={schedulePickerEndMonth()}
                   onSelect={(date: Date | undefined) => {
                     if (date) setWeekStart(getMondayOfWeek(date.toLocaleDateString('en-CA')));
                     setWeekPickerOpen(false);
