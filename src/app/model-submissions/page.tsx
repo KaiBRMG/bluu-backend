@@ -6,6 +6,7 @@ import { Button, Card, ErrorMessage, Label, ProgressBar, Spinner } from '@heroui
 import { ActionBar } from '@/components/public/ActionBar';
 import { BrandLogo } from '@/components/public/BrandLogo';
 import { QuestionGroup, TextQuestion } from '@/components/public/FormFields';
+import { focusFirstError } from '@/components/public/focusFirstError';
 import {
   MAX_BODY_PHOTOS,
   MAX_EARNINGS_PHOTOS,
@@ -222,16 +223,6 @@ export default function ModelSubmissionsPage() {
     window.requestAnimationFrame(() => {
       headingRef.current?.focus();
       window.scrollTo({ top: 0, behavior: 'auto' });
-    });
-  };
-
-  // Land on the first problem rather than leaving them to hunt for it.
-  const focusFirstError = () => {
-    window.requestAnimationFrame(() => {
-      const field = document.querySelector<HTMLElement>('main [data-invalid="true"]');
-      const control = field?.matches('input, textarea, button') ? field : field?.querySelector<HTMLElement>('button, input:not([tabindex="-1"]), textarea');
-      (control ?? field ?? document.querySelector('main [role="alert"]'))?.scrollIntoView({ block: 'center' });
-      control?.focus({ preventScroll: true });
     });
   };
 

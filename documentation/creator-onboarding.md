@@ -88,7 +88,7 @@ Two more guards before any automatic send: **one auto-reply per address per 14 d
 
 ## Approval → the welcome email
 
-Approving an application on Model Submissions raises a non-modal card (top-right under the top bar, banner layer — bottom-right is reserved for toasts; DESIGN.md §5 The Corner Rule): *"Email {name} their onboarding link?"*. It never takes focus, so a reviewer approving a run of applicants keeps working the grid. Approved cards also carry an **Invite / Invited** action to send later or re-send.
+Approving an application on Model Submissions raises a non-modal card (top-right under the top bar, banner layer — bottom-right is reserved for toasts): *"Email {name} their onboarding link?"*. It never takes focus, so a reviewer approving a run of applicants keeps working the grid. Approved cards also carry an **Invite / Invited** action to send later or re-send.
 
 `POST /api/creator-onboarding/invite` refuses unless the application is `approved` and has an email, and refuses a re-send once the form is completed. It creates `creator-onboarding/{id}` (first time, with **prefilled answers**) or **rotates the link** (re-send), then sends **"Welcome to BLUU ROCK 🎉"** from `hello@bluurock.com` with Resend idempotency key `onboarding-invite/<id>/<n>`. Either page permission (`apps-model-submissions` or `creators-onboarding`) may call it — both pages already show that applicant.
 
@@ -117,7 +117,7 @@ Required = what staff cannot work without, or what the chat team must know: stag
 
 ### Why it doesn't feel long
 
-Three **sets** with honest minutes (You 6 · Your limits 3 · Your persona 4), small screens of 2–7 questions, a **deck** for limits (one card, Yes/No, `Y`/`N`/`←`, a tally rail that doubles as navigation), a **live persona card** that fills as Part III is answered, and a **set break** between sets. See DESIGN.md §8 → The onboarding pass for the visual rules.
+Three **sets** with honest minutes (You 6 · Your limits 3 · Your persona 4), small screens of 2–7 questions, a **deck** for limits (one card, Yes/No, `Y`/`N`/`←`, a tally rail that doubles as navigation), a **live persona card** that fills as Part III is answered, and a **set break** between sets. The onboarding pass (`_components/Pass.tsx`) prints only facts: their name, the approval date, a reference from their record. It is HeroUI on the app's theme (v2.0), and shares `components/public/` (fields, action bar, notice page) with the application form.
 
 ### Completion
 
@@ -140,7 +140,7 @@ Model Submissions itself moved into the Creator Portal on 2026-09-28 (`/creator-
 - `RESEND_WEBHOOK_SECRET` — the `whsec_…` signing secret of the receiving webhook. Unset → the webhook answers 503.
 - Copy lives only in `src/lib/email/templates.ts`. The welcome subject is exactly `Welcome to BLUU ROCK 🎉`.
 - **One template for every email: [`layout.ts`](../src/lib/email/layout.ts).** A template in `templates.ts` is a `renderEmail({ subject, preheader, reason, blocks })` call — never hand-written markup. Blocks: `heading` (at most one), `p`, `note`, `button`, `fallbackLink`, `code`, `list`, `signoff`; inline text takes only `**bold**` and is escaped otherwise, so names interpolate safely. The plain-text part is rendered from the same blocks (a button becomes `Label: url` on its own line). `sendEmail` takes `email: RenderedEmail`, and only `renderEmail` can produce one — an email that bypasses the template does not type-check. `reason` is the footer's "You're receiving this because…" line; every email states one.
-- **The look** is a plain **light** email on purpose — mail apps' dark modes invert light email cleanly and mangle dark email (Gmail iOS), so the template uses solid inline colours only, a white-on-`#007db0` button, and puts the brand in an image: the lockup PNG at `public/email/wordmark.png` carries its own dark plate (rebuild from `bluu_long.svg` with `cd src && node scripts/build-email-wordmark.js` — PNG because Gmail drops SVG and Outlook drops WebP). New colour → a token at the top of `layout.ts`, with its contrast on white. See DESIGN.md §8 → Email.
+- **The look** is a plain **light** email on purpose — mail apps' dark modes invert light email cleanly and mangle dark email (Gmail iOS), so the template uses solid inline colours only, a white-on-`#007db0` button, and puts the brand in an image: the lockup PNG at `public/email/wordmark.png` carries its own dark plate (rebuild from `bluu_long.svg` with `cd src && node scripts/build-email-wordmark.js` — PNG because Gmail drops SVG and Outlook drops WebP). New colour → a token at the top of `layout.ts`, with its contrast on white.
 
 ### Every automated email
 

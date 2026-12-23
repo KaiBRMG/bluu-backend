@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { IconCheck, IconNote, IconX } from '@tabler/icons-react';
-import { ArrowLeft } from 'lucide-react';
-import { Textarea } from '@/components/ui/textarea';
+import { ArrowLeft, Check, StickyNote, X } from 'lucide-react';
+import { Button, Card, Input, Kbd, Label, TextField } from '@heroui/react';
+import { Button as RowButton } from 'react-aria-components';
+import { TextQuestion } from '@/components/public/FormFields';
 import {
   LIMITS_INTRO,
   LIMIT_EXTRA_KEY,
@@ -14,7 +15,6 @@ import {
   type Answers,
 } from '@/lib/creatorOnboarding';
 import { cn } from '@/lib/utils';
-import { AZURE, AZURE_INK, FIELD, PANEL } from '@/app/model-submissions/_lib/theme';
 
 interface LimitsDeckProps {
   answers: Answers;
@@ -34,7 +34,7 @@ interface LimitsDeckProps {
  * away on every card but never in the way.
  *
  * The tally rail under the card is the progress bar AND the navigation: one
- * tick per item, filled by answer (azure = yes, white = no, hollow = not yet),
+ * tick per item, filled by answer (accent = yes, grey = no, hollow = not yet),
  * and any tick jumps straight to its card — which is how someone changes their
  * mind about item 4 from item 20 without paging back.
  */
@@ -95,37 +95,31 @@ export function LimitsDeck({ answers, onChange, position, onPosition }: LimitsDe
           const a = answers[limitKey(it.id)];
           const current = !onWrapUp && i === position;
           return (
-            <button
+            <RowButton
               key={it.id}
-              type="button"
-              onClick={() => go(i)}
+              onPress={() => go(i)}
               aria-label={`${it.label}${it.detail ? `, ${it.detail}` : ''}: ${a ?? 'not answered'}`}
               aria-current={current ? 'step' : undefined}
-              className="group relative h-6 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-[#00b8f5]/50"
+              className="relative h-6 flex-1 cursor-pointer rounded-sm outline-none data-[focus-visible]:ring-2 data-[focus-visible]:ring-focus"
             >
               <span
                 className={cn(
                   'absolute inset-x-0 top-1/2 -translate-y-1/2 rounded-full transition-all duration-150',
-                  current ? 'h-2.5' : 'h-1.5',
+                  current ? 'h-2.5 outline-2 outline-offset-2 outline-foreground' : 'h-1.5',
+                  a === 'Yes' ? 'bg-accent' : a === 'No' ? 'bg-muted' : 'border border-muted',
                 )}
-                style={{
-                  backgroundColor: a === 'Yes' ? AZURE : a === 'No' ? 'rgba(255,255,255,0.55)' : 'transparent',
-                  boxShadow: a ? undefined : 'inset 0 0 0 1px rgba(255,255,255,0.22)',
-                  outline: current ? '2px solid rgba(255,255,255,0.9)' : undefined,
-                  outlineOffset: current ? 2 : undefined,
-                }}
               />
-            </button>
+            </RowButton>
           );
         })}
       </div>
-      <p className="flex items-center gap-3 text-xs text-white/60 tabular-nums">
+      <p className="flex items-center gap-3 text-xs text-muted tabular-nums">
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block size-2 rounded-full" style={{ backgroundColor: AZURE }} aria-hidden />
+          <span className="inline-block size-2 rounded-full bg-accent" aria-hidden />
           {yesCount} yes
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block size-2 rounded-full bg-white/55" aria-hidden />
+          <span className="inline-block size-2 rounded-full bg-muted" aria-hidden />
           {noCount} no
         </span>
         <span className="ml-auto">{openCount} to go</span>
@@ -137,21 +131,15 @@ export function LimitsDeck({ answers, onChange, position, onPosition }: LimitsDe
     return (
       <div className="flex flex-col gap-8">
         {rail}
-        <div className="flex flex-col gap-2">
-          <label htmlFor="lim-extra" className="text-sm font-medium text-white">
-            Any other kinks or content you’re happy to create?{' '}
-            <span className="ml-1 font-normal text-white/60">Optional</span>
-          </label>
-          <p className="text-sm leading-snug text-white/60">Anything the list above didn’t cover.</p>
-          <Textarea
-            id="lim-extra"
-            rows={4}
-            maxLength={1500}
-            className={cn(FIELD, 'min-h-28 resize-y')}
-            value={answers[LIMIT_EXTRA_KEY] ?? ''}
-            onChange={(e) => onChange(LIMIT_EXTRA_KEY, e.target.value)}
-          />
-        </div>
+        <TextQuestion
+          label="Any other kinks or content you’re happy to create?"
+          hint="Anything the list above didn’t cover."
+          optional
+          rows={4}
+          maxLength={1500}
+          value={answers[LIMIT_EXTRA_KEY] ?? ''}
+          onChange={(v) => onChange(LIMIT_EXTRA_KEY, v)}
+        />
       </div>
     );
   }
@@ -159,94 +147,67 @@ export function LimitsDeck({ answers, onChange, position, onPosition }: LimitsDe
   return (
     <div className="flex flex-col gap-7">
       {position === 0 && !answer && (
-        <p className="max-w-[60ch] text-[15px] leading-relaxed text-white/70">{LIMITS_INTRO}</p>
+        <p className="max-w-[60ch] text-base leading-relaxed text-muted">{LIMITS_INTRO}</p>
       )}
 
       {rail}
 
-      <section
-        key={item.id}
-        aria-live="polite"
-        className={cn(PANEL, 'flex flex-col gap-6 rounded-2xl p-5 sm:p-7')}
-      >
+      <Card key={item.id} role="region" aria-live="polite" aria-label={item.label} className="gap-6 p-5 sm:p-7">
         {/* Only once there is somewhere to go back to — an empty row here
             would pad the first card's top. */}
         {position > 0 && (
-          <div className="-mb-2 flex justify-end">
-            <button
-              type="button"
-              onClick={() => go(position - 1)}
-              className="-my-2 inline-flex min-h-11 items-center gap-1.5 text-sm text-white/60 transition-colors hover:text-white"
-            >
-              <ArrowLeft className="size-4" aria-hidden />
-              Previous
-            </button>
-          </div>
+          <Button variant="ghost" size="sm" onPress={() => go(position - 1)} className="-mb-2 self-end">
+            <ArrowLeft className="size-4" aria-hidden />
+            Previous
+          </Button>
         )}
 
         <div>
-          <h2 className="text-[1.65rem] leading-tight font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
-            {item.label}
-          </h2>
-          {item.detail && <p className="mt-1.5 text-base text-white/65">{item.detail}</p>}
+          <h2 className="text-2xl font-semibold text-balance sm:text-3xl">{item.label}</h2>
+          {item.detail && <p className="mt-1.5 text-base text-muted">{item.detail}</p>}
         </div>
 
-        <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={`${item.label}${item.detail ? `, ${item.detail}` : ''}`}>
+        {/* Buttons, not radios: pressing the answer that is already chosen has
+            to carry on to the next card, and a chosen radio does nothing. */}
+        <div className="grid grid-cols-2 gap-3" role="group" aria-label={`${item.label}${item.detail ? `, ${item.detail}` : ''}`}>
           {(['Yes', 'No'] as const).map((v) => {
             const on = answer === v;
+            const Icon = v === 'Yes' ? Check : X;
             return (
-              <button
+              <Button
                 key={v}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => choose(v)}
-                className={cn(
-                  'flex h-16 items-center justify-center gap-2 rounded-xl border text-lg font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#00b8f5]/50',
-                  on
-                    ? v === 'Yes'
-                      ? 'border-transparent'
-                      : 'border-white/70 bg-white/[0.14] text-white'
-                    : 'border-white/[0.12] bg-white/[0.03] text-white/85 hover:bg-white/[0.07]',
-                )}
-                style={on && v === 'Yes' ? { backgroundColor: AZURE, color: AZURE_INK } : undefined}
+                fullWidth
+                aria-pressed={on}
+                variant={on ? (v === 'Yes' ? 'primary' : 'secondary') : 'outline'}
+                onPress={() => choose(v)}
+                className={cn('h-16 text-lg', on && v === 'No' && 'ring-2 ring-muted ring-inset')}
               >
-                {v === 'Yes' ? <IconCheck className="size-5" aria-hidden /> : <IconX className="size-5" aria-hidden />}
+                <Icon className="size-5" aria-hidden />
                 {v}
-                <kbd className="ml-1 hidden rounded border border-current/30 px-1.5 text-[11px] font-medium opacity-60 sm:inline">
-                  {v[0]}
-                </kbd>
-              </button>
+                <Kbd className="ml-1 hidden sm:inline-flex" aria-hidden><Kbd.Content>{v[0]}</Kbd.Content></Kbd>
+              </Button>
             );
           })}
         </div>
 
         {noteOpen || note ? (
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={`note-${item.id}`} className="text-xs font-medium text-white/60">
-              Note for the chat team
-            </label>
-            <input
-              id={`note-${item.id}`}
-              autoFocus={noteOpen && !note}
-              maxLength={300}
-              placeholder="e.g. only with a mask on, only clean, extra cost…"
-              className={FIELD}
-              value={note}
-              onChange={(e) => onChange(limitNoteKey(item.id), e.target.value)}
-            />
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setNoteOpen(true)}
-            className="-my-2 inline-flex min-h-11 items-center gap-2 self-start text-sm font-medium text-white/65 transition-colors hover:text-white"
+          <TextField
+            fullWidth
+            variant="secondary"
+            autoFocus={noteOpen && !note}
+            value={note}
+            onChange={(v) => onChange(limitNoteKey(item.id), v)}
           >
-            <IconNote className="size-4" aria-hidden />
+            <Label>Note for the chat team</Label>
+            <Input maxLength={300} placeholder="e.g. only with a mask on, only clean, extra cost…" />
+          </TextField>
+        ) : (
+          <Button variant="ghost" size="sm" onPress={() => setNoteOpen(true)} className="self-start">
+            <StickyNote className="size-4" aria-hidden />
             Add a note
-          </button>
+          </Button>
         )}
-      </section>
+      </Card>
     </div>
   );
 }

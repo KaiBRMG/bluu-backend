@@ -1,7 +1,6 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { openByToken } from '@/lib/services/creatorOnboardingService';
-import { STAGE_GROUND } from '@/app/model-submissions/_lib/theme';
 import { OnboardingApp } from '../_components/OnboardingApp';
 
 /**
@@ -20,7 +19,7 @@ import { OnboardingApp } from '../_components/OnboardingApp';
  */
 export default function JoinPage({ params }: { params: Promise<{ token: string }> }) {
   return (
-    <main translate="no" className="notranslate min-h-dvh text-white" style={STAGE_GROUND}>
+    <main translate="no" className="notranslate min-h-dvh">
       <Suspense fallback={<div className="min-h-dvh" aria-busy="true" />}>
         <JoinContent params={params} />
       </Suspense>

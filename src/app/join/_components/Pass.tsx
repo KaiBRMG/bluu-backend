@@ -1,8 +1,11 @@
 'use client';
 
 import { useRef } from 'react';
+import { BrandLogo } from '@/components/public/BrandLogo';
 import { cn } from '@/lib/utils';
-import { AZURE, AZURE_INK, PASS_EDGE, PASS_EMBOSS, PASS_SURFACE, STAGE_GROUND } from '@/app/model-submissions/_lib/theme';
+
+/** A hole punched through the card: the page shows through it. */
+const HOLE = 'bg-background ring-1 ring-border inset-shadow-sm';
 
 interface PassProps {
   name: string;
@@ -29,6 +32,12 @@ function initials(name: string): string {
   return (first + last).toUpperCase();
 }
 
+/** The name's size, in % of the card's width: smaller for a word that would not fit on one line. */
+function nameSize(name: string): number {
+  const longest = Math.max(1, ...name.split(/[\s-]+/).map((word) => word.length));
+  return Math.min(11, 150 / longest);
+}
+
 function formatDate(iso: string | null): string {
   const d = iso ? new Date(iso) : new Date();
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -40,7 +49,7 @@ function formatDate(iso: string | null): string {
  * Every field on it is TRUE — their name as they applied, the day they were
  * approved, a reference derived from their record — because a pass that
  * printed an invented rank or "1 of 50" would be a claim, and the surface
- * earns exclusivity from facts only (PRODUCT.md, Evidence on Hand).
+ * earns exclusivity from facts only.
  *
  * Two layers so two transforms never fight: the OUTER element carries the
  * pointer tilt (set straight on the style, no re-render), the INNER carries the
@@ -84,26 +93,24 @@ export function Pass({
     >
       <div
         className={cn('relative', arrive && 'pass-drop')}
+        // Not a utility class: the drop animates `transform`, and has to end on it.
         style={{ transform: 'rotate(-2deg)' }}
       >
         <article
           aria-label={`Bluu Rock pass for ${name}`}
-          className="@container relative flex aspect-[5/7] w-full flex-col overflow-hidden rounded-[22px]"
-          style={{ backgroundColor: PASS_SURFACE, boxShadow: `inset 0 0 0 1px ${PASS_EDGE}` }}
+          className="@container relative flex aspect-[5/7] w-full flex-col overflow-hidden rounded-3xl border border-border bg-surface"
         >
           {/* The punched lanyard slot. Filled with the page ground, so it reads
               as a hole through the laminate rather than a mark printed on it. */}
           <span
             aria-hidden
-            className="mx-auto mt-4 h-2.5 w-14 shrink-0 rounded-full"
-            style={{ ...STAGE_GROUND, boxShadow: `inset 0 1px 2px rgba(0,0,0,0.6), 0 0 0 1px ${PASS_EDGE}` }}
+            className={cn('mx-auto mt-4 h-2.5 w-14 shrink-0 rounded-full', HOLE)}
           />
 
           <div className="flex shrink-0 items-center justify-between px-[7cqw] pt-[5cqw]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo/HQ2.webp" alt="" width={1374} height={868} className="h-7 w-auto" />
+            <BrandLogo className="h-7" />
             {punches === undefined ? (
-              <span className="text-[11px] font-semibold tracking-[0.16em] text-white/60 uppercase">Talent</span>
+              <span className="text-xs font-medium text-muted">Talent</span>
             ) : (
               // Punched holes, like a ticket: filled with the page ground, so
               // each reads as a hole through the laminate.
@@ -111,12 +118,7 @@ export function Pass({
                 {Array.from({ length: punchSlots }).map((_, i) => (
                   <span
                     key={i}
-                    className="size-3.5 rounded-full"
-                    style={
-                      i < punches
-                        ? { ...STAGE_GROUND, boxShadow: `inset 0 1px 2px rgba(0,0,0,0.7), 0 0 0 1px ${PASS_EDGE}` }
-                        : { boxShadow: `inset 0 0 0 1px ${PASS_EMBOSS}` }
-                    }
+                    className={cn('size-3.5 rounded-full', i < punches ? HOLE : 'border border-muted')}
                   />
                 ))}
               </span>
@@ -130,8 +132,7 @@ export function Pass({
           {!stamped && (
             <span
               aria-hidden
-              className="pointer-events-none absolute top-[17%] right-[5cqw] text-[40cqw] leading-none font-bold tracking-[-0.06em] select-none"
-              style={{ color: 'transparent', WebkitTextStroke: `1.5px ${PASS_EMBOSS}` }}
+              className="pointer-events-none absolute top-[17%] right-[5cqw] text-[40cqw] leading-none font-bold tracking-[-0.06em] text-transparent select-none [-webkit-text-stroke:1.5px_var(--separator)]"
             >
               {initials(name)}
             </span>
@@ -139,49 +140,47 @@ export function Pass({
 
           <div className="relative flex min-h-0 flex-1 flex-col justify-end px-[7cqw] pb-[6cqw]">
             <p
-              className="text-[11cqw] leading-[1.02] font-semibold tracking-[-0.03em] break-words text-white"
-              style={{ textWrap: 'balance' }}
+              className="leading-[1.05] font-semibold tracking-[-0.03em] text-balance [overflow-wrap:anywhere]" style={{ fontSize: `${nameSize(name)}cqw` }}
             >
               {name}
             </p>
 
-            <dl className="mt-[6cqw] grid grid-cols-2 gap-x-4 gap-y-[3cqw] border-t pt-[4cqw]" style={{ borderColor: PASS_EDGE }}>
+            <dl className="mt-[6cqw] grid grid-cols-2 gap-x-4 gap-y-[3cqw] border-t border-separator pt-[4cqw]">
               <div>
-                <dt className="text-[11px] font-medium text-white/60">Role</dt>
-                <dd className="text-[max(0.8125rem,4.4cqw)] font-semibold text-white">Creator</dd>
+                <dt className="text-xs text-muted">Role</dt>
+                <dd className="text-[max(0.8125rem,4.4cqw)] font-semibold">Creator</dd>
               </div>
               <div>
-                <dt className="text-[11px] font-medium text-white/60">Status</dt>
-                <dd className="text-[max(0.8125rem,4.4cqw)] font-semibold text-white">{stamped ? 'Onboarded' : 'Approved'}</dd>
+                <dt className="text-xs text-muted">Status</dt>
+                <dd className="text-[max(0.8125rem,4.4cqw)] font-semibold">{stamped ? 'Onboarded' : 'Approved'}</dd>
               </div>
               <div>
-                <dt className="text-[11px] font-medium text-white/60">Issued</dt>
-                <dd className="text-[max(0.8125rem,4.4cqw)] font-semibold text-white tabular-nums">{formatDate(issuedAt)}</dd>
+                <dt className="text-xs text-muted">Issued</dt>
+                <dd className="text-[max(0.8125rem,4.4cqw)] font-semibold tabular-nums">{formatDate(issuedAt)}</dd>
               </div>
               <div>
-                <dt className="text-[11px] font-medium text-white/60">Pass no.</dt>
-                <dd className="text-[max(0.8125rem,4.4cqw)] font-semibold text-white tabular-nums">{passNo}</dd>
+                <dt className="text-xs text-muted">Pass no.</dt>
+                <dd className="text-[max(0.8125rem,4.4cqw)] font-semibold tabular-nums">{passNo}</dd>
               </div>
             </dl>
           </div>
 
           <div
-            className="flex shrink-0 items-center justify-between gap-3 px-[7cqw] py-[3.5cqw] text-[max(9px,3cqw)] font-bold tracking-[0.14em] uppercase"
-            style={{ backgroundColor: AZURE, color: AZURE_INK }}
+            className="flex shrink-0 items-center justify-between gap-3 px-[7cqw] py-[3.5cqw] text-[max(0.75rem,3cqw)] font-semibold bg-accent text-accent-foreground"
           >
             <span>Onboarding</span>
-            <span className="font-semibold tracking-[0.08em] whitespace-nowrap normal-case">Non-transferable</span>
+            <span className="whitespace-nowrap">Non-transferable</span>
           </div>
 
           {arrive && <span aria-hidden className="pass-sheen pointer-events-none absolute inset-0" />}
 
           {stamped && (
             <span
-              className="pass-stamp pointer-events-none absolute top-[22%] right-5 grid place-items-center rounded-lg border-[3px] px-3 py-1.5 text-center"
-              style={{ borderColor: AZURE, color: AZURE, transform: 'rotate(-9deg)' }}
+              className="pass-stamp pointer-events-none absolute top-[22%] right-5 grid place-items-center rounded-lg border-[3px] border-accent px-3 py-1.5 text-center text-accent"
+              style={{ transform: 'rotate(-9deg)' }}
             >
-              <span className="text-lg leading-none font-black tracking-[0.12em] uppercase">Onboarded</span>
-              <span className="mt-1 text-[10px] font-bold tracking-[0.1em] tabular-nums">
+              <span className="text-lg leading-none font-bold">Onboarded</span>
+              <span className="mt-1 text-xs font-semibold tabular-nums">
                 {formatDate(stampedAt)}
               </span>
             </span>

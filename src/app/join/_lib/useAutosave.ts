@@ -130,6 +130,7 @@ export function useAutosave(token: string, initialAnswers: Answers, initialCurso
       const delay = BACKOFF_MS[Math.min(attempt.current, BACKOFF_MS.length - 1)];
       attempt.current += 1;
       setState(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error');
+      // eslint-disable-next-line react-hooks/immutability -- a retry runs this same flush, long after it is declared
       timer.current = window.setTimeout(() => void flush(), delay);
     } finally {
       inFlight.current = false;
@@ -171,6 +172,7 @@ export function useAutosave(token: string, initialAnswers: Answers, initialCurso
     const recovered = readPending(token);
     if (Object.keys(recovered).length === 0) return;
     pending.current = { ...recovered, ...pending.current };
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the buffer is in this browser; the server render cannot see it
     setAnswers((prev) => ({ ...prev, ...recovered }));
     void flush();
   }, [token, flush]);

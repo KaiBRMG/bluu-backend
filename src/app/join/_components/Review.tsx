@@ -1,6 +1,8 @@
 'use client';
 
-import { IconCheck, IconPencil } from '@tabler/icons-react';
+import { Check, Pencil } from 'lucide-react';
+import { Card } from '@heroui/react';
+import { Button as RowButton } from 'react-aria-components';
 import {
   LIMIT_ITEMS,
   isRequired,
@@ -12,7 +14,6 @@ import {
   type Chapter,
 } from '@/lib/creatorOnboarding';
 import { cn } from '@/lib/utils';
-import { AZURE, AZURE_INK, PANEL } from '@/app/model-submissions/_lib/theme';
 
 interface ReviewProps {
   chapters: Chapter[];
@@ -78,8 +79,8 @@ export function Review({ chapters, answers, onJump }: ReviewProps) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold text-white">{title}</h2>
-      <div className={cn(PANEL, 'flex flex-col divide-y divide-white/[0.07] overflow-hidden rounded-xl')}>{children}</div>
+      <h2 className="text-sm font-medium text-muted">{title}</h2>
+      <Card className="gap-0 divide-y divide-separator overflow-hidden p-0">{children}</Card>
     </section>
   );
 }
@@ -96,24 +97,22 @@ function Row({
   onEdit: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onEdit}
-      className="flex min-h-14 items-center gap-3 px-4 py-3 text-left transition-colors outline-none hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-[#00b8f5]/40 focus-visible:ring-inset"
+    <RowButton
+      onPress={onEdit}
+      className="flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors outline-none hover:bg-default data-[focus-visible]:ring-2 data-[focus-visible]:ring-focus data-[focus-visible]:ring-inset"
     >
       <span
         aria-hidden
-        className={cn('grid size-6 shrink-0 place-items-center rounded-full', !complete && 'ring-1 ring-red-300/70')}
-        style={complete ? { backgroundColor: AZURE, color: AZURE_INK } : undefined}
+        className={cn('grid size-6 shrink-0 place-items-center rounded-full', complete ? 'bg-accent text-accent-foreground' : 'ring-1 ring-danger')}
       >
-        {complete && <IconCheck className="size-3.5" />}
+        {complete && <Check className="size-3.5" strokeWidth={3} />}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-base font-medium text-white">{title}</span>
-        <span className={cn('block text-sm', complete ? 'text-white/60' : 'font-medium text-red-300')}>{detail}</span>
+        <span className="block text-base font-medium">{title}</span>
+        <span className={cn('block text-sm', complete ? 'text-muted' : 'font-medium text-danger-soft-foreground')}>{detail}</span>
       </span>
-      <IconPencil className="size-4 shrink-0 text-white/60" aria-hidden />
+      <Pencil className="size-4 shrink-0 text-muted" aria-hidden />
       <span className="sr-only">Edit</span>
-    </button>
+    </RowButton>
   );
 }

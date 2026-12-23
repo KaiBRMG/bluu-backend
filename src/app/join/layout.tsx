@@ -10,8 +10,7 @@ export const metadata: Metadata = {
 
 /**
  * The personal onboarding link (`/join/<token>`), sent in the "Welcome to
- * BLUU ROCK 🎉" email. Same skin and same crash guard as `/model-submissions`
- * (DESIGN.md §8): `NoTranslate` stops a browser translator rewriting text nodes
+ * BLUU ROCK 🎉" email. Same crash guard as `/model-submissions`: `NoTranslate` stops a browser translator rewriting text nodes
  * under React, which killed that form's root once — and this form is longer.
  */
 export default function JoinLayout({ children }: { children: React.ReactNode }) {

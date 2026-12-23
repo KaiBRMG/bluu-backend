@@ -1,7 +1,7 @@
 'use client';
 
 import { useId } from 'react';
-import { Description, ErrorMessage, FieldError, Input, InputGroup, Label, Radio, RadioGroup, TextArea, TextField } from '@heroui/react';
+import { Checkbox, CheckboxGroup, Description, ErrorMessage, FieldError, Input, InputGroup, Label, Radio, RadioGroup, TextArea, TextField } from '@heroui/react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -25,8 +25,7 @@ function Caption({ label, hint, optional }: QuestionProps) {
   return (
     <>
       <Label>
-        {label}
-        {optional && <span className="ml-1.5 font-normal text-muted">Optional</span>}
+        {label}{optional && <> <span className="font-normal text-muted">Optional</span></>}
       </Label>
       {/* `block`: HeroUI hides a description once its field is invalid, which
           would take the instruction away exactly when it is needed. */}
@@ -87,6 +86,8 @@ export function TextQuestion({ label, hint, optional, error, value, onChange, ty
   );
 }
 
+const CHOICE_CARD = 'mt-0 rounded-2xl border border-border transition-colors hover:bg-default data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft';
+
 /** One answer out of a few, each a card big enough for a thumb. */
 export function ChoiceQuestion({ label, hint, optional, error, value, onChange, options, className }: QuestionProps & {
   /** Empty when unanswered. */
@@ -111,7 +112,7 @@ export function ChoiceQuestion({ label, hint, optional, error, value, onChange, 
           <Radio
             key={o.value}
             value={o.value}
-            className="mt-0 rounded-2xl border border-border transition-colors hover:bg-default data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft"
+            className={CHOICE_CARD}
           >
             <Radio.Content className="w-full px-4 py-3">
               <Radio.Control><Radio.Indicator /></Radio.Control>
@@ -125,6 +126,30 @@ export function ChoiceQuestion({ label, hint, optional, error, value, onChange, 
   );
 }
 
+/** Any number of a few answers, in the same cards. */
+export function MultiChoiceQuestion({ label, hint, optional, error, value, onChange, options }: QuestionProps & {
+  value: string[];
+  onChange: (value: string[]) => void;
+  options: readonly { value: string; label: string }[];
+}) {
+  return (
+    <CheckboxGroup variant="secondary" value={value} onChange={onChange} isInvalid={!!error} validationBehavior="aria" className="gap-1">
+      <Caption label={label} hint={hint} optional={optional} />
+      <div className="mt-1 flex flex-wrap gap-2">
+        {options.map((o) => (
+          <Checkbox key={o.value} value={o.value} className={CHOICE_CARD}>
+            <Checkbox.Content className="w-full px-4 py-3">
+              <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
+              {o.label}
+            </Checkbox.Content>
+          </Checkbox>
+        ))}
+      </div>
+      <FieldError>{error}</FieldError>
+    </CheckboxGroup>
+  );
+}
+
 /** One question over several boxes: a place, a set of links, a set of photos. */
 export function QuestionGroup({ label, hint, optional, error, children }: QuestionProps & { children: React.ReactNode }) {
   const id = useId();
@@ -132,8 +157,7 @@ export function QuestionGroup({ label, hint, optional, error, children }: Questi
     <div role="group" aria-labelledby={`${id}-label`} aria-describedby={hint ? `${id}-hint` : undefined} className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <span id={`${id}-label`} className="text-sm font-medium">
-          {label}
-          {optional && <span className="ml-1.5 font-normal text-muted">Optional</span>}
+          {label}{optional && <> <span className="font-normal text-muted">Optional</span></>}
         </span>
         {hint && <p id={`${id}-hint`} className="text-sm text-muted">{hint}</p>}
       </div>

@@ -1,8 +1,8 @@
 'use client';
 
 import type { Answers } from '@/lib/creatorOnboarding';
+import { Card } from '@heroui/react';
 import { cn } from '@/lib/utils';
-import { PASS_EDGE, PASS_SURFACE } from '@/app/model-submissions/_lib/theme';
 
 interface PersonaCardProps {
   answers: Answers;
@@ -37,22 +37,18 @@ export function PersonaCard({ answers, className }: PersonaCardProps) {
   const looks = LOOKS.filter(([k]) => a(k));
 
   return (
-    <aside
-      aria-label="Persona preview"
-      className={cn('flex flex-col gap-5 rounded-2xl p-5', className)}
-      style={{ backgroundColor: PASS_SURFACE, boxShadow: `inset 0 0 0 1px ${PASS_EDGE}` }}
-    >
-      <h2 className="text-sm font-semibold text-white/80">Who your fans meet</h2>
+    <Card role="complementary" aria-label="Persona preview" className={cn('gap-5 p-5', className)}>
+      <h2 className="text-sm font-medium text-muted">Who your fans meet</h2>
 
       <div>
-        <p className={cn('text-2xl leading-tight font-semibold tracking-[-0.02em]', !a('stageName') && 'text-white/40')}>
+        <p className={cn('text-2xl font-semibold [overflow-wrap:anywhere]', !a('stageName') && 'text-muted')}>
           {name}
         </p>
-        <p className="mt-1 min-h-5 text-sm text-white/70">{line || '—'}</p>
-        <p className="min-h-5 text-sm text-white/60">{place || '—'}</p>
+        <p className="mt-1 min-h-5 text-sm">{line || '—'}</p>
+        <p className="min-h-5 text-sm text-muted">{place || '—'}</p>
       </div>
 
-      <div className="flex flex-col gap-3 border-t pt-4" style={{ borderColor: PASS_EDGE }}>
+      <div className="flex flex-col gap-3 border-t border-separator pt-4">
         <Row label="Personality" value={a('pPersonality')} />
         <Row label="Into" value={a('pInterests')} />
         {a('pOccupation') && <Row label="Does" value={a('pOccupation')} />}
@@ -60,24 +56,24 @@ export function PersonaCard({ answers, className }: PersonaCardProps) {
       </div>
 
       {looks.length > 0 && (
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 border-t pt-4" style={{ borderColor: PASS_EDGE }}>
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-separator pt-4">
           {looks.map(([k, label]) => (
             <div key={k} className="min-w-0">
-              <dt className="text-[11px] text-white/60">{label}</dt>
-              <dd className="text-sm font-medium break-words text-white">{a(k)}</dd>
+              <dt className="text-xs text-muted">{label}</dt>
+              <dd className="text-sm font-medium break-words">{a(k)}</dd>
             </div>
           ))}
         </dl>
       )}
-    </aside>
+    </Card>
   );
 }
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-[11px] text-white/60">{label}</p>
-      <p className={cn('line-clamp-3 text-sm leading-snug', value ? 'text-white/90' : 'text-white/40')}>
+      <p className="text-xs text-muted">{label}</p>
+      <p className={cn('line-clamp-3 text-sm', !value && 'text-muted')}>
         {value || '—'}
       </p>
     </div>
@@ -95,13 +91,12 @@ export function PersonaStrip({ answers }: { answers: Answers }) {
   return (
     <div
       aria-hidden
-      className="sticky top-0 z-10 -mx-5 mb-6 flex items-baseline gap-2 border-b px-5 py-2.5 backdrop-blur-md sm:-mx-8 sm:px-8 lg:hidden"
-      style={{ backgroundColor: 'rgba(8,9,11,0.88)', borderColor: PASS_EDGE }}
+      className="sticky top-0 z-10 -mx-5 mb-6 flex items-baseline gap-2 border-b border-separator bg-background px-5 py-2.5 sm:-mx-8 sm:px-8 lg:hidden"
     >
-      <span className={cn('shrink-0 text-sm font-semibold', a('stageName') ? 'text-white' : 'text-white/60')}>
+      <span className={cn('max-w-[60%] shrink-0 truncate text-sm font-semibold', !a('stageName') && 'text-muted')}>
         {a('stageName') || 'Your persona'}
       </span>
-      <span className="min-w-0 truncate text-xs text-white/65">{line}</span>
+      <span className="min-w-0 truncate text-xs text-muted">{line}</span>
     </div>
   );
 }

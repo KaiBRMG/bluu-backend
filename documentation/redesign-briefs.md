@@ -714,6 +714,22 @@ Inventory (kept unless noted):
 7. Submitting, a refused submit, errors mapped to fields, the thank-you screen.
 8. Payload, endpoints, schema and limits unchanged.
 
+## Creator onboarding `/join/[token]` (BUILT)
+
+Spoke: `documentation/creator-onboarding.md`. Purpose: an approved applicant gives us what we need, without it feeling long. Main action: **Begin / Pick up where you left off**, then **Continue**, then **Send to Bluu Rock**.
+
+Inventory (kept unless noted):
+
+1. Welcome: the pass with their name, the three sets with minutes, "welcome back" with progress. **Changed:** a long name shrinks to fit the pass.
+2. The set strip: progress per set, and the way back to a set already reached.
+3. Questions by kind (text, long text, handle, date, number, money, one choice, several), hints, "From your application", optional marks, questions that appear by an earlier answer. Continue moves to the first problem.
+4. Limits deck: 25 cards, Yes and No, `Y` `N` `←` `→`, moving on by itself, notes, the tally that jumps to a card, "Anything we missed?". **Changed:** the "choose yes or no" message sits by the buttons, where a phone shows it.
+5. Set breaks with the punched pass; the live persona card (a strip on a phone).
+6. Review: one row per screen with what is still needed; sending names how many answers are missing and goes to the first.
+7. Saved / Saving / Offline / Retrying / Link replaced; the three autosave layers, the resume point and the 409 and 404 answers are untouched.
+8. Done with the stamped pass and one burst; quiet on a later visit; the dead-link page; the crash page.
+9. Token, endpoints, question model and prefill unchanged.
+
 ## Register of approved custom components (REDESIGN.md §3.6)
 
 Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
@@ -734,3 +750,5 @@ Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
 | `components/public/BrandLogo.tsx` | The logo lockup on public pages, a plain `<img>` of a static file |
 | `app/s/_components/SnipVideo.tsx` | HeroUI has no video player, and the browser's own controls show a recording without a length as a live stream. The controls are HeroUI Buttons and Sliders |
 | The wheel in `app/raffle/page.tsx` | A drawn, spinning wheel; no HeroUI part draws it |
+| `app/join/_components/Pass.tsx` | The onboarding pass, a drawn object handed over on arrival; no HeroUI part is a credential |
+| The tally in `app/join/_components/LimitsDeck.tsx`, and the set strip in `OnboardingApp` | Progress that is also navigation; HeroUI's ProgressBar and Meter cannot be pressed |

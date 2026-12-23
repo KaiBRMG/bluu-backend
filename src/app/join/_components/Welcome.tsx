@@ -1,11 +1,11 @@
 'use client';
 
-import { IconCheck, IconLock } from '@tabler/icons-react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Check, Lock } from 'lucide-react';
+import { Button } from '@heroui/react';
+import { ActionBar } from '@/components/public/ActionBar';
+import { BrandLogo } from '@/components/public/BrandLogo';
 import type { Chapter } from '@/lib/creatorOnboarding';
 import { cn } from '@/lib/utils';
-import { AZURE, AZURE_INK } from '@/app/model-submissions/_lib/theme';
-import { ActionBar, PrimaryButton } from './OnboardingApp';
 import { Pass } from './Pass';
 
 interface WelcomeProps {
@@ -53,24 +53,23 @@ export function Welcome({
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-5 sm:px-8">
       <header className="pt-6 sm:pt-9">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo/HQ2.webp" alt="Bluu Rock" width={1374} height={868} className="h-8 w-auto" />
+        <BrandLogo className="h-8" />
       </header>
 
-      <div className="grid flex-1 items-center gap-8 pt-6 pb-44 lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:gap-16 lg:pt-4 lg:pb-16">
+      <div className="grid flex-1 items-center gap-8 pt-6 pb-44 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-16 lg:pt-4 lg:pb-16">
         {/* The pass leads on a phone (it IS the moment); sits beside the copy on
             a desk. ~66% wide on a phone, not larger: any bigger and the setlist
             starts below the first viewport. */}
-        <div className="mx-auto w-[min(66vw,17rem)] lg:order-2 lg:w-full lg:max-w-[26rem]">
+        <div className="mx-auto w-[min(66vw,17rem)] lg:order-2 lg:w-full">
           <Pass name={name} passNo={passNo} issuedAt={issuedAt} />
         </div>
 
         <div className="flex flex-col lg:order-1">
-          <h1 className="text-[2.5rem] leading-[1.02] font-semibold tracking-[-0.035em] text-balance sm:text-6xl">
+          <h1 className="text-4xl font-semibold tracking-tight text-balance [overflow-wrap:anywhere] sm:text-5xl">
             {returning ? `Welcome back, ${firstName}.` : `You’re in, ${firstName}.`}
           </h1>
 
-          <p className="mt-4 max-w-[44ch] text-lg leading-relaxed text-white/75">
+          <p className="mt-4 max-w-[44ch] text-lg leading-relaxed text-muted">
             {returning ? `You’re ${pct}% there, and every answer is saved.` : 'Every application is reviewed by hand. Yours made it.'}
           </p>
 
@@ -80,32 +79,31 @@ export function Welcome({
               return (
                 <li
                   key={c.id}
-                  className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-baseline gap-x-3 border-t border-white/[0.08] py-4 last:border-b"
+                  className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-baseline gap-x-3 border-t border-separator py-4 last:border-b"
                 >
                   <span
                     className={cn(
                       'grid size-7 place-items-center self-center rounded-full text-sm font-semibold tabular-nums',
-                      !p.complete && 'text-white/75 ring-1 ring-white/20',
+                      p.complete ? 'bg-accent text-accent-foreground' : 'text-muted ring-1 ring-separator',
                     )}
-                    style={p.complete ? { backgroundColor: AZURE, color: AZURE_INK } : undefined}
                     aria-hidden
                   >
-                    {p.complete ? <IconCheck className="size-4" /> : i + 1}
+                    {p.complete ? <Check className="size-4" /> : i + 1}
                   </span>
                   <div className="min-w-0">
-                    <p className="text-base font-semibold text-white">
+                    <p className="text-base font-medium">
                       {c.title}
                       {p.complete && <span className="sr-only"> — done</span>}
                     </p>
-                    <p className="mt-0.5 text-sm leading-snug text-white/65">{c.blurb}</p>
+                    <p className="mt-0.5 text-sm text-muted">{c.blurb}</p>
                   </div>
-                  <span className="text-sm text-white/60 tabular-nums">{c.minutes} min</span>
+                  <span className="text-sm text-muted tabular-nums">{c.minutes} min</span>
                 </li>
               );
             })}
           </ol>
 
-          <p className="mt-5 hidden text-sm leading-relaxed text-white/65 lg:block">
+          <p className="mt-5 hidden text-sm leading-relaxed text-muted lg:block">
             About {totalMinutes} minutes, and it saves as you go — close it and come back any time from the same link.
           </p>
 
@@ -114,8 +112,8 @@ export function Welcome({
             <BeginButton returning={returning} onBegin={onBegin} />
           </div>
 
-          <p className="mt-6 flex items-start gap-2 text-sm leading-snug text-white/60">
-            <IconLock className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <p className="mt-6 flex items-start gap-2 text-sm text-muted">
+            <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
             This link is yours alone, and only the Bluu Rock team sees your answers.
           </p>
         </div>
@@ -123,7 +121,7 @@ export function Welcome({
 
       <ActionBar className="lg:hidden">
         {/* The honest-minutes promise, on screen at the moment of tapping. */}
-        <p className="text-center text-xs text-white/65 tabular-nums">
+        <p className="text-center text-xs text-muted tabular-nums">
           About {totalMinutes} min · three sets · saves as you go
         </p>
         <BeginButton returning={returning} onBegin={onBegin} />
@@ -134,9 +132,9 @@ export function Welcome({
 
 function BeginButton({ returning, onBegin }: { returning: boolean; onBegin: () => void }) {
   return (
-    <PrimaryButton onClick={onBegin} className="w-full px-7 lg:w-auto lg:flex-none">
+    <Button size="lg" onPress={onBegin} className="w-full lg:w-auto">
       {returning ? 'Pick up where you left off' : 'Begin onboarding'}
-      <ArrowRight className="size-4" />
-    </PrimaryButton>
+      <ArrowRight className="size-4" aria-hidden />
+    </Button>
   );
 }

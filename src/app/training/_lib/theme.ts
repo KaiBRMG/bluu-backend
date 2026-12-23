@@ -8,7 +8,12 @@
  *
  * Import these; never inline a hex here.
  */
-export { AZURE, AZURE_DEEP, AZURE_INK, PANEL, FIELD } from '@/app/model-submissions/_lib/theme';
+export { AZURE, AZURE_DEEP, AZURE_INK, PANEL } from '@/lib/publicSkin';
+export const FIELD =
+  'w-full rounded-xl border border-white/[0.10] bg-white/[0.04] px-4 py-3 text-base text-white ' +
+  'placeholder:text-white/50 transition-colors outline-none ' +
+  'focus-visible:border-[#00b8f5] focus-visible:ring-2 focus-visible:ring-[#00b8f5]/25 ' +
+  'aria-[invalid=true]:border-red-400/70';
 
 /**
  * The page ground: §8's near-black, flat — without its stage wash. The wash is
