@@ -755,7 +755,7 @@ Snapshot, 2026-12-23; the Delivery log is the record.
 | 7a Sidebar in the shell | **Built 2026-12-23**, switch off (`SHELL_SIDEBAR`) | Side-by-side approval; signed-in checks; Q-15 |
 | 5 Tracking switch | On for `admin` (`8700dbc`); no effect until Release 2 | Release 2 |
 | 5a Other services | Built (`c99f930`), switches off | Release 2, then the rollout |
-| 9 Tabs, web half | Not started | Nothing; built after 7a |
+| 9 Tabs, web half | **Built 2026-12-23**, limit still 1 (`SHELL_TABS`) | Release 2, the switches for steps 5, 5a and 7a, then the ten-tab measurement (D17) |
 | 12, 13 | Postponed | Release 3 |
 
 The step numbers are §0.3's and have not changed; only the order has. Every step ends with:
@@ -1049,6 +1049,8 @@ This differs from D19 (all seven services move).
 - **The gates above still apply.** Until step 5a, every tab would run its own notifications, snips and presence, and 1.2.0 opens a second tab only while the host runs time tracking (step 5).
 - **To settle when built:** whether signing out clears the saved tabs (proposed: yes, since it already closes every other tab), and whether a restored tab loads at startup or when first shown (proposed: when first shown, because a tab out of sight runs at full speed).
 
+**Built 2026-12-23, limit still 1.** Rules 1, 2 and 3 are all in place. Notifications, deep links and *Go to* follow rule 1 too (D3), and a notification about one item also moves the open tab to that item. The limit is `SHELL_TABS`, read over HTTP; it needs the shell's sidebar and the hosted tracker for the same person. Checked in the real shell with made-up data.
+
 Then flip `maxTabs` (8.5). **Done when:** the three rules above and the multi-tab criteria in §1.9 and §2.9 pass.
 
 ## 9.4 After the release (postponed 2026-12-23)
@@ -1286,4 +1288,5 @@ app.whenReady().then(async () => {
 | 2026-12-23 | Plan reordered for release | `db70ef3` | **User's decision:** page redesigns wait until after the release; architecture and desktop work first. Three releases (web, desktop, switches) replace the old order. Custom Requests approved. Steps 4, 7 and 7a proposed as one desktop build (Q-16) |
 | 2026-12-23 | Merge `main` | merge commit | The date-picker fix (`341796d`) had nothing left to apply to: the rebuilt pickers reach 2099. The branch now holds everything on `main` |
 | 2026-12-23 | 5a Services in the host | `c99f930`, `cfe4427` | **Built:** notifications, snips and presence in the host, a shared ownership hook, tabs sharing dismissals, input and unsaved typing. **Also fixed:** turning off desktop alerts or sounds had no effect until a reload, or at all; a page reload during a screen recording told the shell to stop it. **Verified** by simulation, with the real broker and up to five pages and one host: one listener, banner, sound, ping and upload; a snip taken during a host restart is kept; the page takes over from a host that keeps crashing; sign-out leaves nothing running; an old shell and a switched-off service behave as before. **Not run:** the real desktop window, a signed-in session, a real recording |
-| 2026-12-23 | 7a Sidebar in the shell | this commit | **Built, switch off.** `electron/sidebar.js` with 18 tests, its view and native account menu, the web half (`useShellSidebar`), docs. Google Sans and both logos are now packaged with the shell, so the sidebar looks the same offline. Needs a new desktop build; nobody sees it until `SHELL_SIDEBAR` names them |
+| 2026-12-23 | 7a Sidebar in the shell | `2650e45` | **Built, switch off.** `electron/sidebar.js` with 18 tests, its view and native account menu, the web half (`useShellSidebar`), docs. Google Sans and both logos are now packaged with the shell, so the sidebar looks the same offline. Needs a new desktop build; nobody sees it until `SHELL_SIDEBAR` names them |
+| 2026-12-23 | 9 Tabs, web half | this commit | **Built, limit still 1.** `openPage` is the one way into a page for the sidebar, *Go to*, notifications and deep links; `SHELL_TABS` sets who may have tabs. Small shell addition before the 1.2.0 tag: an open tab can be moved to an exact address |

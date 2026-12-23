@@ -17,6 +17,7 @@ import {
   fitToWorkArea,
 } from '@/lib/windowSize';
 import { getOnboardingRedirect } from '@/app/(main)/onboarding/resume';
+import { shellTabLimit } from '@/lib/services/shellConfig';
 import { dateLikeToMs, isAccessBlocked } from '@/lib/userAccess';
 
 export default function AuthWrapper({ children }: { children: React.ReactNode }) {
@@ -34,6 +35,7 @@ export default function AuthWrapper({ children }: { children: React.ReactNode })
   useBootPhase('auth', loading);
 
   const isLoggedIn = !!user;
+  const uid = user?.uid;
   const prevIsLoggedInRef = useRef<boolean>(isLoggedIn);
   const hasSignaledReady = useRef(false);
 
@@ -66,8 +68,17 @@ export default function AuthWrapper({ children }: { children: React.ReactNode })
   // The embed bar draws no controls at sign-in and one fixed tab in onboarding.
   useEffect(() => {
     if (loading) return;
-    window.electronAPI?.shellTabs?.setMode({ signedIn: isLoggedIn, onboarding: !!isOnboardingRoute });
-  }, [loading, isLoggedIn, isOnboardingRoute]);
+    const shellTabs = window.electronAPI?.shellTabs;
+    const mode = { signedIn: isLoggedIn, onboarding: !!isOnboardingRoute };
+    shellTabs?.setMode(mode);
+    if (!shellTabs || !uid || isOnboardingRoute) return;
+    // How many tabs they may have is a rollout switch, so it is asked for on every load.
+    let cancelled = false;
+    void shellTabLimit(uid).then(maxTabs => {
+      if (!cancelled && maxTabs !== undefined) shellTabs.setMode({ ...mode, maxTabs });
+    });
+    return () => { cancelled = true; };
+  }, [loading, isLoggedIn, uid, isOnboardingRoute]);
 
   // Redirect to revoked page if AuthProvider detected isActive=false at login time
   useEffect(() => {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { watchNavigation } from '@/components/NavigationWatchdog';
+import { openPage } from '@/lib/openPage';
 
 /** Mirrors `DeepLinkRoute` in types/electron.d.ts — declared locally because
  *  that file is an ambient declaration nothing else imports from. */
@@ -27,7 +28,7 @@ interface DeepLinkRoute {
  *    before React exists, so main parks it and the renderer collects it.
  *  • `onDeepLink` — a link that arrives while the app is already running.
  *
- * Every navigation here is imperative, so it must arm the watchdog explicitly:
+ * Every navigation here is imperative, so it goes through `openPage`, which arms the watchdog:
  * `NavigationWatchdog`'s own listener only sees anchor clicks, and an
  * unwatched `router.push` that wedges would be invisible to it. Same rule the
  * notification `actionUrl`s follow — see notifications.md RULE 3.
@@ -50,8 +51,7 @@ export default function DeepLinkRouter() {
         const id = route.params.id ?? route.pathname.replace(/^\//, '');
         if (!id) return;
         const to = `/applications/apps-prompt-library?prompt=${encodeURIComponent(id)}`;
-        watchNavigation(to);
-        router.push(to);
+        openPage(router, to, { source: 'notification-action', exact: true });
         return;
       }
 
@@ -74,6 +74,15 @@ export default function DeepLinkRouter() {
 
     return () => api.removeDeepLinkListener?.();
   }, [handle]);
+
+  // Another tab opened an address whose page is already showing in this one.
+  useEffect(
+    () => window.electronAPI?.shellTabs?.onGo?.(path => {
+      watchNavigation(path, 'link');
+      router.push(path);
+    }),
+    [router],
+  );
 
   return null;
 }

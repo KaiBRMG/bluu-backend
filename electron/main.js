@@ -5898,6 +5898,14 @@ const tabEffects = {
     }
     if (mainWindow.isFocused()) tab.page.wc.focus();
   },
+  go: ({ page: rec }, target) => {
+    if (!rec.offline && !rec.wc.isCrashed() && !rec.wc.isLoading() && isAppUrl(rec.wc.getURL())) {
+      sendToPage(rec.wc, 'shell-tabs:go', target);
+      return;
+    }
+    rec.appUrl = `${BASE_URL}${target}`; // no page there to ask
+    loadAppUrl(rec);
+  },
   destroy: ({ id, page }) => {
     sidebar?.closed(id);
     mainWindow.contentView.removeChildView(page.view);
@@ -5973,9 +5981,9 @@ ipcMain.on('shell-tabs:set-mode', (event, mode) => {
   }
 });
 
-ipcMain.handle('shell-tabs:open', (event, { pageId, path: raw } = {}) => {
+ipcMain.handle('shell-tabs:open', (event, { pageId, path: raw, exact } = {}) => {
   const target = senderView(event)?.tab && normalizeAppPath(raw);
-  return target ? tabs.open({ pageId, path: target.relative }) : { handled: false };
+  return target ? tabs.open({ pageId, path: target.relative, exact }) : { handled: false };
 });
 
 // ─── Application menu ────────────────────────────────────────────────

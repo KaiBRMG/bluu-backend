@@ -238,7 +238,9 @@ One 44px row of the shell's own chrome at the top of the **main window** (build 
 
 **Rules.**
 
-- **One tab, until a page says otherwise.** `shellTabs.setMode({ maxTabs })` raises the limit, so allowing a second tab is a web change. Even then none opens unless the host runs time tracking, and a hosted service stays in the host while several tabs are open, because each page would otherwise run its own copy. Nothing in the web app sends `maxTabs` or calls `open` yet.
+- **One tab, until a page says otherwise.** `shellTabs.setMode({ maxTabs })` raises the limit, so allowing a second tab is a web change. Even then none opens unless the host runs time tracking, and a hosted service stays in the host while several tabs are open, because each page would otherwise run its own copy.
+- **Who may have tabs is `SHELL_TABS`** in [`shellServicesConfig.ts`](../src/lib/shellServicesConfig.ts), **off for everyone**. It only counts for someone who also has the shell's sidebar and the hosted tracker. `AuthWrapper` reads it on every page load and sends `maxTabs`.
+- **Go anywhere in the app through [`openPage`](../src/lib/openPage.ts)** from the sidebar, *Go to*, a notification or a deep link: it switches to the page's tab, opens one, or navigates here when there are no tabs. `exact` also moves a tab that is already open to the address, for a notification about one request. A link inside a page stays a plain link and navigates its own tab.
 - **Sign-in shows no bar**, only the empty strip that moves the window; onboarding shows the controls and one tab that cannot be closed. `AuthWrapper` reports this. A web version that never reports gets the full bar.
 - **Reload on the splash, the offline screen or a crashed page loads the app** instead of reloading that page. Those local pages are removed from history once the app loads, so Back never reaches them. Signing in or out clears history.
 - **A tab that is not showing runs at full speed.** It keeps `visibilityState` at `visible`, and `setBackgroundThrottling(true)` was measured to change nothing once the window has been shown. Count its polling before raising `maxTabs`.

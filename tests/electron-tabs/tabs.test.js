@@ -5,12 +5,13 @@ const path = require('node:path');
 const { createTabs, DEFAULT_TITLE } = require('../../electron/tabs.js');
 
 function setup({ canAddTab = true, saved } = {}) {
-  const log = { created: [], shown: [], destroyed: [], changed: 0 };
+  const log = { created: [], shown: [], destroyed: [], went: [], changed: 0 };
   const shell = { canAddTab };
   const tabs = createTabs({
     effects: {
       create: (tab, p) => { log.created.push([tab.id, p]); return { path: p }; },
       show: (tab) => log.shown.push(tab.id),
+      go: (tab, p) => log.went.push([tab.id, p]),
       destroy: (tab) => log.destroyed.push(tab.id),
       pathOf: (tab) => tab.page.path,
       canAddTab: () => shell.canAddTab,
@@ -37,6 +38,20 @@ test('with one tab allowed, a sidebar click is left to the page', () => {
   assert.deepEqual(tabs.open({ pageId: 'tasks', path: '/t' }), { handled: false });
   assert.equal(tabs.canAdd(), false);
   assert.equal(tabs.count(), 1);
+});
+
+test('an exact address moves the tab that is already open', () => {
+  const { tabs, log, first } = setup({ saved: { tabs: [{ pageId: 'home', title: 'Home', path: '/' }, { pageId: 'tasks', title: 'Tasks', path: '/tasks' }], active: 'home' } });
+  tabs.setMode(first.id, { ...signedIn, maxTabs: 5 });
+  // Not shown yet, so it has no page to move: it opens there instead.
+  tabs.open({ pageId: 'tasks', path: '/tasks?id=1', exact: true });
+  assert.deepEqual(log.created.map(([, p]) => p), ['/', '/tasks?id=1']);
+  assert.deepEqual(log.went, []);
+  tabs.open({ pageId: 'tasks', path: '/tasks?id=2', exact: true });
+  assert.deepEqual(log.went.map(([, p]) => p), ['/tasks?id=2']);
+  tabs.open({ pageId: 'tasks', path: '/tasks' });
+  assert.equal(log.went.length, 1, 'a sidebar click leaves it where it was');
+  assert.equal(tabs.count(), 2);
 });
 
 test('a single tab cannot be closed', () => {

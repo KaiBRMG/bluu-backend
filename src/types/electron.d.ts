@@ -264,9 +264,11 @@ export interface ShellTabsAPI {
   /** `maxTabs` is left out until a second tab is allowed; the shell then keeps one. */
   setMode: (mode: { signedIn: boolean; onboarding: boolean; maxTabs?: number }) => void;
   /** Open `path` in a tab, or switch to the one showing `pageId`. `handled: false` = navigate here. */
-  open: (target: { pageId: string; path: string }) => Promise<{ handled: boolean }>;
+  open: (target: { pageId: string; path: string; /** An open tab also moves to `path`. */ exact?: boolean }) => Promise<{ handled: boolean }>;
   /** `+` or Cmd/Ctrl+T was pressed: show *Go to*. */
   onGoTo: (callback: () => void) => Unsubscribe;
+  /** Another tab opened an address (`exact`) whose page is already showing here. */
+  onGo: (callback: (path: string) => void) => Unsubscribe;
 }
 
 /** The drawing of an icon, as data: the shell cannot know a page added after it was built. */

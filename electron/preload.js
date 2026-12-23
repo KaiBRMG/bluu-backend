@@ -422,6 +422,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setMode: (mode) => ipcRenderer.send('shell-tabs:set-mode', mode),
     open: (target) => ipcRenderer.invoke('shell-tabs:open', target),
     onGoTo: (callback) => subscribe('shell-tabs:go-to', callback),
+    onGo: (callback) => subscribe('shell-tabs:go', callback),
   },
 
   // The shell's own sidebar. A page fills it (`update`) and does the opening

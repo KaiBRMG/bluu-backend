@@ -1,6 +1,6 @@
 'use client';
 
-import { watchNavigation } from '@/components/NavigationWatchdog';
+import { openPage } from '@/lib/openPage';
 import { classifyNotificationAction } from '@/lib/notificationActionUrl';
 
 /** The slice of `useRouter()` this needs — kept structural so callers can pass
@@ -21,7 +21,8 @@ type PushRouter = { push: (href: string) => void };
  *     scheme-less host (`www.example.com`), because that is how people type a
  *     URL and a naive `startsWith('http')` check sent exactly those into the
  *     Electron window as if they were app routes.
- *  2. **Internal ones arm the navigation watchdog.** `router.push()` has no
+ *  2. **Internal ones go through `openPage`**, which uses a tab where the desktop
+ *     shell allows several, and arms the navigation watchdog. `router.push()` has no
  *     anchor for `NavigationWatchdog`'s click listener to observe, so without
  *     this call an action URL is the one navigation the watchdog cannot rescue
  *     — and it is the worst one to lose, because clicking the notification is
@@ -46,6 +47,5 @@ export function navigateToNotificationAction(
     return;
   }
 
-  watchNavigation(target.href, 'notification-action');
-  router.push(target.href);
+  openPage(router, target.href, { source: 'notification-action', exact: true });
 }

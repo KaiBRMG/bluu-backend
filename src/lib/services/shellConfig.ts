@@ -17,7 +17,7 @@ async function readShellConfig(): Promise<ShellConfig | null> {
 }
 
 /** One rollout switch for this person; `fallback` when it cannot be read in time. */
-async function readSwitch(uid: string, pick: (config: ShellConfig) => boolean, fallback: boolean): Promise<boolean> {
+async function readSwitch<T>(uid: string, pick: (config: ShellConfig) => T, fallback: T): Promise<T> {
   if (latest?.uid !== uid || Date.now() - latest.at > SHARE_MS) {
     latest = { uid, at: Date.now(), answer: readShellConfig() };
   }
@@ -27,13 +27,18 @@ async function readSwitch(uid: string, pick: (config: ShellConfig) => boolean, f
     if (latest === mine) latest = null; // a failure is not an answer to share
     return fallback;
   }
-  return pick(config) === true;
+  return pick(config);
 }
 
 export function hostPreferred(name: ShellServiceName, uid: string, fallback: boolean): Promise<boolean> {
-  return readSwitch(uid, config => config.services[name], fallback);
+  return readSwitch(uid, config => config.services[name] === true, fallback);
 }
 
 export function shellSidebarPreferred(uid: string, fallback: boolean): Promise<boolean> {
-  return readSwitch(uid, config => config.sidebar, fallback);
+  return readSwitch(uid, config => config.sidebar === true, fallback);
+}
+
+/** How many tabs this person may have. Undefined when it cannot be read: the shell keeps what it has. */
+export function shellTabLimit(uid: string): Promise<number | undefined> {
+  return readSwitch<number | undefined>(uid, config => config.maxTabs, undefined);
 }

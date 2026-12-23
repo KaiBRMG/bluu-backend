@@ -26,10 +26,22 @@ export const SHELL_SERVICES = {
  */
 export const SHELL_SIDEBAR: UpdateCohort = { allUsers: false, uids: [], groups: [] };
 
+/**
+ * Who may have several pages open as tabs. Only counts for someone who also has
+ * the shell's sidebar: with the page's own, every tab would draw a copy. The
+ * shell opens a second tab only while its host runs time tracking, so `tracking`
+ * must be on for them too; `notifications`, `snips` and `presence` should be.
+ */
+export const SHELL_TABS: UpdateCohort = { allUsers: false, uids: [], groups: [] };
+/** No product limit (REDESIGN.md D17); the shell has its own ceiling at the same number. */
+const MAX_TABS = 50;
+
 export type ShellServiceName = keyof typeof SHELL_SERVICES;
 export interface ShellConfig {
   services: Record<ShellServiceName, boolean>;
   sidebar: boolean;
+  /** 1 = one page, no tabs. */
+  maxTabs: number;
 }
 
 /** The cohort lists name colleagues, so they are matched here, never sent. */
@@ -38,8 +50,10 @@ export function resolveShellConfigFor(
   config: Record<ShellServiceName, UpdateCohort> = SHELL_SERVICES,
 ): ShellConfig {
   const entries = Object.entries(config).map(([name, cohort]) => [name, matchesUpdateCohort(cohort, user)]);
+  const sidebar = matchesUpdateCohort(SHELL_SIDEBAR, user);
   return {
     services: Object.fromEntries(entries) as ShellConfig['services'],
-    sidebar: matchesUpdateCohort(SHELL_SIDEBAR, user),
+    sidebar,
+    maxTabs: sidebar && matchesUpdateCohort(SHELL_TABS, user) ? MAX_TABS : 1,
   };
 }

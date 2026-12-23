@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useAuth } from '@/components/AuthProvider';
+import { openPage } from '@/lib/openPage';
 import { useServiceOwner } from '@/lib/services/useServiceOwner';
 import type { SnipRow } from '@/types/snips';
 import { SNIPS_SERVICE, type SnipNotice, type SnipSink, type SnipToast } from './protocol';
@@ -64,7 +65,7 @@ export default function SnipController() {
       // process, but a navigation target is exactly the kind of value that
       // should not be taken on trust.
       if (typeof href === 'string' && href.startsWith('/') && !href.startsWith('//')) {
-        router.push(href);
+        openPage(router, href);
       }
     });
     return () => api.removeNavigateListeners?.();

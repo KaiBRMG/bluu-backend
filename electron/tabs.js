@@ -21,6 +21,7 @@ function cleanText(value, max) {
  * @param effects.create(tab, path, { splash }) make its page, load `path` (null = Home), behind the
  *                                  splash if asked, and return what `tab.page` should hold
  * @param effects.show(tab, previous) put its page in front of the one showing before, if any
+ * @param effects.go(tab, path)     move a tab's page to `path`, in place
  * @param effects.destroy(tab)
  * @param effects.pathOf(tab)        the app path its page is on, or null
  * @param effects.canAddTab()        false while a second page would run a second time tracker
@@ -137,14 +138,19 @@ function createTabs({ effects }) {
     /**
      * A sidebar click: switch to the page's tab, or open one. `path` is already
      * validated by main. `handled: false` = the page navigates itself, as it
-     * does on a shell with no bar.
+     * does on a shell with no bar. `exact` = the address matters and not only the
+     * page (a notification about one request), so an open tab moves to it.
      */
-    open({ pageId, path }) {
+    open({ pageId, path, exact }) {
       const id = cleanText(pageId, 64);
       if (!id || maxTabs < 2) return { handled: false };
       restore();
       const existing = tabs.find(tab => tab.pageId === id);
-      if (existing) return { handled: activate(existing.id) };
+      if (existing) {
+        if (exact === true && existing.page) effects.go(existing, path);
+        else if (exact === true) existing.path = path;
+        return { handled: activate(existing.id) };
+      }
       if (!canAdd()) return { handled: false };
       add({ path, pageId: id });
       return { handled: true };

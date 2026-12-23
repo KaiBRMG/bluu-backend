@@ -60,5 +60,6 @@ describe('shell services switch', () => {
     expect(resolveShellConfigFor({ uid: 'u2', groups: ['CA'] }, cohort).services.tracking).toBe(true);
     expect(resolveShellConfigFor({ uid: 'u2', groups: ['SMM'] }, cohort).services.tracking).toBe(false);
     expect(resolveShellConfigFor(null, cohort).services.tracking).toBe(false);
+    expect(resolveShellConfigFor({ uid: 'u1', groups: ['admin'] })).toMatchObject({ sidebar: false, maxTabs: 1 });
   });
 });

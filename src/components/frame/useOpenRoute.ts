@@ -6,7 +6,7 @@ import { toast } from '@heroui/react';
 import { auth } from '@/firebase-config';
 import { meetsMinVersion } from '@/lib/appVersion';
 import { readAppVersion } from '@/hooks/useAppVersion';
-import { watchNavigation } from '@/components/NavigationWatchdog';
+import { openPage } from '@/lib/openPage';
 import type { RouteEntry } from '@/lib/routes';
 
 /**
@@ -23,7 +23,8 @@ import type { RouteEntry } from '@/lib/routes';
  *    a toast on the click. This is not the enforcement — the page re-checks the
  *    floor and renders its own "update required" state — it only stops people
  *    walking into that state from the one place the app invites them to;
- *  - everything else pushes, after arming NavigationWatchdog.
+ *  - everything else goes through `openPage`: a tab where the shell allows
+ *    several, otherwise a push with NavigationWatchdog armed.
  * The version is read on the click, never on render: `readAppVersion` memoises
  * at module scope, so the await is free after the first one.
  */
@@ -33,10 +34,7 @@ export function useOpenRoute() {
   return useCallback(
     async (entry: RouteEntry) => {
       const title = entry.shortName;
-      const push = (to: string) => {
-        watchNavigation(to, 'link');
-        router.push(to);
-      };
+      const push = (to: string) => openPage(router, to);
 
       const satelliteKey = entry.opensWindow;
       if (satelliteKey) {
