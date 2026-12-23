@@ -41,12 +41,11 @@ export function flagSentence(flag: IntegrityFlag, withName: boolean): string {
   }
 }
 
-const SEVERITY_DOT = { high: 'bg-red-400', medium: 'bg-orange-400' } as const;
+const SEVERITY_DOT = { high: 'bg-danger', medium: 'bg-warning' } as const;
 const SEVERITY_LABEL = { high: 'High', medium: 'Medium' } as const;
 
 /**
- * The ranked flag list — the attention-band recipe (DESIGN.md §5): attention
- * tint, a static dot per line, each line names its subject and offers its way
+ * The ranked flag list: a dot per line, each line names its subject and offers its way
  * in, and the band states its own empty. Severity is the dot's hue *and* a
  * word for screen readers, never hue alone.
  */
@@ -63,11 +62,10 @@ export function FlagList({
   cleanLine: string;
 }) {
   if (flags.length === 0) {
-    return <p className="text-sm text-zinc-400">{cleanLine}</p>;
+    return <p className="text-sm text-muted">{cleanLine}</p>;
   }
   return (
-    <section aria-label="Flags" className="rounded-xl border border-orange-500/20 bg-orange-500/[0.06] px-4 py-3">
-      <ul className="space-y-1.5">
+    <ul aria-label="Flags" className="flex flex-col gap-2">
         {flags.map((f, i) => {
           const days = dayList(f.days);
           const sentence = flagSentence(f, withNames);
@@ -77,19 +75,18 @@ export function FlagList({
               <span className="sr-only">{SEVERITY_LABEL[f.severity]}:</span>
               <span className="min-w-0">
                 {hrefFor ? (
-                  <Link href={hrefFor(f)} prefetch={false} className="underline-offset-2 hover:text-white hover:underline">
+                  <Link href={hrefFor(f)} prefetch={false} className="rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus">
                     {sentence}
                   </Link>
                 ) : (
                   sentence
                 )}
-                {days && <span className="text-[11px] text-zinc-400"> · {days}</span>}
+                {days && <span className="text-xs text-muted"> · {days}</span>}
               </span>
             </li>
           );
         })}
-      </ul>
-    </section>
+    </ul>
   );
 }
 

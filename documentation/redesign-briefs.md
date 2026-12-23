@@ -818,3 +818,24 @@ button in the cell, not a click anywhere in it, so it works by keyboard.
 **Changed while building:** choosing a creator no longer blanks the whole page,
 only the part that changes; a slow answer for an old choice can no longer replace
 the current one (`useAnalytics`).
+
+---
+
+## Chatter Analytics and the agent report — Report pattern (BUILT 2026-12-23)
+
+- **Spoke:** onlymonster.md (*Analytics*), time-tracking.md §4b. **Purpose:** who
+  sold what, and what needs a look. **Main action:** open an agent.
+  **Users:** agents (the board and their own figures), `ca-admin` (reports, flags).
+
+| # | Behaviour | Now |
+|---|---|---|
+| 1 | Seven presets and a custom range; a preset's days come from the server | `useChatterPeriod`, kept in the address on both pages |
+| 2 | Team sales with change, split and days | Kept |
+| 3 | One named board ranked by gross on one scale; "You" marked; per-hour rates up to 3 months; unlinked archive rows without a place | Kept. **The row type still carries sales only** (rule 9k) |
+| 4 | Your place, PPV, tips, unlock rate, days, messaging; the note when activity starts later | Kept |
+| 5 | Flags and links to reports for admins only | Kept, last on the page |
+| 6 | Report: five figures, OnlyMonster's own figure, days, accounts, monitoring note, flags | Kept |
+| 7 | Shifts opening to a minute timeline: state, BuddyX hours, typing, flags, captures, screenshots folded into runs | Kept; the BuddyX key shows only when there are such hours |
+
+**Changed while building:** going back from a report keeps the period (the link
+carried it, the page ignored it).

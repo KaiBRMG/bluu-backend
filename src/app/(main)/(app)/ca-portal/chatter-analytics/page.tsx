@@ -1,22 +1,19 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { Skeleton } from '@heroui/react';
 import { useAuth } from '@/components/AuthProvider';
-import { cn } from '@/lib/utils';
-import { SURFACE } from '@/lib/surfaces';
-import { Skeleton } from '@/components/ui/skeleton';
-import { PeriodPicker } from '@/components/analytics/PeriodPicker';
-import { SyncFreshness } from '@/components/onlymonster/SyncFreshness';
-import { LegendSwatch, LEDGER_PPV_ATTRIBUTION, LEDGER_TIPS_ATTRIBUTION, KpiTile, Fact, LoadError } from '@/components/analytics/analyticsUi';
+import { Fact, KpiTile, LEDGER_PPV_ATTRIBUTION, LEDGER_TIPS_ATTRIBUTION, LoadError, ReportSection } from '@/components/analytics/analyticsUi';
+import { chatterAnalyticsUrl, chatterReportHref, useChatterPeriod } from '@/components/analytics/chatterPeriods';
 import { FlagList } from '@/components/analytics/integrityUi';
-import { DailySalesChart, SalesBoard, TeamSalesBand, formatDayRange } from '@/components/analytics/SalesBoard';
-import { chatterPeriodOptions, chatterAnalyticsUrl, chatterReportHref } from '@/components/analytics/chatterPeriods';
+import { PeriodPicker } from '@/components/analytics/PeriodPicker';
+import { DailySalesChart, SaleKindLegend, SalesBoard, TeamSalesBand, formatDayRange } from '@/components/analytics/SalesBoard';
+import { SyncFreshness } from '@/components/onlymonster/SyncFreshness';
 import { useAnalytics } from '@/hooks/useAnalytics';
-import { formatUsd } from '@/lib/salary/salaryFormat';
-import { formatDayLabelWithWeekday } from '@/lib/salary/salaryDate';
 import { formatCount, formatRate } from '@/lib/analytics/analyticsFormat';
-import { SALE_KIND_COLORS } from '@/lib/analytics/chartColors';
-import { BOARD_RATE_MAX_DAYS, type ChatterAnalytics, type ChatterPeriod, type IntegrityFlag } from '@/lib/analytics/analyticsTypes';
+import { BOARD_RATE_MAX_DAYS, type ChatterAnalytics, type IntegrityFlag } from '@/lib/analytics/analyticsTypes';
+import { formatDayLabelWithWeekday } from '@/lib/salary/salaryDate';
+import { formatUsd } from '@/lib/salary/salaryFormat';
 
 /**
  * Chatter Analytics — `/ca-portal/chatter-analytics`.
@@ -35,101 +32,62 @@ import { BOARD_RATE_MAX_DAYS, type ChatterAnalytics, type ChatterPeriod, type In
  */
 
 export default function ChatterAnalyticsPage() {
-  const [period, setPeriod] = useState<ChatterPeriod>('7d');
-  const [from, setFrom] = useState<string | null>(null);
-  const [to, setTo] = useState<string | null>(null);
-
-  const range = useMemo(
-    () => ({ from, to }),
-    [from, to],
-  );
-  const url = useMemo(() => chatterAnalyticsUrl('/api/analytics/chatters', period, range.from, range.to), [period, range]);
+  const { period, from, to, picker } = useChatterPeriod();
+  const url = chatterAnalyticsUrl('/api/analytics/chatters', period, from, to);
   const { data, loading, error, reload } = useAnalytics<ChatterAnalytics>(url);
-  // A preset's days are resolved on the server (salary timezone); show the ones it answered with.
-  const presetData = period !== 'custom' && data?.period === period ? data : null;
 
   return (
-    <>
-      <div className="max-w-7xl space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="mt-1 text-sm text-zinc-400">
-              Every chat agent&apos;s sales, ranked — from the same ledger as the Sales Report. Money is gross — what fans paid;
-              net is 80% after OnlyFans&apos; 20%.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <PeriodPicker
-              options={chatterPeriodOptions()}
-              value={period}
-              onPresetChange={setPeriod}
-              from={period === 'custom' ? from : presetData?.from}
-              to={period === 'custom' ? to : presetData?.to}
-              onRangeChange={(nextFrom, nextTo) => {
-                setPeriod('custom');
-                setFrom(nextFrom);
-                setTo(nextTo);
-              }}
-            />
-            <SyncFreshness />
-          </div>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <PeriodPicker {...picker(data)} />
+        <span className="text-sm text-muted">Gross: what fans paid, as on the Sales Report</span>
+        <SyncFreshness className="ml-auto" />
+      </div>
+
+      {!url ? (
+        <p className="text-sm text-muted">The end date must be on or after the start date.</p>
+      ) : data ? (
+        <ChatterBody data={data} hrefFor={uid => chatterReportHref(uid, data.period, from, to)} />
+      ) : error && !loading ? (
+        <LoadError error={error} onRetry={() => reload(true)} />
+      ) : (
+        <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading sales">
+          <Skeleton className="h-60 rounded-3xl" />
+          <Skeleton className="h-96 rounded-3xl" />
         </div>
-
-        {!url ? (
-          <p className="text-sm text-zinc-400">{from && to ? 'The end date must be on or after the start date.' : 'Pick a start and an end date.'}</p>
-        ) : loading && !data ? (
-          <PageSkeleton />
-        ) : error && !data ? (
-          <LoadError error={error} onRetry={() => void reload(true)} />
-        ) : data ? (
-          <ChatterBody data={data} range={range} />
-        ) : null}
-      </div>
-    </>
-  );
-}
-
-function PageSkeleton() {
-  return (
-    <div className="space-y-6">
-      <Skeleton className="h-[236px] rounded-xl" />
-      <div className={cn('space-y-px rounded-xl p-1.5', SURFACE)}>
-        {[0, 1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-12 rounded-lg" />)}
-      </div>
+      )}
     </div>
   );
 }
 
-function ChatterBody({ data, range }: { data: ChatterAnalytics; range: { from: string | null; to: string | null } }) {
+function ChatterBody({ data, hrefFor }: { data: ChatterAnalytics; hrefFor: (uid: string) => string }) {
   const { user } = useAuth();
   const viewerUid = user?.uid ?? null;
-  const me = data.me;
-  const isAdmin = data.isAdmin;
+  const { me, isAdmin } = data;
   const flags = useMemo(() => data.flags ?? [], [data.flags]);
   const flagsByUid = useMemo(() => {
     const map = new Map<string, IntegrityFlag[]>();
     for (const f of flags) map.set(f.uid, [...(map.get(f.uid) ?? []), f]);
     return map;
   }, [flags]);
-  const hrefFor = (uid: string) => chatterReportHref(uid, data.period, range.from, range.to);
   const placed = data.board.filter(r => r.uid);
   const myPlace = placed.findIndex(r => r.uid === viewerUid);
   const myRow = myPlace >= 0 ? placed[myPlace] : null;
   const ratesShown = data.board.some(r => r.clockedMs !== null);
+  const boardNotes = [
+    isAdmin && 'Open an agent for their sales by account and by shift.',
+    data.team.prev && `Change is against ${formatDayRange(data.team.prev.from, data.team.prev.to)}.`,
+    !ratesShown && `Sales per hour are only worked out for up to ${Math.floor(BOARD_RATE_MAX_DAYS / 30)} months.`,
+  ].filter(Boolean).join(' ');
 
   return (
-    <div className="space-y-8">
+    <>
       <TeamSalesBand team={data.team} />
 
-      {/* ── The board ── */}
-      <section aria-labelledby="board-heading" className="space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 id="board-heading" className="text-sm font-semibold">Every agent, by sales</h2>
-          <p className="text-[11px] text-zinc-400">
-            {isAdmin ? 'Open an agent for their sales by account and by shift. ' : ''}
-            {data.team.prev ? `Change is against ${formatDayRange(data.team.prev.from, data.team.prev.to)}. ` : ''}
-            {!ratesShown && `Per-hour figures cover ranges up to ${Math.floor(BOARD_RATE_MAX_DAYS / 30)} months.`}
-          </p>
+      <section aria-labelledby="board" className="flex flex-col gap-3">
+        <div>
+          <h2 id="board" className="text-base font-medium">Every agent, by sales</h2>
+          {boardNotes && <p className="text-sm text-muted">{boardNotes}</p>}
         </div>
         <SalesBoard
           rows={data.board}
@@ -140,16 +98,12 @@ function ChatterBody({ data, range }: { data: ChatterAnalytics; range: { from: s
         />
       </section>
 
-      {/* ── The viewer's own figures ── */}
       {(me || !isAdmin) && (
-        <section aria-labelledby="mine-heading" className="space-y-4">
-          <div>
-            <h2 id="mine-heading" className="text-sm font-semibold">Your figures</h2>
-            {isAdmin && <p className="mt-0.5 text-[11px] text-zinc-400">You chat too, so here is your own row as an agent sees it.</p>}
-          </div>
+        <section aria-labelledby="mine" className="flex flex-col gap-4">
+          <h2 id="mine" className="text-base font-medium">Your figures</h2>
 
           {me ? (
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
               <KpiTile
                 label="Your place"
                 value={myRow ? `#${myPlace + 1}` : '—'}
@@ -160,64 +114,52 @@ function ChatterBody({ data, range }: { data: ChatterAnalytics; range: { from: s
               <KpiTile label="Unlock rate" value={formatRate(me.unlockRate, 1)} meta={`${formatCount(me.ppvsSent)} PPVs sent`} />
             </div>
           ) : (
-            <p className="text-sm text-zinc-400">
-              No sales or messaging activity for you in this period. If you chatted, ask an admin to check your OnlyMonster account is linked.
+            <p className="text-sm text-muted">
+              You have no sales or messages in this period. If you did chat, ask an admin to check that your OnlyMonster account is linked.
             </p>
           )}
 
           {data.from < data.activityFrom && (
-            <p className="text-sm text-zinc-400">
-              Sales cover the whole period. Messages and unlock rate exist from {formatDayLabelWithWeekday(data.activityFrom)};{' '}
-              {data.to < data.activityFrom ? 'this period has none' : 'they cover only the days from then'}.
+            <p className="text-sm text-muted">
+              Sales cover the whole period. Messages and unlock rate start on {formatDayLabelWithWeekday(data.activityFrom)}
+              {data.to < data.activityFrom ? ', so this period has none' : ' and cover only the days since'}.
             </p>
           )}
 
-          {me && data.daily.length > 0 && (
-            <div className={cn('rounded-xl p-5', SURFACE)}>
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="text-sm font-semibold">Your sales by day</h3>
-                <div className="flex items-center gap-3 text-xs text-zinc-300">
-                  <span className="inline-flex items-center gap-1.5"><LegendSwatch color={SALE_KIND_COLORS.ppv} /> PPV</span>
-                  <span className="inline-flex items-center gap-1.5"><LegendSwatch color={SALE_KIND_COLORS.tip} /> Tips</span>
-                </div>
-              </div>
-              <DailySalesChart daily={data.daily} className="mt-3" />
-            </div>
-          )}
-
           {me && (
-            <div className={cn('rounded-xl p-5', SURFACE)}>
-              <h3 className="text-sm font-semibold">Messaging</h3>
-              <dl className="mt-3 grid grid-cols-2 gap-x-8 gap-y-3 sm:grid-cols-4">
-                <Fact label="Fans chatted" value={formatCount(me.fansChatted)} />
-                <Fact label="Messages" value={formatCount(me.totalMessages)} />
-                <Fact label="PPVs sent → unlocked" value={`${formatCount(me.ppvsSent)} → ${formatCount(me.ppvsUnlocked)}`} meta={formatRate(me.unlockRate, 1)} />
-                <Fact
-                  label="Mass messages"
-                  value={formatCount(data.mass.count)}
-                  meta={`${data.mass.avgPrice !== null ? `avg list price ${formatUsd(data.mass.avgPrice)}` : 'all free'} · ${data.mass.unsent} unsent`}
-                />
-              </dl>
+            <div className="grid gap-4 xl:grid-cols-2">
+              {data.daily.length > 0 && (
+                <ReportSection title="Your sales by day" basis="gross" action={<SaleKindLegend />}>
+                  <DailySalesChart daily={data.daily} />
+                </ReportSection>
+              )}
+              <ReportSection title="Your messaging">
+                <dl className="grid grid-cols-2 gap-x-8 gap-y-4">
+                  <Fact label="Fans chatted" value={formatCount(me.fansChatted)} />
+                  <Fact label="Messages" value={formatCount(me.totalMessages)} />
+                  <Fact label="PPVs sent → unlocked" value={`${formatCount(me.ppvsSent)} → ${formatCount(me.ppvsUnlocked)}`} meta={formatRate(me.unlockRate, 1)} />
+                  <Fact
+                    label="Mass messages"
+                    value={formatCount(data.mass.count)}
+                    meta={`${data.mass.avgPrice !== null ? `Average list price ${formatUsd(data.mass.avgPrice)}` : 'All free'} · ${data.mass.unsent} unsent`}
+                  />
+                </dl>
+              </ReportSection>
             </div>
           )}
         </section>
       )}
 
-      {/* ── Integrity, admin only, last ── */}
       {isAdmin && (
-        <section aria-labelledby="flags-heading" className="space-y-2">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="flags-heading" className="text-sm font-semibold">What needs a look</h2>
-            <p className="text-[11px] text-zinc-400">Leads, not verdicts — each opens the report with the minutes behind it.</p>
-          </div>
+        <ReportSection title="What needs a look" note="Leads, not verdicts. Each opens the report with the minutes behind it.">
           <FlagList
             flags={flags}
             withNames
             hrefFor={f => hrefFor(f.uid)}
             cleanLine={`${placed.length} ${placed.length === 1 ? 'agent' : 'agents'}, no flags this period.`}
           />
-        </section>
+        </ReportSection>
       )}
-    </div>
+    </>
   );
 }
