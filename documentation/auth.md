@@ -54,6 +54,58 @@
 
 ---
 
+## The login page and signed-out screens
+
+The login is [`Login`](../src/components/Login.tsx). It has no route of its own: `AuthWrapper` renders it in place of any internal page when there is no Firebase user. Staff see it in the desktop app, whose window opens at 1430×870.
+
+### Screens
+
+| Screen | Route | When it shows | Action |
+|---|---|---|---|
+| Login | any internal page | No session | Sign in with Google |
+| Signed out | `/auth/displaced` | The account signed in on another device | Back to sign in |
+| Access ended | `/auth/revoked` | The account is no longer allowed in | Back to sign in |
+| Terms updated | `/auth/terms-updated` | The terms changed while the user was clocked out ([onboarding.md](onboarding.md#updating-the-terms-signs-the-organisation-out)) | Sign in with Google |
+| Setup error | `/auth/google` (system browser) | The Google client ID is missing. Otherwise this route redirects straight to Google | None |
+| Returning to the app | `/auth/callback` (system browser) | Google has sent the user back | None; it opens `bluu://callback` |
+
+`/auth/*` renders without a session.
+
+### What happens on Sign in
+
+Both buttons use [`useGoogleSignIn`](../src/hooks/useGoogleSignIn.ts). **Only one consumer may be mounted at a time**, because its cleanup removes every OAuth listener.
+
+1. The desktop app opens `/auth/google` in the system browser.
+2. Google returns to `/auth/callback`, which passes the code to the app through the `bluu://callback` link.
+3. The app sends the code to `/api/auth/exchange-code`, which checks [the allowlist](#the-allowlist-the-authorisation-gate).
+4. The app stores the session token **before** it signs in to Firebase. The other order flags the new session as displaced.
+
+A plain browser uses a Firebase popup and `/api/auth/session-token` instead. The middleware sends most browser visitors to `/desktop-only`, so staff do not normally take this path.
+
+| State | What the user sees |
+|---|---|
+| Waiting | The button shows a spinner and "Signing in…" |
+| Address not registered | "Login blocked", and to contact their team leader |
+| Any other failure | "Sign-in failed", the message, and the button ready again |
+
+### Design
+
+All six screens use [`AuthScreen`](../src/components/auth/AuthScreen.tsx): flat Midnight, no card and no background image. The wordmark, heading, reason and action sit in a column at most 352px wide.
+
+- **The two u's** ([`BluuMark`](../src/components/brand/BluuMark.tsx)) are large, static and decorative, in the logo's azure (`#00b8ff`). They sit to the right from 1024px wide and above the text below that.
+- **`/auth/callback` has no u's** (`showMark={false}`): the words are centred.
+- **The Google button is neutral** (`tertiary`), with a 20px mark. On an azure button the blue in Google's "G" disappears.
+- **Shared parts:** the button and the error notice are in [`SignInParts`](../src/components/auth/SignInParts.tsx).
+
+Colours and type are in [`DESIGN.md`](../DESIGN.md).
+
+### Known limitations
+
+- **An abandoned sign-in stays on "Signing in…"** until the app is reloaded. Closing the Google tab sends nothing back to the app.
+- **`/auth/callback` always says "Signed in"**, including when Google returned an error, and before the allowlist has been checked.
+
+---
+
 ## OAuth Login Flow (internal employees)
 
 Authentication is **Google OAuth only**.
