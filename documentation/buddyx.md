@@ -96,11 +96,12 @@ Disputes are part of this tab:
 - The **Disputed** view shows every claimed sale with its per-sale outcome (`disputeLedger.ts`).
 
 The ledger shows every sale in a range of salary days, newest first, from `GET /api/ca-salary/sales?userId=all&from&to` (≤ 93 days). It is filtered and paged in memory.
-- **Columns:** when · creator · held by (+ `SaleHolderNote`) · on shift · type · fan · gross · net · actions.
+- **Columns:** when · gross over net · creator · held by (+ `SaleHolderNote`) · on shift · fan · type · actions (sticky). The money sits early so it is never what scrolls out of sight.
 - **Off schedule:** the holder is not among the agents on shift at the instant, with no grace.
-- **Moving a sale:** **Assign** / **Reassign** / one-click **Move to {agent on shift}**, plus bulk moves from the selection bar.
+- **Moving a sale:** **Assign** / **Reassign** / one-click **Move here** in the *On shift* cell of an off-schedule row, plus bulk moves from the selection bar. A sale held by an open claim says *Open dispute* instead.
+- **Code:** `AdminSales.tsx` (filters, attention lines, dispute actions) and `components/ca-admin/sales/` (rules in `salesLedger.ts`, table, bulk bar, reassign dialog).
 
-**Attention band:**
+**Attention band** (the first five lines show, the rest fold):
 
 | Anomaly | Source |
 |---|---|

@@ -959,3 +959,25 @@ be dismissed while it is saving.
 
 **Changed while building:** the wide grid scrolls inside its own frame instead of widening the page.
 Column explanations open on keyboard focus as well as on hover.
+
+## CA Admin — Sales (List pattern) (BUILT 2026-12-23)
+
+- **Spokes:** buddyx.md §5b, onlymonster.md §mapping. **Purpose:** every sale in a period, who holds
+  it, and whether that is right. **Main action:** move a sale to the right agent. **Users:** `ca-admin`;
+  mapping changes need the admin claim.
+
+| # | Behaviour | Now |
+|---|---|---|
+| 1 | Period by month or dates, last sync, refresh | Kept; a failed refresh says so above the earlier figures |
+| 2 | Moved by dispute, with Overturn | Unchanged, still the old look (waits for the Queue pattern) |
+| 3 | Attention lines, each leading to its rows or its ruling | Kept; five show, the rest fold |
+| 4 | Views with counts (All, Unassigned, Off schedule, Disputed, Removed), All / Tips / PPV | Kept |
+| 5 | Search, holder, creator, dispute outcome | Kept, as menus with counts; the creator list is the creators with sales in the period |
+| 6 | Ledger with holder note, who was on shift, source, flags, gross and net | Kept; gross over net, early in the row |
+| 7 | One-click move onto the schedule, with Undo | Kept, as "Move here" beside the name it means |
+| 8 | Reassign with a reason; bulk move to schedule, an agent or nobody | Kept; refused rows stay selected |
+| 9 | Open a claim from its outcome | Kept (the dialog still has the old look) |
+| 10 | OnlyMonster mapping: migration, balances, accounts, members, manual links | Kept, folded at the bottom |
+
+**Changed while building:** a sale held by an open claim says "Open dispute" instead of showing a
+disabled button. The actions column stays in view when the table scrolls sideways.

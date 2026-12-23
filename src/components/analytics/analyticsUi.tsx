@@ -125,12 +125,6 @@ export function LegendSwatch({ color }: { color: string }) {
   return <span className="inline-block size-2.5 shrink-0 rounded-[3px]" style={{ background: color }} aria-hidden />;
 }
 
-/**
- * The segmented-control item class — re-exported from Growth Tracking, which
- * owns the measured on-state (DESIGN.md §5, ToggleGroup). One definition.
- */
-export { SEGMENT_ITEM_CLASS as SEGMENT } from '@/lib/surfaces';
-
 /** A headline figure (`StatTile`) that can say its money basis, explain itself and link its hint. */
 export function KpiTile({
   label,

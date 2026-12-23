@@ -1,18 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton, toast } from '@heroui/react';
 import { CreatorCombobox } from '@/components/analytics/CreatorCombobox';
 import { AttrChip } from '@/components/analytics/analyticsUi';
 import { CreatorChip } from '@/components/creators/CreatorChip';
-import { PersonTag } from '@/components/disputes/disputeUi';
 import { DataFreshness, type FreshnessStatus } from '@/components/onlymonster/DataFreshness';
 import { activeChatAgents, useBasicUsers } from '@/hooks/useBasicUsers';
-import { Button } from '@/components/ui/button';
-import { formatUsd } from '@/lib/salary/salaryFormat';
-import type { useAuthFetch } from '@/hooks/useAuthFetch';
+import { PersonLabel } from '@/components/people/PersonLabel';
+import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { LoadError } from '@/components/states/LoadError';
+import { useAuthFetch } from '@/hooks/useAuthFetch';
+import { formatUsd, pluralise } from '@/lib/salary/salaryFormat';
 
 /**
  * CA Admin → Sales → OnlyMonster: who each OnlyMonster account and member is
@@ -70,15 +69,15 @@ interface MappingResponse {
 
 const MATCH_LABEL: Record<string, string> = { email: 'email', handle: 'handle', manual: 'manual', none: 'unmatched' };
 
-export function OnlyMonsterMappingSection({
-  isAdmin,
-  authed,
-  timezone,
-}: {
-  isAdmin: boolean;
-  authed: ReturnType<typeof useAuthFetch>;
-  timezone: string;
-}) {
+/** Stands for "no manual link" in a list whose other values are uids. */
+const AUTOMATIC = '__automatic__';
+
+function Heading({ children }: { children: string }) {
+  return <h3 className="text-sm font-medium">{children}</h3>;
+}
+
+export function OnlyMonsterMappingSection({ isAdmin, timezone }: { isAdmin: boolean; timezone: string }) {
+  const authed = useAuthFetch();
   const [data, setData] = useState<MappingResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -113,25 +112,16 @@ export function OnlyMonsterMappingSection({
     try {
       await authed('/api/admin/onlymonster/mapping', { method: 'PATCH', body: JSON.stringify({ kind, id, target }) });
       await load();
-      toast.success(target ? 'Linked' : 'Manual link cleared — the automatic match applies');
+      toast.success(target ? 'Linked' : 'Manual link cleared. The automatic match applies');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not save the link');
+      toast.danger(err instanceof Error ? err.message : 'Could not save the link');
     } finally {
       setBusy(null);
     }
   };
 
-  if (error) {
-    return (
-      <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
-        <p className="text-red-400">{error}</p>
-        <Button size="sm" variant="outline" onClick={() => void load()}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
-  if (!data) return <Skeleton className="h-32 w-full rounded-lg" />;
+  if (error) return <LoadError message={error} onRetry={load} />;
+  if (!data) return <Skeleton className="h-32 w-full rounded-2xl" />;
 
   const onlyfans = data.accounts.filter(a => a.platform === 'onlyfans' && a.listed);
   const inBluu = onlyfans.filter(a => a.creatorId);
@@ -140,11 +130,11 @@ export function OnlyMonsterMappingSection({
   const lastRun = data.runs[0];
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <DataFreshness status={data.status} timezone={timezone} />
         {lastRun && lastRun.errors.length + lastRun.warnings.length > 0 && (
-          <span className="min-w-0 max-w-full truncate text-xs text-orange-400" title={[...lastRun.errors, ...lastRun.warnings].join('\n')}>
+          <span className="min-w-0 max-w-full truncate text-xs text-warning" title={[...lastRun.errors, ...lastRun.warnings].join('\n')}>
             {[...lastRun.errors, ...lastRun.warnings][0]}
             {lastRun.errors.length + lastRun.warnings.length > 1 && ` (+${lastRun.errors.length + lastRun.warnings.length - 1} more)`}
           </span>
@@ -152,19 +142,19 @@ export function OnlyMonsterMappingSection({
       </div>
 
       {data.migration && <MigrationBlock migration={data.migration} />}
-      {isAdmin && <BalancesBlock authed={authed} />}
+      {isAdmin && <BalancesBlock />}
 
       <div>
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-400">OnlyFans accounts</h3>
+        <Heading>OnlyFans accounts</Heading>
         {onlyfans.length === 0 ? (
-          <p className="mt-2 text-sm text-zinc-400">No OnlyMonster accounts synced yet.</p>
+          <p className="mt-2 text-sm text-muted">No OnlyMonster accounts synced yet.</p>
         ) : (
-          <ul className="mt-2 divide-y divide-white/[0.07]">
+          <ul className="mt-2 divide-y divide-separator">
             {inBluu.map(a => (
               <li key={a.accountId} className="flex flex-wrap items-center gap-3 py-2 text-sm">
                 <span className="min-w-0 flex-1">
                   @{a.username ?? '—'}
-                  <span className="block truncate text-[11px] text-zinc-400">
+                  <span className="block truncate text-xs text-muted">
                     {a.customLabel ? `${a.customLabel} · ` : ''}
                     <span className="font-mono">{a.accountId}</span>
                   </span>
@@ -180,7 +170,7 @@ export function OnlyMonsterMappingSection({
                     allowedIds={data.linkTargets}
                     allLabel="Automatic (by handle)"
                     ariaLabel={`Link @${a.username ?? a.accountId} manually`}
-                    className="w-44"
+                    className="w-52"
                   />
                 )}
               </li>
@@ -189,14 +179,14 @@ export function OnlyMonsterMappingSection({
         )}
         {notInBluu.length > 0 && (
           <div className="mt-3">
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-muted">
               Not in Bluu ({notInBluu.length}), ignored for now. Nothing is synced for these until they are linked.
             </p>
-            <ul className="mt-1 divide-y divide-white/[0.07]">
+            <ul className="mt-1 divide-y divide-separator">
               {notInBluu.map(a => (
-                <li key={a.accountId} className="flex flex-wrap items-center gap-3 py-2 text-sm text-zinc-400">
+                <li key={a.accountId} className="flex flex-wrap items-center gap-3 py-2 text-sm text-muted">
                   <span className="min-w-0 flex-1">
-                    @{a.username ?? '—'} <span className="font-mono text-[11px]">{a.accountId}</span>
+                    @{a.username ?? '—'} <span className="font-mono text-xs">{a.accountId}</span>
                   </span>
                   {isAdmin && (
                     <CreatorCombobox
@@ -214,64 +204,59 @@ export function OnlyMonsterMappingSection({
           </div>
         )}
         {otherPlatforms.length > 0 && (
-          <p className="mt-3 text-xs text-zinc-400">
+          <p className="mt-3 text-xs text-muted">
             Not synced (OnlyFans only): {otherPlatforms.map(a => `@${a.username ?? a.accountId} (${a.platform})`).join(', ')}.
           </p>
         )}
       </div>
 
       <div>
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Team members</h3>
-        <p className="mt-1 text-xs text-zinc-400">
+        <Heading>Team members</Heading>
+        <p className="mt-1 text-xs text-muted">
           Used for activity figures only. Sales are credited to the agent on shift, never by OnlyMonster.
         </p>
         {data.members.length === 0 ? (
-          <p className="mt-2 text-sm text-zinc-400">No OnlyMonster members synced yet.</p>
+          <p className="mt-2 text-sm text-muted">No OnlyMonster members synced yet.</p>
         ) : (
-          <ul className="mt-2 divide-y divide-white/[0.07]">
+          <ul className="mt-2 divide-y divide-separator">
             {data.members
               .filter(m => m.listed)
               .map(m => (
                 <li key={m.memberId} className="flex flex-wrap items-center gap-3 py-2 text-sm">
                   <span className="min-w-0 flex-1">
                     {m.name ?? `Member ${m.memberId}`}
-                    <span className="block truncate text-[11px] text-zinc-400">
+                    <span className="block truncate text-xs text-muted">
                       {m.email ?? 'no email'} · <span className="font-mono">{m.memberId}</span>
                     </span>
                   </span>
                   <span className="w-44">
                     {m.uid ? (
-                      <PersonTag name={m.displayName ?? ''} photoURL={null} size="sm" />
+                      <PersonLabel name={m.displayName ?? ''} />
                     ) : (
-                      <span className="text-xs text-orange-400">No Bluu user</span>
+                      <span className="text-xs text-warning">No Bluu user</span>
                     )}
                   </span>
                   <AttrChip>{MATCH_LABEL[m.match]}</AttrChip>
                   {isAdmin && (
-                    <Select
-                      value={m.match === 'manual' ? m.uid ?? '__none__' : '__none__'}
-                      onValueChange={v => void link('member', m.memberId, v === '__none__' ? null : v)}
-                      disabled={busy === m.memberId}
-                    >
-                      <SelectTrigger size="sm" className="w-44" aria-label={`Link ${m.name ?? m.memberId} manually`}>
-                        <SelectValue placeholder="Link manually" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">Automatic (by email)</SelectItem>
-                        {activeChatAgents(users).map(u => (
-                          <SelectItem key={u.uid} value={u.uid}>
-                            {u.displayName}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <OptionSelect
+                      aria-label={`Link ${m.name ?? m.memberId} manually`}
+                      variant="primary"
+                      className="w-52"
+                      value={m.match === 'manual' ? m.uid ?? AUTOMATIC : AUTOMATIC}
+                      isDisabled={busy === m.memberId}
+                      options={[
+                        { value: AUTOMATIC, label: 'Automatic (by email)' },
+                        ...activeChatAgents(users).map(u => ({ value: u.uid, label: u.displayName })),
+                      ]}
+                      onChange={v => void link('member', m.memberId, v === AUTOMATIC ? null : v)}
+                    />
                   )}
                 </li>
               ))}
           </ul>
         )}
       </div>
-      {!isAdmin && <p className="text-[11px] text-zinc-400">Linking manually needs an administrator account.</p>}
+      {!isAdmin && <p className="text-xs text-muted">Linking manually needs an administrator account.</p>}
     </div>
   );
 }
@@ -292,32 +277,32 @@ function MigrationBlock({ migration }: { migration: NonNullable<MappingResponse[
 
   return (
     <div className="space-y-3">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Migration</h3>
-      <p className="text-sm text-zinc-300">
+      <Heading>Migration</Heading>
+      <p className="text-sm text-foreground">
         History backfill:{' '}
         {backfill === null ? 'starts after the first successful sync' : backfill.done ? 'complete' : `${backfill.next} of ${backfill.total} chunks`}
       </p>
       {rows.length === 0 ? (
-        <p className="text-xs text-zinc-400">No reconciliation yet. It runs with the 21:01 UTC sync.</p>
+        <p className="text-xs text-muted">No reconciliation yet. It runs with the 21:01 UTC sync.</p>
       ) : (
         <div>
-          <p className={differing.length ? 'text-xs text-orange-400' : 'text-xs text-zinc-400'}>
+          <p className={differing.length ? 'text-xs text-warning' : 'text-xs text-muted'}>
             {differing.length
-              ? `${differing.length} account-month${differing.length === 1 ? '' : 's'} differ from OnlyMonster's own totals (net).`
+              ? `${pluralise(differing.length, 'account-month')} ${differing.length === 1 ? 'differs' : 'differ'} from OnlyMonster's own totals (net).`
               : 'Every account-month matches OnlyMonster to the cent (net).'}
           </p>
-          <ul className="mt-1 divide-y divide-white/[0.07]">
+          <ul className="mt-1 divide-y divide-separator">
             {rows.map(r => (
               <li key={`${r.creatorId}_${r.month}`} className="flex flex-wrap items-center gap-3 py-1.5 text-sm">
                 <span className="w-44">
                   <CreatorChip creatorId={r.creatorId} size="xs" />
                 </span>
-                <span className="w-20 tabular-nums text-zinc-400">{r.month}</span>
+                <span className="w-20 tabular-nums text-muted">{r.month}</span>
                 <span className="tabular-nums">{formatUsd(r.ledger.net)}</span>
                 {Math.abs(r.diff.net) < 0.01 ? (
-                  <span className="text-xs text-zinc-400">Matches</span>
+                  <span className="text-xs text-muted">Matches</span>
                 ) : (
-                  <span className="text-xs text-orange-400">
+                  <span className="text-xs text-warning">
                     OnlyMonster {formatUsd(r.om.net)} ({r.diff.net > 0 ? '+' : ''}
                     {formatUsd(r.diff.net)})
                   </span>
@@ -336,7 +321,8 @@ function MigrationBlock({ migration }: { migration: NonNullable<MappingResponse[
  * read-only. The daily sync reads them on a separate statements key; until that
  * key exists this says so instead of showing zeros.
  */
-function BalancesBlock({ authed }: { authed: ReturnType<typeof useAuthFetch> }) {
+function BalancesBlock() {
+  const authed = useAuthFetch();
   const [data, setData] = useState<{
     configured: boolean;
     balances: Array<{ creatorId: string; available: number; pending: number; currency: string; checkedAt: string | null }>;
@@ -351,22 +337,22 @@ function BalancesBlock({ authed }: { authed: ReturnType<typeof useAuthFetch> }) 
       live = false;
     };
   }, [authed]);
-  if (failed) return <p className="text-xs text-orange-400">Payout balances could not be loaded. Reopen this section to try again.</p>;
-  if (!data) return <Skeleton className="h-10 w-full rounded-lg" />;
+  if (failed) return <p className="text-xs text-warning">Payout balances could not be loaded. Reopen this section to try again.</p>;
+  if (!data) return <Skeleton className="h-10 w-full rounded-2xl" />;
   return (
     <div className="space-y-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Payout balances (OnlyFans)</h3>
+      <Heading>Payout balances (OnlyFans)</Heading>
       {!data.configured ? (
-        <p className="text-xs text-zinc-400">Not connected. Balances need a separate read-only statements key (ONLYMONSTER_STATEMENTS_KEY).</p>
+        <p className="text-xs text-muted">Not connected. Balances need a separate read-only statements key (ONLYMONSTER_STATEMENTS_KEY).</p>
       ) : data.balances.length === 0 ? (
-        <p className="text-xs text-zinc-400">No balances yet. They are read with the 21:01 UTC sync.</p>
+        <p className="text-xs text-muted">No balances yet. They are read with the 21:01 UTC sync.</p>
       ) : (
-        <ul className="divide-y divide-white/[0.07]">
+        <ul className="divide-y divide-separator">
           {data.balances.map(b => (
             <li key={b.creatorId} className="flex flex-wrap items-center gap-3 py-1.5 text-sm">
               <span className="w-44"><CreatorChip creatorId={b.creatorId} size="xs" /></span>
               <span className="tabular-nums">{formatUsd(b.available)} available</span>
-              <span className="tabular-nums text-zinc-400">{formatUsd(b.pending)} pending</span>
+              <span className="tabular-nums text-muted">{formatUsd(b.pending)} pending</span>
             </li>
           ))}
         </ul>

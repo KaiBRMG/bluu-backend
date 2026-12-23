@@ -18,12 +18,11 @@ import { DataFreshness, type FreshnessStatus } from './DataFreshness';
 let inflight: Promise<FreshnessStatus | null> | null = null;
 
 /**
- * Every session cache a sync can make stale: sales (admin and agent), salary
- * months, and the analytics reads (the CA overview included). Salary is derived on read,
- * so dropping these is all "update the salaries" needs (rule 9f).
+ * Every session cache a sync can make stale: salary months, and everything read
+ * through `useAnalytics` (sales, the CA overview, the analytics pages). Salary is
+ * derived on read, so dropping these is all "update the salaries" needs (rule 9f).
  */
 const SALES_CACHE_PREFIXES = [
-  'bluu_admin_sales_v2:',
   'bluu_salary_month_v1:',
   'bluu_bx_analytics_v1:',
 ];
