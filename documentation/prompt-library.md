@@ -121,7 +121,7 @@ Three consequences worth knowing before touching `promptHtml.ts`:
 
 ### Highlight: two representations again, for the same reason
 
-The five highlight colours (yellow, green, blue, purple, pink — defined in `HIGHLIGHT_COLORS`, styled once as `mark.hl-*` in `globals.css`, documented in [DESIGN.md](../DESIGN.md) §2) are stored as `<mark class="hl-…">` but **edited as `<span style="background-color: …">`**:
+The five highlight colours (yellow, green, blue, purple, pink — defined in `HIGHLIGHT_COLORS`, styled once as `mark.hl-*` in `globals.css`) are stored as `<mark class="hl-…">` but **edited as `<span style="background-color: …">`**:
 
 | | Form | Why |
 |---|---|---|

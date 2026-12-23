@@ -16,5 +16,5 @@ export const metadata: Metadata = {
  * route must render for them with no session and no Electron.
  */
 export default function SharedPromptLayout({ children }: { children: React.ReactNode }) {
-  return <div className="min-h-screen bg-[#09090b] text-white">{children}</div>;
+  return <div className="min-h-dvh bg-background text-foreground">{children}</div>;
 }

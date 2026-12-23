@@ -24,7 +24,7 @@ export function ShareMark({ model, size = 16 }: { model: PromptModel; size?: num
     return (
       <span
         aria-hidden
-        className="inline-flex shrink-0 items-center justify-center rounded-[25%] bg-white/[0.08] font-semibold uppercase leading-none text-zinc-300"
+        className="inline-flex shrink-0 items-center justify-center rounded-[25%] bg-default font-semibold uppercase leading-none text-foreground"
         style={{ width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.5)) }}
       >
         {/* Spread, not charAt — a name starting with an astral character would

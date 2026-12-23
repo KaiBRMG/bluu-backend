@@ -912,7 +912,7 @@ Two things fix it and both are in [`SnipVideo`](../src/app/s/_components/SnipVid
 
 Once the controls are ours, **playback speed is a control** (`SNIP_PLAYBACK_RATES`, 0.5×–2×) rather than an item buried in a context menu not every browser offers — which is the other thing a recipient of a ten-minute screen recording wants.
 
-**The accessibility the UA sheet gave away for free is re-paid explicitly**, because that was the real cost of leaving it. Every control is a real `Button` with a label; the scrubber and the volume are shadcn `Slider`s; and the surface takes the usual player keys (space/k, ←/→, m, f), which it has to, because a `<video>` without `controls` is not focusable and the UA's own key handling left with the chrome.
+**The accessibility the UA sheet gave away for free is re-paid explicitly**, because that was the real cost of leaving it. Every control is a real `Button` with a label; the scrubber and the volume are HeroUI `Slider`s that speak seconds and percent; and the surface takes the usual player keys (space/k, ←/→, m, f), which it has to, because a `<video>` without `controls` is not focusable and the UA's own key handling left with the chrome.
 
 **`thumbProps` on `Slider` exists for this.** Radix puts `role="slider"` on the **Thumb**, so an `aria-label` spread onto the Root — which is what the shadcn wrapper's `...props` does — never reaches the element a screen reader announces. A video scrubber sitting on top of the picture has nowhere to put an external `<label>`, and `aria-valuetext` matters for the same reason: without it the bar reads "0.4 of 132", a number of nothing.
 

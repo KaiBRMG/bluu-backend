@@ -31,9 +31,5 @@ export default function SharedSnipLayout({ children }: { children: React.ReactNo
   // not reused by them.
   preconnect('https://storage.googleapis.com');
 
-  // Tokens, not literals. `dark` is applied on the root <html> by the theme
-  // provider and never toggled, so these resolve to the same near-black the
-  // hexes spelled out by hand — with the difference that changing the app's
-  // ground changes this too.
-  return <div className="min-h-screen bg-background text-foreground">{children}</div>;
+  return <div className="min-h-dvh bg-background text-foreground">{children}</div>;
 }

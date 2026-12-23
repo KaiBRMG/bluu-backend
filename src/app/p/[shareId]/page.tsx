@@ -1,5 +1,7 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
+import { chipVariants, skeletonVariants } from '@heroui/styles';
+import { BrandLogo } from '@/components/public/BrandLogo';
 import { getSharedPrompt } from '@/lib/services/promptLibraryService';
 import { promptBodyHtml } from '@/lib/promptHtml';
 import { OpenInApp } from '../_components/OpenInApp';
@@ -38,17 +40,19 @@ export default function SharedPromptPage({
   params: Promise<{ shareId: string }>;
 }) {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-6 px-5 py-10 sm:px-8">
+    <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-6 px-4 py-10 sm:px-6">
       <Suspense fallback={<SharedPromptSkeleton />}>
         <SharedPromptContent params={params} />
       </Suspense>
 
-      <footer className="mt-auto pt-4 text-xs text-zinc-500">
+      <footer className="mt-auto pt-4 text-xs text-muted">
         Shared from the Bluu Rock MGMT prompt library.
       </footer>
     </main>
   );
 }
+
+const chip = chipVariants({ size: 'sm' });
 
 async function SharedPromptContent({ params }: { params: Promise<{ shareId: string }> }) {
   const { shareId } = await params;
@@ -66,39 +70,27 @@ async function SharedPromptContent({ params }: { params: Promise<{ shareId: stri
       {/* `items-start`, not `items-center`: the right column is two stacked
           elements, and centring would drag the logo down to meet them. */}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        {/* Intrinsic size given so the ratio is known before the bytes land — a
-            raster logo with only a height would reserve no width and shift the
-            header as it decodes. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/logo/HQ2.webp"
-          alt="Bluu Rock"
-          width={1374}
-          height={868}
-          className="h-10 w-auto"
-        />
+        <BrandLogo />
 
         {/* The hand-off into the app sits under the label framing this page as
             read-only — the one thing a recipient can act on, in the corner an
             action is looked for, rather than trailing the prompt body. */}
-        <div className="flex flex-col items-end gap-2">
-          <span className="rounded-full border border-white/[0.07] px-2.5 py-0.5 text-[11px] font-medium text-zinc-400">
-            Shared prompt · read only
-          </span>
+        <div className="flex flex-col items-start gap-2 sm:items-end">
+          <span className={chip.base()}><span className={chip.label()}>Shared prompt · read only</span></span>
           <OpenInApp promptId={prompt.promptId} />
         </div>
       </div>
 
       <header className="flex flex-col gap-3">
-        <h1 className="text-2xl font-bold tracking-tight text-white">{prompt.title}</h1>
+        <h1 className="text-2xl font-semibold text-balance [overflow-wrap:anywhere]">{prompt.title}</h1>
 
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-400">
-          {prompt.category && <span className="text-zinc-300">{prompt.category}</span>}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+          {prompt.category && <span className="text-foreground">{prompt.category}</span>}
           {prompt.category && prompt.models.length > 0 && <span aria-hidden>·</span>}
           {prompt.models.length > 0 && (
             <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
               {prompt.models.map(model => (
-                <span key={model.id} className="inline-flex items-center gap-1 text-zinc-300">
+                <span key={model.id} className="inline-flex items-center gap-1 text-foreground">
                   <ShareMark model={model} size={14} />
                   {model.name}
                 </span>
@@ -119,9 +111,9 @@ async function SharedPromptContent({ params }: { params: Promise<{ shareId: stri
             {prompt.tags.map(tag => (
               <li
                 key={tag}
-                className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-xs text-zinc-300"
+                className={chip.base()}
               >
-                {tag}
+                <span className={chip.label()}>{tag}</span>
               </li>
             ))}
           </ul>
@@ -136,20 +128,18 @@ async function SharedPromptContent({ params }: { params: Promise<{ shareId: stri
 /** Holds the page's shape while the prompt streams in, so the footer does not
  *  jump once it arrives. */
 function SharedPromptSkeleton() {
+  const bar = skeletonVariants().base();
   return (
-    <div className="flex flex-col gap-6" aria-hidden>
+    <div className="flex flex-col gap-6" role="status" aria-label="Loading">
       <div className="flex items-start justify-between gap-4">
-        <div className="h-10 w-16 rounded-md bg-white/[0.06]" />
-        <div className="flex flex-col items-end gap-2">
-          <div className="h-5 w-36 rounded-full bg-white/[0.04]" />
-          <div className="h-9 w-48 rounded-md bg-white/[0.06]" />
-        </div>
+        <div className={`${bar} h-10 w-16 rounded-xl`} />
+        <div className={`${bar} h-8 w-48 rounded-full`} />
       </div>
       <div className="flex flex-col gap-3">
-        <div className="h-8 w-2/3 rounded-md bg-white/[0.06]" />
-        <div className="h-3 w-1/3 rounded-md bg-white/[0.04]" />
+        <div className={`${bar} h-8 w-2/3 rounded-xl`} />
+        <div className={`${bar} h-4 w-1/3 rounded-lg`} />
       </div>
-      <div className="h-64 rounded-xl border border-white/[0.07] bg-white/[0.025]" />
+      <div className={`${bar} h-64 rounded-3xl`} />
     </div>
   );
 }

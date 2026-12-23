@@ -22,40 +22,19 @@
  *
  * The page is written to be skimmed. Everything that is not the instruction, the
  * file, or the decision has been cut.
- *
- * Skin: `_lib/theme.ts` (DESIGN.md §9). Never inline a hex here.
  */
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { IconBrandApple, IconBrandWindows } from '@tabler/icons-react';
-import { Check, ChevronDown, Download, Monitor } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Check, Download, Monitor } from 'lucide-react';
+import { Alert, Card, Description, Disclosure, Label, Radio, RadioGroup, buttonVariants } from '@heroui/react';
+import { PlatformMark, type Platform } from '@/components/brand/PlatformMark';
+import { BrandLogo } from '@/components/public/BrandLogo';
 import {
   INSTALLER_PLATFORMS,
   installerHref,
   type InstallerPlatform,
   type InstallerVersions,
 } from '@/lib/installers';
-import { cn } from '@/lib/utils';
-import {
-  BENCH_GROUND,
-  BTN_VERSION,
-  FILE_CHIP,
-  FOOTER_LINK,
-  INLINE_LINK,
-  OPTION,
-  PANEL,
-  PRIMARY_BTN,
-  PRIMARY_BTN_STYLE,
-  UI_CHIP,
-} from './_lib/theme';
 
 const ISSUE_URL = 'https://forms.gle/QPs5gjzvX5TPg2zLA';
 const CONTACT_URL = 'https://t.me/KaiJN';
@@ -84,12 +63,12 @@ const NEVER_CHANGES = () => () => {};
 
 const PLATFORMS: Record<
   InstallerPlatform,
-  { name: string; spec: string; Icon: typeof IconBrandWindows; cta: string }
+  { name: string; spec: string; mark: Platform; cta: string }
 > = {
   windows: {
     name: 'Windows',
     spec: 'Windows 10 or 11 · 64-bit',
-    Icon: IconBrandWindows,
+    mark: 'win',
     cta: 'Download for Windows',
   },
   // The names are deliberately short. "macOS · Apple Silicon" wrapped to two or
@@ -98,28 +77,25 @@ const PLATFORMS: Record<
   'mac-arm': {
     name: 'Apple Silicon',
     spec: 'macOS 12+ · M1 and newer',
-    Icon: IconBrandApple,
+    mark: 'mac',
     cta: 'Download for Apple Silicon',
   },
   'mac-intel': {
     name: 'Intel Mac',
     spec: 'macOS 12+ · before 2020',
-    Icon: IconBrandApple,
+    mark: 'mac',
     cta: 'Download for Intel Mac',
   },
 };
 
 /* ── Pieces ─────────────────────────────────────────────────────────────── */
 
-/** Quotes a literal control in the OS's own dialogs. */
+/** Quotes a control or a filename the reader has to find on their own screen. */
 function Ui({ children }: { children: React.ReactNode }) {
-  return <span className={UI_CHIP}>{children}</span>;
+  return <span className="rounded-md bg-default px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground">{children}</span>;
 }
 
-/** Quotes a filename the reader has to recognise on disk. */
-function FileName({ children }: { children: React.ReactNode }) {
-  return <span className={FILE_CHIP}>{children}</span>;
-}
+const LINK = 'rounded-sm font-medium text-link underline underline-offset-4 outline-none focus-visible:status-focused';
 
 /**
  * The download button. A plain same-tab link: the redirect ends in a file, so
@@ -140,36 +116,19 @@ function DownloadButton({
   onClick: () => void;
 }) {
   return (
-    <Button asChild className={PRIMARY_BTN} style={PRIMARY_BTN_STYLE}>
-      <a href={installerHref(platform)} onClick={onClick}>
-        <Download className="size-[18px]" aria-hidden />
-        {PLATFORMS[platform].cta}
-        {version === undefined ? (
-          <span aria-hidden className={cn(BTN_VERSION, 'invisible')}>
-            v0.0.0
-          </span>
-        ) : (
-          version && <span className={BTN_VERSION}>v{version}</span>
-        )}
-      </a>
-    </Button>
+    <a href={installerHref(platform)} onClick={onClick} className={`${buttonVariants({ size: 'lg' })} w-full sm:w-auto`}>
+      <Download className="size-4" aria-hidden />
+      {PLATFORMS[platform].cta}
+      {version === undefined ? (
+        <span aria-hidden className="invisible tabular-nums">v0.0.0</span>
+      ) : (
+        version && <span className="tabular-nums">v{version}</span>
+      )}
+    </a>
   );
 }
 
-/**
- * Radix gives the tab panel `tabIndex={0}` so a keyboard user can land in it,
- * and shadcn's `TabsContent` sets `outline-none` — which leaves that landing
- * invisible. The ring puts it back (WCAG 2.4.7).
- */
-const TAB_PANEL =
-  'rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00b8f5]/45 ' +
-  'data-[state=active]:animate-in data-[state=active]:fade-in-0 ' +
-  'data-[state=active]:slide-in-from-bottom-1 data-[state=active]:duration-200 motion-reduce:animate-none';
-
 const NO_VERSIONS: InstallerVersions = { windows: null, 'mac-arm': null, 'mac-intel': null };
-
-/** Shared by the phone notice and the confirmation line — quiet, never azure. */
-const NOTE_ICON = 'mt-0.5 size-4 flex-none text-white/55';
 
 /* ── Page ───────────────────────────────────────────────────────────────── */
 
@@ -208,183 +167,119 @@ export default function DownloadPage() {
   const isMac = choice !== 'windows';
 
   return (
-    <main
-      className="min-h-dvh text-white selection:bg-[#00b8f5] selection:text-[#04141c]"
-      style={BENCH_GROUND}
-    >
-      <div className="mx-auto flex w-full max-w-[860px] flex-col px-5 pb-16 sm:px-8 sm:pb-24">
-        {/* ── Masthead ───────────────────────────────────────────────────── */}
-        <header className="flex flex-col gap-6 pt-10 pb-8 sm:pt-14 sm:pb-10">
-          {/* Intrinsic size given so the ratio is known before the bytes land —
-              a raster logo with only a height would reserve no width and shift
-              the masthead as it decodes. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/logo/HQ2.webp"
-            alt="Bluu Rock"
-            width={1374}
-            height={868}
-            className="h-10 w-auto self-start"
-          />
-          <h1 className="text-[2rem] leading-[1.1] font-semibold tracking-[-0.02em] text-balance sm:text-[2.5rem]">
-            Download Bluu Backend
-          </h1>
+    <main className="min-h-dvh bg-background text-foreground">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-10 sm:px-6 sm:py-14">
+        <header className="flex flex-col gap-6 pb-4">
+          <BrandLogo />
+          <h1 className="text-2xl font-semibold text-balance">Download Bluu Backend</h1>
         </header>
 
-        {/* ── On a phone ────────────────────────────────────────────────────
-            The link usually arrives in a chat app, so a phone is a common first
-            visit. The panel stays — the reader may be choosing for later — but
-            they are told first that nothing here installs on the device in hand. */}
+        {/* The link usually arrives in a chat app, so a phone is a common first
+            visit. The choice stays (it may be for later), but they are told first
+            that nothing here installs on the device in hand. */}
         {detected === 'mobile' && (
-          <p className={cn('mb-4 flex gap-3 rounded-2xl px-5 py-4 text-[14.5px] leading-relaxed text-white/80', PANEL)}>
-            <Monitor aria-hidden className={NOTE_ICON} />
-            Bluu Backend is a desktop app. Open this page on your Windows PC or Mac to
-            install it.
-          </p>
+          <Alert status="accent">
+            <Alert.Indicator><Monitor className="size-4" aria-hidden /></Alert.Indicator>
+            <Alert.Content>
+              <Alert.Title>Bluu Backend is a desktop app</Alert.Title>
+              <Alert.Description>Open this page on your Windows PC or Mac to install it.</Alert.Description>
+            </Alert.Content>
+          </Alert>
         )}
 
-        {/* ── The install panel ──────────────────────────────────────────── */}
-        <section className={cn('rounded-2xl p-5 sm:p-7', PANEL)}>
-          <Tabs value={choice} onValueChange={(v) => setPicked(v as InstallerPlatform)} className="gap-6">
-            <TabsList
-              aria-label="Choose your platform"
-              className="grid h-auto! w-full grid-cols-1 gap-2 bg-transparent p-0 md:grid-cols-3"
-            >
-              {INSTALLER_PLATFORMS.map((id) => {
-                const { name, spec, Icon } = PLATFORMS[id];
-                return (
-                  <TabsTrigger key={id} value={id} className={OPTION}>
-                    <Check
-                      aria-hidden
-                      className="absolute top-3.5 right-3.5 size-4 text-[#00b8f5] opacity-0 transition-opacity duration-150 group-data-[state=active]/opt:opacity-100"
-                    />
-                    <span className="flex items-center gap-2 pr-6 text-[15px] font-semibold text-white">
-                      <Icon
-                        aria-hidden
-                        className="size-[18px] flex-none text-white/45 transition-colors duration-150 group-data-[state=active]/opt:text-[#00b8f5]"
-                      />
-                      {name}
-                    </span>
-                    <span className="text-[12.5px] leading-snug text-white/55">{spec}</span>
-                  </TabsTrigger>
-                );
-              })}
-            </TabsList>
+        <Card className="gap-6 p-5 sm:p-6">
+          <RadioGroup variant="secondary" value={choice} onChange={(value) => setPicked(value as InstallerPlatform)}>
+            <Label>Your computer</Label>
+            <div className="mt-1 grid gap-3 md:grid-cols-3">
+              {INSTALLER_PLATFORMS.map((id) => (
+                <Radio
+                  key={id}
+                  value={id}
+                  className="mt-0 rounded-2xl border border-border p-3 transition-colors hover:bg-default data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft"
+                >
+                  <Radio.Content className="w-full">
+                    <Radio.Control><Radio.Indicator /></Radio.Control>
+                    <PlatformMark platform={PLATFORMS[id].mark} className="size-4" />
+                    {PLATFORMS[id].name}
+                  </Radio.Content>
+                  <Description>{PLATFORMS[id].spec}</Description>
+                </Radio>
+              ))}
+            </div>
+          </RadioGroup>
 
-            {INSTALLER_PLATFORMS.map((id) => (
-              <TabsContent key={id} value={id} className={cn('flex flex-col', TAB_PANEL)}>
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-                  <DownloadButton
-                    platform={id}
-                    version={versions === null ? undefined : versions[id]}
-                    onClick={() => setStarted(id)}
-                  />
-                  {id === 'windows' ? (
-                    <p className="text-[13px] leading-relaxed text-white/55">
-                      Run the installer. If Windows warns you, choose <Ui>More info</Ui>{' '}
-                      and then <Ui>Run anyway</Ui>
-                    </p>
-                  ) : (
-                    <p className="text-[13px] leading-relaxed text-white/55">
-                      Open the <FileName>.dmg</FileName> and drag Bluu Backend into
-                      Applications
-                    </p>
-                  )}
-                </div>
-              </TabsContent>
-            ))}
-          </Tabs>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+            <DownloadButton
+              platform={choice}
+              version={versions === null ? undefined : versions[choice]}
+              onClick={() => setStarted(choice)}
+            />
+            <p className="text-sm text-muted">
+              {isMac ? (
+                <>Open the <Ui>.dmg</Ui> and drag Bluu Backend into Applications.</>
+              ) : (
+                <>Run the installer. If Windows warns you, choose <Ui>More info</Ui> and then <Ui>Run anyway</Ui>.</>
+              )}
+            </p>
+          </div>
 
           {/* Mounted from the first paint so assistive tech is already watching
-              the region when the message arrives (a live region inserted with
-              its content is not announced). */}
-          <p role="status" className="mt-4 flex gap-3 empty:mt-0 text-[13.5px] leading-relaxed text-white/70">
+              the region when the message arrives. */}
+          <p role="status" className="flex gap-2 text-sm text-muted empty:hidden">
             {started === choice && (
               <>
-                <Check aria-hidden className={NOTE_ICON} />
-                Your download is starting. It will be in your browser’s downloads
-                when it finishes.
+                <Check aria-hidden className="mt-0.5 size-4 shrink-0" />
+                Your download is starting. It will be in your browser’s downloads when it finishes.
               </>
             )}
           </p>
 
-          {/* The picker is a client control. Without scripting the tabs cannot be
-              switched, so every installer has to stay reachable as plain links or
-              a Mac visitor is stranded on the Windows default. */}
+          {/* Without scripting the choice cannot be changed, so every installer
+              stays reachable as a plain link. */}
           <noscript>
-            <div className="mt-6 flex flex-col gap-2 border-t border-white/10 pt-5 text-[14px] text-white/70">
+            <div className="flex flex-col gap-2 text-sm">
               {INSTALLER_PLATFORMS.map((id) => (
-                <a key={id} href={installerHref(id)} className={INLINE_LINK}>
-                  {PLATFORMS[id].name}
-                </a>
+                <a key={id} href={installerHref(id)} className={LINK}>{PLATFORMS[id].name}</a>
               ))}
             </div>
           </noscript>
-        </section>
+        </Card>
 
-        {/* ── Which Mac? (macOS only) ────────────────────────────────────── */}
         {isMac && (
-          <Collapsible className={cn('mt-4 rounded-2xl', PANEL)}>
-            <CollapsibleTrigger className="group/disc flex w-full items-center justify-between gap-4 rounded-2xl p-5 text-left text-[15px] font-semibold text-white transition-colors duration-150 hover:bg-white/[0.02] focus-visible:ring-2 focus-visible:ring-[#00b8f5]/50 focus-visible:outline-none">
-              Not sure which Mac you have?
-              <ChevronDown
-                aria-hidden
-                className="size-4 flex-none text-white/50 transition-transform duration-200 group-data-[state=open]/disc:rotate-180"
-              />
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <div className="flex flex-col gap-4 px-5 pb-5">
-                <Separator className="bg-white/10" />
-                <p className="text-[14.5px] leading-relaxed text-white/70">
-                  Apple menu, top-left of the screen, then the <Ui>About This Mac</Ui>{' '}
-                  item.
-                </p>
-                <dl className="grid gap-x-5 gap-y-2.5 text-[14.5px] leading-relaxed sm:grid-cols-[auto_1fr] sm:items-baseline">
-                  <dt className="text-white/70">
-                    It says <Ui>Chip</Ui> — Apple M1, M2, M3, M4
-                  </dt>
-                  <dd className="font-medium text-white">Apple Silicon</dd>
-                  <dt className="text-white/70">
-                    It says <Ui>Processor</Ui> — an Intel Core chip
-                  </dt>
-                  <dd className="font-medium text-white">Intel Mac</dd>
-                </dl>
-                <p className="text-[13.5px] leading-relaxed text-white/55">
-                  The wrong build still installs, but it runs through Rosetta and
-                  keeps updating itself to the wrong one.
-                </p>
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
+          <Card>
+            <Disclosure>
+              <Disclosure.Heading>
+                <Disclosure.Trigger className="flex w-full items-center justify-between gap-4 text-left text-sm font-medium">
+                  Not sure which Mac you have?
+                  <Disclosure.Indicator />
+                </Disclosure.Trigger>
+              </Disclosure.Heading>
+              <Disclosure.Content>
+                <Disclosure.Body className="flex flex-col gap-4 px-0 pt-3 text-sm text-muted">
+                  <p>Open the Apple menu at the top left of the screen, then <Ui>About This Mac</Ui>.</p>
+                  <dl className="grid gap-x-5 gap-y-2 sm:grid-cols-[auto_1fr] sm:items-baseline">
+                    <dt>It says <Ui>Chip</Ui>: Apple M1 or newer</dt>
+                    <dd className="font-medium text-foreground">Apple Silicon</dd>
+                    <dt>It says <Ui>Processor</Ui>: an Intel Core chip</dt>
+                    <dd className="font-medium text-foreground">Intel Mac</dd>
+                  </dl>
+                  <p>
+                    The Intel version also installs on an Apple Silicon Mac, but it runs slower and keeps
+                    updating itself to the Intel version.
+                  </p>
+                </Disclosure.Body>
+              </Disclosure.Content>
+            </Disclosure>
+          </Card>
         )}
 
-        {/* ── Footer ─────────────────────────────────────────────────────── */}
-        <footer className="mt-14 flex flex-col gap-4 sm:mt-20">
-          <Separator className="bg-white/10" />
-          <div className="flex flex-col gap-2 text-[13px] leading-relaxed text-white/55 sm:flex-row sm:items-center sm:justify-between">
-            <span>© 2026 Bluu Rock · Internal use only, not for distribution.</span>
-            <span>
-              Trouble installing?{' '}
-              <a
-                href={ISSUE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={FOOTER_LINK}
-              >
-                Log an issue
-              </a>{' '}
-              or{' '}
-              <a
-                href={CONTACT_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={FOOTER_LINK}
-              >
-                message us
-              </a>
-              .
-            </span>
-          </div>
+        <footer className="mt-10 flex flex-col gap-2 border-t border-separator pt-4 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
+          <span>© 2026 Bluu Rock · Internal use only, not for distribution.</span>
+          <span>
+            Trouble installing?{' '}
+            <a href={ISSUE_URL} target="_blank" rel="noopener noreferrer" className={LINK}>Log an issue</a>{' '}or{' '}
+            <a href={CONTACT_URL} target="_blank" rel="noopener noreferrer" className={LINK}>message us</a>.
+          </span>
         </footer>
       </div>
     </main>

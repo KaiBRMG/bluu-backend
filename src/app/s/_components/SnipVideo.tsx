@@ -10,14 +10,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Slider } from '@/components/ui/slider';
+import { Button, Dropdown, Label, Slider } from '@heroui/react';
 import { SNIP_PLAYBACK_RATES, formatSnipDuration } from '@/lib/snips';
 
 // The prefixed Safari fullscreen surface, which `lib.dom` does not declare.
@@ -72,8 +65,8 @@ type WebkitVideoElement = HTMLVideoElement & {
  *
  * **The accessibility that the UA sheet gave for free is re-paid explicitly**,
  * because that was the real cost of leaving it: every control is a real button
- * with a label, the scrubber and the volume are Radix sliders (arrow keys,
- * Home/End, `aria-valuetext`), and the surface itself takes the usual player
+ * with a label, the scrubber and the volume are HeroUI sliders (arrow keys,
+ * Home/End, a spoken value with its unit), and the surface itself takes the usual player
  * keys — space/k, arrows, m, f.
  *
  * `preload="metadata"` rather than `auto`: the poster already shows what the
@@ -119,6 +112,13 @@ export function SnipVideo({
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const shellRef = useRef<HTMLDivElement | null>(null);
+  /** The same element as state, for the speed menu that opens inside it. */
+  const [shell, setShell] = useState<HTMLDivElement | null>(null);
+  // Stable: a new function each render would be called with null and set state forever.
+  const attachShell = useCallback((element: HTMLDivElement | null) => {
+    shellRef.current = element;
+    setShell(element);
+  }, []);
 
   const [failed, setFailed] = useState(false);
   // One switch from the signed URL to the stable one. A signature that expired
@@ -423,10 +423,10 @@ export function SnipVideo({
   );
 
   if (failed) {
-    // One quiet line, no box of its own — DESIGN.md §5. The likeliest cause is
+    // One quiet line, no box of its own. The likeliest cause is
     // the snip being deleted between the page rendering and the media loading,
     // and "it is gone" is the whole of what a recipient can act on.
-    return <p className="text-sm text-zinc-400">This recording is no longer available.</p>;
+    return <p className="text-sm text-muted">This recording is no longer available.</p>;
   }
 
   // The bar follows the thumb while dragging and the playhead otherwise. Both
@@ -444,12 +444,12 @@ export function SnipVideo({
 
   return (
     <div
-      ref={shellRef}
+      ref={attachShell}
       tabIndex={0}
       onKeyDown={onKeyDown}
       role="group"
       aria-label="Shared recording player"
-      className="group relative overflow-hidden rounded-xl border border-white/[0.07] bg-black focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50"
+      className="group relative overflow-hidden rounded-3xl bg-background-secondary outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
     >
       <video
         ref={videoRef}
@@ -463,7 +463,7 @@ export function SnipVideo({
         // never jumps. They come off the row, not off the file.
         width={width > 0 ? width : undefined}
         height={height > 0 ? height : undefined}
-        className="h-auto w-full cursor-pointer bg-black"
+        className="h-auto w-full cursor-pointer"
       >
         {/* Reached only by a browser with no WebM decoder at all. Saying so is
             better than an empty black box, and the link is still good — it can
@@ -481,8 +481,8 @@ export function SnipVideo({
           aria-hidden
           className="pointer-events-none absolute inset-0 flex items-center justify-center"
         >
-          <span className="flex size-16 items-center justify-center rounded-full bg-black/70 ring-1 ring-white/20">
-            <Play className="size-6 translate-x-[2px] fill-white text-white" />
+          <span className="flex size-16 items-center justify-center rounded-full bg-background/80">
+            <Play className="size-6 translate-x-[2px] fill-current text-foreground" />
           </span>
         </span>
       )}
@@ -491,128 +491,96 @@ export function SnipVideo({
           appears on hover is a bar a keyboard user and a touch user cannot find,
           and this is the only chrome the page has. Its own scrim keeps it legible
           over a frame of unknown brightness. */}
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/60 to-transparent px-2 pb-1 pt-6 sm:px-3">
+      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-background via-background/75 to-transparent px-3 pb-2 pt-8">
         <Slider
-          value={[shown]}
-          min={0}
-          max={max}
+          aria-label={`Seek, recording length ${durationLabel}`}
+          value={shown}
+          minValue={0}
+          maxValue={max}
           step={0.1}
-          // On the THUMB, not the root: Radix puts `role="slider"` there, so a
-          // label spread onto the root never reaches what is announced. Screen
-          // readers otherwise read "0.4 of 132", which is a number of nothing —
-          // the unit is the point of this control.
-          thumbProps={{ 'aria-label': 'Seek', 'aria-valuetext': `${elapsedLabel} of ${durationLabel}` }}
-          onValueChange={([value]) => setScrub(value)}
-          onValueCommit={([value]) => {
+          // The spoken value: "12 seconds", not "0.4 of 132".
+          formatOptions={{ style: 'unit', unit: 'second', unitDisplay: 'long', maximumFractionDigits: 0 }}
+          onChange={(value) => setScrub(value as number)}
+          onChangeEnd={(value) => {
             setScrub(null);
-            seekTo(value);
+            seekTo(value as number);
           }}
-          // `py-2` is the hit area, not the look: Radix takes pointer events on
-          // the Root, and the Root's height is the 16px thumb — so the strip a
-          // thumb has to land on was 16px tall, under WCAG 2.2 SC 2.5.8's 24px
-          // minimum. The padding is transparent, so the bar looks identical and
-          // the target is 32px. Done here rather than in `slider.tsx` because
-          // this is a player's need, not the whole app's.
-          className="cursor-pointer py-2"
-        />
+        >
+          <Slider.Track><Slider.Fill /><Slider.Thumb /></Slider.Track>
+        </Slider>
 
-        <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-11 text-zinc-200 hover:bg-white/10 hover:text-white"
-            aria-label={playing ? 'Pause' : 'Play'}
-            onClick={togglePlay}
-          >
-            {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
+        <div className="mt-1 flex items-center gap-1">
+          <Button isIconOnly variant="ghost" aria-label={playing ? 'Pause' : 'Play'} onPress={togglePlay}>
+            {playing ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
           </Button>
-
           <Button
+            isIconOnly
             variant="ghost"
-            size="icon"
-            className="size-11 text-zinc-200 hover:bg-white/10 hover:text-white"
             aria-label={muted ? 'Unmute' : 'Mute'}
-            onClick={() => {
+            onPress={() => {
               const video = videoRef.current;
               if (video) video.muted = !video.muted;
             }}
           >
-            {muted || volume === 0 ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+            {muted || volume === 0 ? <VolumeX className="size-4" aria-hidden /> : <Volume2 className="size-4" aria-hidden />}
           </Button>
 
-          {/* Hidden below `sm` rather than shrunk: at phone width the device's
-              own volume keys are the control people reach for, and a 40px
-              slider between two buttons is a mis-tap waiting to happen. */}
+          {/* Hidden on a phone rather than shrunk: the device's own volume keys are
+              what people reach for there. */}
           <Slider
-            value={[muted ? 0 : volume]}
-            min={0}
-            max={1}
+            aria-label="Volume"
+            value={muted ? 0 : volume}
+            minValue={0}
+            maxValue={1}
             step={0.05}
-            thumbProps={{
-              'aria-label': 'Volume',
-              'aria-valuetext': `${Math.round((muted ? 0 : volume) * 100)}%`,
-            }}
-            onValueChange={([value]) => {
+            formatOptions={{ style: 'percent' }}
+            onChange={(value) => {
               const video = videoRef.current;
               if (!video) return;
-              video.volume = value;
+              video.volume = value as number;
               // Moving the slider off zero is an unmute by intent; leaving it
               // muted would make the control appear not to work.
               video.muted = value === 0;
             }}
-            className="hidden w-20 cursor-pointer py-2 sm:flex"
-          />
+            className="hidden w-24 sm:grid"
+          >
+            <Slider.Track><Slider.Fill /><Slider.Thumb /></Slider.Track>
+          </Slider>
 
-          <span className="ml-1 shrink-0 text-[11px] tabular-nums text-zinc-300">
-            {elapsedLabel} / {durationLabel}
-          </span>
+          <span className="ml-1 shrink-0 text-xs tabular-nums">{elapsedLabel} / {durationLabel}</span>
 
           <div className="ml-auto flex items-center gap-1">
-            {/* Speed is a first-class control, not a browser context-menu item.
-                A screen recording is the case where it earns that: a recipient
-                skimming a ten-minute demo, or stepping through the two seconds
-                where something went wrong. The trigger states the current rate
-                so the setting is legible without opening the menu. */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-11 gap-1 px-2.5 text-zinc-200 hover:bg-white/10 hover:text-white"
-                  aria-label={`Playback speed, currently ${rate}×`}
+            {/* Speed is a first-class control: skimming a ten-minute recording, or
+                stepping through the two seconds where something went wrong. */}
+            <Dropdown>
+              <Button variant="ghost" aria-label={`Playback speed, currently ${rate}×`}>
+                <Gauge className="size-4" aria-hidden />
+                <span className="tabular-nums">{rate}×</span>
+              </Button>
+              {/* In full screen only the player is drawn, so the menu has to open inside it. */}
+              <Dropdown.Popover placement="top end" UNSTABLE_portalContainer={fullscreen ? shell ?? undefined : undefined}>
+                <Dropdown.Menu
+                  aria-label="Playback speed"
+                  selectionMode="single"
+                  disallowEmptySelection
+                  selectedKeys={[String(rate)]}
+                  onAction={(key) => {
+                    const video = videoRef.current;
+                    if (video) video.playbackRate = Number(key);
+                  }}
                 >
-                  <Gauge className="size-4" />
-                  <span className="text-[11px] tabular-nums">{rate}×</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-28">
-                {SNIP_PLAYBACK_RATES.map(option => (
-                  <DropdownMenuItem
-                    key={option}
-                    // `aria-current` rather than a tick glyph: the menu is a
-                    // list of values, and the one in force is a state rather
-                    // than a decoration.
-                    aria-current={option === rate ? 'true' : undefined}
-                    className={option === rate ? 'font-semibold text-white' : undefined}
-                    onSelect={() => {
-                      const video = videoRef.current;
-                      if (video) video.playbackRate = option;
-                    }}
-                  >
-                    {option === 1 ? 'Normal' : `${option}×`}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  {SNIP_PLAYBACK_RATES.map((option) => (
+                    <Dropdown.Item key={option} id={String(option)} textValue={option === 1 ? 'Normal' : `${option}×`}>
+                      <Dropdown.ItemIndicator />
+                      <Label>{option === 1 ? 'Normal' : `${option}×`}</Label>
+                    </Dropdown.Item>
+                  ))}
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown>
 
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-11 text-zinc-200 hover:bg-white/10 hover:text-white"
-              aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
-              onClick={toggleFullscreen}
-            >
-              {fullscreen ? <Minimize className="size-4" /> : <Maximize className="size-4" />}
+            <Button isIconOnly variant="ghost" aria-label={fullscreen ? 'Exit full screen' : 'Full screen'} onPress={toggleFullscreen}>
+              {fullscreen ? <Minimize className="size-4" aria-hidden /> : <Maximize className="size-4" aria-hidden />}
             </Button>
           </div>
         </div>

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PlainTable } from '@/components/tables/PlainTable';
 import { TERMS_EFFECTIVE_DATE, TERMS_VERSION } from '@/lib/terms';
 
 export const metadata: Metadata = {
@@ -47,8 +48,6 @@ const EFFECTIVE_DATE = TERMS_EFFECTIVE_DATE;
 const VERSION = TERMS_VERSION;
 const CONTACT_EMAIL = 'kai@bluurock.com';
 
-const HAIRLINE = 'rgba(255,255,255,0.07)';
-
 /** A top-level part of the document, with its audience stated up front. */
 function Part({
   id,
@@ -64,16 +63,15 @@ function Part({
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} className="mt-16 scroll-mt-8 border-t pt-10" style={{ borderColor: HAIRLINE }}>
-      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">
+    <section id={id} className="mt-16 scroll-mt-8 border-t border-separator pt-10">
+      <p className="text-xs font-semibold text-muted">
         Part {letter}
       </p>
-      <h2 className="mt-2 text-xl font-semibold text-balance text-white">{title}</h2>
+      <h2 className="mt-2 text-xl font-semibold text-balance text-foreground">{title}</h2>
       <p
-        className="mt-3 rounded-lg border px-3 py-2 text-xs leading-relaxed text-zinc-400"
-        style={{ background: 'rgba(255,255,255,0.025)', borderColor: HAIRLINE }}
+        className="mt-3 rounded-xl bg-surface px-3 py-2 text-sm leading-relaxed text-muted"
       >
-        <strong className="font-semibold text-white">Applies to:</strong> {audience}
+        <strong className="font-semibold text-foreground">Applies to:</strong> {audience}
       </p>
       {children}
     </section>
@@ -92,8 +90,8 @@ function Clause({
 }) {
   return (
     <section className="mt-10">
-      <h3 className="text-lg font-semibold text-white">
-        <span className="mr-2 tabular-nums text-zinc-500">{n}.</span>
+      <h3 className="text-lg font-semibold text-foreground">
+        <span className="mr-2 tabular-nums text-muted">{n}.</span>
         {title}
       </h3>
       <div className="mt-3 space-y-3">{children}</div>
@@ -104,31 +102,31 @@ function Clause({
 /** A defined term followed by its explanation. */
 function Term({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <p className="text-sm leading-relaxed text-zinc-400">
-      <strong className="font-semibold text-white">{label}</strong> {children}
+    <p className="text-sm leading-relaxed text-muted">
+      <strong className="font-semibold text-foreground">{label}</strong> {children}
     </p>
   );
 }
 
 /** Ordinary body copy inside a clause. */
 function P({ children }: { children: React.ReactNode }) {
-  return <p className="text-sm leading-relaxed text-zinc-400">{children}</p>;
+  return <p className="text-sm leading-relaxed text-muted">{children}</p>;
 }
 
 /** A bulleted list of obligations or items. */
 function List({ children }: { children: React.ReactNode }) {
   return (
-    <ul className="space-y-2 pl-5 text-sm leading-relaxed text-zinc-400">{children}</ul>
+    <ul className="space-y-2 pl-5 text-sm leading-relaxed text-muted">{children}</ul>
   );
 }
 
 function Item({ children }: { children: React.ReactNode }) {
-  return <li className="list-disc marker:text-zinc-600">{children}</li>;
+  return <li className="list-disc marker:text-muted">{children}</li>;
 }
 
 /** Emphasised inline text. Used for defined terms and for load-bearing words. */
 function B({ children }: { children: React.ReactNode }) {
-  return <strong className="font-semibold text-white">{children}</strong>;
+  return <strong className="font-semibold text-foreground">{children}</strong>;
 }
 
 /** A two-column data table, used for the lawful-basis and provider schedules. */
@@ -140,44 +138,21 @@ function DataTable({
   rows: [string, string][];
 }) {
   return (
-    <div className="mt-2 overflow-x-auto">
-      <table className="w-full min-w-[32rem] border-collapse text-left text-sm">
-        <thead>
-          <tr>
-            <th
-              className="border-b py-2 pr-4 text-xs font-semibold uppercase tracking-wider text-zinc-500"
-              style={{ borderColor: HAIRLINE }}
-            >
-              {head[0]}
-            </th>
-            <th
-              className="border-b py-2 text-xs font-semibold uppercase tracking-wider text-zinc-500"
-              style={{ borderColor: HAIRLINE }}
-            >
-              {head[1]}
-            </th>
+    <PlainTable className="mt-2" aria-label={`${head[0]} and ${head[1].toLowerCase()}`}>
+      <thead className="table__header">
+        <tr>
+          {head.map((h) => <th key={h} scope="col" className="table__column">{h}</th>)}
+        </tr>
+      </thead>
+      <tbody className="table__body">
+        {rows.map(([a, b]) => (
+          <tr key={a} className="table__row">
+            <th scope="row" className="table__cell text-left align-top font-medium">{a}</th>
+            <td className="table__cell align-top text-muted">{b}</td>
           </tr>
-        </thead>
-        <tbody>
-          {rows.map(([a, b]) => (
-            <tr key={a}>
-              <td
-                className="border-b py-2.5 pr-4 align-top font-medium text-zinc-200"
-                style={{ borderColor: HAIRLINE }}
-              >
-                {a}
-              </td>
-              <td
-                className="border-b py-2.5 align-top leading-relaxed text-zinc-400"
-                style={{ borderColor: HAIRLINE }}
-              >
-                {b}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+        ))}
+      </tbody>
+    </PlainTable>
   );
 }
 
@@ -200,31 +175,31 @@ const CONTENTS: { id: string; label: string; note: string }[] = [
 
 export default function TermsPage() {
   return (
-    <main className="min-h-screen bg-background px-6 py-16">
+    <main className="min-h-dvh bg-background px-4 py-12 text-foreground sm:px-6 sm:py-16">
       <article className="mx-auto w-full max-w-[68ch]">
-        <header className="border-b pb-8" style={{ borderColor: HAIRLINE }}>
-          <h1 className="text-2xl font-semibold text-balance text-white">
+        <header className="border-b border-separator pb-8">
+          <h1 className="text-2xl font-semibold text-balance text-foreground">
             Bluu Rock MGMT — Terms of Use &amp; Privacy Policy
           </h1>
-          <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-1.5 text-xs text-zinc-400">
+          <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-1.5 text-xs text-muted">
             <div className="flex gap-2">
-              <dt className="text-zinc-500">Effective date</dt>
+              <dt className="text-muted">Effective date</dt>
               <dd className="tabular-nums">{EFFECTIVE_DATE}</dd>
             </div>
             <div className="flex gap-2">
-              <dt className="text-zinc-500">Version</dt>
+              <dt className="text-muted">Version</dt>
               <dd className="tabular-nums">{VERSION}</dd>
             </div>
             <div className="flex gap-2">
-              <dt className="text-zinc-500">Owner</dt>
+              <dt className="text-muted">Owner</dt>
               <dd>Bluu Rock MGMT</dd>
             </div>
             <div className="flex gap-2">
-              <dt className="text-zinc-500">Contact</dt>
+              <dt className="text-muted">Contact</dt>
               <dd>
                 <a
                   href={`mailto:${CONTACT_EMAIL}`}
-                  className="underline underline-offset-2 transition-colors hover:text-white"
+                  className="text-link underline underline-offset-4"
                 >
                   {CONTACT_EMAIL}
                 </a>
@@ -233,7 +208,7 @@ export default function TermsPage() {
           </dl>
         </header>
 
-        <p className="mt-8 text-sm leading-relaxed text-pretty text-zinc-400">
+        <p className="mt-8 text-sm leading-relaxed text-pretty text-muted">
           This document is the agreement between <B>Bluu Rock MGMT</B> (&ldquo;Bluu Rock&rdquo;,
           &ldquo;we&rdquo;, &ldquo;us&rdquo;) and you, and it is also our privacy policy. It
           governs the surfaces below, and who each one is for:
@@ -254,7 +229,7 @@ export default function TermsPage() {
             the company. You do not need an account to use these.
           </Item>
         </List>
-        <p className="mt-3 text-sm leading-relaxed text-pretty text-zinc-400">
+        <p className="mt-3 text-sm leading-relaxed text-pretty text-muted">
           Together these are the <B>&ldquo;Services&rdquo;</B>. Read the part that applies to you
           alongside <B>Part A</B> and <B>Part D</B>, which apply to everyone: staff read Part B,
           freelancers also read <B>Part F</B>, creators and clients read Part C, and anyone using a public page without an account —
@@ -267,10 +242,9 @@ export default function TermsPage() {
         {/* ── Contents ─────────────────────────────────────────────────── */}
         <nav
           aria-label="Contents"
-          className="mt-8 rounded-xl border p-5"
-          style={{ background: 'rgba(255,255,255,0.025)', borderColor: HAIRLINE }}
+          className="mt-8 rounded-3xl bg-surface p-5 shadow-surface"
         >
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">
+          <p className="text-xs font-semibold text-muted">
             Contents
           </p>
           <ul className="mt-3 space-y-2">
@@ -278,11 +252,11 @@ export default function TermsPage() {
               <li key={id} className="flex flex-wrap items-baseline justify-between gap-x-4">
                 <a
                   href={`#${id}`}
-                  className="text-sm text-zinc-300 underline underline-offset-2 transition-colors hover:text-white"
+                  className="text-sm text-link underline underline-offset-4"
                 >
                   {label}
                 </a>
-                <span className="text-xs text-zinc-500">{note}</span>
+                <span className="text-xs text-muted">{note}</span>
               </li>
             ))}
           </ul>
@@ -302,7 +276,7 @@ export default function TermsPage() {
             </Term>
             <Term label="Changes:">
               We may update this document. The current version is always published at{' '}
-              <span className="text-zinc-300">/terms</span> with its version number and effective
+              <span className="text-foreground">/terms</span> with its version number and effective
               date. Where a change materially affects your rights, we will give notice in the
               application or by email before it takes effect. Continued use after the effective
               date is acceptance of the updated version.
@@ -339,7 +313,7 @@ export default function TermsPage() {
               at{' '}
               <a
                 href={`mailto:${CONTACT_EMAIL}`}
-                className="text-white underline underline-offset-2"
+                className="text-link underline underline-offset-4"
               >
                 {CONTACT_EMAIL}
               </a>{' '}
@@ -494,7 +468,7 @@ export default function TermsPage() {
               Before starting proceedings, please contact us at{' '}
               <a
                 href={`mailto:${CONTACT_EMAIL}`}
-                className="text-white underline underline-offset-2"
+                className="text-link underline underline-offset-4"
               >
                 {CONTACT_EMAIL}
               </a>{' '}
@@ -522,7 +496,7 @@ export default function TermsPage() {
               Notices to Bluu Rock go to{' '}
               <a
                 href={`mailto:${CONTACT_EMAIL}`}
-                className="text-white underline underline-offset-2"
+                className="text-link underline underline-offset-4"
               >
                 {CONTACT_EMAIL}
               </a>
@@ -592,7 +566,7 @@ export default function TermsPage() {
               We do not read your files, your browsing history, your email, or any
               other application&rsquo;s data. We do not track your physical location. We do not
               monitor you outside a Clocked In session.{' '}
-              <strong className="font-semibold text-zinc-200">
+              <strong className="font-semibold text-foreground">
                 Your microphone is never part of monitoring.
               </strong>{' '}
               It is used in one place only: the Snipping Tool, when you yourself turn the
@@ -619,7 +593,7 @@ export default function TermsPage() {
               email{' '}
               <a
                 href={`mailto:${CONTACT_EMAIL}`}
-                className="text-white underline underline-offset-2"
+                className="text-link underline underline-offset-4"
               >
                 {CONTACT_EMAIL}
               </a>{' '}
@@ -842,7 +816,7 @@ export default function TermsPage() {
               any privacy question, request or complaint, contact{' '}
               <a
                 href={`mailto:${CONTACT_EMAIL}`}
-                className="text-white underline underline-offset-2"
+                className="text-link underline underline-offset-4"
               >
                 {CONTACT_EMAIL}
               </a>
@@ -1116,7 +1090,7 @@ export default function TermsPage() {
               Email{' '}
               <a
                 href={`mailto:${CONTACT_EMAIL}`}
-                className="text-white underline underline-offset-2"
+                className="text-link underline underline-offset-4"
               >
                 {CONTACT_EMAIL}
               </a>
@@ -1130,7 +1104,7 @@ export default function TermsPage() {
                 href="https://ico.org.uk"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-white underline underline-offset-2"
+                className="text-link underline underline-offset-4"
               >
                 ico.org.uk
               </a>
@@ -1280,7 +1254,7 @@ export default function TermsPage() {
               notifications. If a recording captures something private, email{' '}
               <a
                 href={`mailto:${CONTACT_EMAIL}`}
-                className="text-white underline underline-offset-2"
+                className="text-link underline underline-offset-4"
               >
                 {CONTACT_EMAIL}
               </a>{' '}
@@ -1421,9 +1395,9 @@ export default function TermsPage() {
         </Part>
 
         {/* ── Acknowledgement ──────────────────────────────────────────── */}
-        <section className="mt-16 border-t pt-8" style={{ borderColor: HAIRLINE }}>
-          <h2 className="text-lg font-semibold text-white">Acknowledgement</h2>
-          <p className="mt-3 text-sm leading-relaxed text-zinc-400">
+        <section className="mt-16 border-t border-separator pt-8">
+          <h2 className="text-lg font-semibold text-foreground">Acknowledgement</h2>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
             By signing in to <B>Bluu Backend</B> or the <B>Creator Portal</B>, by submitting a
             form, opening a personal onboarding link or signing in to a training page, or by
             taking a test or otherwise using a Bluu Rock page or link, you acknowledge that you
@@ -1431,17 +1405,17 @@ export default function TermsPage() {
             in Part B (for freelancers, only where clause 34 says it applies) and the recording described in Part E where they apply to you, and the
             privacy practices described in Part D.
           </p>
-          <p className="mt-3 text-sm leading-relaxed text-zinc-400">
+          <p className="mt-3 text-sm leading-relaxed text-muted">
             Questions about anything on this page go to{' '}
             <a
               href={`mailto:${CONTACT_EMAIL}`}
-              className="text-white underline underline-offset-2 transition-colors hover:text-zinc-300"
+              className="text-link underline underline-offset-4"
             >
               {CONTACT_EMAIL}
             </a>
             .
           </p>
-          <p className="mt-6 text-xs text-zinc-500">
+          <p className="mt-6 text-xs text-muted">
             Version {VERSION} · Effective {EFFECTIVE_DATE} · Bluu Rock MGMT
           </p>
         </section>

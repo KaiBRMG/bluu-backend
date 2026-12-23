@@ -685,6 +685,20 @@ Inventory (kept unless noted):
 12. Close guard and Orbita download cover everything, including an open dialog, and cannot be dismissed. **Changed:** never both at once; the close guard wins.
 13. The session lock, the pre-0.12.0 refusal and every server check are untouched.
 
+## Public pages, first set (BUILT): front door, download, shared prompt, shared snip, terms, raffle
+
+Spokes: `documentation/auth.md`, `electron.md`, `prompt-library.md`, `snipping-tool.md`, `onboarding.md`. Each page keeps its own frame (no app shell) and must work on a phone and in any browser. One mark for all of them: `components/public/BrandLogo`.
+
+Inventory (kept unless noted):
+
+1. `/desktop-only`: four ways on (creator, applicant, staff, everyone else), each to its own destination.
+2. `/download`: the visitor's platform is picked for them, one direct download with its version, the after-download step, how to tell which Mac, support links. **Changed:** the three platforms are radio cards, not tabs; the Rosetta note says plainly what happens.
+3. `/p/[shareId]`: title, model, marks and highlights, Copy, Open in Bluu Backend, and the gone page. No names. **Changed:** says so when the browser refuses the copy.
+4. `/s/[shareId]`: image or recording, title, description, Copy, Download, the gone page; the switch to the redirect URL when a signature expires; the duration-resolving seek; the keys. **Changed:** the sliders speak seconds and percent; the speed menu opens inside the player in full screen, where it could not be seen before.
+5. `/terms`: wording untouched, `TERMS_VERSION` untouched; only the markup and the table's look.
+6. `/raffle`: participants, tickets, prizes and their order, spin, winner, automatic next spin. **Changed:** Reset asks first; no confetti under reduced motion; a participant keeps the colour they were given; the button after a win says what comes next.
+7. No route, token, middleware rule or API changed.
+
 ## Register of approved custom components (REDESIGN.md §3.6)
 
 Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
@@ -702,3 +716,6 @@ Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
 | `components/charts/Chart.tsx` | HeroUI has no charts. The shared recharts frame, axis, tooltip and legend on theme tokens |
 | `components/brand/PlatformMark.tsx` | Windows and Apple marks as inline SVG. Lucide ships no brand icons and Tabler is being removed |
 | `components/smm/dashboard/WeekCalendar.tsx` | A seven-day schedule of posts; HeroUI's calendars pick dates and hold no content. A post card and the empty part of a day column are plain buttons (reasoned lint disables) |
+| `components/public/BrandLogo.tsx` | The logo lockup on public pages, a plain `<img>` of a static file |
+| `app/s/_components/SnipVideo.tsx` | HeroUI has no video player, and the browser's own controls show a recording without a length as a live stream. The controls are HeroUI Buttons and Sliders |
+| The wheel in `app/raffle/page.tsx` | A drawn, spinning wheel; no HeroUI part draws it |

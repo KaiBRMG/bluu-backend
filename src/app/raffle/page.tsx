@@ -1,40 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import confetti from "canvas-confetti";
-import {
-  Plus,
-  Trash2,
-  Trophy,
-  Users,
-  Gift,
-  Ticket,
-  Sparkles,
-  ChevronUp,
-  ChevronDown,
-  RotateCcw,
-  PartyPopper,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { cn } from "@/lib/utils";
-import { toast } from "sonner";
+import { ChevronDown, ChevronUp, Gift, Plus, RotateCcw, Ticket, Trash2, Trophy, Users } from "lucide-react";
+import { Button, Card, Chip, Input, Modal, NumberField, ScrollShadow, TextField, toast } from "@heroui/react";
+import { Button as RowButton } from "react-aria-components";
+import { ConfirmDialog } from "@/components/states/ConfirmDialog";
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-type Participant = { id: string; name: string; tickets: number };
+type Participant = { id: string; name: string; tickets: number; color: string };
 type Segment = { name: string; participantId: string };
 type Winner = { name: string; prize: string };
 
@@ -46,9 +22,10 @@ const VICTORY_SRC = "/raffle/Old victory sound roblox.mp3";
 const WHEEL_SIZE = 500;
 const SPIN_DURATION_MS = 6500;
 const AUTO_ADVANCE_SECONDS = 5;
-const GOLD = "#F4C752";
-const GOLD_DEEP = "#C9961F";
-const CONFETTI_COLORS = ["#F4C752", "#FFA63D", "#ffffff", "#ff5e7e", "#5ecbff", "#8b6bff"];
+/** Theme tokens the confetti and the canvas are drawn from; neither can read a class. */
+const CONFETTI_TOKENS = ["--accent", "--success", "--warning", "--danger", "--foreground"];
+/** In front of the winner dialog (HeroUI overlays sit at 100000). */
+const CONFETTI_Z = 100002;
 // Above this many segments, names no longer fit on the wheel — the legend picks up the slack.
 const WHEEL_LABEL_THRESHOLD = 70;
 const DEFAULT_PRIZES = ["$75", "$60", "$55", "$45", "$35", "$30", "$25", "$25", "$25", "$25"];
@@ -75,6 +52,20 @@ function truncate(value: string, max: number): string {
   return value.length > max ? `${value.slice(0, max - 1)}…` : value;
 }
 
+/** A theme token as a colour the canvas accepts. */
+function token(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+/** The same as hex, which is all the confetti library reads. */
+function tokenHex(name: string): string {
+  const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (!ctx) return "";
+  ctx.fillStyle = token(name);
+  ctx.fillRect(0, 0, 1, 1);
+  return `#${[...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
 const easeOutQuart = (t: number) => 1 - Math.pow(1 - t, 4);
 
 // ---------------------------------------------------------------------------
@@ -93,6 +84,7 @@ export default function RafflePage() {
   const [winnerOpen, setWinnerOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [lastWinner, setLastWinner] = useState<Winner | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [countdown, setCountdown] = useState(AUTO_ADVANCE_SECONDS);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -160,6 +152,7 @@ export default function RafflePage() {
     }
 
     segmentsRef.current = next;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the order is random and kept between changes, so it cannot be derived while rendering
     setSegments(next);
   }, [participants]);
 
@@ -167,22 +160,10 @@ export default function RafflePage() {
   const nextPrize = prizes[0] ?? null;
   const canSpin = !isSpinning && prizes.length > 0 && totalTickets > 0;
 
-  // One stable colour per participant, assigned once on first appearance and cached
-  // for the lifetime of the raffle so it never reshuffles on spin/win/removal — shared
-  // by the wheel canvas and the legend. Keyed off `participants` (stable insertion
-  // order), not the shuffled `segments`, so removing a winner can't shift anyone
-  // else's hue.
-  const colorAssignmentsRef = useRef(new Map<string, string>());
-  const participantColors = useMemo(() => {
-    const colors = colorAssignmentsRef.current;
-    for (const p of participants) {
-      if (!colors.has(p.id)) {
-        const hue = (colors.size * 137.508) % 360;
-        colors.set(p.id, `hsl(${hue} 68% 52%)`);
-      }
-    }
-    return colors;
-  }, [participants]);
+  // One colour per participant, fixed when they are added, so a spin, a win or a
+  // removal never repaints anyone. Shared by the wheel and the legend.
+  const addedRef = useRef(0);
+  const participantColors = useMemo(() => new Map(participants.map((p) => [p.id, p.color])), [participants]);
 
   // Legend rows (one per active participant), in stable add order — only needed once
   // the wheel has too many segments to print names on directly.
@@ -275,10 +256,10 @@ export default function RafflePage() {
     if (n === 0) {
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(255,255,255,0.04)";
+      ctx.fillStyle = token("--surface");
       ctx.fill();
       ctx.lineWidth = 6;
-      ctx.strokeStyle = "rgba(244,199,82,0.35)";
+      ctx.strokeStyle = token("--border");
       ctx.stroke();
       return;
     }
@@ -317,23 +298,20 @@ export default function RafflePage() {
       }
     }
 
-    // Outer gold rim
+    // Outer rim
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.lineWidth = 8;
-    ctx.strokeStyle = GOLD;
-    ctx.shadowColor = "rgba(244,199,82,0.6)";
-    ctx.shadowBlur = 12;
+    ctx.strokeStyle = token("--accent");
     ctx.stroke();
-    ctx.shadowBlur = 0;
 
     // Center hub backing (the SPIN button sits on top of this)
     ctx.beginPath();
     ctx.arc(cx, cy, size * 0.12, 0, Math.PI * 2);
-    ctx.fillStyle = "#0e0e12";
+    ctx.fillStyle = token("--background");
     ctx.fill();
     ctx.lineWidth = 4;
-    ctx.strokeStyle = GOLD;
+    ctx.strokeStyle = token("--accent");
     ctx.stroke();
   }, [segments, participantColors]);
 
@@ -341,17 +319,20 @@ export default function RafflePage() {
   // Confetti burst
   // -------------------------------------------------------------------------
   const fireConfetti = useCallback(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const colors = CONFETTI_TOKENS.map(tokenHex);
     confetti({
       particleCount: 140,
       spread: 100,
       startVelocity: 45,
       origin: { y: 0.6 },
-      colors: CONFETTI_COLORS,
+      zIndex: CONFETTI_Z,
+      colors,
     });
     const end = Date.now() + 1300;
     const frame = () => {
-      confetti({ particleCount: 5, angle: 60, spread: 60, origin: { x: 0, y: 0.7 }, colors: CONFETTI_COLORS });
-      confetti({ particleCount: 5, angle: 120, spread: 60, origin: { x: 1, y: 0.7 }, colors: CONFETTI_COLORS });
+      confetti({ particleCount: 5, angle: 60, spread: 60, zIndex: CONFETTI_Z, origin: { x: 0, y: 0.7 }, colors });
+      confetti({ particleCount: 5, angle: 120, spread: 60, zIndex: CONFETTI_Z, origin: { x: 1, y: 0.7 }, colors });
       if (Date.now() < end) requestAnimationFrame(frame);
     };
     frame();
@@ -377,6 +358,7 @@ export default function RafflePage() {
       fireConfetti();
 
       setLastWinner({ name: seg.name, prize });
+      setCountdown(AUTO_ADVANCE_SECONDS);
       setWinnerOpen(true);
       setWinners((prev) => [...prev, { name: seg.name, prize }]);
       setPrizes((prev) => prev.slice(1));
@@ -447,19 +429,20 @@ export default function RafflePage() {
   // and either spin again, or — if every prize is gone — reveal the full list.
   // Stored in a ref so the countdown effect always calls the latest closure.
   const advanceRef = useRef<() => void>(() => {});
-  advanceRef.current = () => {
-    setWinnerOpen(false);
-    if (prizes.length > 0) {
-      spin();
-    } else {
-      setSummaryOpen(true);
-    }
-  };
+  useLayoutEffect(() => {
+    advanceRef.current = () => {
+      setWinnerOpen(false);
+      if (prizes.length > 0) {
+        spin();
+      } else {
+        setSummaryOpen(true);
+      }
+    };
+  });
 
   // While the winner dialog is open, count down then auto-advance.
   useEffect(() => {
     if (!winnerOpen) return;
-    setCountdown(AUTO_ADVANCE_SECONDS);
     const interval = setInterval(() => {
       setCountdown((c) => (c <= 1 ? 0 : c - 1));
     }, 1000);
@@ -473,13 +456,15 @@ export default function RafflePage() {
   // -------------------------------------------------------------------------
   // Participant / prize editing
   // -------------------------------------------------------------------------
-  const addParticipant = () =>
-    setParticipants((prev) => [...prev, { id: crypto.randomUUID(), name: "", tickets: 1 }]);
+  const addParticipant = () => {
+    // The golden angle keeps neighbours apart however many people there are.
+    const hue = (addedRef.current++ * 137.508) % 360;
+    setParticipants((prev) => [...prev, { id: crypto.randomUUID(), name: "", tickets: 1, color: `hsl(${hue} 68% 52%)` }]);
+  };
   const updateParticipantName = (id: string, name: string) =>
     setParticipants((prev) => prev.map((p) => (p.id === id ? { ...p, name } : p)));
-  const updateParticipantTickets = (id: string, raw: string) => {
-    const parsed = parseInt(raw, 10);
-    const tickets = Number.isNaN(parsed) ? 1 : Math.max(1, parsed);
+  const updateParticipantTickets = (id: string, value: number) => {
+    const tickets = Number.isNaN(value) ? 1 : Math.max(1, Math.floor(value));
     setParticipants((prev) => prev.map((p) => (p.id === id ? { ...p, tickets } : p)));
   };
   const removeParticipant = (id: string) =>
@@ -521,6 +506,7 @@ export default function RafflePage() {
 
   const resetAll = () => {
     if (isSpinning) return;
+    setConfirmReset(false);
     setParticipants([]);
     setPrizes(DEFAULT_PRIZES);
     setWinners([]);
@@ -529,7 +515,7 @@ export default function RafflePage() {
     setSummaryOpen(false);
     rotationRef.current = 0;
     setRotation(0);
-    colorAssignmentsRef.current.clear();
+    addedRef.current = 0;
     toast.success("Raffle reset");
   };
 
@@ -539,7 +525,7 @@ export default function RafflePage() {
       ? "Add participants to begin"
       : prizes.length === 0
         ? winners.length > 0
-          ? "All prizes awarded 🎉"
+          ? "All prizes awarded"
           : "Add prizes to begin"
         : "Ready to spin";
 
@@ -547,445 +533,266 @@ export default function RafflePage() {
   // Render
   // -------------------------------------------------------------------------
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#08080b] text-white">
-      {/* Atmosphere */}
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(120% 90% at 50% -10%, rgba(244,199,82,0.16), transparent 55%), radial-gradient(90% 70% at 50% 120%, rgba(139,107,255,0.14), transparent 60%)",
-        }}
-      />
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.04]"
-        style={{
-          backgroundImage:
-            "repeating-linear-gradient(0deg, #fff 0, #fff 1px, transparent 1px, transparent 28px), repeating-linear-gradient(90deg, #fff 0, #fff 1px, transparent 1px, transparent 28px)",
-        }}
-      />
-
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-7xl flex-col px-6 py-8">
-        {/* Header */}
-        <header className="mb-6 flex items-start justify-between gap-4">
-          <div>
-            <div
-              className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.35em]"
-              style={{ color: GOLD }}
-            >
-              <Sparkles className="size-3.5" />
-              Bluu Rock
-            </div>
-            <h1
-              className="mt-2 text-5xl font-bold leading-none tracking-tight"
-              style={{
-                backgroundImage: `linear-gradient(180deg, #fff 30%, ${GOLD} 130%)`,
-                WebkitBackgroundClip: "text",
-                backgroundClip: "text",
-                color: "transparent",
-              }}
-            >
-              Chatter Champions Raffle
-            </h1>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={resetAll}
-            disabled={isSpinning}
-            className="text-white/50 hover:text-white"
-          >
-            <RotateCcw className="size-4" />
+    <div className="min-h-dvh overflow-x-hidden bg-background text-foreground">
+      <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-4 py-6 sm:px-6">
+        <header className="mb-6 flex items-center justify-between gap-4">
+          <h1 className="text-2xl font-semibold text-balance">Chatter Champions Raffle</h1>
+          <Button variant="ghost" onPress={() => setConfirmReset(true)} isDisabled={isSpinning}>
+            <RotateCcw className="size-4" aria-hidden />
             Reset
           </Button>
         </header>
 
-        <div className="flex flex-1 flex-col items-center gap-10 lg:flex-row lg:items-center lg:justify-center">
-          {/* Wheel */}
+        <div className="flex flex-1 flex-col items-center gap-10 lg:flex-row lg:justify-center">
           <div className="flex flex-col items-center gap-6">
             <div
               className="relative"
               style={{ width: WHEEL_SIZE, height: WHEEL_SIZE, maxWidth: "86vw", maxHeight: "86vw" }}
             >
-              {/* Pointer */}
-              <div className="absolute left-1/2 top-[-6px] z-20 -translate-x-1/2">
-                <div
-                  className="size-0"
-                  style={{
-                    borderLeft: "18px solid transparent",
-                    borderRight: "18px solid transparent",
-                    borderTop: `30px solid ${GOLD}`,
-                    filter: "drop-shadow(0 3px 4px rgba(0,0,0,0.5))",
-                  }}
-                />
-              </div>
+              {/* The fixed pointer the winning segment stops under. */}
+              <svg viewBox="0 0 36 30" className="absolute -top-2 left-1/2 z-20 w-9 -translate-x-1/2 text-accent" aria-hidden>
+                <path d="M0 0h36L18 30z" fill="currentColor" />
+              </svg>
 
-              {/* Glow ring */}
-              <div
-                className="pointer-events-none absolute inset-[-18px] rounded-full"
-                style={{ boxShadow: "0 0 80px 8px rgba(244,199,82,0.18)" }}
-              />
-
-              {/* Rotating canvas */}
               <div
                 ref={wheelRef}
                 className="absolute inset-0"
                 style={{ transform: `rotate(${rotation}deg)`, willChange: "transform" }}
               >
-                <canvas ref={canvasRef} style={{ width: "100%", height: "100%", display: "block" }} />
+                <canvas ref={canvasRef} className="block size-full" />
               </div>
 
-              {/* Center SPIN button */}
-              <button
-                type="button"
-                onClick={spin}
-                disabled={!canSpin}
-                className={cn(
-                  "absolute left-1/2 top-1/2 z-10 flex aspect-square w-[24%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full text-sm font-bold uppercase tracking-widest transition-all",
-                  "shadow-[0_8px_24px_rgba(0,0,0,0.55)]",
-                  canSpin
-                    ? "cursor-pointer text-black hover:scale-105 active:scale-95"
-                    : "cursor-not-allowed text-white/40",
-                )}
-                style={{
-                  background: canSpin
-                    ? `radial-gradient(circle at 35% 30%, #ffe9a8, ${GOLD} 45%, ${GOLD_DEEP})`
-                    : "radial-gradient(circle at 35% 30%, #2a2a31, #15151a)",
-                  border: `3px solid ${canSpin ? "#fff3cf" : "#3a3a42"}`,
-                }}
+              <Button
+                size="lg"
+                onPress={spin}
+                isDisabled={!canSpin}
+                className="absolute top-1/2 left-1/2 z-10 aspect-square h-auto w-[22%] -translate-1/2 rounded-full p-0 text-base font-semibold"
               >
                 {isSpinning ? "…" : "Spin"}
-              </button>
+              </Button>
             </div>
 
-            <p className="text-sm font-medium text-white/55">{spinHint}</p>
+            <p className="text-sm text-muted" role="status">{spinHint}</p>
           </div>
 
-          {/* Control panel */}
-          <aside className="w-full max-w-sm space-y-4">
-            {/* Stats */}
-            <div className="grid grid-cols-2 gap-3">
-              <StatCard
-                icon={<Users className="size-4" />}
-                label="Participants"
-                value={participants.filter((p) => p.name.trim() && p.tickets >= 1).length}
-              />
-              <StatCard icon={<Ticket className="size-4" />} label="Total Tickets" value={totalTickets} />
-            </div>
+          <aside className="flex w-full max-w-sm flex-col gap-4">
+            <Card>
+              <dl className="grid grid-cols-2 gap-4">
+                <Stat icon={<Users className="size-4" aria-hidden />} label="Participants" value={participants.filter((p) => p.name.trim() && p.tickets >= 1).length} />
+                <Stat icon={<Ticket className="size-4" aria-hidden />} label="Tickets" value={totalTickets} />
+              </dl>
+            </Card>
 
-            {/* Up next */}
-            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/45">
-                <Gift className="size-3.5" />
-                Up next
-              </div>
-              <div className="mt-1.5 truncate text-2xl font-semibold" style={{ color: nextPrize ? GOLD : undefined }}>
-                {nextPrize ?? <span className="text-white/30">No prizes yet</span>}
-              </div>
-              <div className="mt-1 text-xs text-white/40">
-                {prizes.length} prize{prizes.length === 1 ? "" : "s"} remaining
-              </div>
-            </div>
-
-            {/* Prize queue — clipped, not scrollable: overflow prizes stay hidden and
-                shift into view as prizes above them are awarded. */}
-            {prizes.length > 0 && (
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
-                <ol className="max-h-40 space-y-1.5 overflow-hidden">
+            <Card>
+              <Card.Header>
+                <h2 className="text-sm text-muted">Next prize</h2>
+                <p className="truncate text-2xl font-semibold">{nextPrize || <span className="text-muted">No prizes yet</span>}</p>
+                <p className="text-sm text-muted">{prizes.length} prize{prizes.length === 1 ? "" : "s"} remaining</p>
+              </Card.Header>
+              {/* Clipped, not scrollable: the rest shift into view as prizes are won. */}
+              {prizes.length > 0 && (
+                <ol className="max-h-40 space-y-1 overflow-hidden">
                   {prizes.map((prize, i) => (
-                    <li
-                      key={`${prize}-${i}`}
-                      className={cn(
-                        "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm",
-                        i === 0 ? "text-white" : "text-white/70",
-                      )}
-                      style={i === 0 ? { background: "rgba(244,199,82,0.1)" } : undefined}
-                    >
-                      <Badge variant={i === 0 ? "default" : "secondary"} className="shrink-0">
-                        {i + 1}
-                      </Badge>
+                    <li key={`${prize}-${i}`} className={`flex items-center gap-2 py-1 text-sm ${i === 0 ? "font-medium" : "text-muted"}`}>
+                      <Chip size="sm" color={i === 0 ? "accent" : "default"} variant={i === 0 ? "soft" : "secondary"} className="tabular-nums">{i + 1}</Chip>
                       <span className="truncate">{prize}</span>
                     </li>
                   ))}
                 </ol>
-              </div>
-            )}
+              )}
+            </Card>
 
-            {/* Legend — only needed once the wheel has too many segments to label directly */}
+            {/* Only once the wheel has too many segments to carry the names itself. */}
             {legendEntries.length > 0 && segments.length > WHEEL_LABEL_THRESHOLD && (
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
-                <div className="flex items-center gap-2 px-0.5 text-xs font-semibold uppercase tracking-wider text-white/45">
-                  <Users className="size-3.5" />
-                  Legend
-                </div>
-                <ScrollArea className="mt-2 max-h-40">
-                  <ul className="grid grid-cols-2 gap-x-3 gap-y-1 pr-3">
+              <Card>
+                <h2 className="text-sm font-medium">Colours on the wheel</h2>
+                <ScrollShadow className="max-h-40">
+                  <ul className="grid grid-cols-2 gap-x-3 gap-y-1">
                     {legendEntries.map((entry) => (
-                      <li key={entry.id} className="flex items-center gap-1.5 text-xs text-white/70">
-                        <span
-                          className="size-2.5 shrink-0 rounded-full"
-                          style={{ background: entry.color }}
-                        />
+                      <li key={entry.id} className="flex min-w-0 items-center gap-1.5 text-xs">
+                        <span className="size-2.5 shrink-0 rounded-full" style={{ background: entry.color }} aria-hidden />
                         <span className="truncate">{entry.name}</span>
                       </li>
                     ))}
                   </ul>
-                </ScrollArea>
-              </div>
+                </ScrollShadow>
+              </Card>
             )}
 
-            <Separator className="bg-white/10" />
-
-            {/* Actions */}
             <div className="grid grid-cols-2 gap-3">
-              <Button variant="secondary" onClick={() => setParticipantsOpen(true)} disabled={isSpinning}>
-                <Users className="size-4" />
-                Participants
+              <Button variant="secondary" fullWidth onPress={() => setParticipantsOpen(true)} isDisabled={isSpinning}>
+                <Users className="size-4" aria-hidden /> Participants
               </Button>
-              <Button variant="secondary" onClick={() => setPrizesOpen(true)} disabled={isSpinning}>
-                <Gift className="size-4" />
-                Prizes
+              <Button variant="secondary" fullWidth onPress={() => setPrizesOpen(true)} isDisabled={isSpinning}>
+                <Gift className="size-4" aria-hidden /> Prizes
               </Button>
             </div>
-            <Button
-              variant="outline"
-              className="w-full border-white/15 bg-transparent text-white hover:bg-white/5"
-              onClick={() => setSummaryOpen(true)}
-              disabled={winners.length === 0}
-            >
-              <Trophy className="size-4" />
-              Show winners {winners.length > 0 && `(${winners.length})`}
+            <Button variant="outline" fullWidth onPress={() => setSummaryOpen(true)} isDisabled={winners.length === 0}>
+              <Trophy className="size-4" aria-hidden />
+              Show winners{winners.length > 0 ? ` (${winners.length})` : ""}
             </Button>
           </aside>
         </div>
       </div>
 
-      {/* ----------------------------------------------------------------- */}
-      {/* Participants dialog */}
-      {/* ----------------------------------------------------------------- */}
-      <Dialog open={participantsOpen} onOpenChange={closeParticipants}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Users className="size-5" style={{ color: GOLD }} />
-              Participants
-            </DialogTitle>
-            <DialogDescription>
-              Each person appears on the wheel once per ticket they hold.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2 px-0.5 text-xs font-medium uppercase tracking-wider text-muted">
-            <span>Name</span>
-            <span className="w-20 text-center">Tickets</span>
-            <span className="w-9" />
-          </div>
-
-          <ScrollArea className="max-h-[45vh]">
-            <div className="space-y-2 pr-3">
-              {participants.length === 0 && (
-                <p className="py-6 text-center text-sm text-muted">
-                  No participants yet. Add your first below.
-                </p>
-              )}
-              {participants.map((p) => (
-                <div key={p.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-2">
-                  <Input
-                    value={p.name}
-                    placeholder="Name"
-                    onChange={(e) => updateParticipantName(p.id, e.target.value)}
-                  />
-                  <Input
-                    type="number"
-                    min={1}
-                    value={p.tickets}
-                    className="w-20 text-center"
-                    onChange={(e) => updateParticipantTickets(p.id, e.target.value)}
-                  />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="text-muted hover:text-destructive"
-                    onClick={() => removeParticipant(p.id)}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </ScrollArea>
-
-          <DialogFooter className="sm:justify-between">
-            <Button variant="outline" onClick={addParticipant}>
-              <Plus className="size-4" />
-              Add participant
-            </Button>
-            <Button onClick={() => closeParticipants(false)}>Done</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* ----------------------------------------------------------------- */}
-      {/* Prizes dialog */}
-      {/* ----------------------------------------------------------------- */}
-      <Dialog open={prizesOpen} onOpenChange={closePrizes}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Gift className="size-5" style={{ color: GOLD }} />
-              Prizes
-            </DialogTitle>
-            <DialogDescription>
-              Awarded top to bottom — the prize at the top goes to the next winner.
-            </DialogDescription>
-          </DialogHeader>
-
-          <ScrollArea className="max-h-[45vh]">
-            <div className="space-y-2 pr-3">
-              {prizes.length === 0 && (
-                <p className="py-6 text-center text-sm text-muted">
-                  No prizes yet. Add your first below.
-                </p>
-              )}
-              {prizes.map((prize, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <Badge variant="secondary" className="shrink-0">
-                    {i + 1}
-                  </Badge>
-                  <Input
-                    value={prize}
-                    placeholder={`Prize ${i + 1}`}
-                    onChange={(e) => updatePrize(i, e.target.value)}
-                  />
-                  <div className="flex flex-col">
-                    <button
-                      type="button"
-                      onClick={() => movePrize(i, -1)}
-                      disabled={i === 0}
-                      className="text-muted transition-colors hover:text-foreground disabled:opacity-30"
-                    >
-                      <ChevronUp className="size-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => movePrize(i, 1)}
-                      disabled={i === prizes.length - 1}
-                      className="text-muted transition-colors hover:text-foreground disabled:opacity-30"
-                    >
-                      <ChevronDown className="size-3.5" />
-                    </button>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="text-muted hover:text-destructive"
-                    onClick={() => removePrize(i)}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </ScrollArea>
-
-          <DialogFooter className="sm:justify-between">
-            <Button variant="outline" onClick={addPrize}>
-              <Plus className="size-4" />
-              Add prize
-            </Button>
-            <Button onClick={() => closePrizes(false)}>Done</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* ----------------------------------------------------------------- */}
-      {/* Winner dialog */}
-      {/* ----------------------------------------------------------------- */}
-      <Dialog open={winnerOpen} onOpenChange={onWinnerOpenChange}>
-        <DialogContent className="overflow-hidden sm:max-w-md" style={{ borderColor: "rgba(244,199,82,0.4)" }}>
-          <div
-            className="pointer-events-none absolute inset-0 opacity-60"
-            style={{ background: `radial-gradient(80% 60% at 50% 0%, ${GOLD}22, transparent 70%)` }}
-          />
-          <div className="relative flex flex-col items-center gap-3 py-4 text-center">
-            <div
-              className="flex size-20 items-center justify-center rounded-full"
-              style={{ background: `radial-gradient(circle at 35% 30%, #ffe9a8, ${GOLD} 50%, ${GOLD_DEEP})` }}
-            >
-              <Trophy className="size-10 text-black" />
-            </div>
-            <DialogTitle className="text-xs font-semibold uppercase tracking-[0.3em] text-white/60">
-              Winner
-            </DialogTitle>
-            <p className="text-4xl font-bold tracking-tight">{lastWinner?.name}</p>
-            <p className="text-white/60">wins</p>
-            <Badge className="px-4 py-1.5 text-base" style={{ background: GOLD, color: "#000" }}>
-              <PartyPopper className="size-4" />
-              {lastWinner?.prize}
-            </Badge>
-            <Button className="mt-3 w-full" onClick={() => advanceRef.current()}>
-              {prizes.length > 0
-                ? `Continue in ${countdown}s`
-                : `Continue in ${countdown}s`}
+      <RaffleDialog
+        open={participantsOpen}
+        onOpenChange={closeParticipants}
+        title="Participants"
+        description="Each person appears on the wheel once per ticket they hold."
+        footer={
+          <>
+            <Button variant="secondary" className="mr-auto" onPress={addParticipant}><Plus className="size-4" aria-hidden /> Add participant</Button>
+            <Button onPress={() => closeParticipants(false)}>Done</Button>
+          </>
+        }
+      >
+        {participants.length === 0 && <p className="py-6 text-center text-sm text-muted">No participants yet. Add the first one below.</p>}
+        {participants.map((p, i) => (
+          <div key={p.id} className="flex items-center gap-2">
+            <TextField variant="secondary" aria-label={`Name of participant ${i + 1}`} value={p.name} onChange={(name) => updateParticipantName(p.id, name)} className="min-w-0 flex-1">
+              <Input placeholder="Name" />
+            </TextField>
+            <NumberField variant="secondary" aria-label={`Tickets for ${p.name || `participant ${i + 1}`}`} minValue={1} value={p.tickets} onChange={(value) => updateParticipantTickets(p.id, value)} className="w-32 shrink-0">
+              <NumberField.Group>
+                <NumberField.DecrementButton />
+                <NumberField.Input className="text-center" />
+                <NumberField.IncrementButton />
+              </NumberField.Group>
+            </NumberField>
+            <Button isIconOnly size="sm" variant="ghost" aria-label={`Remove ${p.name || `participant ${i + 1}`}`} onPress={() => removeParticipant(p.id)}>
+              <Trash2 className="size-4" aria-hidden />
             </Button>
           </div>
-        </DialogContent>
-      </Dialog>
+        ))}
+      </RaffleDialog>
 
-      {/* ----------------------------------------------------------------- */}
-      {/* Winners summary dialog */}
-      {/* ----------------------------------------------------------------- */}
-      <Dialog open={summaryOpen} onOpenChange={setSummaryOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Trophy className="size-5" style={{ color: GOLD }} />
-              All Winners
-            </DialogTitle>
-            <DialogDescription>
-              {winners.length === 0
-                ? "No winners drawn yet."
-                : `${winners.length} prize${winners.length === 1 ? "" : "s"} awarded${prizes.length === 0 ? " — that's everything!" : ""}.`}
-            </DialogDescription>
-          </DialogHeader>
+      <RaffleDialog
+        open={prizesOpen}
+        onOpenChange={closePrizes}
+        title="Prizes"
+        description="Awarded top to bottom: the first prize goes to the next winner."
+        footer={
+          <>
+            <Button variant="secondary" className="mr-auto" onPress={addPrize}><Plus className="size-4" aria-hidden /> Add prize</Button>
+            <Button onPress={() => closePrizes(false)}>Done</Button>
+          </>
+        }
+      >
+        {prizes.length === 0 && <p className="py-6 text-center text-sm text-muted">No prizes yet. Add the first one below.</p>}
+        {prizes.map((prize, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <Chip size="sm" className="shrink-0 tabular-nums">{i + 1}</Chip>
+            <TextField variant="secondary" aria-label={`Prize ${i + 1}`} value={prize} onChange={(value) => updatePrize(i, value)} className="min-w-0 flex-1">
+              <Input placeholder={`Prize ${i + 1}`} />
+            </TextField>
+            <div className="flex flex-col">
+              <MoveButton label={`Move prize ${i + 1} up`} isDisabled={i === 0} onPress={() => movePrize(i, -1)}><ChevronUp className="size-4" aria-hidden /></MoveButton>
+              <MoveButton label={`Move prize ${i + 1} down`} isDisabled={i === prizes.length - 1} onPress={() => movePrize(i, 1)}><ChevronDown className="size-4" aria-hidden /></MoveButton>
+            </div>
+            <Button isIconOnly size="sm" variant="ghost" aria-label={`Remove prize ${i + 1}`} onPress={() => removePrize(i)}>
+              <Trash2 className="size-4" aria-hidden />
+            </Button>
+          </div>
+        ))}
+      </RaffleDialog>
 
-          {/* No scroll container here on purpose — every winner should be visible at
-              once without needing to scroll the list. */}
-          <ol className="space-y-2">
-            {winners.map((w, i) => (
-              <li
-                key={i}
-                className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3"
-              >
-                <div className="flex items-center gap-3">
-                  <span
-                    className="flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-black"
-                    style={{ background: GOLD }}
-                  >
-                    {i + 1}
-                  </span>
-                  <span className="font-semibold">{w.name}</span>
-                </div>
-                <span className="truncate text-right text-sm text-white/70">{w.prize}</span>
-              </li>
-            ))}
-          </ol>
-        </DialogContent>
-      </Dialog>
+      <Modal.Backdrop isOpen={winnerOpen} onOpenChange={onWinnerOpenChange} variant="blur">
+        <Modal.Container>
+          <Modal.Dialog className="w-md max-w-full">
+            <Modal.Body className="flex flex-col items-center gap-3 pt-2 text-center">
+              <span className="flex size-16 items-center justify-center rounded-full bg-accent text-accent-foreground">
+                <Trophy className="size-8" aria-hidden />
+              </span>
+              <Modal.Heading className="text-sm text-muted">Winner</Modal.Heading>
+              <p className="text-3xl font-semibold [overflow-wrap:anywhere]">{lastWinner?.name}</p>
+              <Chip size="lg" variant="soft" color="success">Wins {lastWinner?.prize}</Chip>
+            </Modal.Body>
+            <Modal.Footer>
+              <Button fullWidth onPress={() => advanceRef.current()}>
+                <span className="tabular-nums">
+                  {prizes.length > 0 ? "Next spin" : "Show all winners"} in {countdown}s
+                </span>
+              </Button>
+            </Modal.Footer>
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
+
+      <RaffleDialog
+        open={summaryOpen}
+        onOpenChange={setSummaryOpen}
+        title="Winners"
+        description={`${winners.length} prize${winners.length === 1 ? "" : "s"} awarded${prizes.length === 0 ? ", none left" : ""}.`}
+      >
+        <ol className="divide-y divide-separator">
+          {winners.map((w, i) => (
+            <li key={i} className="flex items-center gap-3 py-2.5 text-sm">
+              <Chip size="sm" variant="soft" color="accent" className="shrink-0 tabular-nums">{i + 1}</Chip>
+              <span className="min-w-0 flex-1 truncate font-medium">{w.name}</span>
+              <span className="max-w-[50%] truncate text-muted">{w.prize}</span>
+            </li>
+          ))}
+        </ol>
+      </RaffleDialog>
+
+      {/* Nothing here is saved anywhere, so a reset cannot be taken back. */}
+      <ConfirmDialog
+        open={confirmReset}
+        title="Reset the raffle?"
+        body="This removes every participant and winner and puts the default prizes back. It cannot be undone."
+        cancelLabel="Cancel"
+        confirmLabel="Reset"
+        onCancel={() => setConfirmReset(false)}
+        onConfirm={resetAll}
+      />
     </div>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Small presentational helper
-// ---------------------------------------------------------------------------
-function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
+function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
   return (
-    <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-      <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-white/45">
-        {icon}
-        {label}
-      </div>
-      <div className="mt-1 text-3xl font-bold tabular-nums">{value}</div>
+    <div>
+      <dt className="flex items-center gap-1.5 text-sm text-muted">{icon}{label}</dt>
+      <dd className="mt-1 text-2xl font-semibold tabular-nums">{value}</dd>
     </div>
+  );
+}
+
+function MoveButton({ label, isDisabled, onPress, children }: { label: string; isDisabled: boolean; onPress: () => void; children: React.ReactNode }) {
+  return (
+    <RowButton
+      aria-label={label}
+      isDisabled={isDisabled}
+      onPress={onPress}
+      className="flex h-6 w-7 items-center justify-center rounded-md text-muted outline-none hover:text-foreground disabled:opacity-40 data-[focus-visible]:status-focused"
+    >
+      {children}
+    </RowButton>
+  );
+}
+
+function RaffleDialog({ open, onOpenChange, title, description, footer, children }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: string;
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange}>
+      <Modal.Container scroll="inside">
+        <Modal.Dialog className="w-lg max-w-full">
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading>{title}</Modal.Heading>
+            <p className="text-sm text-muted">{description}</p>
+          </Modal.Header>
+          <Modal.Body className="flex flex-col gap-2">{children}</Modal.Body>
+          {footer && <Modal.Footer>{footer}</Modal.Footer>}
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }

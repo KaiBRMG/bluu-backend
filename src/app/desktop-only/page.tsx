@@ -1,22 +1,8 @@
 import type { Metadata } from 'next';
-import type { ComponentType } from 'react';
-import {
-  IconBrandTelegram,
-  IconDeviceDesktop,
-  IconInfoCircle,
-  IconSparkles,
-} from '@tabler/icons-react';
-import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { cardVariants } from '@heroui/styles';
+import { ArrowRight, ArrowUpRight, Info, Monitor, Send, Sparkles, type LucideIcon } from 'lucide-react';
+import { BrandLogo } from '@/components/public/BrandLogo';
 import { TELEGRAM_BOT_URL, TELEGRAM_BOT_USERNAME } from '@/lib/telegramConfig';
-import {
-  DOOR,
-  DOOR_ACTION,
-  DOOR_ARROW,
-  DOOR_ARROW_OUT,
-  DOOR_GLYPH,
-  SELECTION,
-  STAGE_GROUND,
-} from './_lib/theme';
 
 export const metadata: Metadata = {
   title: 'Bluu Rock',
@@ -44,7 +30,8 @@ export const metadata: Metadata = {
  *   landed here without knowing what Bluu Rock is gets the company site.
  *
  * The three audiences are ordered by how often each one arrives, not ranked —
- * no door is filled (see `_lib/theme.ts`) — and the way out always comes last.
+ * no door is filled, because a filled one would tell the others they came to the
+ * wrong place — and the way out always comes last.
  *
  * A server component with plain anchors: no client JS, and no `<Link>` prefetch
  * firing RSC requests at a page whose visitors mostly leave the site (rule 9i).
@@ -53,8 +40,8 @@ export const metadata: Metadata = {
  * copy — otherwise the whole row's text becomes one paragraph-long link name.
  * The wrapper around the copy is a `<div>`, not a `<span>`: a heading is flow
  * content and is invalid inside phrasing content.
- *
- * Skin: `_lib/theme.ts` (DESIGN.md §10). Never inline a hex here.
+ * The card classes come from `@heroui/styles` because a compound HeroUI
+ * component cannot be used from a server component.
  */
 
 interface Door {
@@ -64,7 +51,7 @@ interface Door {
   href: string;
   /** Off-site: opens in a new tab, with an outward arrow and a spoken hint. */
   external?: boolean;
-  Glyph: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+  Glyph: LucideIcon;
 }
 
 const DOORS: Door[] = [
@@ -74,21 +61,21 @@ const DOORS: Door[] = [
     action: 'Open in Telegram',
     href: TELEGRAM_BOT_URL,
     external: true,
-    Glyph: IconBrandTelegram,
+    Glyph: Send,
   },
   {
     question: 'Want to become a creator?',
     body: 'Tell us about yourself. Every application is read by a person and kept confidential.',
     action: 'Apply now',
     href: '/model-submissions',
-    Glyph: IconSparkles,
+    Glyph: Sparkles,
   },
   {
     question: 'Bluu Rock employee?',
     body: 'Open Bluu Backend on your desktop. Not installed yet? Download the app for macOS or Windows.',
     action: 'Download the app',
     href: '/download',
-    Glyph: IconDeviceDesktop,
+    Glyph: Monitor,
   },
   {
     question: 'Who is Bluu Rock?',
@@ -96,34 +83,19 @@ const DOORS: Door[] = [
     action: 'Visit bluurock.com',
     href: 'https://bluurock.com',
     external: true,
-    Glyph: IconInfoCircle,
+    Glyph: Info,
   },
 ];
 
 export default function FrontDoorPage() {
   return (
-    <main
-      className={`flex min-h-dvh flex-col text-white ${SELECTION}`}
-      style={STAGE_GROUND}
-    >
-      <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col justify-center px-4 py-12 sm:px-6 sm:py-20">
-        <header className="flex flex-col gap-6 pb-8 sm:pb-10">
-          {/* Intrinsic size given so the ratio is known before the bytes land —
-              a raster logo with only a height reserves no width and shifts the
-              masthead as it decodes. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/logo/HQ2.webp"
-            alt="Bluu Rock"
-            width={1374}
-            height={868}
-            className="h-10 w-auto self-start"
-          />
-          <div className="flex flex-col gap-2">
-            <h1 className="text-[2rem] leading-[1.1] font-semibold tracking-[-0.02em] text-balance sm:text-[2.5rem]">
-              Welcome to Bluu Rock
-            </h1>
-            <p className="text-base text-pretty text-white/60">Where would you like to go?</p>
+    <main className="flex min-h-dvh flex-col bg-background text-foreground">
+      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-4 py-12 sm:px-6 sm:py-20">
+        <header className="flex flex-col gap-6 pb-8">
+          <BrandLogo />
+          <div className="flex flex-col gap-1">
+            <h1 className="text-2xl font-semibold text-balance">Welcome to Bluu Rock</h1>
+            <p className="text-base text-pretty text-muted">Where would you like to go?</p>
           </div>
         </header>
 
@@ -131,33 +103,26 @@ export default function FrontDoorPage() {
           <ul className="flex flex-col gap-3">
             {DOORS.map(({ question, body, action, href, external, Glyph }, i) => {
               const Arrow = external ? ArrowUpRight : ArrowRight;
-              const arrowClass = external ? DOOR_ARROW_OUT : DOOR_ARROW;
               const id = `door-${i}`;
               return (
                 <li key={href}>
+                  {/* The whole row is the link: on a phone it is all one target. */}
                   <a
                     href={href}
-                    className={DOOR}
+                    className={`${cardVariants().base()} flex-row items-start gap-4 p-5 outline-none transition-colors hover:bg-surface-secondary focus-visible:status-focused`}
                     aria-labelledby={`${id}-q ${id}-a`}
                     aria-describedby={`${id}-b`}
                     {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                   >
-                    <span className={DOOR_GLYPH}>
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-soft-foreground">
                       <Glyph aria-hidden className="size-5" />
                     </span>
                     <div className="flex min-w-0 flex-col">
-                      <h2 id={`${id}-q`} className="text-lg leading-snug font-semibold text-white">
-                        {question}
-                      </h2>
-                      <span
-                        id={`${id}-b`}
-                        className="mt-1 text-[15px] leading-relaxed text-pretty text-white/60"
-                      >
-                        {body}
-                      </span>
-                      <span id={`${id}-a`} className={DOOR_ACTION}>
+                      <h2 id={`${id}-q`} className="text-base font-medium">{question}</h2>
+                      <span id={`${id}-b`} className="mt-0.5 text-sm text-pretty text-muted">{body}</span>
+                      <span id={`${id}-a`} className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-link">
                         {action}
-                        <Arrow aria-hidden className={arrowClass} />
+                        <Arrow aria-hidden className="size-4" />
                         {/* Leading space is load-bearing: without it the
                             accessible name reads "Open in Telegram(opens…". */}
                         {external && <span className="sr-only"> (opens in a new tab)</span>}

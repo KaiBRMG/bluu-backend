@@ -1,6 +1,8 @@
 import { Suspense, cache } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { chipVariants, skeletonVariants } from '@heroui/styles';
+import { BrandLogo } from '@/components/public/BrandLogo';
 import { getPublicSnip, snipPreviewUrl, snipShareUrl } from '@/lib/services/snipService';
 import { formatSnipDuration } from '@/lib/snips';
 import { SnipImage } from '../_components/SnipImage';
@@ -102,17 +104,19 @@ export default function SharedSnipPage({
   params: Promise<{ shareId: string }>;
 }) {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 px-5 py-10 sm:px-8">
+    <main className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-6 px-4 py-10 sm:px-6">
       <Suspense fallback={<SharedSnipSkeleton />}>
         <SharedSnipContent params={params} />
       </Suspense>
 
-      <footer className="mt-auto pt-4 text-xs text-zinc-400">
+      <footer className="mt-auto pt-4 text-xs text-muted">
         Shared from Bluu Rock MGMT.
       </footer>
     </main>
   );
 }
+
+const chip = chipVariants({ size: 'sm' });
 
 async function SharedSnipContent({ params }: { params: Promise<{ shareId: string }> }) {
   const { shareId } = await params;
@@ -128,26 +132,14 @@ async function SharedSnipContent({ params }: { params: Promise<{ shareId: string
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-4">
-        {/* The business lockup, at its intrinsic ratio so the header does not
-            shift as the raster decodes. A plain <img> rather than next/image is
-            the standing exception for the logo on a public page (DESIGN.md §5). */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/logo/HQ2.webp"
-          alt="Bluu Rock"
-          width={1374}
-          height={868}
-          className="h-10 w-auto"
-        />
+        <BrandLogo />
 
         {/* "Anyone with this link", not just "read only". The token in the URL
             IS the access control — there is no sign-in and no membership check
             — so "read only" alone described the recipient's *capability* while
             implying a restriction on *who* that does not exist. A person
             deciding whether to forward this needs the true answer. */}
-        <span className="rounded-full border border-white/[0.07] px-2.5 py-0.5 text-[11px] font-medium text-zinc-400">
-          Anyone with this link · read only
-        </span>
+        <span className={chip.base()}><span className={chip.label()}>Anyone with this link · read only</span></span>
       </div>
 
       {/* The page had no heading at all: its only title was the <title> tag and
@@ -166,13 +158,13 @@ async function SharedSnipContent({ params }: { params: Promise<{ shareId: string
           be chrome that says nothing. */}
       {snip.title ? (
         <div className="flex flex-col gap-1.5">
-          <h1 className="text-xl font-semibold tracking-tight text-white">{snip.title}</h1>
+          <h1 className="text-2xl font-semibold text-balance [overflow-wrap:anywhere]">{snip.title}</h1>
           {snip.description && (
             // `whitespace-pre-line`, because a description is allowed to be a
             // paragraph and the newlines the sender typed are the only
             // structure it has. Capped at a readable measure rather than
             // running the full width of a 5xl page.
-            <p className="max-w-[70ch] whitespace-pre-line text-sm text-zinc-400">
+            <p className="max-w-[70ch] whitespace-pre-line text-sm text-muted">
               {snip.description}
             </p>
           )}
@@ -184,7 +176,7 @@ async function SharedSnipContent({ params }: { params: Promise<{ shareId: string
             {snip.sharedBy ? ` from ${snip.sharedBy}` : ''}
           </h1>
           {snip.description && (
-            <p className="max-w-[70ch] whitespace-pre-line text-sm text-zinc-400">
+            <p className="max-w-[70ch] whitespace-pre-line text-sm text-muted">
               {snip.description}
             </p>
           )}
@@ -222,10 +214,10 @@ async function SharedSnipContent({ params }: { params: Promise<{ shareId: string
         />
       )}
 
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-400">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
         {snip.sharedBy && (
           <>
-            <span className="text-zinc-300">Shared by {snip.sharedBy}</span>
+            <span className="text-foreground">Shared by {snip.sharedBy}</span>
             <span aria-hidden>·</span>
           </>
         )}
@@ -256,14 +248,15 @@ async function SharedSnipContent({ params }: { params: Promise<{ shareId: string
 /** Holds the page's shape while the snip streams in, so the footer does not
  *  jump once it arrives. */
 function SharedSnipSkeleton() {
+  const bar = skeletonVariants().base();
   return (
-    <div className="flex flex-col gap-6" aria-hidden>
+    <div className="flex flex-col gap-6" role="status" aria-label="Loading">
       <div className="flex items-start justify-between gap-4">
-        <div className="h-10 w-16 rounded-md bg-white/[0.06]" />
-        <div className="h-5 w-44 rounded-full bg-white/[0.04]" />
+        <div className={`${bar} h-10 w-16 rounded-xl`} />
+        <div className={`${bar} h-5 w-44 rounded-full`} />
       </div>
-      <div className="aspect-[16/10] w-full rounded-xl border border-white/[0.07] bg-white/[0.025]" />
-      <div className="h-3 w-56 rounded-md bg-white/[0.04]" />
+      <div className={`${bar} aspect-[16/10] w-full rounded-3xl`} />
+      <div className={`${bar} h-4 w-56 rounded-lg`} />
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import { BrandLogo } from '@/components/public/BrandLogo';
+
 /**
  * What a recipient sees when a shared link does not resolve.
  *
@@ -30,42 +32,26 @@
  */
 export default function SharedSnipNotFound() {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 px-5 py-10 sm:px-8">
+    <main className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-6 px-4 py-10 sm:px-6">
       {/* The same lockup, in the same place, as a link that works. A reader who
           has been sent two links should not have to work out whether this is
-          even the same product.
-
-          **`self-start` is load-bearing, not tidying.** This `<img>` is a direct
-          child of a `flex flex-col` main, so it is a flex item — and the default
-          `align-items: stretch` stretches it across the full column while `h-10`
-          holds the height, which smears the lockup into a 5xl-wide band. `w-auto`
-          cannot win that: the stretch sets the used width and `auto` resolves
-          from it. The working `/s/[shareId]` page escapes this only because its
-          logo sits inside a nested `items-start` row. Same trap the `/download`
-          brief records for buttons in a `flex-col`. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/logo/HQ2.webp"
-        alt="Bluu Rock"
-        width={1374}
-        height={868}
-        className="h-10 w-auto self-start"
-      />
+          even the same product. */}
+      <BrandLogo />
 
       <div className="max-w-xl">
-        <h1 className="text-2xl font-bold tracking-tight">This link is no longer available</h1>
-        <p className="mt-2 text-sm text-zinc-400">
+        <h1 className="text-2xl font-semibold text-balance">This link is no longer available</h1>
+        <p className="mt-2 text-sm text-muted">
           Shared captures are deleted automatically after a set time, and the
           person who sent this one can also remove it at any point.
         </p>
         {/* The one action the reader actually has. Without it the page is an
             apology; with it, it is a next step. */}
-        <p className="mt-3 text-sm text-zinc-400">
+        <p className="mt-3 text-sm text-muted">
           Ask whoever sent it to share a new link.
         </p>
       </div>
 
-      <footer className="mt-auto pt-4 text-xs text-zinc-400">Shared from Bluu Rock MGMT.</footer>
+      <footer className="mt-auto pt-4 text-xs text-muted">Shared from Bluu Rock MGMT.</footer>
     </main>
   );
 }

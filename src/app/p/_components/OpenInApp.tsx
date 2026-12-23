@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { buttonVariants } from '@heroui/react';
 import { promptDeepLink } from '@/lib/promptShareUrl';
 
 /**
@@ -30,18 +31,15 @@ export function OpenInApp({ promptId }: { promptId: string }) {
   const [attempted, setAttempted] = useState(false);
 
   return (
-    <div className="flex flex-col items-end gap-1.5">
-      {/* The near-white primary fill (DESIGN.md §2) — what shadcn's `default`
-          Button resolves to app-wide — inked near-black at 17.7:1. Azure and
-          Action Blue both fail AA under white text at this size. */}
+    <div className="flex flex-col items-start gap-1.5 sm:items-end">
       <a
         href={promptDeepLink(promptId)}
         onClick={() => setAttempted(true)}
-        className="inline-flex w-fit items-center gap-2 rounded-md bg-white px-3.5 py-2 text-sm font-semibold text-[#18181b] transition-colors hover:bg-[#e4e4e7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#09090b]"
+        className={buttonVariants({ size: 'sm' })}
       >
         {/* The app icon, not the wordmark — it is an opaque near-square tile, so
             it gets the same slight rounding the OS gives it rather than sitting
-            as a hard-cornered block inside the white pill. */}
+            as a hard-cornered block inside the button. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/logo/bluu-logo.webp"
@@ -49,14 +47,14 @@ export function OpenInApp({ promptId }: { promptId: string }) {
           aria-hidden
           width={256}
           height={256}
-          className="size-4 rounded-[3px]"
+          className="size-4 rounded-sm"
         />
         Open in Bluu Backend
       </a>
 
       {/* `aria-live` so the explanation is announced when it appears — it is the
           answer to an action the user just took, not decoration. */}
-      <p aria-live="polite" className="max-w-64 text-right text-[11px] leading-snug text-zinc-500">
+      <p aria-live="polite" className="max-w-64 text-xs text-muted sm:text-right">
         {attempted
           ? 'Nothing opened? Bluu Backend is an internal tool for Bluu Rock members only.'
           : ''}
