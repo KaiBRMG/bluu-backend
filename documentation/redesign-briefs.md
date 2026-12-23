@@ -882,3 +882,22 @@ the new build: every figure in every row is identical.
 
 **Changed while building:** a refresh that fails now says so above the earlier
 figures (it used to fail silently); "Your commission rate is follows" is corrected.
+
+---
+
+## CA Dashboard — Today pattern (schedule and time off BUILT 2026-12-23; disputes column waits)
+
+- **Spoke:** ca-salary.md §§6–7. **Purpose:** what am I earning, how much time off is
+  left, when do I work. **Main action:** request time off or claim cover on a day.
+  **Users:** agents.
+
+| # | Behaviour | Now |
+|---|---|---|
+| 1 | Salary card on the month still owed; last payout for a few days | Kept |
+| 2 | Time off left (unpaid by month, paid by year), pending count, decisions until dismissed | Kept; a decision is a row, not a pill |
+| 3 | Week as rows, month as a grid in Full schedule | Kept; the week can also be picked from a calendar |
+| 4 | Request leave on a shift, withdraw a pending one, balances and notice in the dialog | Kept |
+| 5 | Overtime in the day: claim, withdraw, past days still claimable; what waits next week | Kept |
+| 6 | Pay rules for cover and overtime said outright in the week | Kept |
+| 7 | Each part fails on its own, with Retry | Kept; a leave list that fails now offers Retry in the schedule too |
+| 8 | Sale disputes | **Not rebuilt.** A Queue region: waits for the first Queue page to be approved |

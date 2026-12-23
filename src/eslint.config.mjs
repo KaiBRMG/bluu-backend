@@ -77,6 +77,8 @@ const FINISHED = [
   "components/fans/**",
   "app/(main)/(app)/ca-portal/dashboard/salary/**",
   "components/salary/**",
+  "app/(main)/(app)/ca-portal/dashboard/page.tsx",
+  "components/shifts/**",
   // Phase 7: the GoLogin window.
   "app/gologin/**",
   "components/brand/**",

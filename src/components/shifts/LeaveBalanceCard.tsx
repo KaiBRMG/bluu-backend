@@ -1,11 +1,9 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import { CircleAlert, RotateCcw, X } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { SURFACE } from '@/lib/surfaces';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { X } from 'lucide-react';
+import { Button, Card, Chip, Skeleton } from '@heroui/react';
+import { LoadError } from '@/components/states/LoadError';
 import { useBootPhase } from '@/contexts/BootLoaderContext';
 import { useUserData } from '@/hooks/useUserData';
 import { useLeaveRequests, type LeaveRequest } from '@/hooks/useLeaveRequests';
@@ -33,7 +31,7 @@ import { pluralise } from '@/lib/salary/salaryFormat';
  * cell, which may be three weeks out and invisible in the default week view. So
  * an agent could be denied a day and find out by not being on the roster.
  *
- * `DecisionPills` is that missing channel: every request decided in the last
+ * `Decisions` is that missing channel: every request decided in the last
  * {@link DECISION_WINDOW_DAYS} days shows here, coloured by outcome and naming
  * the date, until the agent dismisses it. Dismissal is per-browser
  * (`localStorage`) rather than a Firestore write — this is an acknowledgement,
@@ -78,7 +76,7 @@ function readDismissed(): string[] {
   }
 }
 
-export function LeaveBalanceCard({ className }: { className?: string }) {
+export function LeaveBalanceCard() {
   const { userData, loading } = useUserData();
   const { leaveRequests, loading: leaveLoading, error: leaveError, refetch } = useLeaveRequests();
   const now = useNow();
@@ -92,16 +90,10 @@ export function LeaveBalanceCard({ className }: { className?: string }) {
   // wrong status rather than missing status, about someone's time off.
   if (loading && !userData) {
     return (
-      <section
-        className={cn(
-          'flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl px-4 py-3',
-          SURFACE,
-          className,
-        )}
-      >
-        <Skeleton className="h-5 w-16 rounded" />
-        <Skeleton className="h-5 w-32 rounded" />
-      </section>
+      <Card className="flex-row items-center gap-6" aria-busy="true" aria-label="Loading your time off">
+        <Skeleton className="h-6 w-20 rounded-lg" />
+        <Skeleton className="h-6 w-40 rounded-lg" />
+      </Card>
     );
   }
 
@@ -116,16 +108,12 @@ export function LeaveBalanceCard({ className }: { className?: string }) {
   const pending = leaveRequests.filter(r => r.status === 'pending').length;
 
   return (
-    <section
-      className={cn('rounded-xl px-4 py-3', SURFACE, className)}
-    >
+    <Card role="region" aria-labelledby="time-off" className="gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <h2 className="text-sm font-semibold">Time off</h2>
-
-          <dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5">
-            {/* `flex-row-reverse`, not a reordered DOM: the number reads first, but
-                a definition list pairs each `dt` with the `dd` that follows it. */}
+        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+          <h2 id="time-off" className="text-base font-medium">Time off</h2>
+          {/* No balance without the requests it is worked out from: the full allowance would read as fact. */}
+          {!leaveError && <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-1.5">
             <BalanceFigure
               value={known ? unpaidNow.remaining : null}
               label={`unpaid left in ${formatMonthName(thisMonth)}`}
@@ -134,49 +122,25 @@ export function LeaveBalanceCard({ className }: { className?: string }) {
             {hasPaidLeave && (
               <BalanceFigure value={known ? paid.remaining : null} label={`paid left in ${year}`} title={describeLeaveBalance(paid, { omitZeroUsed: true })} />
             )}
-          </dl>
+          </dl>}
         </div>
-
-        {/* An unreadable request list is not an empty one. Without this branch a
-            failed fetch renders no pending count and no decisions — the same
-            silence as "nothing to report" — on the card that is the only place a
-            decision appears at all. */}
-        {leaveError ? (
-          <span className="flex items-center gap-1.5 text-xs text-red-400">
-            <CircleAlert className="size-3.5 shrink-0" aria-hidden />
-            Couldn&rsquo;t load your requests
-            <Button
-              size="xs"
-              variant="ghost"
-              className="ml-0.5 text-red-400 hover:text-red-300"
-              onClick={() => void refetch()}
-            >
-              <RotateCcw className="size-3" aria-hidden />
-              Retry
-            </Button>
-          </span>
-        ) : (
-          pending > 0 && (
-            <span className="rounded-full bg-orange-500/10 px-2 py-0.5 text-[11px] font-medium text-orange-400">
-              {pluralise(pending, 'request')} awaiting approval
-            </span>
-          )
-        )}
+        {!leaveError && pending > 0 && <Chip size="sm" variant="soft" color="warning">{pluralise(pending, 'request')} awaiting approval</Chip>}
       </div>
 
-      {!leaveError && !leaveLoading && <DecisionPills leaveRequests={leaveRequests} />}
-    </section>
+      {/* An unreadable list is not an empty one, and this card is the only place a decision appears. */}
+      {leaveError ? <LoadError message="Your time-off requests could not be read." onRetry={refetch} />
+        : !leaveLoading && <Decisions leaveRequests={leaveRequests} />}
+    </Card>
   );
 }
 
 /**
  * Recently decided requests, until acknowledged.
  *
- * Rendered as a second row rather than beside the balance: an approval and a
- * denial are the two things on this card an agent has to *act* on, and giving
- * them the full width is what stops them reading as another status chip.
+ * A row each, not chips beside the balance: an approval and a denial are the two
+ * things on this card an agent has to *act* on.
  */
-function DecisionPills({ leaveRequests }: { leaveRequests: LeaveRequest[] }) {
+function Decisions({ leaveRequests }: { leaveRequests: LeaveRequest[] }) {
   // Read once, lazily, rather than in an effect that then calls `setState` —
   // that shape renders the pills and immediately re-renders without the ones
   // already dismissed, which is a visible flash of something the agent has
@@ -216,40 +180,18 @@ function DecisionPills({ leaveRequests }: { leaveRequests: LeaveRequest[] }) {
   if (recent.length === 0) return null;
 
   return (
-    <ul className="mt-2.5 flex flex-wrap gap-1.5 border-t border-white/[0.07] pt-2.5">
+    <ul className="flex flex-col divide-y divide-separator border-t border-separator pt-1">
       {recent.map(leave => {
-        const approved = leave.status === 'approved';
+        const outcome = leave.status === 'approved' ? 'approved' : 'denied';
         const day = formatDayLabelWithWeekday(toDayKey(leave.occurrenceStart));
         return (
-          <li
-            key={leave.leaveId}
-            className={cn(
-              'flex items-center gap-1.5 rounded-full py-0.5 pl-2.5 pr-1 text-[11px] font-medium',
-              approved ? 'bg-green-500/10 text-green-400' : 'bg-red-500/10 text-red-400',
-            )}
-          >
-            {/* The word carries the outcome, not the hue. Same rule as the
-                calendar's leave badge: green and red at 11px on a dimmed screen
-                is not a distinction someone should have to make about whether
-                they are working on Tuesday. */}
-            <span>
-              Time off on {day} — {approved ? 'approved' : 'denied'}
-            </span>
-            <button
-              type="button"
-              onClick={() => dismiss(leave.leaveId)}
-              aria-label={`Dismiss ${approved ? 'approved' : 'denied'} time off for ${day}`}
-              className={cn(
-                'relative rounded-full p-1 transition-colors duration-[120ms]',
-                'hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                // The glyph is 10px; the hit area is not. WCAG 2.5.8 wants 24px
-                // and the pill has no room to grow, so the target is expanded
-                // past the icon instead of the icon being inflated.
-                'after:absolute after:-inset-1.5 after:content-[""]',
-              )}
-            >
-              <X className="size-2.5" aria-hidden />
-            </button>
+          <li key={leave.leaveId} className="flex items-center gap-3 py-1.5 text-sm">
+            <span className="min-w-0 flex-1">Time off on {day}</span>
+            {/* The word carries the outcome, not the hue. */}
+            <Chip size="sm" variant="soft" color={outcome === 'approved' ? 'success' : 'danger'}>{outcome === 'approved' ? 'Approved' : 'Denied'}</Chip>
+            <Button isIconOnly size="sm" variant="ghost" className="text-muted" aria-label={`Dismiss ${outcome} time off for ${day}`} onPress={() => dismiss(leave.leaveId)}>
+              <X className="size-4" aria-hidden />
+            </Button>
           </li>
         );
       })}
@@ -259,13 +201,14 @@ function DecisionPills({ leaveRequests }: { leaveRequests: LeaveRequest[] }) {
 
 function BalanceFigure({ value, label, title }: { value: number | null; label: string; title: string }) {
   return (
+    // Reversed in CSS, not in the DOM: the number reads first, but a `dt` is paired with the `dd` after it.
     <div className="flex flex-row-reverse items-baseline gap-1.5" title={value === null ? undefined : title}>
-      <dt className="text-xs text-zinc-400">
+      <dt className="text-sm text-muted">
         {label}
         {value !== null && <span className="sr-only"> ({title})</span>}
       </dt>
-      <dd className="text-lg font-semibold tabular-nums">
-        {value === null ? <Skeleton className="inline-block h-4 w-4 rounded align-middle" /> : Math.max(0, value)}
+      <dd className="text-xl font-semibold tabular-nums">
+        {value === null ? <Skeleton className="inline-block size-4 rounded align-middle" /> : Math.max(0, value)}
       </dd>
     </div>
   );
