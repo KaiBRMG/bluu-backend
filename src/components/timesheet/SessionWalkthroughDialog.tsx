@@ -14,14 +14,7 @@ import {
   LogIn,
   LogOut,
 } from 'lucide-react';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
+import { Button, Chip, Modal } from '@heroui/react';
 import { STATE_CONFIG } from '@/lib/stateColors';
 import { eventsToSegments, type SegmentState } from '@/lib/utils/sessionSegments';
 import { safeTimezone } from '@/lib/utils/timezone';
@@ -47,7 +40,7 @@ interface EventMeta {
 }
 
 // Every colour is read from STATE_CONFIG — the timer subsystem's palette of
-// record. Never re-type a state hex here (see DESIGN.md § Colors).
+// record. Never re-type a state hex here.
 const EVENT_META: Record<SessionEventType, EventMeta> = {
   'clock-in':    { label: 'Clocked in',          kind: 'milestone', opens: 'working',  color: STATE_CONFIG.working.color,       Icon: LogIn },
   'idle-start':  { label: 'Went idle',           kind: 'milestone', opens: 'idle',     color: STATE_CONFIG.idle.color,          Icon: ClockAlert },
@@ -57,14 +50,14 @@ const EVENT_META: Record<SessionEventType, EventMeta> = {
   'pause':       { label: 'Timer paused',        kind: 'milestone', opens: 'paused',   color: STATE_CONFIG.paused.color,        Icon: CirclePause },
   'resume':      { label: 'Timer resumed',       kind: 'milestone', opens: 'working',  color: STATE_CONFIG.working.color,       Icon: CirclePlay },
   'clock-out':   { label: 'Clocked out',         kind: 'milestone',                    color: STATE_CONFIG['clocked-out'].color, Icon: LogOut },
-  'activity':    { label: 'Activity heartbeat',  kind: 'marker',                       color: 'var(--foreground-secondary)',    Icon: Activity },
-  'screenshot':  { label: 'Screenshot captured', kind: 'marker',                       color: 'var(--foreground-secondary)',    Icon: Camera },
+  'activity':    { label: 'Activity heartbeat',  kind: 'marker',                       color: 'var(--muted)',                   Icon: Activity },
+  'screenshot':  { label: 'Screenshot captured', kind: 'marker',                       color: 'var(--muted)',                   Icon: Camera },
 };
 
 const UNKNOWN_META: EventMeta = {
   label: 'Unrecognised event',
   kind: 'marker',
-  color: 'var(--foreground-secondary)',
+  color: 'var(--muted)',
   Icon: Activity,
 };
 
@@ -232,33 +225,26 @@ export default function SessionWalkthroughDialog({
   const axisTicks = [0, 0.25, 0.5, 0.75, 1];
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex max-h-[86vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
-        {/* ── Header ─────────────────────────────────────────────── */}
-        <DialogHeader className="shrink-0 gap-1.5 px-6 pt-6">
-          <DialogTitle>Session walkthrough</DialogTitle>
-          <DialogDescription className="tabular-nums">
-            {dateInTZ(model.spanStart, zone)} · {timeInTZ(model.spanStart, zone)} →{' '}
-            {model.crossesMidnight && `${dateInTZ(model.spanEnd, zone)} `}
-            {timeInTZ(model.spanEnd, zone)}
-          </DialogDescription>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <SessionStatusPill session={session} />
-            <span className="text-xs" style={{ color: 'var(--foreground-muted)' }}>
-              Times shown in {zone}
-            </span>
-          </div>
-        </DialogHeader>
+    <Modal.Backdrop isOpen={open} onOpenChange={handleOpenChange}>
+      <Modal.Container size="lg" scroll="inside">
+        <Modal.Dialog className="sm:max-w-4xl">
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading>Session walkthrough</Modal.Heading>
+            <p className="text-sm tabular-nums text-muted">
+              {dateInTZ(model.spanStart, zone)} · {timeInTZ(model.spanStart, zone)} →{' '}
+              {model.crossesMidnight && `${dateInTZ(model.spanEnd, zone)} `}
+              {timeInTZ(model.spanEnd, zone)}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <SessionStatus session={session} />
+              <span className="text-xs text-muted">Times shown in {zone}</span>
+            </div>
+          </Modal.Header>
 
         {/* ── Totals + ribbon ────────────────────────────────────── */}
-        <div className="shrink-0 px-6 pt-5">
-          <div
-            className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl px-4 py-3"
-            style={{
-              background: 'rgba(255,255,255,0.025)',
-              border: '1px solid rgba(255,255,255,0.07)',
-            }}
-          >
+        <div className="shrink-0 pt-4">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-surface-secondary px-4 py-3">
             <Stat label="Session span" value={formatSpan(model.spanMs)} />
             {model.hasLog ? (
               (['working', 'idle', 'on-break', 'paused'] as const).map(state => (
@@ -270,7 +256,7 @@ export default function SessionWalkthroughDialog({
                 />
               ))
             ) : (
-              <span className="text-xs" style={{ color: 'var(--foreground-secondary)' }}>
+              <span className="text-xs text-muted">
                 No event log — this session&apos;s breakdown cannot be derived.
               </span>
             )}
@@ -278,8 +264,7 @@ export default function SessionWalkthroughDialog({
 
           <div className="mt-4">
             <div
-              className="relative h-9 w-full overflow-hidden rounded-full"
-              style={{ background: 'var(--border-subtle)' }}
+              className="relative h-9 w-full overflow-hidden rounded-full bg-default"
               role="img"
               aria-label={
                 model.hasLog
@@ -311,7 +296,7 @@ export default function SessionWalkthroughDialog({
                       // log means the client never uploaded its buffer — it does NOT
                       // mean the user worked the whole span.
                       backgroundImage:
-                        'repeating-linear-gradient(135deg, rgba(161,161,170,0.22) 0 6px, transparent 6px 12px)',
+                        'repeating-linear-gradient(135deg, color-mix(in srgb, var(--muted) 30%, transparent) 0 6px, transparent 6px 12px)',
                     }}
                   />
                 )}
@@ -320,15 +305,15 @@ export default function SessionWalkthroughDialog({
                 {model.milestonePositions.map((p, i) => (
                   <div
                     key={i}
-                    className="absolute inset-y-0 w-px"
-                    style={{ left: `${p * 100}%`, background: 'rgba(255,255,255,0.35)' }}
+                    className="absolute inset-y-0 w-px bg-background/50"
+                    style={{ left: `${p * 100}%` }}
                   />
                 ))}
               </div>
 
               {/* Playhead: links the hovered log row back to its moment in time. */}
               <div
-                className="pointer-events-none absolute inset-y-0 w-0.5 bg-white"
+                className="pointer-events-none absolute inset-y-0 w-0.5 bg-foreground"
                 style={{
                   left: `${(hoverPosition ?? 0) * 100}%`,
                   opacity: hoverPosition === null ? 0 : 1,
@@ -342,11 +327,10 @@ export default function SessionWalkthroughDialog({
               {axisTicks.map(t => (
                 <span
                   key={t}
-                  className="absolute text-[11px] tabular-nums"
+                  className="absolute text-xs tabular-nums text-muted"
                   style={{
                     left: `${t * 100}%`,
                     transform: t === 0 ? 'none' : t === 1 ? 'translateX(-100%)' : 'translateX(-50%)',
-                    color: 'var(--foreground-muted)',
                   }}
                 >
                   {timeInTZ(model.spanStart + model.spanMs * t, zone)}
@@ -357,10 +341,10 @@ export default function SessionWalkthroughDialog({
         </div>
 
         {/* ── Event log ──────────────────────────────────────────── */}
-        <div className="flex shrink-0 items-center justify-between px-6 pb-2 pt-5">
-          <h3 className="text-sm font-semibold tracking-tight">
+        <div className="flex shrink-0 items-center justify-between pb-2 pt-5">
+          <h3 className="text-sm font-medium">
             Event log
-            <span className="ml-2 text-xs font-medium tabular-nums" style={{ color: 'var(--foreground-muted)' }}>
+            <span className="ml-2 text-xs tabular-nums text-muted">
               {model.rows.length} {model.rows.length === 1 ? 'event' : 'events'}
             </span>
           </h3>
@@ -368,9 +352,7 @@ export default function SessionWalkthroughDialog({
             <Button
               variant="ghost"
               size="sm"
-              className="h-7 gap-1.5 text-xs text-zinc-400 hover:text-zinc-200"
-              onClick={() => setShowMarkers(v => !v)}
-              aria-pressed={!showMarkers}
+              onPress={() => setShowMarkers(v => !v)}
             >
               {showMarkers ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
               {showMarkers ? 'Hide' : 'Show'} routine markers
@@ -379,7 +361,7 @@ export default function SessionWalkthroughDialog({
           )}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+        <Modal.Body className="text-foreground">
           {visibleRows.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted">
               {model.hasLog
@@ -394,8 +376,8 @@ export default function SessionWalkthroughDialog({
                   the icon column: pl-1 (0.25) + time col (4.4) + gap (0.75) + half
                   the 1.5rem icon column. */}
               <div
-                className="absolute bottom-4 top-4 w-px"
-                style={{ left: '6.15rem', background: 'rgba(255,255,255,0.09)' }}
+                className="absolute bottom-4 top-4 w-px bg-separator"
+                style={{ left: '6.15rem' }}
                 aria-hidden
               />
               {visibleRows.map((row, i) => (
@@ -408,9 +390,10 @@ export default function SessionWalkthroughDialog({
               ))}
             </ol>
           )}
-        </div>
-      </DialogContent>
-    </Dialog>
+        </Modal.Body>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
 
@@ -418,49 +401,33 @@ export default function SessionWalkthroughDialog({
 
 function Stat({ label, value, dot }: { label: string; value: string; dot?: string }) {
   // A zero total renders as an em dash rather than a faded "0m" — de-emphasis by
-  // opacity would stack on an already-secondary token and push it under the
-  // contrast floor (DESIGN.md, The Muted-on-Tint Rule).
-  const isEmpty = value === '—';
+  // opacity would push already-muted text under the contrast floor.
   return (
     <div>
       <div className="flex items-center gap-1.5">
         {dot && <span className="size-1.5 rounded-full" style={{ background: dot }} aria-hidden />}
-        <span className="text-[11px]" style={{ color: 'var(--foreground-secondary)' }}>
-          {label}
-        </span>
+        <span className="text-xs text-muted">{label}</span>
       </div>
-      <div
-        className="mt-0.5 text-sm font-semibold tabular-nums"
-        style={isEmpty ? { color: 'var(--foreground-muted)' } : undefined}
-      >
-        {value}
-      </div>
+      <div className={`mt-0.5 text-sm font-semibold tabular-nums ${value === '—' ? 'text-muted' : ''}`}>{value}</div>
     </div>
   );
 }
 
 /**
  * How the session ended. `didNotClockOut` is never cleared once a crashed
- * session is later merged, so the pill discriminates on `status` first — see
+ * session is later merged, so the chip discriminates on `status` first — see
  * documentation/time-tracking.md.
  */
-function SessionStatusPill({ session }: { session: TimesheetSession }) {
+function SessionStatus({ session }: { session: TimesheetSession }) {
   const { text, color } = session.isManual
-    ? { text: 'Manual entry', color: '#a1a1aa' }
+    ? { text: 'Manual entry', color: 'default' as const }
     : session.status === 'interrupted'
-      ? { text: 'Interrupted', color: '#fb923c' }
+      ? { text: 'Interrupted', color: 'danger' as const }
       : session.didNotClockOut
-        ? { text: 'Recovered — no clock out', color: '#facc15' }
-        : { text: 'Completed', color: '#4ade80' };
+        ? { text: 'Recovered — no clock out', color: 'warning' as const }
+        : { text: 'Completed', color: 'success' as const };
 
-  return (
-    <span
-      className="rounded-full px-2 py-0.5 text-xs font-medium"
-      style={{ color, background: `color-mix(in srgb, ${color} 10%, transparent)` }}
-    >
-      {text}
-    </span>
-  );
+  return <Chip size="sm" variant="soft" color={color}>{text}</Chip>;
 }
 
 function EventRow({
@@ -478,12 +445,11 @@ function EventRow({
 
   return (
     <li
-      className="relative grid grid-cols-[4.4rem_1.5rem_1fr_auto] items-center gap-x-3 rounded-md py-1.5 pl-1 pr-2 transition-colors hover:bg-white/[0.04]"
+      className="relative grid grid-cols-[4.4rem_1.5rem_1fr_auto] items-center gap-x-3 rounded-lg py-1.5 pl-1 pr-2 transition-colors hover:bg-default/50"
       onMouseEnter={onHover}
     >
       <time
-        className="text-xs tabular-nums"
-        style={{ color: 'var(--foreground-secondary)' }}
+        className="text-xs tabular-nums text-muted"
         dateTime={new Date(event.timestamp).toISOString()}
       >
         {timeInTZ(event.timestamp, zone, true)}
@@ -493,29 +459,20 @@ function EventRow({
         {isMilestone ? (
           <span
             className="flex size-5 items-center justify-center rounded-full"
-            style={{ background: `color-mix(in srgb, ${meta.color} 18%, #0A0A0A)` }}
+            style={{ background: `color-mix(in srgb, ${meta.color} 18%, var(--overlay))` }}
             aria-hidden
           >
             <Icon className="size-3" style={{ color: meta.color }} />
           </span>
         ) : (
-          <span
-            className="size-1.5 rounded-full"
-            style={{ background: 'rgba(255,255,255,0.28)' }}
-            aria-hidden
-          />
+          <span className="size-1.5 rounded-full bg-muted/50" aria-hidden />
         )}
       </span>
 
-      <span
-        className={isMilestone ? 'text-sm' : 'text-xs'}
-        style={{ color: isMilestone ? 'var(--foreground)' : 'var(--foreground-secondary)' }}
-      >
-        {meta.label}
-      </span>
+      <span className={isMilestone ? 'text-sm' : 'text-xs text-muted'}>{meta.label}</span>
 
       {heldMs !== null && heldMs > 0 && meta.opens && (
-        <span className="flex items-center gap-1.5 text-xs tabular-nums" style={{ color: 'var(--foreground-secondary)' }}>
+        <span className="flex items-center gap-1.5 text-xs tabular-nums text-muted">
           <span className="size-1.5 rounded-full" style={{ background: STATE_CONFIG[meta.opens].color }} aria-hidden />
           {formatSpan(heldMs)}
         </span>

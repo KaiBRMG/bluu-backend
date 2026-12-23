@@ -1,366 +1,292 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { CalendarOff, ChevronDown, ChevronLeft, ChevronRight, Plus, RefreshCcw } from 'lucide-react';
+import { parseDate } from '@internationalized/date';
+import { Button, Calendar, Popover, Skeleton, Switch } from '@heroui/react';
+import { PageActions } from '@/components/frame/PageTitleContext';
+import { PersonLabel } from '@/components/people/PersonLabel';
+import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { CalendarBody } from '@/components/states/CalendarBody';
+import { LoadError } from '@/components/states/LoadError';
+import { PageEmptyState } from '@/components/states/PageEmptyState';
+import { PlainTable } from '@/components/tables/PlainTable';
 import { useShifts, getMondayOfWeek, todayStr } from '@/hooks/useShifts';
-import { useUserData } from '@/hooks/useUserData';
-import type { ShiftUser, CreateShiftPayload, UpdateShiftPayload } from '@/hooks/useShifts';
+import type { CreateShiftPayload, UpdateShiftPayload } from '@/hooks/useShifts';
+import { useViewerTimezone } from '@/hooks/useViewerTimezone';
+import { rosterGaps, type Interval } from '@/lib/shiftCoverage';
+import { formatClock } from '@/lib/shiftOverview';
 import type { ExpandedShift } from '@/lib/utils/recurrence';
+import { addCalendarDays, toLocalDateStr } from '@/lib/utils/timezone';
 import ShiftCard from './ShiftCard';
 import ShiftModal from './ShiftModal';
-import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-import { Loader } from '@/components/ui/loader';
-import { RefreshCcw, ChevronDownIcon } from 'lucide-react';
-import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 
-import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-// ─── Helpers ─────────────────────────────────────────────────────────
+/** An absent `userId` leaves the employee to be chosen in the form. */
+type ModalState =
+  | { mode: 'create'; userId?: string; date: string }
+  | { mode: 'edit'; shift: ExpandedShift };
 
-/** Returns an array of 7 "YYYY-MM-DD" strings starting from `mondayStr`. */
-function getWeekDays(mondayStr: string): string[] {
-  const [y, m, d] = mondayStr.split('-').map(Number);
-  return Array.from({ length: 7 }, (_, i) => {
-    const dt = new Date(Date.UTC(y, m - 1, d + i));
-    return dt.toISOString().slice(0, 10);
-  });
+function dayLabel(day: string, options: Intl.DateTimeFormatOptions): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' });
 }
 
-const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const weekday = (day: string) => dayLabel(day, { weekday: 'short' });
 
-import { toLocalDateStr, addCalendarDays as addDays } from '@/lib/utils/timezone';
-
-// ─── Modal state types ───────────────────────────────────────────────
-
-type ModalState =
-  | { mode: 'create'; userId: string; date: string }
-  | { mode: 'edit';   shift: ExpandedShift };
-
-// ─── Component ───────────────────────────────────────────────────────
-
-export default function AdminShifts({ onOpenPerson }: { onOpenPerson?: (uid: string) => void } = {}) {
-  const { userData: viewerData } = useUserData();
-  const viewerTimezone = viewerData?.timezone || 'UTC';
-  const today      = todayStr(viewerTimezone);
+/** A week of everyone's shifts: people down the side, days across. */
+export default function AdminShifts({ onOpenPerson }: { onOpenPerson: (uid: string) => void }) {
+  const { timezone } = useViewerTimezone();
+  const today = todayStr(timezone);
   const [weekStart, setWeekStart] = useState(() => getMondayOfWeek(today));
   const [weekPickerOpen, setWeekPickerOpen] = useState(false);
-  const [groupFilter,    setGroupFilter]    = useState('all');
+  const [group, setGroup] = useState('all');
   const [showUnscheduled, setShowUnscheduled] = useState(false);
-  const [modalState,     setModalState]     = useState<ModalState | null>(null);
+  const [modal, setModal] = useState<ModalState | null>(null);
 
   const { shifts, users, loading, error, refetch, createShift, updateShift, deleteShift } = useShifts(weekStart);
 
-  const weekDays = getWeekDays(weekStart);
+  const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => addCalendarDays(weekStart, i)), [weekStart]);
 
-  // ── Filter users ──────────────────────────────────────────────────
-  const filteredUsers = useMemo(() => {
-    let list = [...users];
-    if (groupFilter !== 'all') {
-      list = list.filter(u => u.groups.includes(groupFilter));
-    }
-    if (!showUnscheduled) {
-      const usersWithShifts = new Set(shifts.map(s => s.userId));
-      list = list.filter(u => usersWithShifts.has(u.uid));
-    }
-    return list.sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
-  }, [users, shifts, groupFilter, showUnscheduled]);
+  const groups = useMemo(
+    () => [...new Set(users.flatMap(u => u.groups))].filter(g => g !== 'unassigned').sort(),
+    [users],
+  );
 
-  // All unique groups across eligible users
-  const allGroups = useMemo(() => {
-    const gs = new Set<string>();
-    users.forEach(u => u.groups.forEach(g => { if (g !== 'unassigned') gs.add(g); }));
-    return [...gs].sort();
-  }, [users]);
+  const inGroup = useMemo(() => users.filter(u => group === 'all' || u.groups.includes(group)), [users, group]);
 
-  // ── Map shifts to cells ───────────────────────────────────────────
-  // Group by admin's timezone so the grid columns match what the admin sees
-  const shiftMap = useMemo(() => {
+  const rows = useMemo(() => {
+    const scheduled = new Set(shifts.map(s => s.userId));
+    return inGroup
+      .filter(u => showUnscheduled || scheduled.has(u.uid))
+      .sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+  }, [inGroup, shifts, showUnscheduled]);
+
+  // Keyed by the viewer's own day, so a shift sits in the column they read it in.
+  const cells = useMemo(() => {
     const map = new Map<string, ExpandedShift[]>();
     for (const shift of shifts) {
-      const localDate = toLocalDateStr(shift.occurrenceStart, viewerTimezone);
-      const key = `${shift.userId}:${localDate}`;
-      const existing = map.get(key) ?? [];
-      existing.push(shift);
-      map.set(key, existing);
+      const key = `${shift.userId}:${toLocalDateStr(shift.occurrenceStart, timezone)}`;
+      map.set(key, [...(map.get(key) ?? []), shift]);
     }
     return map;
-  }, [shifts, viewerTimezone]);
+  }, [shifts, timezone]);
 
-  // ── Save handler ──────────────────────────────────────────────────
-  async function handleSave(
-    shiftId: string | null,
-    payload: CreateShiftPayload | UpdateShiftPayload,
-    saveMode: 'single' | 'future' | 'all',
-  ) {
-    if (shiftId) {
-      await updateShift(shiftId, payload as UpdateShiftPayload);
-    } else {
-      await createShift(payload as CreateShiftPayload);
-    }
-  }
+  const gaps = useMemo(() => {
+    const uids = new Set(inGroup.map(u => u.uid));
+    const loadedFrom = Date.parse(`${weekStart}T00:00:00Z`);
+    return rosterGaps(
+      shifts.filter(s => uids.has(s.userId)),
+      weekDays,
+      timezone,
+      { start: loadedFrom, end: loadedFrom + 7 * DAY_MS },
+    );
+  }, [inGroup, shifts, weekDays, weekStart, timezone]);
 
-  // ── Delete handler ────────────────────────────────────────────────
-  async function handleDelete(shiftId: string, mode: 'single' | 'future' | 'series', overrideDate?: string) {
-    await deleteShift(shiftId, mode, overrideDate);
-  }
-
-  // ── Grid styles ───────────────────────────────────────────────────
-  const controlStyle: React.CSSProperties = {
-    padding: '5px 9px',
-    borderRadius: '6px',
-    border: '1px solid var(--border-subtle)',
-    background: 'transparent',
-    color: 'var(--foreground)',
-    fontSize: '13px',
-    cursor: 'pointer',
-  };
-
-  const headerCellStyle: React.CSSProperties = {
-    padding: '6px 8px',
-    borderBottom: '1px solid var(--border-subtle)',
-    borderRight: '1px solid rgba(255,255,255,0.07)',
-    fontSize: '11px',
-    fontWeight: 600,
-    color: 'var(--foreground-secondary)',
-    textAlign: 'center',
-    whiteSpace: 'nowrap',
-    background: 'rgba(0,0,0,0.15)',
-    letterSpacing: '0.02em',
-    textTransform: 'uppercase',
-  };
-
-  const cellStyle: React.CSSProperties = {
-    borderRight: '1px solid rgba(255,255,255,0.06)',
-    padding: '4px 5px',
-    verticalAlign: 'top',
-    minWidth: '130px',
-    cursor: 'pointer',
-  };
-
-  return (
-    <div>
-      {/* ── Toolbar ────────────────────────────────────────────────── */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px', flexWrap: 'wrap' }}>
-
-        {/* Week navigation group */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <Button variant="outline" size="sm" onClick={() => setWeekStart(addDays(weekStart, -7))}>←</Button>
-          <Popover open={weekPickerOpen} onOpenChange={setWeekPickerOpen}>
-            <PopoverTrigger asChild>
-              <Button variant="outline" size="sm" style={{ fontWeight: 'normal', fontSize: '13px', gap: '4px' }}>
-                {weekStart}
-                <ChevronDownIcon style={{ width: '12px', height: '12px' }} />
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-auto overflow-hidden p-0" align="start">
-              <Calendar
-                mode="single"
-                selected={weekStart ? new Date(weekStart + 'T00:00:00') : undefined}
-                captionLayout="dropdown"
-                onSelect={(date: Date | undefined) => {
-                  if (date) setWeekStart(getMondayOfWeek(date.toLocaleDateString('en-CA')));
-                  setWeekPickerOpen(false);
-                }}
-              />
-            </PopoverContent>
-          </Popover>
-          <Button variant="outline" size="sm" onClick={() => setWeekStart(addDays(weekStart, 7))}>→</Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setWeekStart(getMondayOfWeek(today))}
-            style={{ color: 'var(--foreground-secondary)', fontSize: '12px' }}
-          >
-            Today
-          </Button>
-        </div>
-
-        {/* Divider */}
-        <div style={{ width: '1px', height: '20px', background: 'var(--border-subtle)', flexShrink: 0 }} />
-
-        {/* Group filter */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              style={{ ...controlStyle, background: 'var(--sidebar-background)', display: 'flex', alignItems: 'center', gap: '6px' }}
-            >
-              <span>{groupFilter === 'all' ? 'All Groups' : groupFilter}</span>
-              <ChevronDownIcon style={{ width: '13px', height: '13px', flexShrink: 0 }} />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="dark min-w-[140px]">
-            <DropdownMenuItem onSelect={() => setGroupFilter('all')}>All Groups</DropdownMenuItem>
-            {allGroups.map(g => (
-              <DropdownMenuItem key={g} onSelect={() => setGroupFilter(g)}>{g}</DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        {/* Show Unscheduled toggle */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
-          <span style={{ fontSize: '12px', color: 'var(--foreground-secondary)', whiteSpace: 'nowrap' }}>
-            Show Unscheduled
-          </span>
-          <Switch
-            checked={showUnscheduled}
-            onCheckedChange={setShowUnscheduled}
-          />
-        </div>
-
-        {/* Refresh icon button — pushed to far right */}
-        <Button
-          onClick={refetch}
-          title="Refresh"
-          variant="outline"
-          size="icon"
-          style={{ marginLeft: 'auto' }}
-        >
-          <RefreshCcw style={{ width: '14px', height: '14px', opacity: 0.7 }} />
-        </Button>
+  let body;
+  if (error) {
+    body = <LoadError message={error} onRetry={refetch} />;
+  } else if (loading && users.length === 0) { // a reload after a save keeps the grid up
+    body = (
+      <div className="flex flex-col gap-2" aria-busy="true" aria-label="Loading the schedule">
+        {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-14 w-full rounded-xl" />)}
       </div>
-
-      {/* ── Loading / error ────────────────────────────────────────── */}
-      {loading && (
-        <div style={{ padding: '32px', display: 'flex', justifyContent: 'center' }}>
-          <Loader />
-        </div>
-      )}
-      {error && (
-        <Alert variant="destructive" className="mb-3">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
-      {/* ── Calendar grid ─────────────────────────────────────────── */}
-      {!loading && (
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
-            <thead>
-              <tr>
-                {/* Employee column header */}
-                <th style={{ ...headerCellStyle, width: '150px', textAlign: 'left', paddingLeft: '10px' }}>
-                  Employee
+    );
+  } else if (rows.length === 0) {
+    const filtered = group !== 'all';
+    body = (
+      <PageEmptyState
+        icon={CalendarOff}
+        title={filtered ? `Nobody in ${group} has a shift this week` : 'No shifts this week'}
+        description="Show unscheduled people to add one from the grid."
+        action={
+          <>
+            <Button variant="secondary" onPress={() => setShowUnscheduled(true)}>Show unscheduled</Button>
+            {filtered && <Button variant="tertiary" onPress={() => setGroup('all')}>Clear filters</Button>}
+          </>
+        }
+      />
+    );
+  } else {
+    body = (
+      <>
+        <PlainTable aria-label={`Shifts, week of ${dayLabel(weekStart, { day: 'numeric', month: 'long' })}`} className="[&_table]:min-w-272 [&_table]:table-fixed">
+          <thead className="table__header">
+            <tr>
+              <th scope="col" className="table__column sticky left-0 z-10 w-44 bg-surface-secondary">Person</th>
+              {weekDays.map(day => (
+                <th
+                  key={day}
+                  scope="col"
+                  aria-current={day === today ? 'date' : undefined}
+                  className={`table__column ${day === today ? 'text-accent-soft-foreground' : ''}`}
+                >
+                  {weekday(day)} <span className="tabular-nums">{dayLabel(day, { day: 'numeric', month: 'short' })}</span>
                 </th>
-                {weekDays.map((day, i) => {
-                  const isToday = day === today;
-                  const [dy, dm, dd] = day.split('-').map(Number);
-                  const dateLabel = new Date(Date.UTC(dy, dm - 1, dd))
-                    .toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+              ))}
+            </tr>
+          </thead>
+          <tbody className="table__body">
+            {rows.map(user => (
+              <tr key={user.uid} className="table__row">
+                <th scope="row" className="table__cell sticky left-0 z-10 bg-surface px-2 text-left align-top font-normal">
+                  <Button
+                    variant="ghost"
+                    className="w-full justify-start px-2 font-normal"
+                    aria-label={`Open ${user.displayName}`}
+                    onPress={() => onOpenPerson(user.uid)}
+                  >
+                    <PersonLabel name={user.displayName} photoURL={user.photoURL} />
+                  </Button>
+                </th>
+                {weekDays.map(day => {
+                  const dayShifts = cells.get(`${user.uid}:${day}`) ?? [];
                   return (
-                    <th
-                      key={day}
-                      style={{
-                        ...headerCellStyle,
-                        color: isToday ? 'var(--foreground)' : 'var(--foreground-secondary)',
-                        borderBottom: isToday ? '2px solid var(--foreground)' : '1px solid var(--border-subtle)',
-                        background: isToday ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.15)',
-                      }}
-                    >
-                      {DAY_SHORT[i]}
-                      <span style={{ display: 'block', fontSize: '10px', fontWeight: 400, marginTop: '1px', textTransform: 'none', letterSpacing: 0 }}>
-                        {dateLabel}
-                      </span>
-                    </th>
+                    <td key={day} className="table__cell group/cell p-1 align-top">
+                      <div className="flex flex-col gap-1">
+                        {dayShifts.map(shift => (
+                          <ShiftCard
+                            key={shift.shiftId + shift.occurrenceStart}
+                            shift={shift}
+                            user={user}
+                            viewerTimezone={timezone}
+                            onPress={() => setModal({ mode: 'edit', shift })}
+                            onLeaveAction={refetch}
+                          />
+                        ))}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          fullWidth
+                          // Beside a shift it only shows on approach; focus always reveals it.
+                          className={dayShifts.length > 0
+                            ? 'h-6 text-muted opacity-0 group-hover/cell:opacity-100 data-[focus-visible]:opacity-100'
+                            : 'h-12 text-muted'}
+                          aria-label={`Add a shift for ${user.displayName} on ${dayLabel(day, { weekday: 'long', day: 'numeric', month: 'long' })}`}
+                          onPress={() => setModal({ mode: 'create', userId: user.uid, date: day })}
+                        >
+                          <Plus className="size-4" />
+                        </Button>
+                      </div>
+                    </td>
                   );
                 })}
               </tr>
-            </thead>
+            ))}
+          </tbody>
+        </PlainTable>
+        <GapsLine gaps={gaps} who={group === 'all' ? 'nobody' : `nobody in ${group}`} timezone={timezone} />
+      </>
+    );
+  }
 
-            <tbody>
-              {filteredUsers.length === 0 && (
-                <tr>
-                  <td colSpan={8} style={{ padding: '32px', textAlign: 'center', color: 'var(--foreground-muted)', fontSize: '13px' }}>
-                    No employees to display.
-                  </td>
-                </tr>
-              )}
-              {filteredUsers.map(user => (
-                <tr key={user.uid} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-                  {/* User cell */}
-                  <td style={{ padding: '6px 10px', verticalAlign: 'middle', borderRight: '1px solid rgba(255,255,255,0.06)', height: '52px' }}>
-                    <button
-                      type="button"
-                      onClick={() => onOpenPerson?.(user.uid)}
-                      disabled={!onOpenPerson}
-                      aria-label={onOpenPerson ? `Open ${user.displayName}` : undefined}
-                      className="flex w-full min-w-0 items-center gap-[7px] rounded-md text-left enabled:hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                    >
-                      <Avatar className="size-7" style={{ background: getAvatarColor(user.displayName || 'User') }}>
-                        {user.photoURL && <AvatarImage src={user.photoURL} alt={user.displayName} />}
-                        <AvatarFallback style={{ background: getAvatarColor(user.displayName || 'User'), color: '#fff' }}>
-                          {getInitials(user.displayName)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span style={{ fontSize: '12px', fontWeight: 400, color: 'var(--foreground)', lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
-                        {user.displayName}
-                      </span>
-                    </button>
-                  </td>
+  return (
+    <div className="flex flex-col gap-4">
+      <PageActions>
+        <Button
+          size="sm"
+          className="ml-auto"
+          isDisabled={users.length === 0}
+          onPress={() => setModal({ mode: 'create', date: weekDays.includes(today) ? today : weekStart })}
+        >
+          <Plus className="size-4" /> New shift
+        </Button>
+      </PageActions>
 
-                  {/* Day cells */}
-                  {weekDays.map(day => {
-                    const key       = `${user.uid}:${day}`;
-                    const dayShifts = shiftMap.get(key) ?? [];
-                    const isToday   = day === today;
+      <div className="flex flex-wrap items-center gap-2">
+        <Button isIconOnly variant="ghost" aria-label="Previous week" onPress={() => setWeekStart(addCalendarDays(weekStart, -7))}>
+          <ChevronLeft className="size-4" />
+        </Button>
+        <Popover isOpen={weekPickerOpen} onOpenChange={setWeekPickerOpen}>
+          <Button variant="secondary" className="tabular-nums">
+            Week of {dayLabel(weekStart, { day: 'numeric', month: 'short', year: 'numeric' })}
+            <ChevronDown className="size-4" aria-hidden />
+          </Button>
+          <Popover.Content placement="bottom start">
+            <Popover.Dialog aria-label="Choose a week">
+              <Calendar
+                aria-label="Week"
+                firstDayOfWeek="mon"
+                value={parseDate(weekStart)}
+                onChange={date => { setWeekStart(getMondayOfWeek(date.toString())); setWeekPickerOpen(false); }}
+              >
+                <CalendarBody weekdayStyle="narrow" />
+              </Calendar>
+            </Popover.Dialog>
+          </Popover.Content>
+        </Popover>
+        <Button isIconOnly variant="ghost" aria-label="Next week" onPress={() => setWeekStart(addCalendarDays(weekStart, 7))}>
+          <ChevronRight className="size-4" />
+        </Button>
+        <Button variant="tertiary" isDisabled={weekDays.includes(today)} onPress={() => setWeekStart(getMondayOfWeek(today))}>
+          Today
+        </Button>
+        <OptionSelect
+          aria-label="Group"
+          variant="primary"
+          className="w-44"
+          value={group}
+          options={[{ value: 'all', label: 'All groups' }, ...groups.map(g => ({ value: g, label: g }))]}
+          onChange={setGroup}
+        />
+        <Switch isSelected={showUnscheduled} onChange={setShowUnscheduled}>
+          <Switch.Content>
+            <Switch.Control><Switch.Thumb /></Switch.Control>
+            Show unscheduled
+          </Switch.Content>
+        </Switch>
+        <Button isIconOnly variant="ghost" className="ml-auto" aria-label="Refresh the schedule" isPending={loading} onPress={refetch}>
+          <RefreshCcw className="size-4" />
+        </Button>
+      </div>
 
-                    return (
-                      <td
-                        key={day}
-                        style={{
-                          ...cellStyle,
-                          background: isToday ? 'rgba(255,255,255,0.025)' : 'transparent',
-                          height: '52px',
-                        }}
-                        onClick={(e) => {
-                          if ((e.target as HTMLElement).closest('[data-shift-card]')) return;
-                          setModalState({ mode: 'create', userId: user.uid, date: day });
-                        }}
-                      >
-                        {dayShifts.map(shift => (
-                          <div key={shift.shiftId + shift.occurrenceStart} data-shift-card>
-                            <ShiftCard
-                              shift={shift}
-                              user={user}
-                              viewerTimezone={viewerTimezone}
-                              onClick={() => setModalState({ mode: 'edit', shift })}
-                              onLeaveAction={refetch}
-                            />
-                          </div>
-                        ))}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {body}
 
-      {/* ── Modal ─────────────────────────────────────────────────── */}
-      {modalState && (
+      {modal && (
         <ShiftModal
-          mode={modalState.mode}
-          shift={modalState.mode === 'edit' ? modalState.shift : undefined}
-          prefillUserId={modalState.mode === 'create' ? modalState.userId : undefined}
-          prefillDate={modalState.mode === 'create' ? modalState.date : undefined}
+          mode={modal.mode}
+          shift={modal.mode === 'edit' ? modal.shift : undefined}
+          prefillUserId={modal.mode === 'create' ? modal.userId ?? '' : undefined}
+          prefillDate={modal.mode === 'create' ? modal.date : undefined}
           users={users}
-          viewerTimezone={viewerTimezone}
-          onSave={handleSave}
-          onDelete={modalState.mode === 'edit' ? handleDelete : undefined}
-          onClose={() => setModalState(null)}
+          viewerTimezone={timezone}
+          onSave={(shiftId, payload) => shiftId
+            ? updateShift(shiftId, payload as UpdateShiftPayload)
+            : createShift(payload as CreateShiftPayload)}
+          onDelete={modal.mode === 'edit' ? deleteShift : undefined}
+          onClose={() => setModal(null)}
         />
       )}
     </div>
+  );
+}
+
+/** When nobody is scheduled, in words: a hole in a grid of people is easy to miss. */
+function GapsLine({ gaps, who, timezone }: { gaps: ReturnType<typeof rosterGaps>; who: string; timezone: string }) {
+  const span = (iv: Interval) => {
+    const end = formatClock(iv.end, timezone);
+    return `${formatClock(iv.start, timezone)}–${end === '00:00' ? '24:00' : end}`;
+  };
+  const describe = (day: string, list: Interval[]) => {
+    const text = list.map(span).join(', ');
+    return `${weekday(day)} ${text === '00:00–24:00' ? 'all day' : text}`;
+  };
+  const open = gaps.filter(d => d.gaps.length > 0);
+  const unknown = gaps.filter(d => d.unknown.length > 0);
+
+  return (
+    <p className="text-sm text-muted">
+      {open.length > 0 ? (
+        <>
+          <span className="font-medium text-foreground">Gaps, {who} scheduled:</span>{' '}
+          <span className="tabular-nums">{open.map(d => describe(d.day, d.gaps)).join(' · ')}</span>
+        </>
+      ) : (
+        'No gaps: someone is scheduled at every hour checked.'
+      )}
+      {unknown.length > 0 && (
+        <span className="block tabular-nums">Not checked: {unknown.map(d => describe(d.day, d.unknown)).join(' · ')}. Open the neighbouring week to see it.</span>
+      )}
+    </p>
   );
 }

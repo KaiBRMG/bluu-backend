@@ -528,7 +528,7 @@ Helpers: [`salaryAuth.ts`](../src/lib/salary/salaryAuth.ts).
   Schedule      ← creator chips on each card + the picker in the modal,
                   each account marked Regular or Overtime (unpaid, in-shift)
   Analytics · Settings (policy, leave balances, screenshot storage)
-  + person sheet from any name: Timesheet · Screenshots · Shifts ·
+  + person drawer from any name: Timesheet · Screenshots · Shifts ·
     Analytics · Leave · Tracking settings
 
 /ca-portal/admin            (tabbed)

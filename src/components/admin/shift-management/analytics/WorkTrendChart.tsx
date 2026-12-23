@@ -1,10 +1,7 @@
 'use client';
 
-import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
-import {
-  ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent,
-  type ChartConfig,
-} from '@/components/ui/chart';
+import { Area, AreaChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from 'recharts';
+import { AXIS, ChartFrame, ChartLegend, ChartTooltip } from '@/components/charts/Chart';
 import type { DailyPoint } from '@/lib/utils/analyticsAggregate';
 import {
   SERIES_WORKING, SERIES_BREAK, SERIES_IDLE, SERIES_PAUSE,
@@ -12,14 +9,14 @@ import {
 } from './analyticsTypes';
 import { ChartCard } from './ChartCard';
 
-const config = {
-  working: { label: 'Working', color: SERIES_WORKING },
-  break:   { label: 'Break',   color: SERIES_BREAK },
-  idle:    { label: 'Idle',    color: SERIES_IDLE },
+const SERIES = [
+  { key: 'working', name: 'Working', color: SERIES_WORKING },
+  { key: 'break', name: 'Break', color: SERIES_BREAK },
+  { key: 'idle', name: 'Idle', color: SERIES_IDLE },
   // "Paused / asleep": the tracker injects a synthetic pause to exclude a span
   // the machine was suspended, so this band is not purely user-initiated.
-  pause:   { label: 'Paused / asleep', color: SERIES_PAUSE },
-} satisfies ChartConfig;
+  { key: 'pause', name: 'Paused / asleep', color: SERIES_PAUSE },
+];
 
 export function WorkTrendChart({ series }: { series: DailyPoint[] }) {
   const data = series.map(p => ({
@@ -35,51 +32,34 @@ export function WorkTrendChart({ series }: { series: DailyPoint[] }) {
       title="Time breakdown"
       description="Hours per day by tracked state. Total worked = working + break."
       empty={data.length === 0}
+      className="col-span-full"
     >
-      <ChartContainer config={config} className="h-[280px] w-full">
+      <ChartFrame label="Hours per day by tracked state" className="h-70">
         <AreaChart data={data} margin={{ left: 4, right: 8, top: 8 }}>
-          <CartesianGrid vertical={false} strokeOpacity={0.15} />
-          <XAxis
-            dataKey="date"
-            tickLine={false}
-            axisLine={false}
-            tickMargin={8}
-            minTickGap={24}
-            tickFormatter={formatDateShort}
+          <CartesianGrid vertical={false} />
+          <XAxis {...AXIS} dataKey="date" minTickGap={24} tickFormatter={formatDateShort} />
+          <YAxis {...AXIS} width={38} tickFormatter={v => `${v}h`} />
+          <Tooltip
+            content={props => (
+              <ChartTooltip {...props} formatLabel={formatDateShort} formatValue={v => formatDuration(v * 3600)} />
+            )}
           />
-          <YAxis
-            tickLine={false}
-            axisLine={false}
-            tickMargin={8}
-            width={38}
-            tickFormatter={(v) => `${v}h`}
-          />
-          <ChartTooltip
-            content={
-              <ChartTooltipContent
-                labelFormatter={(label) => formatDateShort(String(label))}
-                formatter={(value, name) => [
-                  ` ${formatDuration(Number(value) * 3600)}`,
-                  config[name as keyof typeof config]?.label ?? name,
-                ]}
-              />
-            }
-          />
-          <ChartLegend content={<ChartLegendContent />} />
-          {(['working', 'break', 'idle', 'pause'] as const).map(key => (
+          <Legend content={props => <ChartLegend {...props} />} />
+          {SERIES.map(s => (
             <Area
-              key={key}
-              dataKey={key}
+              key={s.key}
+              dataKey={s.key}
+              name={s.name}
               type="monotone"
               stackId="1"
-              stroke={`var(--color-${key})`}
-              fill={`var(--color-${key})`}
+              stroke={s.color}
+              fill={s.color}
               fillOpacity={0.5}
               strokeWidth={2}
             />
           ))}
         </AreaChart>
-      </ChartContainer>
+      </ChartFrame>
     </ChartCard>
   );
 }

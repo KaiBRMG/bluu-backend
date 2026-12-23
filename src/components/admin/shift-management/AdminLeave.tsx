@@ -2,13 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { RotateCcw } from 'lucide-react';
-import { toast } from 'sonner';
-import { cn } from '@/lib/utils';
-import { HAIRLINE } from '@/lib/surfaces';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Button, Skeleton, toast } from '@heroui/react';
+import { LoadError } from '@/components/states/LoadError';
+import { PlainTable } from '@/components/tables/PlainTable';
 import { useLeaveAllowances, type LeaveAllowanceRow } from '@/hooks/useLeaveAllowances';
 import {
   MAX_ALLOTMENT,
@@ -21,6 +17,7 @@ import {
 } from '@/lib/leave/leaveBalance';
 import { formatMonthName } from '@/lib/salary/salaryDate';
 import { pluralise } from '@/lib/salary/salaryFormat';
+import { WholeNumberField, WideSection } from './settingsParts';
 
 /**
  * Shift Management → Settings → Leave: how much leave each person gets, and
@@ -31,13 +28,12 @@ import { pluralise } from '@/lib/salary/salaryFormat';
  * paid leave to the year of the shift, and nothing carries over or resets
  * (`lib/leave/leaveBalance.ts`). So this table edits the standing allowance,
  * and shows the balances for this month and next — next month's stays full
- * until that month arrives and requests are made in it. One-off adjustments for a single month are made from the
- * person's own Leave tab, where the note they need can be written.
+ * until that month arrives and requests are made in it. One-off adjustments for
+ * a single month are made from the person's own Leave tab, where the note they
+ * need can be written.
  */
 
 type Draft = Record<string, { unpaid?: string; paid?: string }>;
-
-const HEAD = 'px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400';
 
 export default function AdminLeave() {
   const { data, loading, error, reload, save } = useLeaveAllowances();
@@ -65,19 +61,7 @@ export default function AdminLeave() {
   });
 
   if (loading && !data) return <Skeleton className="h-64 w-full rounded-xl" />;
-
-  if (error && !data) {
-    return (
-      <p className="flex flex-wrap items-center gap-2 text-sm text-red-400">
-        Couldn&apos;t load leave allowances: {error}
-        <Button size="xs" variant="ghost" className="text-red-400 hover:text-red-300" onClick={() => void reload()}>
-          <RotateCcw className="size-3" aria-hidden />
-          Retry
-        </Button>
-      </p>
-    );
-  }
-
+  if (error && !data) return <LoadError message={error} onRetry={reload} />;
   if (!data) return null;
 
   const { defaults, periods } = data;
@@ -118,7 +102,7 @@ export default function AdminLeave() {
       );
       setDraft({});
     } else {
-      toast.error('Some allowances were not saved', { description: failed.join(' · ') });
+      toast.danger('Some allowances were not saved', { description: failed.join(' · ') });
     }
   }
 
@@ -126,50 +110,39 @@ export default function AdminLeave() {
     setDraft(prev => ({ ...prev, [uid]: { ...prev[uid], [field]: value } }));
 
   return (
-    <section>
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-semibold">Leave</h2>
-          <p className="mt-1 max-w-[70ch] text-sm text-zinc-400">
-            Unpaid leave is a monthly allowance (default {defaults.unpaidPerMonth}) and paid leave a yearly one (default{' '}
-            {defaults.paidPerYear}). A request comes out of the month its shift is in, and unused days don&apos;t carry
-            over. Open a person to add or remove days for one month.
-          </p>
+    <WideSection
+      title="Leave"
+      description={
+        <>
+          Unpaid leave is a monthly allowance (default {defaults.unpaidPerMonth}) and paid leave a yearly one (default{' '}
+          {defaults.paidPerYear}). Unpaid leave comes out of the month it was requested in, paid leave out of the year of
+          the shift, and unused days don&apos;t carry over. Open a person to add or remove days for one month.
+        </>
+      }
+      action={dirty.length > 0 && (
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="tertiary" isDisabled={saving} onPress={() => setDraft({})}>Discard</Button>
+          <Button size="sm" isDisabled={invalid} isPending={saving} onPress={() => void saveAll()}>
+            {saving ? 'Saving…' : dirty.length === 1 ? 'Save change' : `Save ${pluralise(dirty.length, 'change')}`}
+          </Button>
         </div>
-        {dirty.length > 0 && (
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setDraft({})} disabled={saving}>
-              Discard
-            </Button>
-            <Button size="sm" onClick={() => void saveAll()} disabled={saving || invalid}>
-              {saving ? 'Saving…' : dirty.length === 1 ? 'Save change' : `Save ${pluralise(dirty.length, 'change')}`}
-            </Button>
-          </div>
-        )}
-      </div>
-
-      <div
-        tabIndex={0}
-        role="region"
-        aria-label="Leave allowances, scrollable"
-        className={cn(
-          'overflow-x-auto rounded-lg border',
-          HAIRLINE,
-          'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50',
-        )}
-      >
-        <table className="w-full min-w-[760px] border-collapse text-sm">
-          <thead>
-            <tr className={cn('border-b', HAIRLINE)}>
-              <th scope="col" className={cn(HEAD, 'text-left')}>Employee</th>
-              <th scope="col" className={cn(HEAD, 'text-left')}>Unpaid / month</th>
-              <th scope="col" className={cn(HEAD, 'text-left')}>Paid / year</th>
-              <th scope="col" className={cn(HEAD, 'text-right')}>Unpaid left · {shortMonth(thisMonth)}</th>
-              <th scope="col" className={cn(HEAD, 'text-right')}>Unpaid left · {shortMonth(nextMonth)}</th>
-              <th scope="col" className={cn(HEAD, 'text-right')}>Paid left · {year}</th>
+      )}
+    >
+      {data.people.length === 0 ? (
+        <p className="text-sm text-muted">No active employees.</p>
+      ) : (
+        <PlainTable aria-label="Leave allowances" className="[&_table]:min-w-190">
+          <thead className="table__header">
+            <tr>
+              <th scope="col" className="table__column">Person</th>
+              <th scope="col" className="table__column">Unpaid / month</th>
+              <th scope="col" className="table__column">Paid / year</th>
+              <th scope="col" className="table__column text-right">Unpaid left · {shortMonth(thisMonth)}</th>
+              <th scope="col" className="table__column text-right">Unpaid left · {shortMonth(nextMonth)}</th>
+              <th scope="col" className="table__column text-right">Paid left · {year}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/[0.045]">
+          <tbody className="table__body">
             {data.people.map(person => (
               <AllowanceRow
                 key={person.uid}
@@ -180,19 +153,17 @@ export default function AdminLeave() {
               />
             ))}
           </tbody>
-        </table>
-      </div>
+        </PlainTable>
+      )}
 
-      {data.people.length === 0 && <p className="mt-3 text-sm text-zinc-400">No active employees.</p>}
-
-      <p className="mt-3 text-xs text-zinc-400">
+      <p className="text-xs text-muted">
         Paid leave is switched on per person in{' '}
-        <Link href="/admin-portal/user-management" prefetch={false} className="text-zinc-200 underline-offset-2 hover:underline">
+        <Link href="/admin-portal/user-management" prefetch={false} className="text-foreground underline underline-offset-2">
           Employee Registry
         </Link>
         .
       </p>
-    </section>
+    </WideSection>
   );
 }
 
@@ -207,40 +178,37 @@ function AllowanceRow({
   onEdit: (uid: string, field: 'unpaid' | 'paid', value: string) => void;
   disabled: boolean;
 }) {
-  const unpaid = draft?.unpaid ?? String(person.allotment.unpaid);
-  const paid = draft?.paid ?? String(person.allotment.paid);
   const [now, next] = person.balances.unpaid;
-  const year = person.balances.paid[0];
+  const [year] = person.balances.paid;
+
+  const input = (field: 'unpaid' | 'paid', per: string, custom: boolean) => {
+    const value = draft?.[field] ?? String(person.allotment[field]);
+    return (
+      <div className="flex items-center gap-2">
+        <WholeNumberField
+          hideLabel
+          label={`${person.displayName}: ${field} days per ${per}`}
+          value={value}
+          error={isWholeDays(value, MAX_ALLOTMENT[field]) ? undefined : `0 to ${MAX_ALLOTMENT[field]}`}
+          onChange={v => onEdit(person.uid, field, v)}
+          isDisabled={disabled}
+        />
+        {!custom && <span className="text-xs text-muted">default</span>}
+      </div>
+    );
+  };
 
   return (
-    <tr className="transition-colors duration-[120ms] hover:bg-white/[0.035]">
-      <th scope="row" className="px-3 py-2 text-left font-normal">
-        <span className="block truncate font-medium">{person.displayName}</span>
-        {person.workEmail && <span className="block truncate text-[11px] text-zinc-400">{person.workEmail}</span>}
+    <tr className="table__row">
+      <th scope="row" className="table__cell text-left font-normal">
+        <span className="block truncate text-sm font-medium">{person.displayName}</span>
+        {person.workEmail && <span className="block truncate text-xs text-muted">{person.workEmail}</span>}
       </th>
-      <td className="px-3 py-2">
-        <AllowanceInput
-          label={`${person.displayName}: unpaid days per month`}
-          value={unpaid}
-          max={MAX_ALLOTMENT.unpaid}
-          custom={person.allotment.unpaidCustom}
-          onChange={v => onEdit(person.uid, 'unpaid', v)}
-          disabled={disabled}
-        />
-      </td>
-      <td className="px-3 py-2">
-        {person.hasPaidLeave ? (
-          <AllowanceInput
-            label={`${person.displayName}: paid days per year`}
-            value={paid}
-            max={MAX_ALLOTMENT.paid}
-            custom={person.allotment.paidCustom}
-            onChange={v => onEdit(person.uid, 'paid', v)}
-            disabled={disabled}
-          />
-        ) : (
-          <span className="text-xs text-zinc-400">No paid leave</span>
-        )}
+      <td className="table__cell">{input('unpaid', 'month', person.allotment.unpaidCustom)}</td>
+      <td className="table__cell">
+        {person.hasPaidLeave
+          ? input('paid', 'year', person.allotment.paidCustom)
+          : <span className="text-xs text-muted">No paid leave</span>}
       </td>
       <BalanceCell balance={now} />
       <BalanceCell balance={next} />
@@ -249,50 +217,15 @@ function AllowanceRow({
   );
 }
 
-function AllowanceInput({
-  label,
-  value,
-  max,
-  custom,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  value: string;
-  max: number;
-  custom: boolean;
-  onChange: (value: string) => void;
-  disabled: boolean;
-}) {
-  const valid = isWholeDays(value, max);
-  return (
-    <span className="flex items-center gap-2">
-      <Input
-        type="number"
-        inputMode="numeric"
-        min={0}
-        max={max}
-        aria-label={label}
-        aria-invalid={!valid}
-        value={value}
-        onChange={e => onChange(e.target.value)}
-        disabled={disabled}
-        className="h-8 w-20 text-sm tabular-nums"
-      />
-      {!custom && <span className="text-[11px] text-zinc-400">default</span>}
-    </span>
-  );
-}
-
 /** Days left, with what it is made of for anyone who asks. Negative shows as over. */
 function BalanceCell({ balance }: { balance: LeaveBalance | undefined }) {
-  if (!balance) return <td className="px-3 py-2 text-right text-zinc-400">—</td>;
+  if (!balance) return <td className="table__cell text-right text-muted">—</td>;
   const detail = `${formatLeavePeriod(balance.period)}: ${describeLeaveBalance(balance)}`;
   return (
-    <td className="px-3 py-2 text-right tabular-nums" title={detail}>
-      <span className={cn(balance.remaining < 0 && 'text-orange-400')}>{formatRemaining(balance.remaining)}</span>
+    <td className="table__cell text-right tabular-nums" title={detail}>
+      <span className={balance.remaining < 0 ? 'text-warning-soft-foreground' : undefined}>{formatRemaining(balance.remaining)}</span>
       {balance.adjustment !== 0 && (
-        <span className="ml-1.5 text-[11px] text-zinc-400">({signedDays(balance.adjustment)})</span>
+        <span className="ml-1.5 text-xs text-muted">({signedDays(balance.adjustment)})</span>
       )}
       <span className="sr-only"> — {detail}</span>
     </td>

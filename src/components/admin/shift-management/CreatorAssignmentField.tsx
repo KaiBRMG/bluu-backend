@@ -1,23 +1,15 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Check, ChevronsUpDown, X } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command';
+import { X } from 'lucide-react';
+import { Autocomplete, Button, EmptyState, Label, ListBox, SearchField, useFilter, type Key } from '@heroui/react';
+import { Segmented } from '@/components/filters/Segmented';
+import { CreatorChip } from '@/components/creators/CreatorChip';
 import { useAssignableAccounts, useCreatorMap } from '@/hooks/useCreators';
 import { formatUsd } from '@/lib/salary/salaryFormat';
 import { splitShiftAccounts } from '@/lib/salary/shiftAccounts';
-import { CreatorChip } from '@/components/creators/CreatorChip';
+import { cn } from '@/lib/utils';
+
+const PAY_BASIS = [{ value: 'regular', label: 'Regular' }, { value: 'overtime', label: 'Overtime' }] as const;
 
 /**
  * Which creator accounts a shift covers.
@@ -26,9 +18,6 @@ import { CreatorChip } from '@/components/creators/CreatorChip';
  * agent's hourly wage for that day**. That is why the rate is shown live under
  * the picker rather than left implicit: an admin adding a fourth account is
  * giving someone a raise for that shift, and should see it happen.
- *
- * A `Popover` + `Command` multi-select, matching the Sharing page's pickers, so
- * search-then-toggle behaves the same everywhere in the admin surfaces.
  *
  * ## Sub-accounts are peers, and the list says so
  *
@@ -75,7 +64,14 @@ interface CreatorAssignmentFieldProps {
    * promise the payslip will not keep.
    */
   paysWage?: boolean;
-  disabled?: boolean;
+}
+
+/** The $/hour tier for an account count, clamped to the tiers that exist. */
+function rateFor(count: number, tiers: Record<number, number>): number | null {
+  const counts = Object.keys(tiers).map(Number).sort((a, b) => a - b);
+  if (counts.length === 0) return null;
+  const tier = counts.findLast(c => c <= count) ?? counts[0];
+  return tiers[tier];
 }
 
 export function CreatorAssignmentField({
@@ -86,185 +82,124 @@ export function CreatorAssignmentField({
   wageTiers,
   maxAccounts = 5,
   paysWage = true,
-  disabled,
 }: CreatorAssignmentFieldProps) {
   const accounts = useAssignableAccounts();
   // Names for what is already assigned come from the full index: a shift worked
   // before its creator was archived still holds that account, and still pays on it.
   const byId = useCreatorMap();
-  const [open, setOpen] = useState(false);
+  const { contains } = useFilter({ sensitivity: 'base' });
 
-  const overtimeSet = useMemo(() => new Set(overtimeValue), [overtimeValue]);
   // The count that sets the rate. Normally the assignment minus the overtime
   // accounts — but a shift that is *entirely* overtime is an overtime shift and
   // pays on all of it, so the marking there is only telling the agent what kind
   // of shift they are looking at. One helper, shared with the engine.
-  const split = useMemo(() => splitShiftAccounts(value, overtimeValue), [value, overtimeValue]);
+  const split = splitShiftAccounts(value, overtimeValue);
   const paidCount = split.paidIds.length;
   const overtimeCount = split.overtimeIds.length;
+  const rate = wageTiers && paidCount > 0 ? rateFor(paidCount, wageTiers) : null;
 
-  const rate = useMemo(() => {
-    if (!wageTiers || paidCount === 0) return null;
-    const counts = Object.keys(wageTiers).map(Number).sort((a, b) => a - b);
-    if (counts.length === 0) return null;
-    const clamped = Math.min(Math.max(paidCount, counts[0]), counts[counts.length - 1]);
-    let found = wageTiers[counts[0]];
-    for (const count of counts) if (clamped >= count) found = wageTiers[count];
-    return found;
-  }, [wageTiers, paidCount]);
-
-  const toggle = (creatorId: string) => {
-    if (value.includes(creatorId)) {
-      onChange(value.filter(id => id !== creatorId));
-      // Removing the account removes its overtime mark with it. The server
-      // intersects anyway, but leaving a ghost here would make the rate line
-      // above disagree with what saving actually produces.
-      if (overtimeSet.has(creatorId)) onOvertimeChange(overtimeValue.filter(id => id !== creatorId));
-    } else {
-      onChange([...value, creatorId]);
-    }
+  const assign = (next: string[]) => {
+    onChange(next);
+    // Removing an account removes its overtime mark with it. The server
+    // intersects anyway, but a ghost here would make the rate line disagree
+    // with what saving actually produces.
+    onOvertimeChange(overtimeValue.filter(id => next.includes(id)));
   };
 
-  const setOvertime = (creatorId: string, isOvertime: boolean) => {
-    if (isOvertime) {
-      if (!overtimeSet.has(creatorId)) onOvertimeChange([...overtimeValue, creatorId]);
-    } else {
-      onOvertimeChange(overtimeValue.filter(id => id !== creatorId));
-    }
+  const changeSelection = (keys: Key | Key[] | null) => {
+    const chosen = new Set((keys ?? []) as string[]);
+    const listed = new Set(accounts.map(a => a.creatorID));
+    // An assigned account that is no longer offered (archived) stays until it is
+    // removed by hand; the order already on the shift is kept.
+    const kept = value.filter(id => chosen.has(id) || !listed.has(id));
+    assign([...kept, ...[...chosen].filter(id => !value.includes(id))]);
   };
 
   const overCap = value.length > maxAccounts;
 
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor="creator-assignment">Creator accounts</Label>
-
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            id="creator-assignment"
-            type="button"
-            variant="outline"
-            role="combobox"
-            aria-expanded={open}
-            disabled={disabled}
-            className="w-full justify-between font-normal"
-          >
-            <span className={cn('truncate', value.length === 0 && 'text-zinc-400')}>
-              {value.length === 0
-                ? 'None assigned'
-                : `${value.length} account${value.length === 1 ? '' : 's'}`}
-            </span>
-            <ChevronsUpDown className="size-4 shrink-0 opacity-50" aria-hidden />
-          </Button>
-        </PopoverTrigger>
-
-        <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-          <Command>
-            <CommandInput placeholder="Search accounts…" />
-            <CommandList>
-              <CommandEmpty>No accounts found.</CommandEmpty>
-              <CommandGroup>
-                {accounts.map(account => {
-                  const selected = value.includes(account.creatorID);
-                  return (
-                    <CommandItem
-                      key={account.creatorID}
-                      // Both names, so "cole" finds Cole and Cole (Fansly).
-                      value={`${account.stageName} ${account.parentStageName ?? ''}`}
-                      onSelect={() => toggle(account.creatorID)}
-                      className={cn(account.isSubAccount && 'pl-7')}
-                    >
-                      <Check className={cn('size-4', selected ? 'opacity-100' : 'opacity-0')} aria-hidden />
-                      <CreatorChip
-                        creatorId={account.creatorID}
-                        name={account.stageName}
-                        photoURL={account.photoThumb ?? account.photoURL}
-                        className="bg-transparent pr-0"
-                      />
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
+    <div className="flex flex-col gap-2">
+      <Autocomplete
+        fullWidth
+        variant="secondary"
+        selectionMode="multiple"
+        value={value}
+        onChange={changeSelection}
+      >
+        <Label>Creator accounts</Label>
+        <Autocomplete.Trigger>
+          <span className={cn('min-w-0 flex-1 truncate text-left text-sm', value.length === 0 && 'text-muted')}>
+            {value.length === 0 ? 'None assigned' : `${value.length} account${value.length === 1 ? '' : 's'}`}
+          </span>
+          <Autocomplete.Indicator />
+        </Autocomplete.Trigger>
+        <Autocomplete.Popover>
+          <Autocomplete.Filter filter={contains}>
+            <SearchField autoFocus aria-label="Search accounts" name="search" variant="secondary">
+              <SearchField.Group>
+                <SearchField.SearchIcon />
+                <SearchField.Input placeholder="Search accounts…" />
+                <SearchField.ClearButton />
+              </SearchField.Group>
+            </SearchField>
+            <ListBox className="max-h-72 overflow-y-auto" renderEmptyState={() => <EmptyState>No accounts found.</EmptyState>}>
+              {accounts.map(account => (
+                <ListBox.Item
+                  key={account.creatorID}
+                  id={account.creatorID}
+                  // Both names, so "cole" finds Cole and Cole (Fansly).
+                  textValue={`${account.stageName} ${account.parentStageName ?? ''}`}
+                  className={cn(account.isSubAccount && 'pl-8')}
+                >
+                  <CreatorChip
+                    creatorId={account.creatorID}
+                    name={account.stageName}
+                    photoURL={account.photoThumb ?? account.photoURL}
+                    className="bg-transparent pr-0"
+                  />
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+              ))}
+            </ListBox>
+          </Autocomplete.Filter>
+        </Autocomplete.Popover>
+      </Autocomplete>
 
       {value.length > 0 && (
-        <ul className="space-y-1 pt-0.5">
+        <ul className="flex flex-col gap-1">
           {value.map(id => {
-            const isOvertime = overtimeSet.has(id);
+            const isOvertime = overtimeValue.includes(id);
             const name = byId.get(id)?.stageName ?? id;
-            const archived = byId.get(id)?.isArchived === true;
             return (
-              <li
-                key={id}
-                className={cn(
-                  'flex items-center gap-2 rounded-md border px-2 py-1',
-                  isOvertime && paysWage
-                    ? 'border-orange-500/30 bg-orange-500/[0.06]'
-                    : 'border-white/[0.07] bg-white/[0.03]',
-                )}
-              >
+              <li key={id} className="flex items-center gap-2 rounded-xl bg-surface-secondary px-2 py-1">
                 <CreatorChip creatorId={id} overtime={isOvertime && paysWage} className="min-w-0 bg-transparent pr-0" />
-                {archived && <span className="shrink-0 text-[10px] text-zinc-400">Archived</span>}
-
-                {/* Two buttons, not a checkbox: "regular" is a claim about pay,
-                    and it should be read rather than inferred from an empty box.
-                    Absent on a zero-wage cover shift, where neither setting can
-                    change anything — an inert control that looks live is worse
-                    than no control. */}
-                {paysWage && <span
-                  role="group"
-                  aria-label={`Pay basis for ${name}`}
-                  className="ml-auto flex shrink-0 overflow-hidden rounded-md border border-white/[0.09]"
-                >
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    aria-pressed={!isOvertime}
-                    onClick={() => setOvertime(id, false)}
-                    className={cn(
-                      'px-2 py-0.5 text-[10px] font-medium transition-colors duration-[120ms]',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]',
-                      !isOvertime ? 'bg-white/[0.12] text-foreground' : 'text-zinc-400 hover:text-zinc-200',
-                    )}
+                {byId.get(id)?.isArchived === true && <span className="shrink-0 text-xs text-muted">Archived</span>}
+                <span className="ml-auto flex shrink-0 items-center gap-1">
+                  {/* Two buttons, not a checkbox: "regular" is a claim about pay, and
+                      it should be read rather than inferred from an empty box. Absent
+                      on a zero-wage cover shift, where neither setting can change
+                      anything. */}
+                  {paysWage && (
+                    <Segmented
+                      size="sm"
+                      aria-label={`Pay basis for ${name}`}
+                      value={isOvertime ? 'overtime' : 'regular'}
+                      options={PAY_BASIS}
+                      onChange={next => onOvertimeChange(next === 'overtime'
+                        ? [...overtimeValue, id]
+                        : overtimeValue.filter(x => x !== id))}
+                    />
+                  )}
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Remove ${name}`}
+                    onPress={() => assign(value.filter(x => x !== id))}
                   >
-                    Regular
-                  </button>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    aria-pressed={isOvertime}
-                    onClick={() => setOvertime(id, true)}
-                    title={
-                      // The same mark means two different things depending on
-                      // what else is on the shift, so the tooltip cannot state
-                      // one of them as if it were both.
-                      split.isFullyOvertime
-                        ? 'Every account on this shift is overtime, so the shift is an overtime shift and pays hourly on all of them.'
-                        : 'Worked inside this shift for the sales only — adds no hours and does not raise the hourly rate.'
-                    }
-                    className={cn(
-                      'px-2 py-0.5 text-[10px] font-medium transition-colors duration-[120ms]',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]',
-                      isOvertime ? 'bg-orange-500/25 text-orange-300' : 'text-zinc-400 hover:text-zinc-200',
-                    )}
-                  >
-                    Overtime
-                  </button>
-                </span>}
-
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => toggle(id)}
-                  aria-label={`Remove ${name}`}
-                  className="shrink-0 rounded-sm p-0.5 text-zinc-500 transition-colors duration-[120ms] hover:text-zinc-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
-                >
-                  <X className="size-3" aria-hidden />
-                </button>
+                    <X className="size-4" />
+                  </Button>
+                </span>
               </li>
             );
           })}
@@ -272,12 +207,12 @@ export function CreatorAssignmentField({
       )}
 
       {/* The consequence, stated. This field pays money. */}
-      <p className={cn('text-xs leading-relaxed', overCap ? 'text-orange-400' : 'text-zinc-400')}>
+      <p className={cn('text-xs', overCap ? 'text-warning-soft-foreground' : 'text-muted')}>
         {!paysWage ? (
           // A cover shift assigned from the board. It carries accounts and pays
           // no hours by design, so quoting a rate here — which this line did —
           // describes a payment that will never be made.
-          <span className="text-orange-400">
+          <span className="text-warning-soft-foreground">
             In-shift cover: worked inside a shift that is already being paid for. No hourly wage and no rate,
             whatever is assigned here — the agent keeps the sales only.
           </span>
@@ -296,7 +231,7 @@ export function CreatorAssignmentField({
                 {value.length} account{value.length === 1 ? '' : 's'}.
               </>
             )}{' '}
-            <span className="text-orange-400">
+            <span className="text-warning-soft-foreground">
               Add a regular account and the overtime ones stop counting toward the rate.
             </span>
           </>
@@ -311,7 +246,7 @@ export function CreatorAssignmentField({
             {overtimeCount > 0 && (
               <>
                 {' '}
-                <span className="text-orange-400">
+                <span className="text-warning-soft-foreground">
                   {overtimeCount} overtime account{overtimeCount === 1 ? '' : 's'}
                 </span>{' '}
                 worked inside these same hours — the agent keeps the sales, the rate does not move.
@@ -326,7 +261,6 @@ export function CreatorAssignmentField({
           </>
         )}
       </p>
-
     </div>
   );
 }

@@ -2,21 +2,19 @@
  * Shared palette, formatters and range presets for the Analytics tab.
  *
  * Palette provenance — every value here was checked with the dataviz
- * validator against this app's chart surface (--background, #0A0A0A), not
- * chosen by eye:
+ * validator against the card surfaces in both modes (--surface: #0c1a24 dark,
+ * #ffffff light; re-run 2026-12-23), not chosen by eye:
  *
  *  - CATEGORICAL (work states): the first four slots of the same palette used
  *    by OutstandingPaymentsDonut. All four PASS lightness band, chroma floor,
- *    CVD separation (worst adjacent ΔE 35.3 protan) and 3:1 contrast on dark.
+ *    CVD separation (worst adjacent ΔE 9.4 protan) and 3:1 contrast.
  *    The stock --chart-1..5 vars FAIL on this surface — do not use them here.
- *  - STATUS (attendance): the reserved status palette. PASSES contrast (all
- *    ≥3:1) and CVD on this surface. It intentionally sits outside the
+ *  - STATUS (attendance): the reserved status palette. It intentionally sits outside the
  *    categorical lightness band — that check is scoped to categorical palettes,
  *    and status steps are fixed/never-themed so they cannot impersonate a
  *    series. Status must therefore always ship with a label, never colour alone.
- *  - SEQUENTIAL (coverage heatmap): a single hue, opacity-ramped. On a dark
- *    surface "near zero" reads as the surface itself and magnitude reads as
- *    increasing luminance — a true one-hue ramp, never a rainbow.
+ *  - SEQUENTIAL (coverage heatmap): a single hue, opacity-ramped. Near
+ *    zero reads as the surface itself — a true one-hue ramp, never a rainbow.
  */
 
 // Categorical — assigned in FIXED order, never cycled.

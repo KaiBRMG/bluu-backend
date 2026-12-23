@@ -380,7 +380,7 @@ audience and stays as it is until its phase.
 
 ---
 
-## Shift Management — Schedule pattern (mockup APPROVED 2026-12-23)
+## Shift Management — Schedule pattern (mockup APPROVED 2026-12-23; BUILT, built page awaits approval)
 
 - **Spoke:** time-tracking.md, ca-salary.md. **Purpose:** see who is working, fix
   what is wrong, and plan who works next. **Main action:** open the person or
@@ -423,6 +423,13 @@ audience and stays as it is until its phase.
 | 7 | Settings: organisation defaults and timezone, breaks policy, group and person overrides, per-person tracking, screenshot batch delete | `OrganizationSettings`, `SettingsView` |
 | 8 | Person drawer: timeline, screenshots (delete, batch delete), shifts, analytics, leave (allowances), settings | `PersonSheet`, `Person*`, `AdminScreenshots`, `AdminLeave` |
 | 9 | Minute clock only, never a 1 Hz React update | `ShiftOverview` |
+
+**Changed while building, beyond the proposal:** a screenshot with no activity
+reading says so instead of showing 100%; a failed count in the bulk delete is
+shown instead of reading as zero; a save reloads the grid in place instead of
+flashing the skeleton; the leave text in Settings now says which month a request
+comes out of (it said the shift's month, which is wrong for unpaid leave); "New
+shift" opens with nobody chosen.
 
 ---
 
@@ -514,4 +521,6 @@ Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
 | `components/time-tracking/ShiftRing.tsx` | An SVG gauge of the day; no HeroUI part draws it |
 | `components/timesheet/DayTimeline.tsx` | Session evidence timeline: percentage-positioned segments with a roving tab stop (raw `<button>`, reasoned lint disable) |
 | `components/tables/PlainTable.tsx` | Rows that hold their own controls (the Sharing matrix, the training roster). HeroUI's `Table` is an arrow-key grid, which would take those controls out of the Tab order; a real `<table>` with HeroUI's table classes keeps them Tab stops with row and column headers |
+| Shift Management's schedule grid (`AdminShifts`, on `PlainTable`) and `ShiftCard` | People by day, with several controls in a cell; HeroUI's calendars pick dates and hold no content. A shift is a React Aria button, its leave status a second one |
+| `components/charts/Chart.tsx` | HeroUI has no charts. The shared recharts frame, axis, tooltip and legend on theme tokens |
 | `components/smm/dashboard/WeekCalendar.tsx` | A seven-day schedule of posts; HeroUI's calendars pick dates and hold no content. A post card and the empty part of a day column are plain buttons (reasoned lint disables) |

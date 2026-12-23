@@ -1,49 +1,44 @@
 'use client';
 
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
-import {
-  ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig,
-} from '@/components/ui/chart';
-import { Progress } from '@/components/ui/progress';
+import { Label, Meter } from '@heroui/react';
 import type { WellbeingSummary } from '@/lib/utils/analyticsAggregate';
 import type { AnalyticsUserRow } from '@/hooks/useAnalyticsData';
-import {
-  SERIES_BREAK, formatDateShort, formatDuration, formatPercent, toHours,
-} from './analyticsTypes';
+import { SERIES_BREAK, formatDuration, formatPercent, toHours } from './analyticsTypes';
 import { ChartCard } from './ChartCard';
+import { DailyChart } from './DailyChart';
 
-const config = {
-  breakTaken: { label: 'Break taken', color: SERIES_BREAK },
-} satisfies ChartConfig;
+/** The five people a signal is most about, highest first; people at zero are left out. */
+function Leaders({ title, byUser, field, unit = '' }: {
+  title: string;
+  byUser: AnalyticsUserRow[];
+  field: 'maxConsecutiveDays' | 'noBreakDays';
+  unit?: string;
+}) {
+  const top = byUser.filter(u => u[field] > 0).sort((a, b) => b[field] - a[field]).slice(0, 5);
+  if (top.length === 0) return null;
+
+  return (
+    <div>
+      <h4 className="mb-2 text-xs text-muted">{title}</h4>
+      <ul className="flex flex-col gap-1 text-sm">
+        {top.map(u => (
+          <li key={u.userId} className="flex justify-between gap-2">
+            <span className="truncate">{u.displayName}</span>
+            <span className="shrink-0 tabular-nums">{u[field]}{unit}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 /**
  * Break utilisation and streaks. Framed as a wellbeing signal, not a ranking —
  * chronic under-breaking and long unbroken streaks are the things worth seeing.
  */
-export function WellbeingCard({
-  wellbeing, byUser,
-}: {
-  wellbeing: WellbeingSummary;
-  byUser: AnalyticsUserRow[];
-}) {
-  const data = wellbeing.byDate.map(d => ({
-    date: d.date,
-    breakTaken: toHours(d.breakSeconds),
-  }));
-  const hasBreaks = data.some(d => d.breakTaken > 0);
-
-  const utilisation = wellbeing.breakUtilisation ?? 0;
-  const utilisationPct = Math.min(100, Math.round(utilisation * 100));
-
-  // Surface the people the signal is actually about.
-  const streakLeaders = [...byUser]
-    .filter(u => u.maxConsecutiveDays > 0)
-    .sort((a, b) => b.maxConsecutiveDays - a.maxConsecutiveDays)
-    .slice(0, 5);
-  const noBreakLeaders = [...byUser]
-    .filter(u => u.noBreakDays > 0)
-    .sort((a, b) => b.noBreakDays - a.noBreakDays)
-    .slice(0, 5);
+export function WellbeingCard({ wellbeing, byUser }: { wellbeing: WellbeingSummary; byUser: AnalyticsUserRow[] }) {
+  const data = wellbeing.byDate.map(d => ({ date: d.date, value: toHours(d.breakSeconds) }));
+  const breakSeconds = wellbeing.byDate.reduce((sum, d) => sum + d.breakSeconds, 0);
 
   return (
     <ChartCard
@@ -53,83 +48,37 @@ export function WellbeingCard({
         `${wellbeing.noBreakDays} day${wellbeing.noBreakDays === 1 ? '' : 's'} of 4h+ with no break at all.`
       }
     >
-      <div className="mb-4">
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-xs" style={{ color: 'var(--foreground-muted)' }}>
-            Break allowance used
-          </span>
-          <span className="text-xs tabular-nums" style={{ color: 'var(--foreground-muted)' }}>
-            {formatDuration(wellbeing.byDate.reduce((s, d) => s + d.breakSeconds, 0))}
-            {' of '}
-            {formatDuration(wellbeing.breakAllowanceSeconds)}
-          </span>
+      <div className="flex flex-col gap-4">
+        <Meter
+          value={Math.min(100, Math.round((wellbeing.breakUtilisation ?? 0) * 100))}
+          valueLabel={`${formatDuration(breakSeconds)} of ${formatDuration(wellbeing.breakAllowanceSeconds)}`}
+        >
+          <Label>Break allowance used</Label>
+          <Meter.Output />
+          <Meter.Track>
+            <Meter.Fill />
+          </Meter.Track>
+        </Meter>
+
+        {data.some(d => d.value > 0) ? (
+          <DailyChart
+            kind="bar"
+            data={data}
+            name="Break taken"
+            color={SERIES_BREAK}
+            formatTick={v => `${v}h`}
+            formatValue={v => formatDuration(v * 3600)}
+            className="h-44"
+          />
+        ) : (
+          <p className="py-8 text-center text-sm text-muted">No breaks taken in this range.</p>
+        )}
+
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-4">
+          <Leaders title="Longest streak (consecutive days worked)" byUser={byUser} field="maxConsecutiveDays" unit="d" />
+          <Leaders title="Most days without a break" byUser={byUser} field="noBreakDays" />
         </div>
-        <Progress value={utilisationPct} className="h-2" />
       </div>
-
-      {hasBreaks ? (
-        <ChartContainer config={config} className="h-[180px] w-full">
-          <BarChart data={data} margin={{ left: 4, right: 8, top: 8 }}>
-            <CartesianGrid vertical={false} strokeOpacity={0.15} />
-            <XAxis
-              dataKey="date" tickLine={false} axisLine={false} tickMargin={8}
-              minTickGap={24} tickFormatter={formatDateShort}
-            />
-            <YAxis
-              tickLine={false} axisLine={false} tickMargin={8} width={38}
-              tickFormatter={(v) => `${v}h`}
-            />
-            <ChartTooltip
-              content={
-                <ChartTooltipContent
-                  labelFormatter={(label) => formatDateShort(String(label))}
-                  formatter={(value) => [` ${formatDuration(Number(value) * 3600)}`, 'Break taken']}
-                />
-              }
-            />
-            <Bar dataKey="breakTaken" fill="var(--color-breakTaken)" radius={[4, 4, 0, 0]} />
-          </BarChart>
-        </ChartContainer>
-      ) : (
-        <div className="py-8 text-center text-sm" style={{ color: 'var(--foreground-muted)' }}>
-          No breaks taken in this range.
-        </div>
-      )}
-
-      {(streakLeaders.length > 0 || noBreakLeaders.length > 0) && (
-        <div className="grid gap-4 mt-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
-          {streakLeaders.length > 0 && (
-            <div>
-              <h4 className="text-xs mb-2" style={{ color: 'var(--foreground-muted)' }}>
-                Longest streak (consecutive days worked)
-              </h4>
-              <ul className="space-y-1">
-                {streakLeaders.map(u => (
-                  <li key={u.userId} className="flex justify-between text-xs">
-                    <span className="truncate pr-2">{u.displayName}</span>
-                    <span className="tabular-nums shrink-0">{u.maxConsecutiveDays}d</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {noBreakLeaders.length > 0 && (
-            <div>
-              <h4 className="text-xs mb-2" style={{ color: 'var(--foreground-muted)' }}>
-                Most days without a break
-              </h4>
-              <ul className="space-y-1">
-                {noBreakLeaders.map(u => (
-                  <li key={u.userId} className="flex justify-between text-xs">
-                    <span className="truncate pr-2">{u.displayName}</span>
-                    <span className="tabular-nums shrink-0">{u.noBreakDays}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      )}
     </ChartCard>
   );
 }

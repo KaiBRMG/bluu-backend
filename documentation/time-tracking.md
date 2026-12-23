@@ -10,10 +10,10 @@
 | `src/lib/services/analyticsService.ts` | Rollup reads + the `analytics_dirty` queue |
 | `src/lib/utils/analyticsAggregate.ts` | Pure aggregation over rollups (no Firestore) |
 | `src/lib/utils/shiftAttendance.ts` | `computeAttendance` / `computeTimeWorked` + rollup variants |
-| `src/components/admin/shift-management/analytics/` | The Analytics view (also embedded, locked to one person, in the person sheet) |
+| `src/components/admin/shift-management/analytics/` | The Analytics view (also embedded, locked to one person, in the person drawer) |
 | `src/lib/shiftOverview.ts` | Shift Management Overview: wire types + `deriveAttention` (the Needs-attention queue) — §5b |
 | `src/app/api/admin/shift-management/overview/route.ts` | Settled half of the Overview (shifts + attendance, today's sessions, yesterday's ledger flags) — §5b |
-| `src/components/admin/shift-management/overview/` | Overview dashboard, person sheet, Settings view |
+| `src/components/admin/shift-management/overview/` | Overview dashboard, person drawer, Settings view |
 | `src/lib/localBuffer.ts` | Local event buffer (append-only event log) |
 | `src/lib/parseBuffer.ts` | `parseBuffer(events, nowMs)` + **`sessionCloseMs(buf, isActive, now)`** |
 | `src/contexts/time-tracking/engine.ts` | **The engine** (`useTimeTrackingEngine`): clock in/out, hydration, screenshot upload, `calcActivityPercent`, the timer-widget push — see §9 |
@@ -392,7 +392,7 @@ The main process holds the window `close` (the single choke-point for both the X
 
 ## 5. Analytics (admin dashboard)
 
-> `/admin-portal/shift-management` → **Analytics** view (and each person sheet's Analytics section, locked to that person). Individual / group / company-wide views over up to 90 days.
+> `/admin-portal/shift-management` → **Analytics** view (and each person drawer's Analytics section, locked to that person). Individual / group / company-wide views over up to 90 days.
 
 ### Why rollups, not live queries
 
@@ -487,7 +487,9 @@ It `require`s the same `functions/rollup.js` module as the CF, so backfilled and
 
 ## 5b. Shift Management Overview — the Needs-attention queue
 
-> `/admin-portal/shift-management` (default view). Replaced seven flat tabs on 2026-10-09: **Overview · Schedule · Analytics · Settings**, plus a **person sheet** opened from any name (Timesheet · Screenshots · Shifts · Analytics · Leave · Tracking settings). View and open person are in the query string (`?view=&person=&section=&date=`), written with `history.replaceState` — a view change must not issue an RSC request (rule 9i).
+> `/admin-portal/shift-management` (default view). Replaced seven flat tabs on 2026-10-09: **Overview · Schedule · Analytics · Settings**, plus a **person drawer** opened from any name (Timesheet · Screenshots · Shifts · Analytics · Leave · Tracking settings). View and open person are in the query string (`?view=&person=&section=&date=`), written with `history.replaceState` — a view change must not issue an RSC request (rule 9i).
+>
+> **Schedule writes its gaps under the grid**, for the group being shown (`rosterGaps` in `src/lib/shiftCoverage.ts`). `/api/shifts/week` loads a Monday–Sunday week in **UTC**, so a viewer in another zone sees a few hours at one edge of their week that were not loaded: those are printed as *Not checked*, never as a gap.
 
 **Two halves, deliberately.**
 
@@ -510,14 +512,14 @@ useActiveUsers (snapshot listener)         ← live: idle / break length / silen
 - **Approved leave suppresses** not-in / missed; pending leave is *annotated* on the item, not suppressed.
 - **Dismissals are per admin, per browser** (`localStorage`, 2-day expiry, read through `useSyncExternalStore`). A dismissal means "I've seen this", never "resolved". No Firestore state — so no rules change.
 - **The live timeline bar is honest about what it knows.** An open session has no event log on the server, so it draws neutral from clock-in to now; only the tail since the last *non-working* transition takes that state's hue (`lastUpdated` is exact there). A working session gets a cap at "now", not a fabricated green span.
-- **Display only.** Nothing here writes to the ledger, pay or idle state; every item opens the record's own surface in the person sheet.
+- **Display only.** Nothing here writes to the ledger, pay or idle state; every item opens the record's own surface in the person drawer.
 - **Archived users** are excluded from the Overview (route filters them); their screenshots stay reachable through Settings → Screenshot storage → *Open a person's screenshots*, the one picker that keeps them.
 
 ---
 
 ## 6. Session Walkthrough (admin timesheets)
 
-> `/admin-portal/shift-management` → any name → person sheet → **Timesheet** → click any segment on a day bar. Renders the session's verbatim `eventLog` on a timeline spanning its start to its end.
+> `/admin-portal/shift-management` → any name → person drawer → **Timesheet** → click any segment on a day bar. Renders the session's verbatim `eventLog` on a timeline spanning its start to its end.
 
 ```
 GET /api/time-tracking/entries

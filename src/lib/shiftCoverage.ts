@@ -133,3 +133,31 @@ export function formatDuration(ms: number): string {
   if (h === 0) return `${m}m`;
   return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }
+
+export interface DayGaps {
+  day: string;
+  /** Stretches nobody is scheduled for. */
+  gaps: Interval[];
+  /** Uncovered stretches outside `loaded`: a shift there would not have been read. */
+  unknown: Interval[];
+}
+
+/**
+ * When nobody in `shifts` is working, per local day. The Schedule loads a
+ * Monday–Sunday week in UTC, so the edge of the viewer's week can fall outside
+ * what was read; that part is reported as unknown, never as a gap.
+ */
+export function rosterGaps(shifts: CoverageShift[], weekDays: string[], tz: string, loaded: Interval): DayGaps[] {
+  return computeAccountWeek('', shifts, weekDays, tz).days.map(({ day, gaps }) => {
+    const known = gaps
+      .map(g => ({ start: Math.max(g.start, loaded.start), end: Math.min(g.end, loaded.end) }))
+      .filter(g => g.end - g.start >= MINUTE_MS);
+    const unknown = gaps
+      .flatMap(g => [
+        { start: g.start, end: Math.min(g.end, loaded.start) },
+        { start: Math.max(g.start, loaded.end), end: g.end },
+      ])
+      .filter(g => g.end - g.start >= MINUTE_MS);
+    return { day, gaps: known, unknown };
+  });
+}

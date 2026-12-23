@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
+import { Table, type SortDescriptor } from '@heroui/react';
 import type { AnalyticsUserRow } from '@/hooks/useAnalyticsData';
 import { formatDuration, formatPercent } from './analyticsTypes';
 import { ChartCard } from './ChartCard';
@@ -10,125 +10,79 @@ type SortKey =
   | 'displayName' | 'workingSeconds' | 'daysWorked' | 'activityMean'
   | 'focusRatio' | 'fragmentationRatio' | 'punctuality' | 'noBreakDays';
 
-interface Column {
-  key: SortKey;
-  label: string;
-  align?: 'left' | 'right';
-  render: (u: AnalyticsUserRow) => string;
-}
-
-const COLUMNS: Column[] = [
-  { key: 'displayName',    label: 'Employee', align: 'left',  render: u => u.displayName },
-  { key: 'workingSeconds', label: 'Worked',   align: 'right', render: u => formatDuration(u.workingSeconds + u.breakSeconds) },
-  { key: 'daysWorked',     label: 'Days',     align: 'right', render: u => String(u.daysWorked) },
-  { key: 'activityMean',   label: 'Activity', align: 'right', render: u => u.activityMean !== null ? `${Math.round(u.activityMean)}%` : '—' },
-  { key: 'focusRatio',     label: 'Focus',    align: 'right', render: u => formatPercent(u.focusRatio) },
-  { key: 'fragmentationRatio', label: 'Interrupts/h', align: 'right', render: u => u.fragmentationRatio !== null ? u.fragmentationRatio.toFixed(1) : '—' },
-  { key: 'punctuality',    label: 'Punctual', align: 'right', render: u => formatPercent(u.punctuality) },
-  { key: 'noBreakDays',    label: 'No-break', align: 'right', render: u => String(u.noBreakDays) },
+const COLUMNS: Array<{ key: SortKey; label: string; render: (u: AnalyticsUserRow) => string }> = [
+  { key: 'displayName',    label: 'Employee', render: u => u.displayName },
+  { key: 'workingSeconds', label: 'Worked',   render: u => formatDuration(u.workingSeconds + u.breakSeconds) },
+  { key: 'daysWorked',     label: 'Days',     render: u => String(u.daysWorked) },
+  { key: 'activityMean',   label: 'Activity', render: u => u.activityMean !== null ? `${Math.round(u.activityMean)}%` : '—' },
+  { key: 'focusRatio',     label: 'Focus',    render: u => formatPercent(u.focusRatio) },
+  { key: 'fragmentationRatio', label: 'Interruptions per hour', render: u => u.fragmentationRatio !== null ? u.fragmentationRatio.toFixed(1) : '—' },
+  { key: 'punctuality',    label: 'Punctual', render: u => formatPercent(u.punctuality) },
+  { key: 'noBreakDays',    label: 'Days without a break', render: u => String(u.noBreakDays) },
 ];
 
 /**
  * The table IS the accessible view of the charts above — every metric is
  * available as a number here, so nothing is conveyed by colour alone.
  */
-export function UserComparisonTable({
-  byUser,
-  onOpenPerson,
-}: {
+export function UserComparisonTable({ byUser, onOpenPerson }: {
   byUser: AnalyticsUserRow[];
-  /** Opens the person sheet; the name becomes its keyboard route. */
+  /** Opens the person's drawer from their row. */
   onOpenPerson?: (uid: string) => void;
 }) {
-  const [sortKey, setSortKey] = useState<SortKey>('workingSeconds');
-  const [asc, setAsc] = useState(false);
+  const [sort, setSort] = useState<SortDescriptor>({ column: 'workingSeconds', direction: 'descending' });
 
+  const sortKey = sort.column as SortKey;
   const sorted = [...byUser].sort((a, b) => {
     const av = a[sortKey], bv = b[sortKey];
-    let cmp: number;
-    if (typeof av === 'string' || typeof bv === 'string') {
-      cmp = String(av ?? '').localeCompare(String(bv ?? ''), undefined, { sensitivity: 'base' });
-    } else {
-      // Nulls sort last regardless of direction — "no data" is not "zero".
-      if (av === null && bv === null) cmp = 0;
-      else if (av === null) return 1;
-      else if (bv === null) return -1;
-      else cmp = (av as number) - (bv as number);
-    }
-    return asc ? cmp : -cmp;
+    // Nulls sort last in either direction — "no data" is not "zero".
+    if (av === null || bv === null) return Number(av === null) - Number(bv === null);
+    const cmp = typeof av === 'string' || typeof bv === 'string'
+      ? String(av).localeCompare(String(bv), undefined, { sensitivity: 'base' })
+      : av - bv;
+    return sort.direction === 'ascending' ? cmp : -cmp;
   });
-
-  const toggle = (key: SortKey) => {
-    if (key === sortKey) setAsc(v => !v);
-    else { setSortKey(key); setAsc(key === 'displayName'); }
-  };
 
   return (
     <ChartCard
       title="By employee"
-      description="Every charted metric as a number. Click a column to sort."
+      description="Every charted metric as a number. Press a column to sort."
       empty={byUser.length === 0}
       emptyMessage="No employees with activity in this range."
+      className="col-span-full"
     >
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm" style={{ borderCollapse: 'collapse' }}>
-          <thead>
-            <tr style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+      <Table variant="secondary">
+        <Table.ScrollContainer>
+          <Table.Content
+            aria-label="Metrics by employee"
+            sortDescriptor={sort}
+            onSortChange={next => setSort(prev => next.column === prev.column
+              ? next
+              // A new column starts at its most useful end: names A–Z, figures highest first.
+              : { column: next.column, direction: next.column === 'displayName' ? 'ascending' : 'descending' })}
+            onRowAction={onOpenPerson ? key => onOpenPerson(String(key)) : undefined}
+          >
+            <Table.Header>
               {COLUMNS.map(c => (
-                <th
-                  key={c.key}
-                  onClick={() => toggle(c.key)}
-                  className="py-2 px-2 font-medium select-none"
-                  style={{
-                    textAlign: c.align ?? 'right',
-                    cursor: 'pointer',
-                    color: 'var(--foreground-muted)',
-                    fontSize: '12px',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  <span className="inline-flex items-center gap-1">
-                    {c.label}
-                    {sortKey === c.key && (
-                      asc
-                        ? <ChevronUpIcon style={{ width: 12, height: 12 }} />
-                        : <ChevronDownIcon style={{ width: 12, height: 12 }} />
-                    )}
-                  </span>
-                </th>
+                <Table.Column key={c.key} id={c.key} allowsSorting isRowHeader={c.key === 'displayName'}>
+                  {({ sortDirection }) => (
+                    <Table.SortableColumnHeader sortDirection={sortDirection}>{c.label}</Table.SortableColumnHeader>
+                  )}
+                </Table.Column>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map(u => (
-              <tr
-                key={u.userId}
-                style={{ borderBottom: '1px solid var(--border-subtle)' }}
-                className={onOpenPerson ? 'cursor-pointer transition-colors duration-[120ms] hover:bg-white/[0.055] active:bg-white/[0.08]' : undefined}
-                onClick={onOpenPerson ? () => onOpenPerson(u.userId) : undefined}
-              >
-                {COLUMNS.map(c => (
-                  <td
-                    key={c.key}
-                    className="py-2 px-2 tabular-nums"
-                    style={{ textAlign: c.align ?? 'right', whiteSpace: 'nowrap' }}
-                  >
-                    {c.key === 'displayName' && onOpenPerson ? (
-                      <button
-                        type="button"
-                        className="rounded-sm text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                        onClick={e => { e.stopPropagation(); onOpenPerson(u.userId); }}
-                      >
-                        {c.render(u)}
-                      </button>
-                    ) : c.render(u)}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </Table.Header>
+            <Table.Body>
+              {sorted.map(u => (
+                <Table.Row key={u.userId} id={u.userId} className={onOpenPerson && 'cursor-pointer'}>
+                  {COLUMNS.map(c => (
+                    <Table.Cell key={c.key} className="whitespace-nowrap tabular-nums">{c.render(u)}</Table.Cell>
+                  ))}
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table.Content>
+        </Table.ScrollContainer>
+      </Table>
     </ChartCard>
   );
 }

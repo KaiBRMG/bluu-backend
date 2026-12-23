@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
-import { Lock, Search } from 'lucide-react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { Lock } from 'lucide-react';
+import { Button, Chip, Popover, SearchField, Skeleton, toast } from '@heroui/react';
 import { useTimeTrackingSettings, type OverridePatch, type TimeTrackingSettingsGroup, type TimeTrackingSettingsUser } from '@/hooks/useTimeTrackingSettings';
 import {
   IDLE_INPUT_MODES,
@@ -21,22 +21,17 @@ import {
 } from '@/lib/timeTrackingSettings';
 import { DEFAULT_SHIFT_BREAK_POLICY, type ShiftBreakPolicy } from '@/lib/shiftBreakPolicy';
 import { SALARY_TIMEZONE } from '@/lib/salary/salaryConstants';
-import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
-import { SURFACE } from '@/lib/surfaces';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Switch } from '@/components/ui/switch';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-
-// Filled Action Blue Deep on-state — see DESIGN.md §5 (ToggleGroup selection).
-const SEGMENT_ITEM_CLASS =
-  'text-xs data-[state=on]:bg-[#2563eb]! data-[state=on]:font-medium data-[state=on]:text-white!';
+import { Segmented } from '@/components/filters/Segmented';
+import { UserAvatar } from '@/components/people/UserAvatar';
+import { FormSection, FormSkeleton } from '@/components/settings/FormSection';
+import { SwitchRow } from '@/components/settings/SwitchRow';
+import { useServerDraft } from '@/components/settings/useServerDraft';
+import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { LoadError } from '@/components/states/LoadError';
+import { PageEmptyState } from '@/components/states/PageEmptyState';
+import { PlainTable } from '@/components/tables/PlainTable';
+import { useSlashFocus } from '@/hooks/useSlashFocus';
+import { WholeNumberField, WideSection } from './settingsParts';
 
 const SETTING_LABELS: Record<TimeTrackingSettingKey, string> = {
   enableIdleTimeout: 'Idle timeout',
@@ -93,29 +88,21 @@ function savedToast(updatedUsers: number) {
 // ─── Panel ─────────────────────────────────────────────────────────────
 
 export default function OrganizationSettings() {
-  const { org, shiftBreaks, groups, users, loading, error, saveOrg, saveShiftBreaks, saveGroup, saveUser } =
+  const { org, shiftBreaks, groups, users, loading, error, refetch, saveOrg, saveShiftBreaks, saveGroup, saveUser } =
     useTimeTrackingSettings();
 
-  if (loading) {
-    return (
-      <div className="space-y-10">
-        <Skeleton className="h-56 w-full rounded-xl" />
-        <Skeleton className="h-64 w-full rounded-xl" />
-        <Skeleton className="h-80 w-full rounded-xl" />
-      </div>
-    );
-  }
-
-  if (error || !org) {
-    return <p className="text-sm text-zinc-400">Couldn&apos;t load settings: {error ?? 'unknown error'}</p>;
-  }
+  if (loading) return <FormSkeleton rows={['line', 'field']} />;
+  // Without the defaults there is nothing to edit; with them, a failed reload
+  // after a save keeps the page up.
+  if (!org) return <LoadError message={error ?? 'The settings are missing.'} onRetry={refetch} />;
 
   return (
-    <div className="space-y-10">
-      <p className="max-w-[70ch] text-sm text-zinc-400">
+    <div>
+      <p className="mb-8 max-w-[70ch] text-sm text-muted">
         Each setting resolves independently: a user&apos;s own setting wins, then their group&apos;s,
         then the organization default. Anything not set at a level is inherited from the one below it.
       </p>
+      {error && <div className="mb-8"><LoadError message={error} onRetry={refetch} /></div>}
       <OrgDefaultsSection org={org} onSave={saveOrg} />
       <OrgTimezoneSection />
       <ShiftBreaksSection policy={shiftBreaks ?? DEFAULT_SHIFT_BREAK_POLICY} onSave={saveShiftBreaks} />
@@ -125,11 +112,25 @@ export default function OrganizationSettings() {
   );
 }
 
-function SectionHeader({ title, description }: { title: string; description: string }) {
+const MINUTES_RULE = `Enter a whole number from ${MIN_IDLE_TIMEOUT_MINUTES} to ${MAX_IDLE_TIMEOUT_MINUTES}.`;
+
+function parseMinutes(text: string): number | null {
+  const minutes = Number(text);
+  return /^\d+$/.test(text.trim()) && isValidIdleMinutes(minutes) ? minutes : null;
+}
+
+/** Shown only once a section has changed, so each section saves on its own. */
+function SectionActions({ saveLabel, saving, canSave = true, onDiscard, onSave }: {
+  saveLabel: string;
+  saving: boolean;
+  canSave?: boolean;
+  onDiscard: () => void;
+  onSave: () => void;
+}) {
   return (
-    <div className="mb-4">
-      <h2 className="text-lg font-semibold">{title}</h2>
-      <p className="mt-1 max-w-[70ch] text-sm text-zinc-400">{description}</p>
+    <div className="flex justify-end gap-2">
+      <Button variant="tertiary" isDisabled={saving} onPress={onDiscard}>Discard</Button>
+      <Button isDisabled={!canSave} isPending={saving} onPress={onSave}>{saving ? 'Saving…' : saveLabel}</Button>
     </div>
   );
 }
@@ -143,32 +144,26 @@ function OrgDefaultsSection({
   org: TimeTrackingSettings;
   onSave: (s: TimeTrackingSettings) => Promise<number>;
 }) {
-  const [draft, setDraft] = useState(org);
-  const [minutesText, setMinutesText] = useState(String(org.idleTimeoutMinutes));
+  // The minutes are held as typed, so an unfinished number is not rewritten.
+  const server = useMemo(() => ({ ...org, minutesText: String(org.idleTimeoutMinutes) }), [org]);
+  const { draft, setDraft, dirty, reset } = useServerDraft(server);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setDraft(org);
-    setMinutesText(String(org.idleTimeoutMinutes));
-  }, [org]);
-
-  const minutes = Number(minutesText);
-  const minutesValid = /^\d+$/.test(minutesText.trim()) && isValidIdleMinutes(minutes);
-  const next: TimeTrackingSettings = { ...draft, idleTimeoutMinutes: minutesValid ? minutes : org.idleTimeoutMinutes };
-  const dirty =
-    draft.enableIdleTimeout !== org.enableIdleTimeout ||
-    draft.idleInputMode !== org.idleInputMode ||
-    draft.enableScreenshots !== org.enableScreenshots ||
-    draft.inputMonitoring !== org.inputMonitoring ||
-    minutesText.trim() !== String(org.idleTimeoutMinutes);
+  const minutes = parseMinutes(draft.minutesText);
+  const set = (patch: Partial<typeof draft>) => setDraft(d => ({ ...d, ...patch }));
 
   const handleSave = async () => {
-    if (!minutesValid) return;
+    if (minutes === null) return;
     setSaving(true);
     try {
-      savedToast(await onSave(next));
+      savedToast(await onSave({
+        enableIdleTimeout: draft.enableIdleTimeout,
+        idleTimeoutMinutes: minutes,
+        idleInputMode: draft.idleInputMode,
+        enableScreenshots: draft.enableScreenshots,
+        inputMonitoring: draft.inputMonitoring,
+      }));
     } catch (err) {
-      toast.error('Could not save organization defaults', {
+      toast.danger('Could not save organization defaults', {
         description: err instanceof Error ? err.message : 'Please try again.',
       });
     } finally {
@@ -177,132 +172,59 @@ function OrgDefaultsSection({
   };
 
   return (
-    <section>
-      <SectionHeader
-        title="Organization defaults"
-        description="Applies to everyone who tracks time, unless their group or their own settings say otherwise."
+    <FormSection
+      title="Organization defaults"
+      description="Applies to everyone who tracks time, unless their group or their own settings say otherwise."
+    >
+      <SwitchRow
+        label="Idle timeout"
+        description="Pause working time when there is no input. Idle time is not counted as worked."
+        isSelected={draft.enableIdleTimeout}
+        onChange={on => set({ enableIdleTimeout: on })}
       />
-      <div className="divide-y divide-white/[0.07] rounded-xl border border-white/[0.07] bg-white/[0.025]">
-        <div className="flex items-start justify-between gap-6 px-4 py-4">
-          <div>
-            <Label htmlFor="org-idle" className="text-sm">Idle timeout</Label>
-            <p className="mt-1 text-xs text-zinc-400">
-              Pause working time when there is no input. Idle time is not counted as worked.
-            </p>
-          </div>
-          <Switch
-            id="org-idle"
-            checked={draft.enableIdleTimeout}
-            onCheckedChange={c => setDraft(d => ({ ...d, enableIdleTimeout: c === true }))}
-          />
-        </div>
-
-        <div className="flex items-start justify-between gap-6 px-4 py-4">
-          <div>
-            <Label htmlFor="org-idle-minutes" className={draft.enableIdleTimeout ? 'text-sm' : 'text-sm text-zinc-400'}>
-              Idle after
-            </Label>
-            <p className="mt-1 text-xs text-zinc-400">
-              Minutes without counted input before a session goes idle ({MIN_IDLE_TIMEOUT_MINUTES}–{MAX_IDLE_TIMEOUT_MINUTES}).
-            </p>
-            {!minutesValid && (
-              <p className="mt-1 text-xs text-red-400" role="alert">
-                Enter a whole number from {MIN_IDLE_TIMEOUT_MINUTES} to {MAX_IDLE_TIMEOUT_MINUTES}.
-              </p>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <Input
-              id="org-idle-minutes"
-              type="number"
-              inputMode="numeric"
-              min={MIN_IDLE_TIMEOUT_MINUTES}
-              max={MAX_IDLE_TIMEOUT_MINUTES}
-              className={`form-input w-20 tabular-nums ${minutesValid ? '' : 'error'}`}
-              value={minutesText}
-              onChange={e => setMinutesText(e.target.value)}
-              disabled={!draft.enableIdleTimeout}
-              aria-invalid={!minutesValid}
-            />
-            <span className="text-sm text-zinc-400">min</span>
-          </div>
-        </div>
-
-        <div className="flex items-start justify-between gap-6 px-4 py-4">
-          <div>
-            <span id="org-idle-input" className={draft.enableIdleTimeout ? 'text-sm' : 'text-sm text-zinc-400'}>
-              {SETTING_LABELS.idleInputMode}
-            </span>
-            <p className="mt-1 text-xs text-zinc-400">
-              Which input keeps a session active. With Keyboard only, moving the mouse does not stop it going idle; with Mouse only, typing does not. Needs app v0.15.0 or later — older versions count either input.
-            </p>
-          </div>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            aria-labelledby="org-idle-input"
-            value={draft.idleInputMode}
-            onValueChange={v => v && setDraft(d => ({ ...d, idleInputMode: v as IdleInputMode }))}
-            disabled={!draft.enableIdleTimeout}
-            className="shrink-0"
-          >
-            {IDLE_INPUT_MODES.map(mode => (
-              <ToggleGroupItem key={mode} value={mode} className={SEGMENT_ITEM_CLASS}>
-                {IDLE_INPUT_MODE_LABELS[mode]}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
-
-        <div className="flex items-start justify-between gap-6 px-4 py-4">
-          <div>
-            <Label htmlFor="org-screenshots" className="text-sm">Screenshots</Label>
-            <p className="mt-1 text-xs text-zinc-400">
-              Capture periodic screenshots while working. Activity % is only measured when this is on.
-            </p>
-          </div>
-          <Switch
-            id="org-screenshots"
-            checked={draft.enableScreenshots}
-            onCheckedChange={c => setDraft(d => ({ ...d, enableScreenshots: c === true }))}
-          />
-        </div>
-
-        <div className="flex items-start justify-between gap-6 px-4 py-4">
-          <div>
-            <Label htmlFor="org-input-monitoring" className="text-sm">{SETTING_LABELS.inputMonitoring}</Label>
-            <p className="mt-1 text-xs text-zinc-400">
-              Records when keys are pressed and what kind of key — never which key — so Chatter Analytics can flag a machine-regular rhythm or modifier-only input. Mac users are asked to allow Input Monitoring. Shown to admins only; it never changes worked time. Needs app v0.17.0 or later.
-            </p>
-          </div>
-          <Switch
-            id="org-input-monitoring"
-            checked={draft.inputMonitoring}
-            onCheckedChange={c => setDraft(d => ({ ...d, inputMonitoring: c === true }))}
-          />
-        </div>
-
-        {dirty && (
-          <div className="flex items-center justify-end gap-2 px-4 py-3">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setDraft(org);
-                setMinutesText(String(org.idleTimeoutMinutes));
-              }}
-              disabled={saving}
-            >
-              Discard
-            </Button>
-            <Button size="sm" onClick={handleSave} disabled={saving || !minutesValid}>
-              {saving ? 'Saving…' : 'Save defaults'}
-            </Button>
-          </div>
-        )}
+      <WholeNumberField
+        label="Idle after (minutes)"
+        value={draft.minutesText}
+        onChange={minutesText => set({ minutesText })}
+        isDisabled={!draft.enableIdleTimeout}
+        error={minutes === null ? MINUTES_RULE : undefined}
+        description={`Minutes without counted input before a session goes idle (${MIN_IDLE_TIMEOUT_MINUTES}–${MAX_IDLE_TIMEOUT_MINUTES}).`}
+      />
+      <div className="flex flex-col gap-1.5">
+        <span id="org-idle-input" className="text-sm font-medium">{SETTING_LABELS.idleInputMode}</span>
+        <Segmented
+          aria-labelledby="org-idle-input"
+          value={draft.idleInputMode}
+          options={IDLE_INPUT_MODES.map(mode => ({ value: mode, label: IDLE_INPUT_MODE_LABELS[mode] }))}
+          onChange={idleInputMode => set({ idleInputMode })}
+          isDisabled={!draft.enableIdleTimeout}
+        />
+        <p className="text-xs text-muted">
+          Which input keeps a session active. With Keyboard only, moving the mouse does not stop it going idle; with Mouse only, typing does not. Needs app v0.15.0 or later — older versions count either input.
+        </p>
       </div>
-    </section>
+      <SwitchRow
+        label={SETTING_LABELS.enableScreenshots}
+        description="Capture periodic screenshots while working. Activity % is only measured when this is on."
+        isSelected={draft.enableScreenshots}
+        onChange={on => set({ enableScreenshots: on })}
+      />
+      <SwitchRow
+        label={SETTING_LABELS.inputMonitoring}
+        description="Records when keys are pressed and what kind of key — never which key — so Chatter Analytics can flag a machine-regular rhythm or modifier-only input. Mac users are asked to allow Input Monitoring. Shown to admins only; it never changes worked time. Needs app v0.17.0 or later."
+        isSelected={draft.inputMonitoring}
+        onChange={on => set({ inputMonitoring: on })}
+      />
+      {dirty && (
+        <SectionActions
+          saveLabel="Save defaults"
+          saving={saving}
+          canSave={minutes !== null}
+          onDiscard={reset}
+          onSave={() => void handleSave()}
+        />
+      )}
+    </FormSection>
   );
 }
 
@@ -317,39 +239,33 @@ function OrgDefaultsSection({
  */
 function OrgTimezoneSection() {
   return (
-    <section>
-      <SectionHeader
-        title="Organization timezone"
-        description="The clock every agent's pay days are counted on, wherever they work from."
-      />
-      <div className="divide-y divide-white/[0.07] rounded-xl border border-white/[0.07] bg-white/[0.025]">
-        <div className="flex items-start justify-between gap-6 px-4 py-4">
-          <div>
-            <p className="text-sm font-medium">SAST — South African Standard Time</p>
-            <p className="mt-1 text-xs text-zinc-400">
-              <span className="tabular-nums">UTC+2</span> all year, no daylight saving · {SALARY_TIMEZONE}
-            </p>
-          </div>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-zinc-300">
-            <Lock className="size-3" aria-hidden />
-            Fixed
-          </span>
-        </div>
-        <div className="px-4 py-4 text-xs text-zinc-400">
-          <p className="font-medium text-zinc-300">What it controls</p>
-          <ul className="mt-1.5 list-disc space-y-1 pl-4">
-            <li>Salary days and months run midnight to midnight SAST. A shift is paid on the day it starts; a sale counts on the day it happened.</li>
-            <li>Leave periods, month finalisation and the payday and overtime reminders.</li>
-            <li>The OnlyMonster sync and sales imports, which must match the zone the CRM reports in.</li>
-          </ul>
-          <p className="mt-3">
-            Everyone still <span className="text-zinc-300">reads</span> times in their own timezone; salary pages show
-            the SAST equivalent on hover. Changing this zone would re-date stored sales and pay, so it isn&apos;t
-            editable here.
+    <FormSection
+      title="Organization timezone"
+      description="The clock every agent's pay days are counted on, wherever they work from."
+    >
+      <div className="flex items-start justify-between gap-6">
+        <div>
+          <p className="text-sm font-medium">SAST — South African Standard Time</p>
+          <p className="text-sm text-muted">
+            <span className="tabular-nums">UTC+2</span> all year, no daylight saving · {SALARY_TIMEZONE}
           </p>
         </div>
+        <Chip size="sm"><Lock className="size-3" aria-hidden /> Fixed</Chip>
       </div>
-    </section>
+      <div className="text-sm text-muted">
+        <p className="font-medium text-foreground">What it controls</p>
+        <ul className="mt-1.5 list-disc space-y-1 pl-4">
+          <li>Salary days and months run midnight to midnight SAST. A shift is paid on the day it starts; a sale counts on the day it happened.</li>
+          <li>Leave periods, month finalisation and the payday and overtime reminders.</li>
+          <li>The OnlyMonster sync and sales imports, which must match the zone the CRM reports in.</li>
+        </ul>
+        <p className="mt-3">
+          Everyone still <span className="text-foreground">reads</span> times in their own timezone; salary pages show
+          the SAST equivalent on hover. Changing this zone would re-date stored sales and pay, so it isn&apos;t
+          editable here.
+        </p>
+      </div>
+    </FormSection>
   );
 }
 
@@ -362,12 +278,8 @@ function ShiftBreaksSection({
   policy: ShiftBreakPolicy;
   onSave: (p: ShiftBreakPolicy) => Promise<number>;
 }) {
-  const [draft, setDraft] = useState(policy);
+  const { draft, setDraft, dirty, reset } = useServerDraft(policy);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => setDraft(policy), [policy]);
-
-  const dirty = draft.restrictBreaksAtShiftEdges !== policy.restrictBreaksAtShiftEdges;
 
   const handleSave = async () => {
     setSaving(true);
@@ -377,7 +289,7 @@ function ShiftBreaksSection({
         description: 'Running sessions pick this up within 15 minutes.',
       });
     } catch (err) {
-      toast.error('Could not save shift break rules', {
+      toast.danger('Could not save shift break rules', {
         description: err instanceof Error ? err.message : 'Please try again.',
       });
     } finally {
@@ -386,45 +298,25 @@ function ShiftBreaksSection({
   };
 
   return (
-    <section>
-      <SectionHeader
-        title="Breaks on scheduled shifts"
-        description="Applies organization-wide and can't be changed per group or person."
+    <FormSection
+      title="Breaks on scheduled shifts"
+      description="Applies organization-wide and can't be changed per group or person."
+    >
+      <SwitchRow
+        label="No breaks in the first or last hour of a shift"
+        description={
+          <>
+            Blocks starting a break during the first hour and the last hour of a scheduled shift.
+            A break already running is not ended.{' '}
+            <span className="font-medium text-foreground">Only applies to people with a shift scheduled in Shift Management.</span>{' '}
+            People who track time without a shift, and time worked outside a scheduled shift, are never affected.
+          </>
+        }
+        isSelected={draft.restrictBreaksAtShiftEdges}
+        onChange={on => setDraft({ restrictBreaksAtShiftEdges: on })}
       />
-      <div className="divide-y divide-white/[0.07] rounded-xl border border-white/[0.07] bg-white/[0.025]">
-        <div className="flex items-start justify-between gap-6 px-4 py-4">
-          <div>
-            <Label htmlFor="org-shift-edge-breaks" className="text-sm">
-              No breaks in the first or last hour of a shift
-            </Label>
-            <p className="mt-1 text-xs text-zinc-400">
-              Blocks starting a break during the first hour and the last hour of a scheduled shift.
-              A break already running is not ended.
-            </p>
-            <p className="mt-1 text-xs text-zinc-400">
-              <span className="font-medium text-zinc-300">Only applies to people with a shift scheduled in Shift Management.</span>{' '}
-              People who track time without a shift, and time worked outside a scheduled shift, are never affected.
-            </p>
-          </div>
-          <Switch
-            id="org-shift-edge-breaks"
-            checked={draft.restrictBreaksAtShiftEdges}
-            onCheckedChange={c => setDraft({ restrictBreaksAtShiftEdges: c === true })}
-          />
-        </div>
-
-        {dirty && (
-          <div className="flex items-center justify-end gap-2 px-4 py-3">
-            <Button variant="ghost" size="sm" onClick={() => setDraft(policy)} disabled={saving}>
-              Discard
-            </Button>
-            <Button size="sm" onClick={handleSave} disabled={saving}>
-              {saving ? 'Saving…' : 'Save'}
-            </Button>
-          </div>
-        )}
-      </div>
-    </section>
+      {dirty && <SectionActions saveLabel="Save" saving={saving} onDiscard={reset} onSave={() => void handleSave()} />}
+    </FormSection>
   );
 }
 
@@ -432,19 +324,27 @@ function ShiftBreaksSection({
 
 function ValueCell({ text, source, custom }: { text: string; source: string; custom: boolean }) {
   return (
-    <div className="min-w-0">
+    <td className="table__cell">
       <div className="flex items-center gap-1.5 text-sm tabular-nums">
-        <span className={custom ? 'font-medium text-white' : 'text-zinc-300'}>{text}</span>
-        {custom && (
-          <span className="rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[11px] font-medium text-zinc-300">Custom</span>
-        )}
+        <span className={custom ? 'font-medium' : undefined}>{text}</span>
+        {custom && <Chip size="sm">Custom</Chip>}
       </div>
-      {!custom && <div className="mt-0.5 truncate text-[11px] text-zinc-400">{source}</div>}
-    </div>
+      {!custom && <div className="truncate text-xs text-muted">{source}</div>}
+    </td>
   );
 }
 
 type Draft = Record<TimeTrackingSettingKey, 'inherit' | boolean | number | IdleInputMode>;
+
+const INHERIT = { value: 'inherit', label: 'Inherit' } as const;
+const ON_OFF = [INHERIT, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' }] as const;
+const MINUTES_MODES = [INHERIT, { value: 'custom', label: 'Custom' }] as const;
+const INPUT_MODES: ReadonlyArray<{ value: IdleInputMode | 'inherit'; label: string }> = [
+  INHERIT,
+  { value: 'any', label: 'Either' },
+  { value: 'keyboard', label: 'Keyboard' },
+  { value: 'mouse', label: 'Mouse' },
+];
 
 function toDraft(o: TimeTrackingOverrides): Draft {
   return {
@@ -482,7 +382,7 @@ function OverrideEditor({
 
   const minutesCustom = draft.idleTimeoutMinutes !== 'inherit';
   const minutes = Number(minutesText);
-  const minutesValid = !minutesCustom || (/^\d+$/.test(minutesText.trim()) && isValidIdleMinutes(minutes));
+  const minutesValid = !minutesCustom || parseMinutes(minutesText) !== null;
   const effectiveIdleOn =
     draft.enableIdleTimeout === 'inherit' ? inherited.values.enableIdleTimeout : draft.enableIdleTimeout === true;
 
@@ -503,7 +403,7 @@ function OverrideEditor({
       savedToast(await onSave(patch));
       onDone();
     } catch (err) {
-      toast.error(`Could not save settings for ${title}`, {
+      toast.danger(`Could not save settings for ${title}`, {
         description: err instanceof Error ? err.message : 'Please try again.',
       });
     } finally {
@@ -514,127 +414,83 @@ function OverrideEditor({
   const inheritsLine = (key: TimeTrackingSettingKey) =>
     `Inherits ${formatValue(key, inherited.values[key])} · ${sourceLabel(inherited.sources[key])}`;
 
+  const note = (text: string) => <p className="text-xs text-muted">{text}</p>;
+  const unused = note('Not used while idle timeout is off.');
+
   const booleanRow = (key: 'enableIdleTimeout' | 'enableScreenshots' | 'inputMonitoring') => (
-    <div>
+    <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-3">
         <span id={`ov-${key}`} className="text-sm">{SETTING_LABELS[key]}</span>
-        <ToggleGroup
-          type="single"
-          variant="outline"
+        <Segmented
           size="sm"
           aria-labelledby={`ov-${key}`}
           value={draft[key] === 'inherit' ? 'inherit' : draft[key] ? 'on' : 'off'}
-          onValueChange={v => {
-            if (!v) return;
-            setDraft(d => ({ ...d, [key]: v === 'inherit' ? 'inherit' : v === 'on' }));
-          }}
-        >
-          <ToggleGroupItem value="inherit" className={SEGMENT_ITEM_CLASS}>Inherit</ToggleGroupItem>
-          <ToggleGroupItem value="on" className={SEGMENT_ITEM_CLASS}>On</ToggleGroupItem>
-          <ToggleGroupItem value="off" className={SEGMENT_ITEM_CLASS}>Off</ToggleGroupItem>
-        </ToggleGroup>
+          options={ON_OFF}
+          onChange={v => setDraft(d => ({ ...d, [key]: v === 'inherit' ? 'inherit' : v === 'on' }))}
+        />
       </div>
-      {draft[key] === 'inherit' && <p className="mt-1 text-[11px] text-zinc-400">{inheritsLine(key)}</p>}
+      {draft[key] === 'inherit' && note(inheritsLine(key))}
     </div>
   );
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <div>
-        <div className="truncate text-sm font-medium">{title}</div>
-        <p className="mt-0.5 text-[11px] text-zinc-400">Choose Inherit to follow the level below.</p>
+        <h3 className="truncate text-sm font-medium">{title}</h3>
+        {note('Choose Inherit to follow the level below.')}
       </div>
 
       {booleanRow('enableIdleTimeout')}
 
-      <div className={effectiveIdleOn ? undefined : 'opacity-60'}>
-        <div className="flex items-center justify-between gap-3">
-          <span id="ov-idleTimeoutMinutes" className="text-sm">{SETTING_LABELS.idleTimeoutMinutes}</span>
-          <div className="flex items-center gap-2">
+      <div className="flex flex-col gap-1">
+        <div className="flex items-start justify-between gap-3">
+          <span id="ov-idleTimeoutMinutes" className="pt-1.5 text-sm">{SETTING_LABELS.idleTimeoutMinutes}</span>
+          <div className="flex items-start gap-2">
             {minutesCustom && (
-              <Input
-                type="number"
-                inputMode="numeric"
-                min={MIN_IDLE_TIMEOUT_MINUTES}
-                max={MAX_IDLE_TIMEOUT_MINUTES}
-                aria-label="Idle after, minutes"
-                aria-invalid={!minutesValid}
-                className={`form-input h-8 w-16 tabular-nums ${minutesValid ? '' : 'error'}`}
+              <WholeNumberField
+                hideLabel
+                label="Idle after, minutes"
                 value={minutesText}
-                onChange={e => setMinutesText(e.target.value)}
-                disabled={!effectiveIdleOn}
+                onChange={setMinutesText}
+                error={minutesValid ? undefined : `${MIN_IDLE_TIMEOUT_MINUTES}–${MAX_IDLE_TIMEOUT_MINUTES}`}
+                isDisabled={!effectiveIdleOn}
               />
             )}
-            <ToggleGroup
-              type="single"
-              variant="outline"
+            <Segmented
               size="sm"
               aria-labelledby="ov-idleTimeoutMinutes"
               value={minutesCustom ? 'custom' : 'inherit'}
-              onValueChange={v => {
-                if (!v) return;
-                setDraft(d => ({ ...d, idleTimeoutMinutes: v === 'inherit' ? 'inherit' : minutes || inherited.values.idleTimeoutMinutes }));
-              }}
-              disabled={!effectiveIdleOn}
-            >
-              <ToggleGroupItem value="inherit" className={SEGMENT_ITEM_CLASS}>Inherit</ToggleGroupItem>
-              <ToggleGroupItem value="custom" className={SEGMENT_ITEM_CLASS}>Custom</ToggleGroupItem>
-            </ToggleGroup>
+              options={MINUTES_MODES}
+              onChange={v => setDraft(d => ({ ...d, idleTimeoutMinutes: v === 'inherit' ? 'inherit' : minutes || inherited.values.idleTimeoutMinutes }))}
+              isDisabled={!effectiveIdleOn}
+            />
           </div>
         </div>
-        {!effectiveIdleOn ? (
-          <p className="mt-1 text-[11px] text-zinc-400">Not used while idle timeout is off.</p>
-        ) : !minutesValid ? (
-          <p className="mt-1 text-[11px] text-red-400" role="alert">
-            Whole minutes, {MIN_IDLE_TIMEOUT_MINUTES}–{MAX_IDLE_TIMEOUT_MINUTES}.
-          </p>
-        ) : (
-          !minutesCustom && <p className="mt-1 text-[11px] text-zinc-400">{inheritsLine('idleTimeoutMinutes')}</p>
-        )}
+        {!effectiveIdleOn ? unused : !minutesCustom && note(inheritsLine('idleTimeoutMinutes'))}
       </div>
 
-      <div className={effectiveIdleOn ? undefined : 'opacity-60'}>
+      <div className="flex flex-col gap-1">
         <span id="ov-idleInputMode" className="text-sm">{SETTING_LABELS.idleInputMode}</span>
-        <ToggleGroup
-          type="single"
-          variant="outline"
+        <Segmented
           size="sm"
+          fullWidth
           aria-labelledby="ov-idleInputMode"
-          className="mt-2 w-full"
-          value={draft.idleInputMode === 'inherit' ? 'inherit' : String(draft.idleInputMode)}
-          onValueChange={v => v && setDraft(d => ({ ...d, idleInputMode: v as IdleInputMode | 'inherit' }))}
-          disabled={!effectiveIdleOn}
-        >
-          <ToggleGroupItem value="inherit" className={`flex-1 ${SEGMENT_ITEM_CLASS}`}>Inherit</ToggleGroupItem>
-          <ToggleGroupItem value="any" className={`flex-1 ${SEGMENT_ITEM_CLASS}`}>Either</ToggleGroupItem>
-          <ToggleGroupItem value="keyboard" className={`flex-1 ${SEGMENT_ITEM_CLASS}`}>Keyboard</ToggleGroupItem>
-          <ToggleGroupItem value="mouse" className={`flex-1 ${SEGMENT_ITEM_CLASS}`}>Mouse</ToggleGroupItem>
-        </ToggleGroup>
-        {!effectiveIdleOn ? (
-          <p className="mt-1 text-[11px] text-zinc-400">Not used while idle timeout is off.</p>
-        ) : (
-          draft.idleInputMode === 'inherit' && <p className="mt-1 text-[11px] text-zinc-400">{inheritsLine('idleInputMode')}</p>
-        )}
+          value={draft.idleInputMode as IdleInputMode | 'inherit'}
+          options={INPUT_MODES}
+          onChange={idleInputMode => setDraft(d => ({ ...d, idleInputMode }))}
+          isDisabled={!effectiveIdleOn}
+        />
+        {!effectiveIdleOn ? unused : draft.idleInputMode === 'inherit' && note(inheritsLine('idleInputMode'))}
       </div>
 
       {booleanRow('enableScreenshots')}
       {booleanRow('inputMonitoring')}
 
-      <div className="flex items-center justify-between gap-2 border-t border-white/[0.07] pt-3">
-        <Button
-          variant="ghost"
-          size="xs"
-          className="text-zinc-400"
-          onClick={() =>
-            setDraft({ enableIdleTimeout: 'inherit', idleTimeoutMinutes: 'inherit', idleInputMode: 'inherit', enableScreenshots: 'inherit', inputMonitoring: 'inherit' })
-          }
-          disabled={saving}
-        >
-          Inherit all
-        </Button>
+      <div className="flex items-center justify-between gap-2">
+        <Button variant="ghost" size="sm" isDisabled={saving} onPress={() => setDraft(toDraft({}))}>Inherit all</Button>
         <div className="flex gap-2">
-          <Button variant="ghost" size="sm" onClick={onDone} disabled={saving}>Cancel</Button>
-          <Button size="sm" onClick={handleSave} disabled={saving || !dirty || !minutesValid}>
+          <Button variant="tertiary" size="sm" isDisabled={saving} onPress={onDone}>Cancel</Button>
+          <Button size="sm" isDisabled={!dirty || !minutesValid} isPending={saving} onPress={() => void handleSave()}>
             {saving ? 'Saving…' : 'Save'}
           </Button>
         </div>
@@ -643,28 +499,32 @@ function OverrideEditor({
   );
 }
 
-function EditPopover({
-  label,
-  open,
-  onOpenChange,
-  children,
-}: {
-  label: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  children: React.ReactNode;
-}) {
+/** The last cell of a row: Edit, with the editor in a popover beside it. */
+function EditCell({ label, children }: { label: string; children: (close: () => void) => ReactNode }) {
+  const [open, setOpen] = useState(false);
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger asChild>
-        <Button variant="ghost" size="xs" className="text-zinc-400 hover:text-white" aria-label={label}>
-          Edit
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="dark w-[22rem]">
-        {children}
-      </PopoverContent>
-    </Popover>
+    <td className="table__cell text-right">
+      <Popover isOpen={open} onOpenChange={setOpen}>
+        <Button variant="ghost" size="sm" aria-label={label}>Edit</Button>
+        <Popover.Content placement="bottom end" className="w-96">
+          <Popover.Dialog aria-label={label}>{children(() => setOpen(false))}</Popover.Dialog>
+        </Popover.Content>
+      </Popover>
+    </td>
+  );
+}
+
+function SettingsColumns({ first }: { first: string }) {
+  return (
+    <thead className="table__header">
+      <tr>
+        <th scope="col" className="table__column">{first}</th>
+        <th scope="col" className="table__column">Idle timeout</th>
+        <th scope="col" className="table__column">Screenshots</th>
+        <th scope="col" className="table__column">Input monitoring</th>
+        <th scope="col" className="table__column w-20"><span className="sr-only">Actions</span></th>
+      </tr>
+    </thead>
   );
 }
 
@@ -679,7 +539,6 @@ function GroupsSection({
   groups: TimeTrackingSettingsGroup[];
   onSave: (id: string, patch: OverridePatch) => Promise<number>;
 }) {
-  const [editing, setEditing] = useState<string | null>(null);
   const ordered = useMemo(() => sortGroupsByPrecedence(groups), [groups]);
   const orgSources: Record<TimeTrackingSettingKey, SettingSource> = {
     enableIdleTimeout: { kind: 'org' },
@@ -690,80 +549,55 @@ function GroupsSection({
   };
 
   return (
-    <section>
-      <SectionHeader
-        title="Group settings"
-        description="Set a different policy for a whole team. When someone is in several groups that set the same option, the group higher in this list wins."
-      />
-      <div className="rounded-xl border border-white/[0.07]">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-4">Group</TableHead>
-              <TableHead>Idle timeout</TableHead>
-              <TableHead>Screenshots</TableHead>
-              <TableHead>Input monitoring</TableHead>
-              <TableHead className="w-16 pr-4"><span className="sr-only">Actions</span></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {ordered.map(group => {
-              const { values } = resolveTimeTrackingSettings(org, [], group.overrides);
-              const o = group.overrides;
-              const idleCustom =
-                o.enableIdleTimeout !== undefined ||
-                (values.enableIdleTimeout && (o.idleTimeoutMinutes !== undefined || o.idleInputMode !== undefined));
-              return (
-                <TableRow key={group.id}>
-                  <TableCell className="pl-4">
-                    <div className="text-sm font-medium">{group.name}</div>
-                    <div className="mt-0.5 text-[11px] text-zinc-400 tabular-nums">
-                      {group.memberCount} {group.memberCount === 1 ? 'member' : 'members'} tracking time
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <ValueCell
-                      text={idleText(values)}
-                      custom={idleCustom}
-                      source="Organization default"
+    <WideSection
+      title="Group settings"
+      description="Set a different policy for a whole team. When someone is in several groups that set the same option, the group higher in this list wins."
+    >
+      <PlainTable aria-label="Group settings">
+        <SettingsColumns first="Group" />
+        <tbody className="table__body">
+          {ordered.map(group => {
+            const { values } = resolveTimeTrackingSettings(org, [], group.overrides);
+            const o = group.overrides;
+            const idleCustom =
+              o.enableIdleTimeout !== undefined ||
+              (values.enableIdleTimeout && (o.idleTimeoutMinutes !== undefined || o.idleInputMode !== undefined));
+            return (
+              <tr key={group.id} className="table__row">
+                <th scope="row" className="table__cell text-left font-normal">
+                  <div className="text-sm font-medium">{group.name}</div>
+                  <div className="text-xs tabular-nums text-muted">
+                    {group.memberCount} {group.memberCount === 1 ? 'member' : 'members'} tracking time
+                  </div>
+                </th>
+                <ValueCell text={idleText(values)} custom={idleCustom} source="Organization default" />
+                <ValueCell
+                  text={formatValue('enableScreenshots', values.enableScreenshots)}
+                  custom={o.enableScreenshots !== undefined}
+                  source="Organization default"
+                />
+                <ValueCell
+                  text={formatValue('inputMonitoring', values.inputMonitoring)}
+                  custom={o.inputMonitoring !== undefined}
+                  source="Organization default"
+                />
+                <EditCell label={`Edit settings for ${group.name}`}>
+                  {close => (
+                    <OverrideEditor
+                      title={group.name}
+                      overrides={group.overrides}
+                      inherited={{ values: org, sources: orgSources }}
+                      onSave={patch => onSave(group.id, patch)}
+                      onDone={close}
                     />
-                  </TableCell>
-                  <TableCell>
-                    <ValueCell
-                      text={formatValue('enableScreenshots', values.enableScreenshots)}
-                      custom={o.enableScreenshots !== undefined}
-                      source="Organization default"
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <ValueCell
-                      text={formatValue('inputMonitoring', values.inputMonitoring)}
-                      custom={o.inputMonitoring !== undefined}
-                      source="Organization default"
-                    />
-                  </TableCell>
-                  <TableCell className="pr-4 text-right">
-                    <EditPopover
-                      label={`Edit settings for ${group.name}`}
-                      open={editing === group.id}
-                      onOpenChange={o => setEditing(o ? group.id : null)}
-                    >
-                      <OverrideEditor
-                        title={group.name}
-                        overrides={group.overrides}
-                        inherited={{ values: org, sources: orgSources }}
-                        onSave={patch => onSave(group.id, patch)}
-                        onDone={() => setEditing(null)}
-                      />
-                    </EditPopover>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
-    </section>
+                  )}
+                </EditCell>
+              </tr>
+            );
+          })}
+        </tbody>
+      </PlainTable>
+    </WideSection>
   );
 }
 
@@ -783,7 +617,8 @@ function UsersSection({
   const [query, setQuery] = useState('');
   const [groupFilter, setGroupFilter] = useState('all');
   const [show, setShow] = useState<'all' | 'custom'>('all');
-  const [editing, setEditing] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useSlashFocus(searchRef);
 
   const groupById = useMemo(() => new Map(groups.map(g => [g.id, g])), [groups]);
   const customCount = useMemo(() => users.filter(u => overrideCount(u.overrides) > 0).length, [users]);
@@ -797,175 +632,128 @@ function UsersSection({
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
   }, [users, query, groupFilter, show]);
 
-  return (
-    <section>
-      <SectionHeader
-        title="User settings"
-        description="Override the policy for one person. Values marked Custom are set on the user; everything else is inherited."
-      />
+  const clearFilters = () => {
+    setQuery('');
+    setGroupFilter('all');
+    setShow('all');
+  };
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-zinc-500" aria-hidden />
-          <Input
-            type="search"
-            placeholder="Search people"
-            aria-label="Search people"
-            className="form-input w-56 pl-8"
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-          />
-        </div>
-        <Select value={groupFilter} onValueChange={setGroupFilter}>
-          <SelectTrigger className="w-44 bg-zinc-800 border-zinc-700" aria-label="Filter by group">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent className="dark">
-            <SelectItem value="all">All groups</SelectItem>
-            {sortGroupsByPrecedence(groups).map(g => (
-              <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
+  return (
+    <WideSection
+      title="User settings"
+      description="Override the policy for one person. Values marked Custom are set on the user; everything else is inherited."
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchField aria-label="Search people" value={query} onChange={setQuery} className="w-56">
+          <SearchField.Group>
+            <SearchField.SearchIcon />
+            <SearchField.Input ref={searchRef} placeholder="Search people…" />
+            <SearchField.ClearButton />
+          </SearchField.Group>
+        </SearchField>
+        <OptionSelect
+          aria-label="Group"
+          variant="primary"
+          className="w-44"
+          value={groupFilter}
+          options={[{ value: 'all', label: 'All groups' }, ...sortGroupsByPrecedence(groups).map(g => ({ value: g.id, label: g.name }))]}
+          onChange={setGroupFilter}
+        />
+        <Segmented
           aria-label="Show"
           value={show}
-          onValueChange={v => v && setShow(v as 'all' | 'custom')}
-        >
-          <ToggleGroupItem value="all" className={SEGMENT_ITEM_CLASS}>
-            Everyone <span className="ml-1 tabular-nums">{users.length}</span>
-          </ToggleGroupItem>
-          <ToggleGroupItem value="custom" className={SEGMENT_ITEM_CLASS}>
-            Custom only <span className="ml-1 tabular-nums">{customCount}</span>
-          </ToggleGroupItem>
-        </ToggleGroup>
+          options={[
+            { value: 'all', label: <>Everyone <span className="tabular-nums text-muted">{users.length}</span></> },
+            { value: 'custom', label: <>Custom only <span className="tabular-nums text-muted">{customCount}</span></> },
+          ]}
+          onChange={setShow}
+        />
       </div>
 
       {users.length === 0 ? (
-        <p className="text-sm text-zinc-400">No one has time tracking access yet.</p>
+        <p className="text-sm text-muted">No one has time tracking access yet.</p>
       ) : filtered.length === 0 ? (
-        <p className="text-sm text-zinc-400">
-          Nothing matches these filters.{' '}
-          <button
-            type="button"
-            className="text-white underline-offset-2 hover:underline"
-            onClick={() => {
-              setQuery('');
-              setGroupFilter('all');
-              setShow('all');
-            }}
-          >
-            Clear them to see all {users.length}
-          </button>
-        </p>
+        <PageEmptyState
+          title="Nobody matches these filters"
+          action={<Button variant="secondary" onPress={clearFilters}>Clear filters</Button>}
+        />
       ) : (
-        <div className="rounded-xl border border-white/[0.07]">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-4">Person</TableHead>
-                <TableHead>Idle timeout</TableHead>
-                <TableHead>Screenshots</TableHead>
-                <TableHead>Input monitoring</TableHead>
-                <TableHead className="w-16 pr-4"><span className="sr-only">Actions</span></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.map(u => {
-                const idle = idleSummary(u.effective, u.sources);
-                const userGroups = u.groups.map(id => groupById.get(id)).filter((g): g is TimeTrackingSettingsGroup => !!g);
-                const inherited = resolveTimeTrackingSettings(org, userGroups, {});
-                const name = u.displayName || 'User';
-                return (
-                  <TableRow key={u.uid}>
-                    <TableCell className="pl-4">
-                      <div className="flex items-center gap-2.5">
-                        <Avatar size="sm" style={{ background: getAvatarColor(u.displayName || 'User') }}>
-                          {u.photoURL && <AvatarImage src={u.photoURL} alt="" />}
-                          <AvatarFallback style={{ background: getAvatarColor(u.displayName || 'User'), color: '#fff' }}>
-                            {getInitials(u.displayName || '')}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-medium">{name}</div>
-                          <div className="mt-0.5 truncate text-[11px] text-zinc-400">
-                            {userGroups.map(g => g.name).join(' · ') || 'No group'}
-                          </div>
+        <PlainTable aria-label="User settings">
+          <SettingsColumns first="Person" />
+          <tbody className="table__body">
+            {filtered.map(u => {
+              const idle = idleSummary(u.effective, u.sources);
+              const userGroups = u.groups.map(id => groupById.get(id)).filter((g): g is TimeTrackingSettingsGroup => !!g);
+              const name = u.displayName || 'User';
+              return (
+                <tr key={u.uid} className="table__row">
+                  <th scope="row" className="table__cell text-left font-normal">
+                    <div className="flex items-center gap-2.5">
+                      <UserAvatar name={name} photoURL={u.photoURL} className="size-8 shrink-0 text-xs" />
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-medium">{name}</div>
+                        <div className="truncate text-xs text-muted">
+                          {userGroups.map(g => g.name).join(' · ') || 'No group'}
                         </div>
                       </div>
-                    </TableCell>
-                    <TableCell>
-                      <ValueCell text={idle.text} source={sourceLabel(idle.source)} custom={idle.source.kind === 'user'} />
-                    </TableCell>
-                    <TableCell>
-                      <ValueCell
-                        text={formatValue('enableScreenshots', u.effective.enableScreenshots)}
-                        source={sourceLabel(u.sources.enableScreenshots)}
-                        custom={u.sources.enableScreenshots.kind === 'user'}
+                    </div>
+                  </th>
+                  <ValueCell text={idle.text} source={sourceLabel(idle.source)} custom={idle.source.kind === 'user'} />
+                  <ValueCell
+                    text={formatValue('enableScreenshots', u.effective.enableScreenshots)}
+                    source={sourceLabel(u.sources.enableScreenshots)}
+                    custom={u.sources.enableScreenshots.kind === 'user'}
+                  />
+                  <ValueCell
+                    text={formatValue('inputMonitoring', u.effective.inputMonitoring)}
+                    source={sourceLabel(u.sources.inputMonitoring)}
+                    custom={u.sources.inputMonitoring.kind === 'user'}
+                  />
+                  <EditCell label={`Edit settings for ${name}`}>
+                    {close => (
+                      <OverrideEditor
+                        title={name}
+                        overrides={u.overrides}
+                        inherited={resolveTimeTrackingSettings(org, userGroups, {})}
+                        onSave={patch => onSave(u.uid, patch)}
+                        onDone={close}
                       />
-                    </TableCell>
-                    <TableCell>
-                      <ValueCell
-                        text={formatValue('inputMonitoring', u.effective.inputMonitoring)}
-                        source={sourceLabel(u.sources.inputMonitoring)}
-                        custom={u.sources.inputMonitoring.kind === 'user'}
-                      />
-                    </TableCell>
-                    <TableCell className="pr-4 text-right">
-                      <EditPopover
-                        label={`Edit settings for ${name}`}
-                        open={editing === u.uid}
-                        onOpenChange={o => setEditing(o ? u.uid : null)}
-                      >
-                        <OverrideEditor
-                          title={name}
-                          overrides={u.overrides}
-                          inherited={inherited}
-                          onSave={patch => onSave(u.uid, patch)}
-                          onDone={() => setEditing(null)}
-                        />
-                      </EditPopover>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+                    )}
+                  </EditCell>
+                </tr>
+              );
+            })}
+          </tbody>
+        </PlainTable>
       )}
-    </section>
+    </WideSection>
   );
 }
 
-// ─── One person (the person sheet) ─────────────────────────────────────
+// ─── One person (the person drawer) ─────────────────────────────────────
 
 /**
  * The Users-table editor for a single person, inline rather than in a popover —
- * the person sheet's Settings section. Same editor, same save path, same
+ * the person drawer's Settings section. Same editor, same save path, same
  * inheritance read-out, so the two surfaces cannot disagree about a value.
  */
 export function PersonTrackingSettings({ uid }: { uid: string }) {
-  const { org, groups, users, loading, error, saveUser } = useTimeTrackingSettings();
+  const { org, groups, users, loading, error, refetch, saveUser } = useTimeTrackingSettings();
   // Bumped on Cancel/Save so the inline editor re-seeds from the saved overrides.
   const [rev, setRev] = useState(0);
 
   if (loading) return <Skeleton className="h-80 w-full max-w-md rounded-xl" />;
-  if (error || !org) {
-    return <p className="text-sm text-zinc-400">Couldn&apos;t load settings: {error ?? 'unknown error'}</p>;
-  }
+  if (!org) return <LoadError message={error ?? 'The settings are missing.'} onRetry={refetch} />;
 
   const u = users.find(x => x.uid === uid);
-  if (!u) return <p className="text-sm text-zinc-400">This person doesn&apos;t have time tracking access.</p>;
+  if (!u) return <p className="text-sm text-muted">This person doesn&apos;t have time tracking access.</p>;
 
   const groupById = new Map(groups.map(g => [g.id, g]));
   const userGroups = u.groups.map(id => groupById.get(id)).filter((g): g is TimeTrackingSettingsGroup => !!g);
   const inherited = resolveTimeTrackingSettings(org, userGroups, {});
 
   return (
-    <div className={`max-w-md rounded-xl p-4 ${SURFACE}`}>
+    <div className="max-w-md">
       <OverrideEditor
         key={`${rev}:${JSON.stringify(u.overrides)}`}
         title="Time tracking for this person"

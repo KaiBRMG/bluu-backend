@@ -1,35 +1,36 @@
 'use client';
 
-import { useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Drawer, Skeleton, Tabs } from '@heroui/react';
+import { UserAvatar } from '@/components/people/UserAvatar';
 import { useBasicUsers } from '@/hooks/useBasicUsers';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
+import { NO_DRAG } from '@/lib/drawerDrag';
 import { formatClock, type LiveSession } from '@/lib/shiftOverview';
-import { LiveStateLabel, PersonAvatar } from './personUi';
-import type { PersonSection } from './ShiftOverview';
+import { LiveStateLabel } from './personUi';
 
 function SectionSkeleton() {
   return (
-    <div className="space-y-3" aria-hidden>
-      <Skeleton className="h-8 w-64 rounded-md" />
-      <Skeleton className="h-72 w-full rounded-xl" />
+    <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading">
+      <Skeleton className="h-10 w-64 rounded-xl" />
+      <Skeleton className="h-72 w-full rounded-3xl" />
     </div>
   );
 }
 
 // Each section is loaded on first open — most visits read one.
-const AdminTimesheets = dynamic(() => import('../AdminTimesheets'), { loading: () => <SectionSkeleton /> });
-const AdminScreenshots = dynamic(() => import('../AdminScreenshots'), { loading: () => <SectionSkeleton /> });
-const AdminAnalytics = dynamic(() => import('../analytics/AdminAnalytics'), { loading: () => <SectionSkeleton /> });
-const PersonShifts = dynamic(() => import('./PersonShifts').then(m => m.PersonShifts), { loading: () => <SectionSkeleton /> });
-const PersonLeave = dynamic(() => import('./PersonLeave').then(m => m.PersonLeave), { loading: () => <SectionSkeleton /> });
+const loading = SectionSkeleton;
+const AdminTimesheets = dynamic(() => import('../AdminTimesheets'), { loading });
+const AdminScreenshots = dynamic(() => import('../AdminScreenshots'), { loading });
+const AdminAnalytics = dynamic(() => import('../analytics/AdminAnalytics'), { loading });
+const PersonShifts = dynamic(() => import('./PersonShifts').then(m => m.PersonShifts), { loading });
+const PersonLeave = dynamic(() => import('./PersonLeave').then(m => m.PersonLeave), { loading });
 const PersonTrackingSettings = dynamic(
   () => import('../OrganizationSettings').then(m => m.PersonTrackingSettings),
-  { loading: () => <SectionSkeleton /> },
+  { loading },
 );
+
+export type PersonSection = 'timeline' | 'screenshots' | 'shifts' | 'analytics' | 'leave' | 'settings';
 
 export const PERSON_SECTIONS: Array<{ id: PersonSection; label: string }> = [
   { id: 'timeline', label: 'Timesheet' },
@@ -52,25 +53,19 @@ interface PersonSheetProps {
 
 /**
  * Everything about one person, opened from any name on the page. The person is
- * chosen once, here, and every section is scoped to them — the old page asked
- * for the employee again on each of five tabs.
+ * chosen once, here, and every section is scoped to them.
  *
- * A Sheet rather than a page so the dashboard stays behind it: opening someone
+ * A drawer rather than a page so the dashboard stays behind it: opening someone
  * from the queue is a peek, and closing returns to the same place in the list.
  */
 export function PersonSheet({ uid, activeSessions, section, date, onSectionChange, onClose }: PersonSheetProps) {
-  // Names only matter once someone is open; the closed sheet fetches nothing.
+  // Names only matter once someone is open; the closed drawer fetches nothing.
   const { users, groups } = useBasicUsers(!!uid);
   const { timezone } = useViewerTimezone();
-  const contentRef = useRef<HTMLDivElement>(null);
 
   const person = users.find(u => u.uid === uid);
   const name = person?.displayName || 'Employee';
-  const groupNames = useMemo(() => {
-    if (!person) return [];
-    const byId = new Map(groups.map(g => [g.id, g.name]));
-    return person.groups.map(id => byId.get(id)).filter((n): n is string => !!n);
-  }, [person, groups]);
+  const groupNames = groups.filter(g => person?.groups.includes(g.id)).map(g => g.name).filter(Boolean);
 
   const live = activeSessions.find(s => s.userId === uid);
   // The working state's lastUpdated is a heartbeat, not a transition — only
@@ -81,79 +76,51 @@ export function PersonSheet({ uid, activeSessions, section, date, onSectionChang
       : `since ${formatClock(live.lastUpdated.getTime(), timezone)}`
     : undefined;
 
+  const sections = uid && {
+    timeline: <AdminTimesheets key={`${uid}:${date}`} selectedUserId={uid} initialDate={date} />,
+    screenshots: <AdminScreenshots key={`${uid}:${date}`} selectedUserId={uid} initialDate={date} />,
+    shifts: <PersonShifts key={`${uid}:${date}`} uid={uid} date={date} />,
+    analytics: <AdminAnalytics key={uid} lockedUserId={uid} />,
+    leave: <PersonLeave key={uid} uid={uid} />,
+    settings: <PersonTrackingSettings key={uid} uid={uid} />,
+  };
+
   return (
-    <Sheet open={!!uid} onOpenChange={open => { if (!open) onClose(); }}>
-      <SheetContent
-        ref={contentRef}
-        side="right"
-        tabIndex={-1}
-        className="dark flex w-full max-w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(60rem,calc(100vw-4rem))]"
-        // Focus the panel, not its first tab trigger, so the title is what a
-        // screen reader announces (DESIGN.md — the metric roster's panel).
-        onOpenAutoFocus={e => { e.preventDefault(); contentRef.current?.focus(); }}
-      >
-        {/* One Tabs root spans header and body so each trigger stays wired to its panel. */}
-        <Tabs
-          value={section}
-          onValueChange={v => onSectionChange(v as PersonSection)}
-          className="flex min-h-0 flex-1 flex-col gap-0"
-        >
-        <SheetHeader className="shrink-0 gap-0 border-b border-white/[0.07] px-6 pt-5 pb-0 pr-12">
-          <div className="flex items-center gap-3">
-            <PersonAvatar displayName={name} photoURL={person?.photoURL} size="lg" />
-            <div className="min-w-0 flex-1">
-              <SheetTitle className="truncate text-base">{name}</SheetTitle>
-              <SheetDescription className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-zinc-400">
-                <LiveStateLabel session={live} since={since} />
-                {groupNames.length > 0 && (
-                  <>
-                    <span aria-hidden>·</span>
-                    <span className="truncate">{groupNames.join(', ')}</span>
-                  </>
-                )}
-              </SheetDescription>
-            </div>
-          </div>
-
-          <div className="mt-4">
-            {/* pb-1.5: overflow-x:auto forces overflow-y to auto, so reserve room
-                for the trigger focus ring instead of letting it clip. */}
-            <div className="-mx-1 overflow-x-auto px-1 pb-1.5">
-              <TabsList variant="line">
+    <Drawer>
+      <Drawer.Backdrop isOpen={!!uid} onOpenChange={open => { if (!open) onClose(); }}>
+        <Drawer.Content placement="right">
+          {/* Drag-to-dismiss would fight selecting screenshots and scrolling charts. */}
+          <Drawer.Dialog {...NO_DRAG} className="w-full max-w-[min(60rem,calc(100vw-4rem))]">
+            <Drawer.CloseTrigger />
+            <Drawer.Header className="flex-row items-center gap-3 pr-12">
+              <UserAvatar name={name} photoURL={person?.photoURL} className="size-11 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <Drawer.Heading className="truncate">{name}</Drawer.Heading>
+                <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+                  <LiveStateLabel session={live} since={since} />
+                  {groupNames.length > 0 && <span className="truncate">· {groupNames.join(', ')}</span>}
+                </p>
+              </div>
+            </Drawer.Header>
+            <Drawer.Body className="text-foreground">
+              <Tabs selectedKey={section} onSelectionChange={key => onSectionChange(key as PersonSection)}>
+                <Tabs.ListContainer className="w-fit max-w-full">
+                  <Tabs.List aria-label={`${name}'s records`}>
+                    {PERSON_SECTIONS.map(s => (
+                      <Tabs.Tab key={s.id} id={s.id} className="whitespace-nowrap">{s.label}<Tabs.Indicator /></Tabs.Tab>
+                    ))}
+                  </Tabs.List>
+                </Tabs.ListContainer>
                 {PERSON_SECTIONS.map(s => (
-                  <TabsTrigger key={s.id} value={s.id}>{s.label}</TabsTrigger>
+                  <Tabs.Panel key={s.id} id={s.id} className="px-0 pt-5 pb-0">
+                    {sections && sections[s.id]}
+                  </Tabs.Panel>
                 ))}
-              </TabsList>
-            </div>
-          </div>
-        </SheetHeader>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-          {uid && (
-            <>
-              <TabsContent value="timeline">
-                <AdminTimesheets key={`${uid}:${date}`} selectedUserId={uid} initialDate={date} />
-              </TabsContent>
-              <TabsContent value="screenshots">
-                <AdminScreenshots key={`${uid}:${date}`} selectedUserId={uid} initialDate={date} />
-              </TabsContent>
-              <TabsContent value="shifts">
-                <PersonShifts key={`${uid}:${date}`} uid={uid} date={date} />
-              </TabsContent>
-              <TabsContent value="analytics">
-                <AdminAnalytics key={uid} lockedUserId={uid} />
-              </TabsContent>
-              <TabsContent value="leave">
-                <PersonLeave key={uid} uid={uid} />
-              </TabsContent>
-              <TabsContent value="settings">
-                <PersonTrackingSettings key={uid} uid={uid} />
-              </TabsContent>
-            </>
-          )}
-        </div>
-        </Tabs>
-      </SheetContent>
-    </Sheet>
+              </Tabs>
+            </Drawer.Body>
+          </Drawer.Dialog>
+        </Drawer.Content>
+      </Drawer.Backdrop>
+    </Drawer>
   );
 }

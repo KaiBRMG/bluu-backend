@@ -3,81 +3,62 @@
 import { SEQUENTIAL_HUE, WEEKDAY_LABELS, formatDuration } from './analyticsTypes';
 import { ChartCard } from './ChartCard';
 
+const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`;
+
 /**
- * Weekday × local-hour coverage. A CSS grid rather than recharts, which has no
- * heatmap primitive.
- *
- * Sequential encoding: one hue, opacity-ramped. On this dark surface "near
- * zero" resolves to the surface itself and magnitude reads as increasing
- * luminance — never a rainbow.
+ * Weekday × local-hour coverage, as a CSS grid: recharts has no heatmap.
+ * Sequential encoding: one hue, opacity-ramped from the surface.
  */
 export function CoverageHeatmap({ heatmap }: { heatmap: number[][] }) {
   const max = Math.max(0, ...heatmap.flat());
-  const empty = max === 0;
-
-  // Fixed break so a cell's colour means the same thing across renders.
-  const intensity = (v: number) => (max === 0 ? 0 : Math.min(1, v / max));
 
   return (
     <ChartCard
       title="Coverage"
       description="Working hours by weekday and local hour — when people are actually online."
-      empty={empty}
+      empty={max === 0}
       emptyMessage="No coverage data in this range."
-      className="overflow-hidden"
+      className="col-span-full"
     >
       <div className="overflow-x-auto">
-        <div style={{ minWidth: '640px' }}>
-          {/* Hour axis */}
-          <div className="flex items-center gap-[2px] mb-1 pl-[34px]">
+        <div className="min-w-160 text-xs text-muted">
+          <div aria-hidden className="mb-1 flex gap-0.5 pl-10">
             {Array.from({ length: 24 }, (_, h) => (
-              <div
-                key={h}
-                className="flex-1 text-center"
-                style={{ fontSize: '9px', color: 'var(--foreground-muted)' }}
-              >
-                {h % 3 === 0 ? h : ''}
-              </div>
+              <span key={h} className="flex-1 text-center tabular-nums">{h % 3 === 0 ? h : ''}</span>
             ))}
           </div>
 
-          {heatmap.map((row, wd) => (
-            <div key={wd} className="flex items-center gap-[2px] mb-[2px]">
+          {heatmap.map((row, wd) => {
+            const busiest = row.indexOf(Math.max(...row));
+            return (
               <div
-                className="text-right pr-2"
-                style={{ width: '34px', fontSize: '10px', color: 'var(--foreground-muted)' }}
+                key={wd}
+                role="img"
+                aria-label={row[busiest] > 0
+                  ? `${WEEKDAY_LABELS[wd]}: ${formatDuration(row.reduce((a, b) => a + b, 0))} worked, busiest at ${hourLabel(busiest)}`
+                  : `${WEEKDAY_LABELS[wd]}: nobody worked`}
+                className="mb-0.5 flex items-center gap-0.5"
               >
-                {WEEKDAY_LABELS[wd]}
+                <span className="w-10 shrink-0 pr-2 text-right">{WEEKDAY_LABELS[wd]}</span>
+                {row.map((v, h) => (
+                  <span
+                    key={h}
+                    title={`${WEEKDAY_LABELS[wd]} ${hourLabel(h)} — ${formatDuration(v)}`}
+                    className={`h-5 flex-1 rounded-xs ${v > 0 ? '' : 'border border-separator'}`}
+                    style={v > 0 ? { background: SEQUENTIAL_HUE, opacity: 0.15 + (v / max) * 0.85 } : undefined}
+                  />
+                ))}
               </div>
-              {row.map((v, h) => (
-                <div
-                  key={h}
-                  title={`${WEEKDAY_LABELS[wd]} ${String(h).padStart(2, '0')}:00 — ${formatDuration(v)}`}
-                  className="flex-1 rounded-[2px]"
-                  style={{
-                    height: '18px',
-                    background: v > 0 ? SEQUENTIAL_HUE : 'transparent',
-                    opacity: v > 0 ? 0.15 + intensity(v) * 0.85 : 1,
-                    border: v > 0 ? 'none' : '1px solid var(--border-subtle)',
-                  }}
-                />
-              ))}
-            </div>
-          ))}
+            );
+          })}
 
-          {/* Legend — magnitude needs a scale, not just a hue */}
-          <div className="flex items-center gap-2 mt-3 pl-[34px]">
-            <span style={{ fontSize: '10px', color: 'var(--foreground-muted)' }}>0</span>
+          {/* Magnitude needs a scale, not just a hue. */}
+          <div className="mt-3 flex items-center gap-2 pl-10">
+            <span>0</span>
             {[0.15, 0.35, 0.55, 0.75, 1].map(o => (
-              <div
-                key={o}
-                className="rounded-[2px]"
-                style={{ width: '22px', height: '10px', background: SEQUENTIAL_HUE, opacity: o }}
-              />
+              <span key={o} aria-hidden className="h-2.5 w-6 rounded-xs" style={{ background: SEQUENTIAL_HUE, opacity: o }} />
             ))}
-            <span style={{ fontSize: '10px', color: 'var(--foreground-muted)' }}>
-              {formatDuration(max)}
-            </span>
+            <span>{formatDuration(max)}</span>
           </div>
         </div>
       </div>

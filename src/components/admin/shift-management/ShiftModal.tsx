@@ -1,41 +1,19 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { TZDate } from '@date-fns/tz';
-import type { ExpandedShift } from '@/lib/utils/recurrence';
+import { parseDate, parseDateTime } from '@internationalized/date';
+import {
+  Alert, Button, Calendar, Checkbox, DateField, DatePicker, Label, Modal, NumberField, Radio, RadioGroup,
+  ToggleButton, ToggleButtonGroup,
+} from '@heroui/react';
+import { OptionSelect } from '@/components/smm/shared/OptionSelect';
+import { CalendarBody } from '@/components/states/CalendarBody';
 import type { ShiftUser, CreateShiftPayload, UpdateShiftPayload } from '@/hooks/useShifts';
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Label } from "@/components/ui/label";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogCancel,
-} from "@/components/ui/alert-dialog";
-import { ChevronDownIcon } from 'lucide-react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { CreatorAssignmentField } from './CreatorAssignmentField';
 import { useSalaryConfig } from '@/hooks/useSalaryConfig';
+import type { ExpandedShift } from '@/lib/utils/recurrence';
+import { toLocalDateStr as toLocalDateString, safeTimezone } from '@/lib/utils/timezone';
+import { CreatorAssignmentField } from './CreatorAssignmentField';
 
 // ─── Types ───────────────────────────────────────────────────────────
 
@@ -65,7 +43,13 @@ interface Props {
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-import { toLocalDateStr as toLocalDateString, safeTimezone } from '@/lib/utils/timezone';
+const FREQUENCIES = [
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+];
+
+const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 
 function toLocalTimeString(ms: number, tz: string): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: safeTimezone(tz), hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ms));
@@ -78,29 +62,70 @@ function localToUtcIso(dateStr: string, timeStr: string, tz: string): string {
   return new TZDate(y, m - 1, d, h, min, tz).toISOString();
 }
 
-// ─── Styles shared across form fields ────────────────────────────────
+/** A labelled date, with a time when `time` is given. An emptied field reports ''. */
+function WhenField({ label, date, time, onChange }: {
+  label: string;
+  date: string;
+  time?: string;
+  onChange: (date: string, time: string) => void;
+}) {
+  const parse = () => (time === undefined ? parseDate(date) : parseDateTime(`${date}T${time}`));
+  return (
+    <DatePicker
+      granularity={time === undefined ? 'day' : 'minute'}
+      hourCycle={24}
+      firstDayOfWeek="mon"
+      value={date && time !== '' ? parse() : null}
+      onChange={next => {
+        if (!next) onChange('', '');
+        else onChange(next.toString().slice(0, 10), next.toString().slice(11, 16));
+      }}
+    >
+      <Label>{label}</Label>
+      <DateField.Group fullWidth variant="secondary">
+        <DateField.Input>{segment => <DateField.Segment segment={segment} />}</DateField.Input>
+        <DateField.Suffix>
+          <DatePicker.Trigger>
+            <DatePicker.TriggerIndicator />
+          </DatePicker.Trigger>
+        </DateField.Suffix>
+      </DateField.Group>
+      <DatePicker.Popover>
+        <Calendar aria-label={label}>
+          <CalendarBody />
+        </Calendar>
+      </DatePicker.Popover>
+    </DatePicker>
+  );
+}
 
-const labelStyle: React.CSSProperties = {
-  fontSize: '12px',
-  fontWeight: 500,
-  color: 'var(--foreground-secondary)',
-  marginBottom: '4px',
-  display: 'block',
-};
-
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '7px 10px',
-  borderRadius: '6px',
-  border: '1px solid var(--border-subtle)',
-  background: 'var(--input-background, var(--sidebar-background))',
-  color: 'var(--foreground)',
-  fontSize: '13px',
-  outline: 'none',
-  boxSizing: 'border-box',
-};
-
-const sectionStyle: React.CSSProperties = { marginBottom: '14px' };
+function CountField({ label, hideLabel = false, value, max, isDisabled, onChange }: {
+  label: string;
+  hideLabel?: boolean;
+  value: number;
+  max: number;
+  isDisabled?: boolean;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <NumberField
+      aria-label={hideLabel ? label : undefined}
+      variant="secondary"
+      minValue={1}
+      maxValue={max}
+      value={value}
+      isDisabled={isDisabled}
+      onChange={next => onChange(Math.max(1, next || 1))}
+    >
+      {!hideLabel && <Label>{label}</Label>}
+      <NumberField.Group>
+        <NumberField.DecrementButton />
+        <NumberField.Input className="w-14" />
+        <NumberField.IncrementButton />
+      </NumberField.Group>
+    </NumberField>
+  );
+}
 
 // ─── Component ───────────────────────────────────────────────────────
 
@@ -124,8 +149,7 @@ export default function ShiftModal({
   const salaryConfig = useSalaryConfig();
 
   // Employee's IANA timezone — used only for storing wallClock/userTimezone in Firestore
-  const getUserTz = useCallback((uid: string) =>
-    users.find(u => u.uid === uid)?.timezone || 'UTC', [users]);
+  const getUserTz = (uid: string) => users.find(u => u.uid === uid)?.timezone || 'UTC';
 
   // ── Form state ──────────────────────────────────────────────────────
   // All dates/times are in the admin's timezone (viewerTimezone)
@@ -149,8 +173,9 @@ export default function ShiftModal({
     (shift?.recurrence?.frequency as RecurrenceFrequency) ?? 'weekly',
   );
   const [interval,      setInterval]      = useState(shift?.recurrence?.interval ?? 1);
+  // Weekly on no day is not a schedule, so it starts on the shift's own day.
   const [daysOfWeek,    setDaysOfWeek]    = useState<number[]>(
-    shift?.recurrence?.daysOfWeek ?? [],
+    shift?.recurrence?.daysOfWeek?.length ? shift.recurrence.daysOfWeek : [weekdayOf(defaultStartDate)],
   );
   const [endCondition,  setEndCondition]  = useState<'none' | 'date' | 'count'>(
     shift?.recurrence?.endDate ? 'date' :
@@ -169,26 +194,12 @@ export default function ShiftModal({
   // "all regular" — the behaviour those shifts were priced at.
   const [overtimeCreatorIds, setOvertimeCreatorIds] = useState<string[]>(shift?.overtimeCreatorIds ?? []);
 
-  // ── Date picker open states ──────────────────────────────────────────
-  const [startDateOpen,  setStartDateOpen]  = useState(false);
-  const [endDateOpen,    setEndDateOpen]    = useState(false);
-  const [recurEndOpen,   setRecurEndOpen]   = useState(false);
-
-  // ── Save/Delete dialogue states ──────────────────────────────────────
-  const [showSaveDialogue,   setShowSaveDialogue]   = useState(false);
-  const [showDeleteDialogue, setShowDeleteDialogue] = useState(false);
-  const [saving,             setSaving]             = useState(false);
-  const [deleting,           setDeleting]           = useState(false);
-  const [error,              setError]              = useState<string | null>(null);
-
-  // Update daysOfWeek default when frequency changes to weekly
-  useEffect(() => {
-    if (frequency === 'weekly' && daysOfWeek.length === 0 && startDate) {
-      const [y, m, d] = startDate.split('-').map(Number);
-      const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-      setDaysOfWeek([dow]);
-    }
-  }, [frequency]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Choosing which occurrences is a step of this dialog: a dialog never opens another. */
+  const [step,     setStep]     = useState<'form' | 'save-scope' | 'delete'>('form');
+  const [saving,   setSaving]   = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error,    setError]    = useState<string | null>(null);
+  const busy = saving || deleting;
 
   // ── Validation ────────────────────────────────────────────────────────
   function validate(): string | null {
@@ -271,6 +282,7 @@ export default function ShiftModal({
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save shift');
+      setStep('form');
     } finally {
       setSaving(false);
     }
@@ -280,10 +292,11 @@ export default function ShiftModal({
     const validationError = validate();
     if (validationError) { setError(validationError); return; }
 
+    setError(null);
     if (isEdit && isRecurringShift) {
-      setShowSaveDialogue(true);
+      setStep('save-scope');
     } else {
-      handleSave('all');
+      void handleSave('all');
     }
   }
 
@@ -309,371 +322,196 @@ export default function ShiftModal({
     }
   }
 
-  return (
+  const errorAlert = error && (
+    <Alert status="danger" role="alert">
+      <Alert.Indicator />
+      <Alert.Content><Alert.Description>{error}</Alert.Description></Alert.Content>
+    </Alert>
+  );
+
+  const form = (
     <>
-      <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-        <DialogContent className="max-w-[480px] max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{isEdit ? 'Edit Shift' : 'Create Shift'}</DialogTitle>
-          </DialogHeader>
+      <Modal.CloseTrigger />
+      <Modal.Header><Modal.Heading>{isEdit ? 'Edit shift' : 'New shift'}</Modal.Heading></Modal.Header>
+      <Modal.Body className="text-foreground flex flex-col gap-5">
+        <OptionSelect
+          label="Employee"
+          value={userId}
+          options={users.map(u => ({ value: u.uid, label: u.displayName }))}
+          onChange={uid => { setUserId(uid); setError(null); }}
+          placeholder="Choose an employee"
+          isDisabled={isEdit}
+        />
 
-          {/* Employee selector */}
-          <div style={sectionStyle}>
-            <label style={labelStyle}>Employee</label>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  style={{ ...inputStyle, display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: isEdit ? 'default' : 'pointer', opacity: isEdit ? 0.6 : 1 }}
-                  disabled={isEdit}
-                >
-                  <span>{users.find(u => u.uid === userId)?.displayName ?? 'Select employee'}</span>
-                  <ChevronDownIcon style={{ width: '14px', height: '14px', flexShrink: 0 }} />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="dark" style={{ minWidth: '200px' }}>
-                {users.map(u => (
-                  <DropdownMenuItem key={u.uid} onSelect={() => setUserId(u.uid)}>{u.displayName}</DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-
-          {/* Start date + time */}
-          <div style={{ ...sectionStyle, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-            <div>
-              <label style={labelStyle}>Start Date</label>
-              <Popover open={startDateOpen} onOpenChange={setStartDateOpen}>
-                <PopoverTrigger asChild>
-                  <button type="button" style={{ ...inputStyle, display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
-                    {startDate || 'Select date'}
-                    <ChevronDownIcon style={{ width: '14px', height: '14px', flexShrink: 0 }} />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto overflow-hidden p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={startDate ? new Date(startDate + 'T00:00:00') : undefined}
-                    captionLayout="dropdown"
-                    onSelect={(date: Date | undefined) => {
-                      if (date) {
-                        const val = date.toLocaleDateString('en-CA');
-                        setStartDate(val);
-                        if (endDate === startDate) setEndDate(val);
-                      }
-                      setStartDateOpen(false);
-                    }}
-                  />
-                </PopoverContent>
-              </Popover>
-            </div>
-            <div>
-              <label style={labelStyle}>Start Time</label>
-              <Input
-                type="time"
-                value={startTime}
-                onChange={e => setStartTime(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-          </div>
-
-          {/* End date + time */}
-          <div style={{ ...sectionStyle, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-            <div>
-              <label style={labelStyle}>End Date</label>
-              <Popover open={endDateOpen} onOpenChange={setEndDateOpen}>
-                <PopoverTrigger asChild>
-                  <button type="button" style={{ ...inputStyle, display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
-                    {endDate || 'Select date'}
-                    <ChevronDownIcon style={{ width: '14px', height: '14px', flexShrink: 0 }} />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto overflow-hidden p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={endDate ? new Date(endDate + 'T00:00:00') : undefined}
-                    captionLayout="dropdown"
-                    onSelect={(date: Date | undefined) => {
-                      if (date) setEndDate(date.toLocaleDateString('en-CA'));
-                      setEndDateOpen(false);
-                    }}
-                  />
-                </PopoverContent>
-              </Popover>
-            </div>
-            <div>
-              <label style={labelStyle}>End Time</label>
-              <Input
-                type="time"
-                value={endTime}
-                onChange={e => setEndTime(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-          </div>
-
-          {/* Timezone note */}
-          <div style={{ marginBottom: '16px', fontSize: '11px', color: 'var(--foreground-muted)' }}>
-            Times are in {viewerTimezone}
-          </div>
-
-          {/* Creator assignment. Placed after the times because the wage depends
-              on both: the rate comes from the account count, the pay from the
-              hours. Seeing them together is what makes the cost of a fourth
-              account legible at the moment of assigning it. */}
-          <div style={sectionStyle}>
-            <CreatorAssignmentField
-              value={creatorIds}
-              onChange={setCreatorIds}
-              overtimeValue={overtimeCreatorIds}
-              onOvertimeChange={setOvertimeCreatorIds}
-              wageTiers={salaryConfig?.wageTiers}
-              paysWage={shift?.paysWage ?? true}
+        <div className="flex flex-col gap-1.5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <WhenField
+              label="Starts"
+              date={startDate}
+              time={startTime}
+              onChange={(date, time) => {
+                // A same-day shift moves as a whole; one that crosses midnight keeps its end.
+                if (date && endDate === startDate) setEndDate(date);
+                setStartDate(date);
+                setStartTime(time);
+              }}
+            />
+            <WhenField
+              label="Ends"
+              date={endDate}
+              time={endTime}
+              onChange={(date, time) => { setEndDate(date); setEndTime(time); }}
             />
           </div>
+          <p className="text-xs text-muted">Times are in {viewerTimezone}</p>
+        </div>
 
-          {/* Recurrence toggle */}
-          {!isEdit && (
-            <div style={{ ...sectionStyle, display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Checkbox
-                id="recurring-toggle"
-                checked={isRecurring}
-                onCheckedChange={(checked) => setIsRecurring(checked === true)}
+        {/* After the times because the wage depends on both: the rate comes from
+            the account count, the pay from the hours. Seeing them together is what
+            makes the cost of a fourth account legible at the moment of assigning it. */}
+        <CreatorAssignmentField
+          value={creatorIds}
+          onChange={setCreatorIds}
+          overtimeValue={overtimeCreatorIds}
+          onOvertimeChange={setOvertimeCreatorIds}
+          wageTiers={salaryConfig?.wageTiers}
+          paysWage={shift?.paysWage ?? true}
+        />
+
+        {!isEdit && (
+          <Checkbox isSelected={isRecurring} onChange={setIsRecurring}>
+            <Checkbox.Content>
+              <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
+              Recurring shift
+            </Checkbox.Content>
+          </Checkbox>
+        )}
+
+        {isRecurring && (
+          <fieldset className="flex flex-col gap-4 rounded-xl bg-surface-secondary p-4">
+            <legend className="sr-only">When it repeats</legend>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-4">
+              <OptionSelect
+                label="Repeats"
+                value={frequency}
+                options={FREQUENCIES}
+                onChange={next => {
+                  setFrequency(next as RecurrenceFrequency);
+                  if (next === 'weekly' && daysOfWeek.length === 0 && startDate) setDaysOfWeek([weekdayOf(startDate)]);
+                }}
               />
-              <label htmlFor="recurring-toggle" style={{ ...labelStyle, marginBottom: 0, cursor: 'pointer' }}>
-                Recurring shift
-              </label>
+              <CountField
+                label={{ daily: 'Every … days', weekly: 'Every … weeks', monthly: 'Every … months' }[frequency]}
+                value={interval}
+                max={99}
+                onChange={setInterval}
+              />
             </div>
-          )}
 
-          {/* Recurrence options */}
-          {isRecurring && (
-            <div
-              style={{
-                background: 'var(--sidebar-background)',
-                border: '1px solid var(--border-subtle)',
-                borderRadius: '8px',
-                padding: '14px',
-                marginBottom: '14px',
-              }}
-            >
-              {/* Frequency + interval */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 80px', gap: '10px', marginBottom: '12px' }}>
-                <div>
-                  <label style={labelStyle}>Frequency</label>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        style={{ ...inputStyle, display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}
-                      >
-                        <span>{frequency.charAt(0).toUpperCase() + frequency.slice(1)}</span>
-                        <ChevronDownIcon style={{ width: '14px', height: '14px', flexShrink: 0 }} />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="dark" style={{ minWidth: '120px' }}>
-                      <DropdownMenuItem onSelect={() => setFrequency('daily')}>Daily</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setFrequency('weekly')}>Weekly</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setFrequency('monthly')}>Monthly</DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-                <div>
-                  <label style={labelStyle}>Every</label>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={99}
-                    value={interval}
-                    onChange={e => setInterval(Math.max(1, parseInt(e.target.value) || 1))}
-                    style={inputStyle}
-                  />
-                </div>
-              </div>
-
-              {/* Days of week (weekly only) */}
-              {frequency === 'weekly' && (
-                <div style={{ marginBottom: '12px' }}>
-                  <label style={labelStyle}>Repeat on</label>
-                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                    {DAY_LABELS.map((label, dow) => {
-                      const selected = daysOfWeek.includes(dow);
-                      return (
-                        <button
-                          key={dow}
-                          type="button"
-                          onClick={() => setDaysOfWeek(
-                            selected
-                              ? daysOfWeek.filter(d => d !== dow)
-                              : [...daysOfWeek, dow],
-                          )}
-                          style={{
-                            padding: '4px 8px',
-                            borderRadius: '5px',
-                            border: '1px solid var(--border-subtle)',
-                            background: selected ? 'var(--foreground)' : 'transparent',
-                            color: selected ? 'var(--background)' : 'var(--foreground-secondary)',
-                            fontSize: '12px',
-                            cursor: 'pointer',
-                            fontWeight: selected ? 600 : 400,
-                          }}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* End condition */}
-              <div>
-                <label style={labelStyle}>Ends</label>
-                <RadioGroup
-                  value={endCondition}
-                  onValueChange={(value) => setEndCondition(value as typeof endCondition)}
-                  style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}
+            {frequency === 'weekly' && (
+              <div className="flex flex-col gap-1.5">
+                <span id="shift-repeat-days" className="text-sm font-medium">Repeat on</span>
+                <ToggleButtonGroup
+                  aria-labelledby="shift-repeat-days"
+                  isDetached
+                  size="sm"
+                  selectionMode="multiple"
+                  selectedKeys={daysOfWeek.map(String)}
+                  onSelectionChange={keys => setDaysOfWeek([...keys].map(Number))}
+                  className="flex-wrap"
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <RadioGroupItem value="none" id="end-none" />
-                    <Label htmlFor="end-none" style={{ fontSize: '13px', color: 'var(--foreground)', cursor: 'pointer' }}>Never</Label>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <RadioGroupItem value="date" id="end-date" />
-                    <Label htmlFor="end-date" style={{ fontSize: '13px', color: 'var(--foreground)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      On date
-                      <Popover open={recurEndOpen} onOpenChange={setRecurEndOpen}>
-                        <PopoverTrigger asChild>
-                          <button type="button" style={{ ...inputStyle, width: 'auto', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', cursor: 'pointer' }}>
-                            {recurEndDate || 'Select date'}
-                            <ChevronDownIcon style={{ width: '14px', height: '14px', flexShrink: 0 }} />
-                          </button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-auto overflow-hidden p-0" align="start">
-                          <Calendar
-                            mode="single"
-                            selected={recurEndDate ? new Date(recurEndDate + 'T00:00:00') : undefined}
-                            captionLayout="dropdown"
-                            onSelect={(date: Date | undefined) => {
-                              if (date) setRecurEndDate(date.toLocaleDateString('en-CA'));
-                              setRecurEndOpen(false);
-                            }}
-                          />
-                        </PopoverContent>
-                      </Popover>
-                    </Label>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <RadioGroupItem value="count" id="end-count" />
-                    <Label htmlFor="end-count" style={{ fontSize: '13px', color: 'var(--foreground)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      After
-                      <Input
-                        type="number"
-                        min={1}
-                        max={999}
-                        value={count}
-                        onChange={e => setCount(Math.max(1, parseInt(e.target.value) || 1))}
-                        style={{ ...inputStyle, width: '70px' }}
-                      />
-                      occurrences
-                    </Label>
-                  </div>
-                </RadioGroup>
+                  {DAY_LABELS.map((label, dow) => <ToggleButton key={label} id={String(dow)}>{label}</ToggleButton>)}
+                </ToggleButtonGroup>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Error */}
-          {error && (
-            <Alert variant="destructive" className="mb-3">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-
-          {/* Footer buttons */}
-          <div style={{ display: 'flex', gap: '8px', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <Button onClick={handleSaveClick} disabled={saving}>
-                {saving ? 'Saving...' : 'Save'}
-              </Button>
-              <Button variant="outline" onClick={onClose}>Cancel</Button>
-            </div>
-
-            {isEdit && onDelete && (
-              <Button
-                variant="destructive"
-                onClick={() => setShowDeleteDialogue(true)}
-                disabled={deleting}
+            <div className="flex flex-col gap-3">
+              <RadioGroup
+                value={endCondition}
+                onChange={next => setEndCondition(next as typeof endCondition)}
               >
-                Delete
-              </Button>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Save dialogue (recurring edit) */}
-      <AlertDialog open={showSaveDialogue} onOpenChange={setShowSaveDialogue}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Edit recurring shift</AlertDialogTitle>
-            <AlertDialogDescription>
-              This is a recurring shift. Which occurrences do you want to update?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="flex-col sm:flex-col gap-2">
-            <Button className="w-full" onClick={() => handleSave('single')} disabled={saving}>
-              This occurrence only
-            </Button>
-            <Button className="w-full" onClick={() => handleSave('future')} disabled={saving}>
-              This and all future occurrences
-            </Button>
-            <AlertDialogCancel className="w-full" onClick={() => setShowSaveDialogue(false)}>
-              Cancel
-            </AlertDialogCancel>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Delete dialogue */}
-      <AlertDialog open={showDeleteDialogue} onOpenChange={setShowDeleteDialogue}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete shift</AlertDialogTitle>
-            <AlertDialogDescription>
-              {isRecurringShift
-                ? 'Which occurrences do you want to delete?'
-                : 'Are you sure you want to delete this shift? This cannot be undone.'}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="flex-col sm:flex-col gap-2">
-            {isRecurringShift ? (
-              <>
-                <Button className="w-full" variant="outline" onClick={() => handleDelete('single')} disabled={deleting}>
-                  This occurrence only
-                </Button>
-                <Button className="w-full" variant="outline" onClick={() => handleDelete('future')} disabled={deleting}>
-                  This and all future occurrences
-                </Button>
-                <Button className="w-full" variant="destructive" onClick={() => handleDelete('series')} disabled={deleting}>
-                  All occurrences
-                </Button>
-                <AlertDialogCancel className="w-full" onClick={() => setShowDeleteDialogue(false)}>
-                  Cancel
-                </AlertDialogCancel>
-              </>
-            ) : (
-              <>
-                <Button variant="destructive" onClick={() => handleDelete('single')} disabled={deleting}>
-                  {deleting ? 'Deleting...' : 'Delete'}
-                </Button>
-                <AlertDialogCancel onClick={() => setShowDeleteDialogue(false)}>Cancel</AlertDialogCancel>
-              </>
-            )}
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+                <Label>Ends</Label>
+                {([['none', 'Never'], ['date', 'On a date'], ['count', 'After a number of shifts']] as const).map(([value, label]) => (
+                  <Radio key={value} value={value}>
+                    <Radio.Content>
+                      <Radio.Control><Radio.Indicator /></Radio.Control>
+                      {label}
+                    </Radio.Content>
+                  </Radio>
+                ))}
+              </RadioGroup>
+              {endCondition === 'date' && <WhenField label="Last day" date={recurEndDate} onChange={setRecurEndDate} />}
+              {endCondition === 'count' && <CountField label="Number of shifts" value={count} max={999} onChange={setCount} />}
+            </div>
+          </fieldset>
+        )}
+      </Modal.Body>
+      {/* Outside the scrolling body, so a refused save is never below the fold. */}
+      {errorAlert && <div className="py-5">{errorAlert}</div>}
+      <Modal.Footer>
+        {isEdit && onDelete && (
+          <Button variant="danger-soft" className="mr-auto" isDisabled={busy} onPress={() => { setError(null); setStep('delete'); }}>
+            Delete…
+          </Button>
+        )}
+        <Button variant="tertiary" isDisabled={busy} onPress={onClose}>Cancel</Button>
+        <Button isPending={saving} onPress={handleSaveClick}>{saving ? 'Saving…' : 'Save'}</Button>
+      </Modal.Footer>
     </>
+  );
+
+  const saveScope = (
+    <>
+      <Modal.Header><Modal.Heading>Edit recurring shift</Modal.Heading></Modal.Header>
+      <Modal.Body className="text-foreground"><p className="text-sm">Which occurrences do you want to update?</p></Modal.Body>
+      <Modal.Footer className="flex-col items-stretch">
+        <Button isDisabled={busy} onPress={() => void handleSave('single')}>This occurrence only</Button>
+        <Button isDisabled={busy} variant="secondary" onPress={() => void handleSave('future')}>This and all future occurrences</Button>
+        <Button isDisabled={busy} variant="tertiary" onPress={() => setStep('form')}>Back</Button>
+      </Modal.Footer>
+    </>
+  );
+
+  const deleteStep = (
+    <>
+      <Modal.Header><Modal.Heading>Delete shift?</Modal.Heading></Modal.Header>
+      <Modal.Body className="text-foreground flex flex-col gap-4">
+        <p className="text-sm">
+          {isRecurringShift ? 'Which occurrences do you want to delete? This cannot be undone.' : 'This cannot be undone.'}
+        </p>
+        {errorAlert}
+      </Modal.Body>
+      <Modal.Footer className={isRecurringShift ? 'flex-col items-stretch' : undefined}>
+        {isRecurringShift ? (
+          <>
+            <Button isDisabled={busy} variant="danger-soft" onPress={() => void handleDelete('single')}>This occurrence only</Button>
+            <Button isDisabled={busy} variant="danger-soft" onPress={() => void handleDelete('future')}>This and all future occurrences</Button>
+            <Button isDisabled={busy} variant="danger" onPress={() => void handleDelete('series')}>All occurrences</Button>
+            <Button isDisabled={busy} variant="tertiary" onPress={() => { setError(null); setStep('form'); }}>Back</Button>
+          </>
+        ) : (
+          <>
+            <Button isDisabled={busy} variant="tertiary" onPress={() => { setError(null); setStep('form'); }}>Back</Button>
+            <Button isPending={deleting} variant="danger" onPress={() => void handleDelete('single')}>
+              {deleting ? 'Deleting…' : 'Delete'}
+            </Button>
+          </>
+        )}
+      </Modal.Footer>
+    </>
+  );
+
+  return (
+    <Modal.Backdrop
+      isOpen
+      onOpenChange={open => { if (!open && !busy) onClose(); }}
+      isKeyboardDismissDisabled={busy}
+    >
+      <Modal.Container size="md" scroll="inside">
+        <Modal.Dialog className="sm:max-w-xl">
+          {step === 'form' ? form : step === 'save-scope' ? saveScope : deleteStep}
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }

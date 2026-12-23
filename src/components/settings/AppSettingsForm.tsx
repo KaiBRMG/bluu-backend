@@ -3,7 +3,7 @@
 import { memo, useCallback, useState, useEffect, useMemo, type ReactNode } from 'react';
 import { CircleAlert, Plus, X } from 'lucide-react';
 import {
-  Button, ComboBox, Description, Input, Label, ListBox, Switch, toast,
+  Button, ComboBox, Input, Label, ListBox, toast,
 } from '@heroui/react';
 import { useUserData } from '@/hooks/useUserData';
 import { useAuth } from '@/components/AuthProvider';
@@ -14,6 +14,7 @@ import { markScreenshotBugFixed } from "@/lib/markScreenshotBugFixed";
 import { safeTimezone } from '@/lib/utils/timezone';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { FormSection, FormSkeleton, SaveBar } from './FormSection';
+import { SwitchRow } from './SwitchRow';
 import { useServerDraft } from './useServerDraft';
 
 /** Everything the Save button commits. */
@@ -97,37 +98,6 @@ const TimezoneComboBox = memo(function TimezoneComboBox({
     </ComboBox>
   );
 });
-
-/**
- * A switch laid out as a settings row: the label on the left and the control on
- * the right, the whole row pressable, with the explanation underneath. This is
- * HeroUI's own anatomy — `Switch.Content` is the clickable label row and the
- * `Description` is its sibling, announced through `aria-describedby`.
- */
-function SwitchRow({
-  label,
-  description,
-  isSelected,
-  onChange,
-}: {
-  label: string;
-  description?: ReactNode;
-  isSelected: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <Switch isSelected={isSelected} onChange={onChange} className="w-full">
-      <Switch.Content className="w-full justify-between">
-        {label}
-        <Switch.Control>
-          <Switch.Thumb />
-        </Switch.Control>
-      </Switch.Content>
-      {/* HeroUI indents the description past a leading control; this one trails. */}
-      {description && <Description className="ps-0 pe-16">{description}</Description>}
-    </Switch>
-  );
-}
 
 /** An action that takes effect at once, outside the form's Save. */
 function ActionRow({

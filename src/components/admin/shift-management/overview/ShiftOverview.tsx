@@ -2,9 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { RefreshCcw } from 'lucide-react';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Button, Skeleton } from '@heroui/react';
+import { LoadError } from '@/components/states/LoadError';
 import { useAnalyticsData } from '@/hooks/useAnalyticsData';
 import { useShiftOverview } from '@/hooks/useShiftOverview';
 import { STATE_CONFIG } from '@/lib/stateColors';
@@ -13,16 +12,14 @@ import {
   LIVE_STATES,
   type LiveState,
   formatClock,
-  type AttentionTarget,
   type LiveSession,
   type OverviewPerson,
 } from '@/lib/shiftOverview';
 import { presetRange } from '../analytics/analyticsTypes';
 import { AttentionQueue } from './AttentionQueue';
+import type { PersonSection } from './PersonSheet';
 import { TodayTimeline } from './TodayTimeline';
 import { TeamWeek, WeekSummary } from './WeekPanels';
-
-export type PersonSection = 'timeline' | 'screenshots' | 'shifts' | 'analytics' | 'leave' | 'settings';
 
 /**
  * A minute clock for the derivations that age ("idle for 24m", "not in yet").
@@ -45,7 +42,7 @@ function useMinuteClock(): number {
 const WEEK_RANGE = presetRange('7d');
 
 interface ShiftOverviewProps {
-  /** The page's single `active_sessions` listener, shared with the person sheet. */
+  /** The page's single `active_sessions` listener, shared with the person drawer. */
   activeSessions: LiveSession[];
   liveLoading: boolean;
   onOpenPerson: (uid: string, section?: PersonSection, date?: string) => void;
@@ -82,87 +79,72 @@ export default function ShiftOverview({ activeSessions, liveLoading, onOpenPerso
   }, [live, data, now]);
 
   const clearContext = `${live.length} clocked in · ${counts.scheduled} scheduled today · no missed shifts or open records since yesterday`;
-  const openFromQueue = (uid: string, target: AttentionTarget, date: string) => onOpenPerson(uid, target, date);
   const firstLoad = loading || liveLoading;
 
   return (
-    <div className="space-y-4">
-      {/* Status line: the floor in one sentence. */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+    <div className="flex flex-col gap-4">
+      {/* The floor in one sentence. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
         {firstLoad ? (
-          <Skeleton className="h-5 w-96 max-w-full" />
+          <Skeleton className="h-5 w-96 max-w-full rounded-md" />
         ) : (
-          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <>
+            <span><strong className="font-semibold tabular-nums text-foreground">{live.length}</strong> clocked in</span>
+            {LIVE_STATES.filter(state => counts.byState[state] > 0).map(state => (
+              <span key={state} className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="size-2 rounded-full" style={{ background: STATE_CONFIG[state].color }} />
+                <span className="tabular-nums text-foreground">{counts.byState[state]}</span>
+                {STATE_CONFIG[state].label.toLowerCase()}
+              </span>
+            ))}
             <span>
-              <span className="font-semibold tabular-nums">{live.length}</span>{' '}
-              <span className="text-zinc-400">clocked in</span>
+              <span className="tabular-nums text-foreground">{counts.scheduled}</span> scheduled today
+              {counts.yetToStart > 0 && <> · <span className="tabular-nums text-foreground">{counts.yetToStart}</span> still to start</>}
             </span>
-            {LIVE_STATES.map(state =>
-              counts.byState[state] > 0 ? (
-                <span key={state} className="inline-flex items-center gap-1.5">
-                  <span aria-hidden className="inline-block size-2 rounded-full" style={{ background: STATE_CONFIG[state].color }} />
-                  <span className="tabular-nums">{counts.byState[state]}</span>
-                  <span className="text-zinc-400">{STATE_CONFIG[state].label.toLowerCase()}</span>
-                </span>
-              ) : null,
-            )}
-            <span aria-hidden className="h-4 w-px bg-white/[0.1]" />
-            <span>
-              <span className="tabular-nums">{counts.scheduled}</span>{' '}
-              <span className="text-zinc-400">scheduled today</span>
-              {counts.yetToStart > 0 && (
-                <span className="text-zinc-400"> · <span className="tabular-nums text-zinc-200">{counts.yetToStart}</span> still to start</span>
-              )}
-            </span>
-          </p>
+          </>
         )}
         <div className="ml-auto flex items-center gap-2">
           {data && (
-            <span className="text-[11px] tabular-nums text-zinc-400">
+            <span className="text-xs tabular-nums">
               Shifts as of {formatClock(data.generatedAt, data.timezone)} · live states update on their own
             </span>
           )}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Refresh shifts and records"
-            className="text-zinc-400 hover:text-white"
-            onClick={refresh}
-            disabled={refreshing}
-          >
-            <RefreshCcw className={refreshing ? 'activity-spinner animate-spin' : undefined} />
+          <Button variant="ghost" isIconOnly aria-label="Refresh shifts and records" onPress={refresh} isPending={refreshing}>
+            <RefreshCcw className={refreshing ? 'size-4 animate-spin' : 'size-4'} />
           </Button>
         </div>
       </div>
 
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>Couldn&apos;t load today&apos;s shifts and records: {error}</AlertDescription>
-        </Alert>
-      )}
+      {error && <LoadError message={`Today's shifts and records: ${error}`} onRetry={refresh} />}
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="min-w-0 space-y-4">
-          <AttentionQueue
-            items={items}
-            people={people}
-            loading={firstLoad}
-            clearContext={clearContext}
-            onOpen={openFromQueue}
-          />
-          <TodayTimeline
-            data={data}
-            live={live}
-            people={people}
-            now={now}
-            loading={firstLoad}
-            onOpen={uid => onOpenPerson(uid, 'timeline', data?.today)}
-          />
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {/* A failed first load has nothing to say; an empty queue would read as "all clear". */}
+          {(data || !error) && (
+            <>
+              <AttentionQueue
+                items={items}
+                people={people}
+                loading={firstLoad}
+                clearContext={clearContext}
+                onOpen={onOpenPerson}
+              />
+              <TodayTimeline
+                data={data}
+                live={live}
+                people={people}
+                now={now}
+                loading={firstLoad}
+                onOpen={uid => onOpenPerson(uid, 'timeline', data?.today)}
+              />
+            </>
+          )}
         </div>
         <WeekSummary
           data={week.data}
           loading={week.loading && !week.data}
           error={week.error}
+          onRetry={week.refetch}
           onOpenAnalytics={onOpenAnalytics}
         />
       </div>
