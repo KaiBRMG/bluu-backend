@@ -951,3 +951,14 @@ mark.hl-pink {
     animation: none;
   }
 }
+
+/* The soft neon halo behind the onboarding card (and nowhere else: DESIGN.md).
+   The logo's azure as light: a tight rim, then two wide falloffs. Unlayered so
+   it wins over `.card`, whose own edge stays first in the list. */
+.onboarding-glow {
+  box-shadow:
+    var(--surface-shadow),
+    0 0 24px -4px oklch(73.7% 0.166 237 / 45%),
+    0 0 90px 0 oklch(73.7% 0.166 237 / 28%),
+    0 0 220px 40px oklch(73.7% 0.166 237 / 16%);
+}

@@ -199,7 +199,7 @@ The progress bar is the only visible indication — the helper text under it is 
 
 ### Background
 
-Every step sits on flat Midnight (`bg-background`), the same ground as `Login`. The blurred logo image was retired on 2026-12-23.
+Every step sits on flat Midnight (`bg-background`), the same ground as `Login`. The blurred logo image was retired on 2026-12-23. The card has a soft, static azure halo (`.onboarding-glow` in `globals.css`, applied by `OnboardingCard`).
 
 ### Step 0 — `welcome` (terms of use)
 Sets `identity="none"` and renders identity itself, as the heading **"Welcome to Bluu Backend"** with the user's avatar inline, name underneath — so there is exactly one avatar on the step, not two.
