@@ -30,9 +30,9 @@ export function AdherenceCard({ adherence }: { adherence: AdherenceSummary }) {
           <YAxis {...AXIS} width={32} allowDecimals={false} />
           <Tooltip content={props => <ChartTooltip {...props} formatLabel={formatDateShort} />} />
           <Legend content={props => <ChartLegend {...props} />} />
-          <Bar dataKey="onTime" name="On time" stackId="a" fill={STATUS_ON_TIME} />
-          <Bar dataKey="late" name="Late" stackId="a" fill={STATUS_LATE} />
-          <Bar dataKey="absent" name="Absent" stackId="a" fill={STATUS_ABSENT} radius={[4, 4, 0, 0]} />
+          <Bar isAnimationActive={false} dataKey="onTime" name="On time" stackId="a" fill={STATUS_ON_TIME} />
+          <Bar isAnimationActive={false} dataKey="late" name="Late" stackId="a" fill={STATUS_LATE} />
+          <Bar isAnimationActive={false} dataKey="absent" name="Absent" stackId="a" fill={STATUS_ABSENT} radius={[4, 4, 0, 0]} />
         </BarChart>
       </ChartFrame>
     </ChartCard>

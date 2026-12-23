@@ -34,11 +34,14 @@ export function KpiRow({ data }: { data: AnalyticsData }) {
         value={formatDuration(focus.focusSecondsInBlocks)}
         hint={`${focus.focusBlockCount} block${focus.focusBlockCount === 1 ? '' : 's'} of 25 minutes or more`}
       />
-      <StatTile
-        label="Active people"
-        value={String(totals.activeUserCount)}
-        hint={`of ${data.rosterSize} on the roster`}
-      />
+      {/* One person is always "1 of 1". */}
+      {data.scope !== 'user' && (
+        <StatTile
+          label="Active people"
+          value={String(totals.activeUserCount)}
+          hint={`of ${data.rosterSize} on the roster`}
+        />
+      )}
     </div>
   );
 }

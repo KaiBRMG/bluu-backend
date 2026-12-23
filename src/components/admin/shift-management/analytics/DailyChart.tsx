@@ -27,8 +27,8 @@ export function DailyChart({ kind, data, name, color, formatTick, formatValue, d
         <YAxis {...AXIS} width={38} domain={domain} tickFormatter={formatTick} />
         <Tooltip content={props => <ChartTooltip {...props} formatLabel={formatDateShort} formatValue={formatValue} />} />
         {kind === 'bar'
-          ? <Bar dataKey="value" name={name} fill={color} radius={[4, 4, 0, 0]} />
-          : <Line dataKey="value" name={name} type="monotone" stroke={color} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />}
+          ? <Bar isAnimationActive={false} dataKey="value" name={name} fill={color} radius={[4, 4, 0, 0]} />
+          : <Line isAnimationActive={false} dataKey="value" name={name} type="monotone" stroke={color} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />}
       </Chart>
     </ChartFrame>
   );

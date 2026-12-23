@@ -121,7 +121,7 @@ function GroupHeading({ account, sample, count, onOpenAccount }: {
           {account
             ? <CategoryDot category={account.category} />
             : <span className="text-xs text-muted">Not a tracked account</span>}
-          <span className="ml-auto text-xs tabular-nums text-muted">{count} {count === 1 ? 'post' : 'posts'}</span>
+          <span className="text-xs tabular-nums text-muted">{count} {count === 1 ? 'post' : 'posts'}</span>
           {account && (
             <Button size="sm" variant="ghost" onPress={() => onOpenAccount(account)} aria-label={`Open @${handle}`}>
               <PanelRightOpen className="size-4" aria-hidden />

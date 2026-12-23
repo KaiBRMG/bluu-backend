@@ -40,7 +40,7 @@ export function ActivityChart({ totals, series }: { totals: AnalyticsTotals; ser
             <XAxis {...AXIS} dataKey="bucket" minTickGap={4} />
             <YAxis {...AXIS} width={32} allowDecimals={false} />
             <Tooltip content={props => <ChartTooltip {...props} />} />
-            <Bar dataKey="count" name="Captures" fill={SEQUENTIAL_HUE} radius={[4, 4, 0, 0]} />
+            <Bar isAnimationActive={false} dataKey="count" name="Captures" fill={SEQUENTIAL_HUE} radius={[4, 4, 0, 0]} />
           </BarChart>
         </ChartFrame>
       </ChartCard>

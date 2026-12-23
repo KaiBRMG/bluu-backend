@@ -81,7 +81,7 @@ export function AccountsTab({
   const row = (account: GrowthAccount, actions: ReactNode) => (
     <tr key={account.id} className="table__row">
       <th scope="row" className="table__cell text-left">
-        <Link onPress={() => onOpen(account)} className="max-w-56 font-medium text-foreground">
+        <Link onPress={() => onOpen(account)} className="max-w-full font-medium text-foreground">
           <AccountName account={account} />
         </Link>
       </th>
@@ -130,7 +130,7 @@ export function AccountsTab({
       {error && <LoadError message={error} onRetry={onRetry} />}
 
       {active.length > 0 && (
-        <PlainTable aria-label="Tracked accounts" className="[&_table]:min-w-4xl [&_table]:table-fixed">
+        <PlainTable aria-label="Tracked accounts" className="[&_table]:min-w-5xl [&_table]:table-fixed">
           {head}
           <tbody className="table__body">
             {active.map((account) => row(account, (
@@ -153,7 +153,7 @@ export function AccountsTab({
             <h2 id="growth-not-tracked" className="text-sm font-medium">Not tracked ({stopped.length})</h2>
             <p className="text-sm text-muted">Not read and costing nothing. Their history is kept.</p>
           </div>
-          <PlainTable aria-labelledby="growth-not-tracked" className="[&_table]:min-w-4xl [&_table]:table-fixed">
+          <PlainTable aria-labelledby="growth-not-tracked" className="[&_table]:min-w-5xl [&_table]:table-fixed">
             {head}
             <tbody className="table__body">
               {stopped.map((account) => row(account, (

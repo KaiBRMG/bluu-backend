@@ -47,6 +47,7 @@ export function WorkTrendChart({ series }: { series: DailyPoint[] }) {
           <Legend content={props => <ChartLegend {...props} />} />
           {SERIES.map(s => (
             <Area
+              isAnimationActive={false}
               key={s.key}
               dataKey={s.key}
               name={s.name}
