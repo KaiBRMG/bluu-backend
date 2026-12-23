@@ -28,6 +28,7 @@ function CallbackContent() {
 
   return (
     <AuthScreen
+      showMark={false}
       title="Signed in"
       description="Returning you to the Bluu app. If nothing happens, you can close this window."
     />
@@ -36,7 +37,7 @@ function CallbackContent() {
 
 export default function CallbackPage() {
   return (
-    <Suspense fallback={<AuthScreen title="Signing in…" />}>
+    <Suspense fallback={<AuthScreen showMark={false} title="Signing in…" />}>
       <CallbackContent />
     </Suspense>
   );
