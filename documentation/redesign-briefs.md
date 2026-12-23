@@ -920,3 +920,22 @@ figures (it used to fail silently); "Your commission rate is follows" is correct
 
 **Changed while building:** clearing a number to retype it no longer turns it into 0;
 an empty box is named as a problem.
+
+---
+
+## CA Admin — Payroll (List and Detail patterns) (BUILT 2026-12-23)
+
+- **Spoke:** ca-salary.md §10. **Purpose:** check every agent's month, fix what is wrong,
+  close it. **Main action:** Finalise N ready agents. **Users:** `ca-admin`.
+
+| # | Behaviour | Now |
+|---|---|---|
+| 1 | Roster sorted by any column; figures descend first, names ascend first | Kept |
+| 2 | Per-agent flags: rate, finalised, edited days, days with sales but no shift | Kept as chips; now read out by a screen reader too |
+| 3 | Close the month in one dialog: untick, held back and why, note, one agent at a time, failures named | Kept |
+| 4 | One agent: previous / next in roster order, figures, rate ladder, editable days, sales report | Kept |
+| 5 | Finalise / reopen one month, with the consequence stated | Kept |
+
+**Changed while building:** a failed agent month has Retry; Next agent keeps keyboard focus;
+a slow answer for one month can no longer replace the month now on screen; a dialog cannot
+be dismissed while it is saving.

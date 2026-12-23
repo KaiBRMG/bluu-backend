@@ -15,6 +15,7 @@ export function ConfirmDialog({
   confirmDisabled = false,
   confirmVariant = 'danger',
   alternative,
+  size = 'sm',
   onCancel,
   onConfirm,
 }: {
@@ -31,6 +32,8 @@ export function ConfirmDialog({
   confirmVariant?: 'primary' | 'danger';
   /** A safer way to get what they want, e.g. archiving instead of deleting. */
   alternative?: { label: string; onPress: () => void };
+  /** `md` when the body holds a list or a form. */
+  size?: 'sm' | 'md';
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -41,7 +44,7 @@ export function ConfirmDialog({
       // HeroUI's alert dialog ignores Escape unless told otherwise.
       isKeyboardDismissDisabled={pending}
     >
-      <AlertDialog.Container size="sm">
+      <AlertDialog.Container size={size}>
         <AlertDialog.Dialog>
           <AlertDialog.Header>
             <AlertDialog.Icon status={status} />
