@@ -47,8 +47,9 @@ export interface ShellConfig {
 export function resolveShellConfigFor(
   user: UpdateAudience | null,
   config: Record<ShellServiceName, UpdateCohort> = SHELL_SERVICES,
+  tabsCohort: UpdateCohort = SHELL_TABS,
 ): ShellConfig {
-  const tabs = matchesUpdateCohort(SHELL_TABS, user);
+  const tabs = matchesUpdateCohort(tabsCohort, user);
   const entries = Object.entries(config).map(([name, cohort]) => [name, tabs || matchesUpdateCohort(cohort, user)]);
   return {
     services: Object.fromEntries(entries) as ShellConfig['services'],

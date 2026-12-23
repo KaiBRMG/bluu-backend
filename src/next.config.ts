@@ -60,6 +60,11 @@ const nextConfig: NextConfig = {
 
   // Experimental optimizations for package imports
   experimental: {
+    // Dev-only check that every page shows UI instantly. Every signed-in page
+    // renders on the client behind auth, so it reported each one, always at
+    // `LazyProviders`. A page that wants the check exports `instant = true`.
+    instantInsights: { validationLevel: 'manual-warning' },
+
     // Tells Next's upgrade tooling which kind of upgrade to offer: security
     // patches only.
     agentUpgrade: 'security',

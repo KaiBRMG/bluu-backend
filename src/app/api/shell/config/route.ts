@@ -1,7 +1,14 @@
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/middleware/withAuth';
 import { getUserById } from '@/lib/services/userService';
-import { resolveShellConfigFor } from '@/lib/shellServicesConfig';
+import { resolveShellConfigFor, SHELL_SERVICES, SHELL_TABS } from '@/lib/shellServicesConfig';
+
+/**
+ * On a developer's own machine (`npm run dev`) everyone gets tabs, so the shell
+ * can be tried without adding anyone to a cohort. A deployment is always built
+ * for production and never takes that branch.
+ */
+const TABS = process.env.NODE_ENV === 'development' ? { ...SHELL_TABS, allUsers: true } : SHELL_TABS;
 
 /**
  * Which services this user runs in the desktop shell's service host. Read over
@@ -15,7 +22,7 @@ import { resolveShellConfigFor } from '@/lib/shellServicesConfig';
 export const GET = withAuth(async (_request, token) => {
   const user = await getUserById(token.uid);
   return NextResponse.json(
-    resolveShellConfigFor({ uid: token.uid, groups: user?.groups ?? [] }),
+    resolveShellConfigFor({ uid: token.uid, groups: user?.groups ?? [] }, SHELL_SERVICES, TABS),
     { headers: { 'Cache-Control': 'no-store' } },
   );
 });

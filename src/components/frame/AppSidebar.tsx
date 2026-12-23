@@ -123,7 +123,7 @@ export default function AppSidebar({
         ) : (
           <>
             <Link href="/" prefetch={false} aria-label="Bluu, Home">
-              <Image src="/logo/bluu_long.svg" alt="Bluu" width={120} height={28} priority style={{ height: '1.75rem', width: 'auto' }} />
+              <Image src="/logo/bluu_long.svg" alt="Bluu" width={1920} height={454} priority style={{ height: '1.75rem', width: 'auto' }} />
             </Link>
             <Button isIconOnly variant="ghost" size="sm" aria-label="Collapse sidebar" onPress={toggle}>
               <PanelLeftClose className="size-4" aria-hidden />

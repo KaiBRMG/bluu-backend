@@ -62,4 +62,10 @@ describe('shell services switch', () => {
     expect(resolveShellConfigFor(null, cohort).services.tracking).toBe(false);
     expect(resolveShellConfigFor({ uid: 'u1', groups: ['admin'] })).toMatchObject({ sidebar: false, maxTabs: 1 });
   });
+
+  it('gives someone with tabs the sidebar and every hosted service', () => {
+    const config = resolveShellConfigFor({ uid: 'u1', groups: [] }, SHELL_SERVICES, { allUsers: false, uids: ['u1'], groups: [] });
+    expect(config).toMatchObject({ sidebar: true, maxTabs: 50 });
+    expect(Object.values(config.services).every(Boolean)).toBe(true);
+  });
 });
