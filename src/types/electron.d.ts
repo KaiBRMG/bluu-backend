@@ -259,13 +259,52 @@ export interface ServicesAPI {
 /** `window.electronAPI.shellTabs` — what a page tells the embed bar above it. */
 export interface ShellTabsAPI {
   /** The page showing now. `pageId` is its route-list id, `title` its `tabName`. */
-  report: (page: { pageId: string; title: string }) => void;
+  /** `parentId` is set on a record page: the sidebar highlights that row. */
+  report: (page: { pageId: string; parentId?: string; title: string }) => void;
   /** `maxTabs` is left out until a second tab is allowed; the shell then keeps one. */
   setMode: (mode: { signedIn: boolean; onboarding: boolean; maxTabs?: number }) => void;
   /** Open `path` in a tab, or switch to the one showing `pageId`. `handled: false` = navigate here. */
   open: (target: { pageId: string; path: string }) => Promise<{ handled: boolean }>;
   /** `+` or Cmd/Ctrl+T was pressed: show *Go to*. */
   onGoTo: (callback: () => void) => Unsubscribe;
+}
+
+/** The drawing of an icon, as data: the shell cannot know a page added after it was built. */
+export type ShellIcon = { image: string } | { shapes: Array<[tag: string, attributes: Record<string, string>]> } | null;
+
+export interface ShellSidebarRow {
+  id: string;
+  name: string;
+  /** Its tooltip when the sidebar is collapsed. */
+  fullName: string;
+  icon: ShellIcon;
+  path?: string;
+  /** Opens a window of its own, so only the page can open it. */
+  ownWindow?: boolean;
+}
+
+export interface ShellSidebarList {
+  top: ShellSidebarRow[];
+  groups: Array<{ id: string; name: string; icon: ShellIcon; rows: ShellSidebarRow[] }>;
+  menu: Array<{ id: string; label: string; path?: string }>;
+  user: { name: string; groupName: string; initials: string; colour: string; photo: string | null };
+}
+
+/** `window.electronAPI.shellSidebar` — the sidebar drawn by the shell, filled by the page. */
+export interface ShellSidebarAPI {
+  /** Synchronous: ask once, before the first paint. True = draw no sidebar of your own. */
+  isShown: () => boolean;
+  onShown: (callback: (shown: boolean) => void) => Unsubscribe;
+  /** Also says the page is listening, so subscribe with `onOpen` first. `layout` is used once ever. */
+  update: (state:
+    | { enabled: false }
+    | { enabled: true; list: ShellSidebarList; layout: { collapsed: boolean; open: Record<string, boolean> } }) => void;
+  /** A row or a menu item was chosen. */
+  onOpen: (callback: (target: { id: string }) => void) => Unsubscribe;
+  /** A dialog is open: the sidebar dims and ignores clicks. */
+  setCovered: (covered: boolean) => void;
+  toggle: () => void;
+  focus: () => void;
 }
 
 export interface WantedService {
@@ -702,6 +741,8 @@ interface ElectronAPI {
   services?: ServicesAPI;
   /** Absent before 1.2.0: there is no embed bar, and nothing to tell it. */
   shellTabs?: ShellTabsAPI;
+  /** Absent on a shell that cannot draw the sidebar: the page always draws its own. */
+  shellSidebar?: ShellSidebarAPI;
   power?: {
     /** `replayed`: held by the shell while the service host was restarting. */
     onEvent: (callback: (data: { event: PowerEventName; at: number; replayed?: boolean }) => void) => void;

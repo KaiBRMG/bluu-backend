@@ -1,0 +1,283 @@
+// electron/sidebar.js
+//
+// The shell's sidebar, as plain state: what it lists, whether it shows, and how
+// a click reaches the page. No Electron in here (like tabs.js), so the rules run
+// under `node --test`; main.js supplies the view and the pages as `effects`.
+//
+// The page decides what is listed and does the opening; the shell only draws and
+// passes clicks on. So a new page, or a changed permission, needs no desktop
+// release. See documentation/electron.md "The shell's sidebar".
+
+const ACK_MS = 4000; // a page that has not answered a click by then is stuck
+const WAIT_MS = 30000; // a command older than this no longer means what it did
+const MAX_ROWS = 100;
+const MAX_IMAGE = 64 * 1024;
+
+const SHAPES = new Set(['path', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'rect']);
+const NUMBER = /^-?[\d.]{1,12}$/;
+const SHAPE_ATTRIBUTES = {
+  d: /^[\d\s.,+\-eEMmLlHhVvCcSsQqTtAaZz]{1,4000}$/,
+  fill: /^(?:none|currentColor)$/,
+  points: /^[\d\s.,+\-eE]{1,2000}$/,
+  ...Object.fromEntries(['x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height']
+    .map(name => [name, NUMBER])),
+};
+const IMAGE = /^data:image\/(?:png|webp|svg\+xml);base64,[A-Za-z0-9+/]+=*$/;
+const COLOUR = /^#[0-9a-fA-F]{6}$/;
+
+function text(value, max = 80) {
+  if (typeof value !== 'string') return '';
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+}
+
+/** An icon is `{ image }`, a data URL, or `{ shapes: [[tag, attributes]] }`. Anything else is no icon. */
+function cleanIcon(icon) {
+  if (typeof icon?.image === 'string') {
+    return icon.image.length <= MAX_IMAGE && IMAGE.test(icon.image) ? { image: icon.image } : null;
+  }
+  if (!Array.isArray(icon?.shapes) || icon.shapes.length > 40) return null;
+  const shapes = [];
+  for (const shape of icon.shapes) {
+    if (!Array.isArray(shape) || !SHAPES.has(shape[0])) return null;
+    const attributes = {};
+    for (const [name, value] of Object.entries(shape[1] || {})) {
+      if (!Object.hasOwn(SHAPE_ATTRIBUTES, name) || !SHAPE_ATTRIBUTES[name].test(String(value))) return null;
+      attributes[name] = String(value);
+    }
+    shapes.push([shape[0], attributes]);
+  }
+  return { shapes };
+}
+
+function cleanPhoto(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.href.length <= 4096 ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What a page sent, reduced to what may be drawn and opened. Null when it is unusable. */
+function cleanList(raw, cleanPath) {
+  if (!Array.isArray(raw?.top) || !Array.isArray(raw?.groups) || !Array.isArray(raw?.menu)) return null;
+  let room = MAX_ROWS;
+  const rows = (list) => (Array.isArray(list) ? list : []).flatMap((row) => {
+    const id = text(row?.id, 64);
+    const name = text(row?.name);
+    if (!id || !name || room < 1) return [];
+    room -= 1;
+    return [{
+      id,
+      name,
+      fullName: text(row.fullName, 120) || name,
+      icon: cleanIcon(row.icon),
+      // No path = only the page can open it (GoLogin's own window).
+      path: cleanPath(row.path) || null,
+      ownWindow: row.ownWindow === true,
+    }];
+  });
+  return {
+    top: rows(raw.top),
+    groups: raw.groups.slice(0, 20).flatMap((group) => {
+      const id = text(group?.id, 64);
+      return id ? [{ id, name: text(group.name), icon: cleanIcon(group.icon), rows: rows(group.rows) }] : [];
+    }),
+    menu: raw.menu.slice(0, 10).flatMap((item) => {
+      const id = text(item?.id, 64);
+      const label = text(item?.label);
+      return id && label ? [{ id, label, path: cleanPath(item.path) || null }] : [];
+    }),
+    user: {
+      name: text(raw.user?.name) || 'User',
+      groupName: text(raw.user?.groupName),
+      initials: text(raw.user?.initials, 4),
+      colour: COLOUR.test(raw.user?.colour) ? raw.user.colour : '#64B5F6',
+      photo: cleanPhoto(raw.user?.photo),
+    },
+  };
+}
+
+function cleanLayout(raw) {
+  const open = {};
+  for (const [id, value] of Object.entries(raw?.open || {}).slice(0, 50)) {
+    if (text(id, 64) === id && typeof value === 'boolean') open[id] = value;
+  }
+  return { collapsed: raw?.collapsed === true, open };
+}
+
+/**
+ * @param saved                     an earlier `saved()`, or null on the first run
+ * @param effects.cleanPath(raw)    a path inside the app, or null
+ * @param effects.activeTab()       the id of the tab in front, or null
+ * @param effects.openTab(row)      true when a tab took it (more than one tab allowed)
+ * @param effects.send(tabId, msg)  give the page `{ id }` to open or do
+ * @param effects.load(tabId, path) load an address into a tab without asking its page
+ * @param effects.reload(tabId)
+ * @param effects.changed()         something drawn, or the layout, has changed
+ * @param effects.shown()           pages must start or stop drawing their own sidebar
+ */
+function createSidebar({ saved = null, effects }) {
+  let on = saved?.on === true;
+  let layout = saved?.layout ? cleanLayout(saved.layout) : null; // null until a page has passed its own on
+  let list = null;
+  const known = new Set(); // tabs whose page draws no sidebar while this one shows
+  const ready = new Set(); // tabs whose page is listening for clicks
+  const leaving = new Set(); // tabs whose page is about to be replaced: it answers, and then is gone
+  const covered = new Set(); // tabs with a dialog open
+  let waiting = null; // { tabId, message, at, timer }
+
+  const settle = () => { clearTimeout(waiting?.timer); waiting = null; };
+
+  const listens = (tabId) => ready.has(tabId) && !leaving.has(tabId);
+
+  function setOn(next) {
+    if (on === next) return;
+    on = next;
+    if (!on) list = null;
+    effects.shown();
+    effects.changed();
+  }
+
+  function give(tabId, message) {
+    settle();
+    waiting = { tabId, message, at: Date.now(), timer: null };
+    if (listens(tabId)) return ask();
+    // Its page is loading, offline or gone. An address needs no page to open it.
+    if (message.path) {
+      settle();
+      effects.load(tabId, message.path);
+    }
+  }
+
+  function ask() {
+    const { tabId, message } = waiting;
+    effects.send(tabId, { id: message.id });
+    waiting.timer = setTimeout(() => {
+      if (message.path) {
+        settle();
+        effects.load(tabId, message.path);
+      } else {
+        waiting.timer = null;
+        effects.reload(tabId); // given again once it is back
+      }
+    }, ACK_MS);
+    waiting.timer.unref?.();
+  }
+
+  /** Gives a command that was held for a page, now that the page is there. */
+  function giveHeld(tabId) {
+    if (!waiting || waiting.tabId !== tabId || waiting.timer || !listens(tabId)) return;
+    if (Date.now() - waiting.at > WAIT_MS) settle();
+    else ask();
+  }
+
+  const rowOf = (id) => list && [...list.top, ...list.groups.flatMap(group => group.rows)].find(row => row.id === id);
+
+  return {
+    isOn: () => on,
+    layout: () => layout || cleanLayout(null),
+    menu: () => (list ? { items: list.menu, user: list.user } : null),
+    isCovered: () => covered.has(effects.activeTab()),
+    canAsk: () => listens(effects.activeTab()),
+    state: () => ({ list, ...(layout || cleanLayout(null)) }),
+    saved: () => ({ on, layout }),
+
+    /** A page asked whether to draw its own sidebar. It asks before its first paint. */
+    hello(tabId) {
+      known.add(tabId);
+      return on;
+    },
+
+    /** Who is signed in may use this, and what it lists. `list` is absent when only the switch is known. */
+    update(tabId, { enabled, list: raw, layout: theirs } = {}) {
+      if (typeof enabled !== 'boolean') return;
+      known.add(tabId);
+      ready.add(tabId);
+      if (enabled) {
+        layout ??= cleanLayout(theirs);
+        const next = cleanList(raw, effects.cleanPath);
+        if (next) list = next;
+        if (on) effects.changed();
+      }
+      setOn(enabled);
+      giveHeld(tabId);
+    },
+
+    /** The frame of a page is up. One that never said hello is older, and draws its own sidebar. */
+    framed(tabId) {
+      if (!known.has(tabId)) setOn(false);
+    },
+
+    /** A load has started in it, or has ended without replacing the page (a download). */
+    loading(tabId, isLoading) {
+      if (isLoading) leaving.add(tabId);
+      else if (leaving.delete(tabId)) giveHeld(tabId);
+    },
+
+    /** Its page has been replaced, or has died. */
+    gone(tabId) {
+      known.delete(tabId);
+      ready.delete(tabId);
+      leaving.delete(tabId);
+      if (covered.delete(tabId)) effects.changed();
+    },
+
+    /** The tab is closed for good. */
+    closed(tabId) {
+      this.gone(tabId);
+      if (waiting?.tabId === tabId) settle();
+    },
+
+    /** The next person must never see this one's pages. */
+    signedOut() {
+      settle();
+      list = null;
+      setOn(false);
+      effects.changed();
+    },
+
+    cover(tabId, isCovered) {
+      if (covered.has(tabId) === (isCovered === true)) return;
+      if (isCovered === true) covered.add(tabId);
+      else covered.delete(tabId);
+      effects.changed();
+    },
+
+    answered(tabId) {
+      if (waiting?.tabId === tabId && waiting.timer) settle();
+    },
+
+    toggle() {
+      layout = { ...this.layout(), collapsed: !this.layout().collapsed };
+      effects.changed();
+    },
+
+    setGroup(id, isOpen) {
+      if (!list?.groups.some(group => group.id === id)) return;
+      layout = { ...this.layout(), open: { ...this.layout().open, [id]: isOpen === true } };
+      effects.changed();
+    },
+
+    /** A row was clicked. */
+    open(id) {
+      const tabId = effects.activeTab();
+      const row = rowOf(id);
+      if (!row || tabId === null || covered.has(tabId)) return;
+      if (row.path && !row.ownWindow && effects.openTab(row)) return;
+      give(tabId, { id: row.id, path: row.ownWindow ? null : row.path });
+    },
+
+    /** An item of the account menu was chosen. */
+    command(id) {
+      const tabId = effects.activeTab();
+      const item = list?.menu.find(entry => entry.id === id);
+      if (!item || tabId === null || covered.has(tabId)) return;
+      if (item.path && effects.openTab(item)) return;
+      give(tabId, { id: item.id, path: item.path });
+    },
+  };
+}
+
+module.exports = { createSidebar, cleanIcon, cleanList, ACK_MS, WAIT_MS };

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <!-- Local files only. The one exception is the person's own photo, as a picture,
+       from the two hosts it is ever stored on. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https://storage.googleapis.com https://*.googleusercontent.com" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Pages</title>
+  <link rel="stylesheet" href="heroui.min.css" />
+  <link rel="stylesheet" href="shell-theme.css" />
+  <link rel="stylesheet" href="shell-sidebar.css" />
+</head>
+<body>
+  <aside class="side" id="side" aria-label="Main">
+    <div class="side__head">
+      <button class="side__logo" id="home" type="button" aria-label="Bluu, Home">
+        <img src="public/logo/bluu_long.svg" alt="" draggable="false" />
+      </button>
+      <button class="button button--ghost button--icon-only button--sm side__toggle" id="toggle" type="button">
+        <img src="public/logo/bluu_uu.svg" alt="" draggable="false" />
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" /><path d="m16 15-3-3 3-3" /></svg>
+      </button>
+    </div>
+    <nav class="side__pages" id="pages" aria-label="Pages"></nav>
+    <div class="side__foot">
+      <button class="account" id="account" type="button" aria-haspopup="menu" hidden>
+        <span class="avatar avatar--sm"><span class="avatar__fallback" id="initials"></span></span>
+        <span class="account__text">
+          <span class="account__name" id="name"></span>
+          <span class="account__group" id="group"></span>
+        </span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 15 5 5 5-5" /><path d="m7 9 5-5 5 5" /></svg>
+      </button>
+    </div>
+    <!-- The end of this view's tab order: focus moves on into the page. -->
+    <button class="side__end" id="end" type="button">Go to the page</button>
+    <div class="side__cover" id="cover"></div>
+  </aside>
+  <script src="shell-sidebar.js"></script>
+</body>
+</html>

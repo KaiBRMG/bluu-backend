@@ -45,7 +45,7 @@ function createTabs({ effects }) {
   const canAdd = () => mode === 'full' && tabs.length < maxTabs && !!effects.canAddTab();
 
   const makeTab = ({ path = null, pageId = null, title = DEFAULT_TITLE } = {}) => (
-    { id: nextId++, pageId, title, path, page: null }
+    { id: nextId++, pageId, parentId: null, title, path, page: null }
   );
 
   function add(entry, options) {
@@ -159,6 +159,8 @@ function createTabs({ effects }) {
       const tab = find(id);
       if (!tab || !page) return;
       tab.pageId = cleanText(page.pageId, 64) || null;
+      // A record page (one fan) has no sidebar row: its parent's is highlighted.
+      tab.parentId = cleanText(page.parentId, 64) || null;
       tab.title = cleanText(page.title, 80) || DEFAULT_TITLE;
       effects.changed();
     },
@@ -181,6 +183,7 @@ function createTabs({ effects }) {
         activate(tab.id);
         for (const other of tabs.slice()) if (other !== tab) remove(other);
         tab.pageId = null;
+        tab.parentId = null;
         tab.path = null;
         tab.title = DEFAULT_TITLE;
       }

@@ -12,9 +12,13 @@ import { isFreelancer } from '@/lib/userAccess';
 import { avatarSeed } from '@/lib/utils/avatar';
 import { resolveRoute, type RouteAccess } from '@/lib/routes';
 import { TimezoneNotice } from '@/components/TimezoneNotice';
+import CheckForUpdateDialog from '@/components/CheckForUpdateDialog';
 import AppSidebar from './AppSidebar';
 import PageHeader from './PageHeader';
 import { PageTitleProvider } from './PageTitleContext';
+import { ShellIconReader } from './shellIcons';
+import { ShellSidebarLink } from './ShellSidebarLink';
+import { useShellSidebar } from './useShellSidebar';
 
 // Routes that are always accessible (no permission check needed). The universal
 // pages carry no page permission either, so the guard below adds them per person.
@@ -72,6 +76,8 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   const photoURL = firestoreUserData?.photoURL || null;
   const userForMenu = useMemo(() => ({ name, groupName, photoURL }), [name, groupName, photoURL]);
 
+  const shell = useShellSidebar({ uid: user?.uid, access, user: userForMenu, ready: !isDataLoading });
+
   // Route protection: redirect if the user navigates to an inaccessible page.
   // Only after we have data (from cache or API).
   useEffect(() => {
@@ -91,7 +97,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   // The embed bar's tab is named after the page (REDESIGN.md §4.3).
   useEffect(() => {
     const route = resolveRoute(pathname);
-    if (route) window.electronAPI?.shellTabs?.report({ pageId: route.id, title: route.tabName });
+    if (route) window.electronAPI?.shellTabs?.report({ pageId: route.id, parentId: route.parentId, title: route.tabName });
   }, [pathname]);
 
   // The sidebar no longer remounts, and neither does <main>, so a new page would
@@ -111,7 +117,8 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
           <main>'s overflow clip and stretches the DOCUMENT — so the window itself
           scrolls and drags the whole h-screen frame up past the viewport. */}
       <div className="relative flex h-screen w-full overflow-hidden bg-background text-foreground">
-        <AppSidebar access={access} user={userForMenu} />
+        {shell.shown ? <ShellSidebarLink /> : <AppSidebar access={access} user={userForMenu} />}
+        {shell.readsIcons ? <ShellIconReader onRead={shell.setIcons} /> : null}
         <div className="flex min-w-0 flex-1 flex-col">
           <PageHeader access={access} />
           <main ref={mainRef} className="relative flex-1 overflow-y-auto p-6">
@@ -123,6 +130,8 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
           </main>
         </div>
       </div>
+      {/* From the shell's account menu; the page's own menu opens its own. */}
+      {shell.updateOpen ? <CheckForUpdateDialog open={shell.updateOpen} onOpenChange={shell.setUpdateOpen} /> : null}
       {/* HeroUI toasts — the frame's and every finished page's. A page not yet
           redesigned raises Sonner's; both run until Phase 10 (REDESIGN.md §3.5). */}
       <Toast.Provider />

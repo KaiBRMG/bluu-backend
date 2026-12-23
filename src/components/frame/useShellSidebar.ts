@@ -1,0 +1,118 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { getRoute, type RouteAccess, type RouteEntry } from '@/lib/routes';
+import { shellSidebarPreferred } from '@/lib/services/shellConfig';
+import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
+import type { ShellSidebarList, ShellSidebarRow } from '@/types/electron';
+import { readCollapsed, readOpenGroups, sidebarGroups } from './sidebarList';
+import type { ShellIcons } from './shellIcons';
+import { useAccountActions } from './useAccountActions';
+import { useOpenRoute } from './useOpenRoute';
+
+/** What dims the page itself: HeroUI's and (until Phase 10) Radix's backdrops. Menus have none. */
+const BACKDROPS = ['modal-backdrop', 'drawer-backdrop', 'alert-dialog-backdrop', 'sheet-backdrop', 'dialog-overlay', 'sheet-overlay', 'alert-dialog-overlay']
+  .map(slot => `[data-slot="${slot}"]`).join(',');
+
+const MENU: ShellSidebarList['menu'] = [
+  { id: 'settings', label: 'Settings', path: '/applications/settings' },
+  { id: 'update', label: 'Check for Update' },
+  { id: 'feedback', label: 'Give feedback' },
+  { id: 'signout', label: 'Sign out' },
+];
+
+const bridge = () => (typeof window === 'undefined' ? undefined : window.electronAPI?.shellSidebar);
+
+/**
+ * The page's half of the desktop shell's sidebar (documentation/electron.md "The
+ * shell's sidebar"). It fills the list, does the opening when a row is clicked,
+ * and says when a dialog is up. The page draws `AppSidebar` whenever `shown` is
+ * false: in a browser, on an older shell, or with the switch off.
+ */
+export function useShellSidebar({
+  uid,
+  access,
+  user,
+  ready,
+}: {
+  uid: string | undefined;
+  access: RouteAccess;
+  user: { name: string; groupName: string; photoURL?: string | null };
+  /** The permissions and the user doc have loaded. */
+  ready: boolean;
+}) {
+  // Asked during the first render, so a reload paints neither two sidebars nor a gap.
+  const [shown, setShown] = useState(() => bridge()?.isShown() ?? false);
+  const [enabled, setEnabled] = useState<boolean | null>(shown || null);
+  const [icons, setIcons] = useState<ShellIcons | null>(null);
+  const [updateOpen, setUpdateOpen] = useState(false);
+  const openRoute = useOpenRoute();
+  const { signOut, giveFeedback } = useAccountActions();
+
+  useEffect(() => bridge()?.onShown(setShown), []);
+
+  useEffect(() => {
+    if (!uid || !bridge()) return;
+    let cancelled = false;
+    // Unreadable: leave it as it is.
+    void shellSidebarPreferred(uid, bridge()!.isShown()).then(on => { if (!cancelled) setEnabled(on); });
+    return () => { cancelled = true; };
+  }, [uid]);
+
+  // Before the effect that sends the list: sending it says this page is listening.
+  useEffect(
+    () => bridge()?.onOpen(({ id }) => {
+      if (id === 'update') setUpdateOpen(true);
+      else if (id === 'feedback') giveFeedback();
+      else if (id === 'signout') void signOut();
+      else {
+        const entry = getRoute(id);
+        if (entry) void openRoute(entry);
+      }
+    }),
+    [openRoute, giveFeedback, signOut],
+  );
+
+  const list = useMemo<ShellSidebarList | null>(() => {
+    if (!enabled || !ready || !icons) return null;
+    const icon = (name?: string | null) => (name ? icons[name] ?? null : null);
+    const row = (e: RouteEntry): ShellSidebarRow => ({
+      id: e.id,
+      name: e.shortName,
+      fullName: e.fullName,
+      icon: icon(e.icon),
+      path: e.href,
+      ownWindow: !!e.opensWindow,
+    });
+    const { top, groups } = sidebarGroups(access);
+    return {
+      top: top.map(row),
+      groups: groups.map(({ ts, items }) => ({ id: ts.id, name: ts.name, icon: icon(ts.icon), rows: items.map(row) })),
+      menu: MENU,
+      user: {
+        name: user.name,
+        groupName: user.groupName,
+        initials: getInitials(user.name),
+        colour: getAvatarColor(user.name || 'User'),
+        photo: user.photoURL || null,
+      },
+    };
+  }, [enabled, ready, icons, access, user]);
+
+  useEffect(() => {
+    if (enabled === false) bridge()?.update({ enabled: false });
+    else if (list) bridge()?.update({ enabled: true, list, layout: { collapsed: readCollapsed(), open: readOpenGroups() } });
+  }, [enabled, list]);
+
+  // Dialogs are portalled straight into <body>, so its own children are all there is to watch.
+  useEffect(() => {
+    if (!shown) return;
+    const tell = () => bridge()?.setCovered(!!document.querySelector(BACKDROPS));
+    tell();
+    const observer = new MutationObserver(tell);
+    observer.observe(document.body, { childList: true });
+    return () => observer.disconnect();
+  }, [shown]);
+
+  return { shown, readsIcons: !!enabled && !icons, setIcons, updateOpen, setUpdateOpen };
+}

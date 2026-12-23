@@ -424,6 +424,22 @@ contextBridge.exposeInMainWorld('electronAPI', {
     onGoTo: (callback) => subscribe('shell-tabs:go-to', callback),
   },
 
+  // The shell's own sidebar. A page fills it (`update`) and does the opening
+  // (`onOpen`); it draws its own while `isShown()` is false. `isShown` is
+  // synchronous on purpose: ask it once, before the first paint.
+  shellSidebar: {
+    isShown: () => ipcRenderer.sendSync('shell-sidebar:hello') === true,
+    onShown: (callback) => subscribe('shell-sidebar:shown', callback),
+    update: (state) => ipcRenderer.send('shell-sidebar:update', state),
+    onOpen: (callback) => subscribe('shell-sidebar:open', (target) => {
+      ipcRenderer.send('shell-sidebar:answered');
+      callback(target);
+    }),
+    setCovered: (covered) => ipcRenderer.send('shell-sidebar:covered', covered),
+    toggle: () => ipcRenderer.send('shell-sidebar:toggle'),
+    focus: () => ipcRenderer.send('shell-sidebar:focus'),
+  },
+
   // Auto-updater (macOS, and Windows from v1.0.0; the main process no-ops elsewhere)
   updater: {
     // Whether this shell can install an update in place. The only handler main

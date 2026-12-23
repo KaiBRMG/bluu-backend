@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
@@ -13,15 +13,12 @@ import { Button, Disclosure, Separator, Tooltip } from '@heroui/react';
 // wiring. Navigation goes through the app's RouterProvider (HeroProviders), which
 // arms NavigationWatchdog and never prefetches, so rule 9i holds by construction.
 import { Button as RowButton, Link as NavLink } from 'react-aria-components';
-import { TEAMSPACES } from '@/lib/definitions';
-import { SIDEBAR_ROUTES, canOpenRoute, resolveRoute, type RouteAccess, type RouteEntry } from '@/lib/routes';
-import { isTypingTarget } from '@/lib/unsavedTyping';
+import { resolveRoute, type RouteAccess, type RouteEntry } from '@/lib/routes';
 import { PageIcon } from '@/components/PageIcon';
 import { UserMenu } from './UserMenu';
 import { useOpenRoute } from './useOpenRoute';
-
-const OPEN_KEY = 'sidebar_teamspace_open';
-const COLLAPSED_KEY = 'sidebar_collapsed';
+import { readCollapsed, readOpenGroups, saveCollapsed, saveOpenGroups, sidebarGroups } from './sidebarList';
+import { useSidebarShortcut } from './useSidebarShortcut';
 
 /**
  * One destination. The same markup and classes render a link and a button (a
@@ -82,6 +79,11 @@ const NavItem = memo(function NavItem({
   );
 });
 
+/**
+ * The page's own sidebar. The desktop shell can draw it instead
+ * (`useShellSidebar`), from `electron/shell-sidebar.css`: a change to how this one
+ * looks belongs there too, until no older shell is left.
+ */
 export default function AppSidebar({
   access,
   user,
@@ -93,31 +95,15 @@ export default function AppSidebar({
   const openRoute = useOpenRoute();
   const { collapsed, toggle } = useSidebarCollapsed();
 
-  // The destinations this person may see, grouped as the sidebar shows them —
-  // by the same rule as Go to (`canOpenRoute`).
-  const { top, groups } = useMemo(() => {
-    const visible = SIDEBAR_ROUTES.filter(e => canOpenRoute(e, access));
-    return {
-      top: visible.filter(e => !e.teamspaceId),
-      groups: [...TEAMSPACES]
-        .sort((a, b) => a.order - b.order)
-        .map(ts => ({ ts, items: visible.filter(e => e.teamspaceId === ts.id) }))
-        .filter(g => g.items.length > 0),
-    };
-  }, [access]);
+  const { top, groups } = useMemo(() => sidebarGroups(access), [access]);
 
-  // Keep the raw persisted map: teamspaces resolve asynchronously, so deriving
-  // from the list at first mount would drop every stored preference. Absence
-  // means "expanded".
   // Read once at mount. The frame only ever renders on the client (it sits under
   // LazyProviders' ssr:false boundary), so a lazy initialiser cannot mismatch.
-  const [openMap, setOpenMap] = useState<Record<string, boolean>>(() => {
-    try { return JSON.parse(localStorage.getItem(OPEN_KEY) ?? '{}'); } catch { return {}; }
-  });
+  const [openMap, setOpenMap] = useState(readOpenGroups);
   const setOpen = (id: string, open: boolean) =>
     setOpenMap(prev => {
       const next = { ...prev, [id]: open };
-      try { localStorage.setItem(OPEN_KEY, JSON.stringify(next)); } catch { /* storage full or blocked */ }
+      saveOpenGroups(next);
       return next;
     });
 
@@ -209,26 +195,15 @@ export default function AppSidebar({
 
 /** Persisted collapsed state plus the Cmd/Ctrl+B shortcut. */
 function useSidebarCollapsed() {
-  const [collapsed, setCollapsed] = useState(() => {
-    try { return localStorage.getItem(COLLAPSED_KEY) === '1'; } catch { return false; }
-  });
+  const [collapsed, setCollapsed] = useState(readCollapsed);
   const toggle = useCallback(
     () =>
       setCollapsed(prev => {
-        try { localStorage.setItem(COLLAPSED_KEY, prev ? '0' : '1'); } catch { /* storage blocked */ }
+        saveCollapsed(!prev);
         return !prev;
       }),
     [],
   );
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b' && !isTypingTarget(e.target)) {
-        e.preventDefault();
-        toggle();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [toggle]);
+  useSidebarShortcut(toggle);
   return { collapsed, toggle };
 }

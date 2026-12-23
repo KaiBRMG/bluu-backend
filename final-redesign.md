@@ -704,7 +704,7 @@ app/(main)/{auth, onboarding}    stay put → no frame
 | | What ships | State | What it waits for |
 |---|---|---|---|
 | **Release 1: web** | Everything on `redesignv2.0`: the shared frame (fixes the sidebar hang), the tracking split, the finished pages, GoLogin, the public pages. Works with the desktop app people have today | **Built** | The person's checks below, then the merge to `main` |
-| **Release 2: desktop** | One build: the service host (step 4), the embed bar (step 7) and the shell sidebar (step 7a) | Steps 4 and 7 built; 7a not started | Release 1 live; 7a built; signed-in checks on macOS and Windows; Q-16 |
+| **Release 2: desktop** | One build: the service host (step 4), the embed bar (step 7) and the shell sidebar (step 7a) | All three built, 7a behind its own switch | Release 1 live; signed-in checks on macOS and Windows; Q-16 |
 | **Release 3: switches** | Time tracking in the host (step 5), then the other services (step 5a), the shell sidebar, then several tabs (step 9). No new desktop build | Step 5 is on for the `admin` group, which has no effect until Release 2 | Release 2 installed; a clean period at each widening |
 | **After the release** | Remaining page redesigns (step 8), Mini App (step 11), GoLogin as a tab (step 10), removing the old tracker (step 12), final cleanup (step 13) | Postponed | Release 3 |
 
@@ -752,7 +752,7 @@ Snapshot, 2026-12-23; the Delivery log is the record.
 | 11 Phases 8–9 | Phase 8 built | A real training attempt with a screen share. Phase 9 not started: §3.8a wants the overlays tested in Telegram on iOS and Android first |
 | 4 Shell build A | Built. **Not tagged** | V1 overnight and on Windows, V2, V3; §2.9 signed in on both platforms; then the release (rule 14) |
 | 7 Shell build B | Built, version 1.2.0 (includes step 4), one tab. **Not tagged**; ships together with step 4 (Q-16) | §1.9 signed in on macOS and Windows; approval of the bar against the reference screenshot; D2 (User) confirmed; then the release (rule 14) |
-| 7a Sidebar in the shell | Added to the plan 2026-12-23. **Not started** | Q-15 |
+| 7a Sidebar in the shell | **Built 2026-12-23**, switch off (`SHELL_SIDEBAR`) | Side-by-side approval; signed-in checks; Q-15 |
 | 5 Tracking switch | On for `admin` (`8700dbc`); no effect until Release 2 | Release 2 |
 | 5a Other services | Built (`c99f930`), switches off | Release 2, then the rollout |
 | 9 Tabs, web half | Not started | Nothing; built after 7a |
@@ -951,7 +951,11 @@ The step numbers are §0.3's and have not changed; only the order has. Every ste
 
 ### Step 7a: Sidebar in the shell (shell, then web)
 
-**Asked for by the user, 2026-12-23. Not started.** "Nav bar" is read here as the left sidebar (Q-15).
+**Asked for by the user, 2026-12-23. Built the same day, switch off.** "Nav bar" is read here as the left sidebar (Q-15).
+
+**Checked** in the real shell with the real page frame, against a local stand-in server with made-up data: reload, a click during a reload, a crash, a dialog, sign-out order, an older page, the switch both ways, collapse, focus and zoom. The old and new sidebar measure the same, open and collapsed. **Not checked:** anything signed in, Windows, a screen reader, memory.
+
+**Known difference.** The page is now its own, narrower view, so its wide layouts (`lg:`, `xl:`) need a window about 230px wider than before. On a 1440px-wide laptop at the default window size, some side-by-side sections stack.
 
 **Objective.** The sidebar becomes part of the desktop shell, like the embed bar. Pressing Reload refreshes the page and nothing else: the sidebar does not blink, lose its scroll position or close its open groups. It also stays up while a page loads, crashes or is offline.
 
@@ -1281,4 +1285,5 @@ app.whenReady().then(async () => {
 | 2026-12-23 | 8 Phases 5–6, simplify pass | `334a178` | Four review angles. **Shared:** `data-pin` in `globals.css` replaces hand-built sticky cells in five tables; one `LoadError`; `OptionSelect` and `MonthPicker` moved to `components/filters`, `Hint` to `components/Hint.tsx`; one `SOURCE_NAME`. **Fewer redraws:** the Sales ledger and Sales report tables no longer redraw per keystroke; a due date's deadline is worked out once; fan links no longer call the permissions API per table. **Simpler:** `ShiftCalendar` lost three props that repeated `view`. **Left for later:** one shared salary-tabs part, table density and header parts, one error-text helper, a guarded record drawer, no Insights request on the All fans tab, Payroll roster caching (risk of stale pay). Pay check repeated: identical. Build passes; 331 tests pass, the same 8 fail as before |
 | 2026-12-23 | Plan reordered for release | `db70ef3` | **User's decision:** page redesigns wait until after the release; architecture and desktop work first. Three releases (web, desktop, switches) replace the old order. Custom Requests approved. Steps 4, 7 and 7a proposed as one desktop build (Q-16) |
 | 2026-12-23 | Merge `main` | merge commit | The date-picker fix (`341796d`) had nothing left to apply to: the rebuilt pickers reach 2099. The branch now holds everything on `main` |
-| 2026-12-23 | 5a Services in the host | `c99f930` + this commit | **Built:** notifications, snips and presence in the host, a shared ownership hook, tabs sharing dismissals, input and unsaved typing. **Also fixed:** turning off desktop alerts or sounds had no effect until a reload, or at all; a page reload during a screen recording told the shell to stop it. **Verified** by simulation, with the real broker and up to five pages and one host: one listener, banner, sound, ping and upload; a snip taken during a host restart is kept; the page takes over from a host that keeps crashing; sign-out leaves nothing running; an old shell and a switched-off service behave as before. **Not run:** the real desktop window, a signed-in session, a real recording |
+| 2026-12-23 | 5a Services in the host | `c99f930`, `cfe4427` | **Built:** notifications, snips and presence in the host, a shared ownership hook, tabs sharing dismissals, input and unsaved typing. **Also fixed:** turning off desktop alerts or sounds had no effect until a reload, or at all; a page reload during a screen recording told the shell to stop it. **Verified** by simulation, with the real broker and up to five pages and one host: one listener, banner, sound, ping and upload; a snip taken during a host restart is kept; the page takes over from a host that keeps crashing; sign-out leaves nothing running; an old shell and a switched-off service behave as before. **Not run:** the real desktop window, a signed-in session, a real recording |
+| 2026-12-23 | 7a Sidebar in the shell | this commit | **Built, switch off.** `electron/sidebar.js` with 18 tests, its view and native account menu, the web half (`useShellSidebar`), docs. Google Sans and both logos are now packaged with the shell, so the sidebar looks the same offline. Needs a new desktop build; nobody sees it until `SHELL_SIDEBAR` names them |

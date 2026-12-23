@@ -3,25 +3,18 @@
 import { useState } from 'react';
 import { ChevronsUpDown, LogOut, MessageSquare, RefreshCw, Settings } from 'lucide-react';
 import { Dropdown, Label, Separator } from '@heroui/react';
-import { auth } from '@/firebase-config';
-import { clearPermissionsCache } from '@/lib/permissionsCache';
-import { useTimerStatus } from '@/contexts/TimeTrackingContext';
 import { useAppVersion } from '@/hooks/useAppVersion';
 import CheckForUpdateDialog from '@/components/CheckForUpdateDialog';
 import { UserAvatar } from '@/components/people/UserAvatar';
-
-/** The feedback form the old Home "Welcome" card linked to (REDESIGN.md §4.4). */
-const FEEDBACK_URL = 'https://forms.gle/wdxoEFSH7GxXo8Wg8';
+import { useAccountActions } from './useAccountActions';
 
 /**
  * The user menu at the foot of the sidebar: Settings, Check for Update, Give
- * feedback (moved here from the old Home Welcome card), sign-out.
- * Sign-out clocks out and flushes first (the same soft clock-out as app close),
- * so the session never stays open server-side. The group name lives here now
- * rather than on a Home card (REDESIGN.md §4.4).
+ * feedback (moved here from the old Home Welcome card), sign-out. The group name
+ * lives here now rather than on a Home card (REDESIGN.md §4.4).
  *
- * Reads `useTimerStatus`, not the full tracking context, so it does not
- * re-render every second.
+ * The desktop shell's sidebar offers the same four from a native menu
+ * (`useShellSidebar`): an item added here belongs in both.
  */
 export function UserMenu({
   name,
@@ -34,26 +27,11 @@ export function UserMenu({
   photoURL?: string | null;
   collapsed: boolean;
 }) {
-  const { clockOutAndFlush } = useTimerStatus();
+  const { signOut, giveFeedback } = useAccountActions();
   // Desktop-only: the version comes from the Electron shell, so it stays empty in a browser.
   const { version: appVersion } = useAppVersion();
   // Mounted lazily — the dialog runs a network check on open.
   const [updateOpen, setUpdateOpen] = useState(false);
-
-  const signOut = async () => {
-    try {
-      await clockOutAndFlush();
-    } catch (error) {
-      console.error('Clock-out on sign out failed:', error);
-    }
-    try {
-      clearPermissionsCache();
-      localStorage.removeItem('sessionToken');
-      await auth.signOut();
-    } catch (error) {
-      console.error('Sign out error:', error);
-    }
-  };
 
   return (
     <>
@@ -86,8 +64,7 @@ export function UserMenu({
           <Dropdown.Menu
             onAction={key => {
               if (key === 'update') setUpdateOpen(true);
-              // Opens in the system browser (the shell's window-open handler).
-              else if (key === 'feedback') window.open(FEEDBACK_URL, '_blank', 'noopener,noreferrer');
+              else if (key === 'feedback') giveFeedback();
               else if (key === 'signout') void signOut();
             }}
           >

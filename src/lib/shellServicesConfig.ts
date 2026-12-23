@@ -19,9 +19,17 @@ export const SHELL_SERVICES = {
   presence: { allUsers: false, uids: [], groups: [] },
 } satisfies Record<string, UpdateCohort>;
 
+/**
+ * Who gets the sidebar drawn by the desktop shell instead of the page (needs a
+ * shell with `electronAPI.shellSidebar`). Read once per page load, so turning it
+ * off reaches each person at their next reload.
+ */
+export const SHELL_SIDEBAR: UpdateCohort = { allUsers: false, uids: [], groups: [] };
+
 export type ShellServiceName = keyof typeof SHELL_SERVICES;
 export interface ShellConfig {
   services: Record<ShellServiceName, boolean>;
+  sidebar: boolean;
 }
 
 /** The cohort lists name colleagues, so they are matched here, never sent. */
@@ -30,5 +38,8 @@ export function resolveShellConfigFor(
   config: Record<ShellServiceName, UpdateCohort> = SHELL_SERVICES,
 ): ShellConfig {
   const entries = Object.entries(config).map(([name, cohort]) => [name, matchesUpdateCohort(cohort, user)]);
-  return { services: Object.fromEntries(entries) as ShellConfig['services'] };
+  return {
+    services: Object.fromEntries(entries) as ShellConfig['services'],
+    sidebar: matchesUpdateCohort(SHELL_SIDEBAR, user),
+  };
 }

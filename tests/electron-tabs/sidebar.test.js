@@ -1,0 +1,244 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createSidebar, cleanIcon, cleanList, ACK_MS, WAIT_MS } = require('../../electron/sidebar.js');
+
+const cleanPath = (raw) => (typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//') ? raw : null);
+const row = (id, extra) => ({ id, name: id, fullName: `CA Portal · ${id}`, icon: null, path: `/${id}`, ...extra });
+const list = {
+  top: [row('home')],
+  groups: [{ id: 'apps', name: 'Apps', icon: null, rows: [row('tasks'), row('gologin', { path: '/gologin', ownWindow: true })] }],
+  menu: [{ id: 'settings', label: 'Settings', path: '/settings' }, { id: 'signout', label: 'Sign out' }],
+  user: { name: 'A B', groupName: 'Admin', initials: 'AB', colour: '#64B5F6', photo: null },
+};
+
+function setup({ saved, tabs = false } = {}) {
+  const log = { sent: [], loaded: [], reloaded: [], shown: 0, changed: 0, opened: [] };
+  const shell = { active: 1 };
+  const sidebar = createSidebar({
+    saved,
+    effects: {
+      cleanPath,
+      activeTab: () => shell.active,
+      openTab: (r) => { if (tabs) log.opened.push(r.id); return tabs; },
+      send: (tab, msg) => log.sent.push([tab, msg.id]),
+      load: (tab, path) => log.loaded.push([tab, path]),
+      reload: (tab) => log.reloaded.push(tab),
+      changed: () => { log.changed += 1; },
+      shown: () => { log.shown += 1; },
+    },
+  });
+  return { sidebar, log, shell };
+}
+function running(options) {
+  const s = setup(options);
+  s.sidebar.hello(1);
+  s.sidebar.update(1, { enabled: true, list, layout: { collapsed: true, open: { apps: false } } });
+  return s;
+}
+
+test('off until a page turns it on, and pages are told', () => {
+  const { sidebar, log } = setup();
+  assert.equal(sidebar.hello(1), false);
+  sidebar.update(1, { enabled: true, list });
+  assert.equal(sidebar.isOn(), true);
+  assert.equal(log.shown, 1);
+  sidebar.update(1, { enabled: false });
+  assert.equal(sidebar.isOn(), false);
+  assert.equal(sidebar.state().list, null);
+  assert.equal(log.shown, 2);
+});
+
+test("a person's own layout is taken over once, then the shell's is kept", () => {
+  const { sidebar } = running();
+  assert.deepEqual(sidebar.layout(), { collapsed: true, open: { apps: false } });
+  sidebar.toggle();
+  sidebar.update(1, { enabled: true, list, layout: { collapsed: true, open: {} } });
+  assert.deepEqual(sidebar.layout(), { collapsed: false, open: { apps: false } });
+  const next = setup({ saved: JSON.parse(JSON.stringify(sidebar.saved())) });
+  assert.equal(next.sidebar.hello(1), true);
+  assert.deepEqual(next.sidebar.layout(), { collapsed: false, open: { apps: false } });
+});
+
+test('the list survives a reload', () => {
+  const { sidebar } = running();
+  sidebar.gone(1);
+  assert.equal(sidebar.isOn(), true);
+  assert.equal(sidebar.state().list.groups[0].rows.length, 2);
+});
+
+test('signing out wipes the list', () => {
+  const { sidebar } = running();
+  sidebar.signedOut();
+  assert.equal(sidebar.state().list, null);
+  assert.equal(sidebar.menu(), null);
+  assert.equal(sidebar.hello(1), false);
+  assert.equal(JSON.stringify(sidebar.saved()).includes('Tasks'), false);
+});
+
+test('an older page, which draws its own, turns this one off', () => {
+  const { sidebar } = running();
+  sidebar.gone(1);
+  sidebar.framed(1);
+  assert.equal(sidebar.isOn(), false);
+  const known = running();
+  known.sidebar.gone(1);
+  known.sidebar.hello(1);
+  known.sidebar.framed(1);
+  assert.equal(known.sidebar.isOn(), true);
+});
+
+test('a click goes to the page, which answers', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const { sidebar, log } = running();
+  sidebar.open('tasks');
+  assert.deepEqual(log.sent, [[1, 'tasks']]);
+  sidebar.answered(1);
+  t.mock.timers.tick(ACK_MS * 2);
+  assert.deepEqual(log.loaded, []);
+});
+
+test('a stuck page is replaced by the one asked for', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const { sidebar, log } = running();
+  sidebar.open('tasks');
+  t.mock.timers.tick(ACK_MS);
+  assert.deepEqual(log.loaded, [[1, '/tasks']]);
+});
+
+test('a click during a reload loads the address', () => {
+  const { sidebar, log } = running();
+  sidebar.gone(1);
+  sidebar.open('tasks');
+  assert.deepEqual(log.sent, []);
+  assert.deepEqual(log.loaded, [[1, '/tasks']]);
+});
+
+test('a page about to be replaced is not asked', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const { sidebar, log } = running();
+  sidebar.loading(1, true);
+  sidebar.open('tasks');
+  assert.deepEqual([log.sent, log.loaded], [[], [[1, '/tasks']]]);
+  // It was only a download: the page is still there, and gets what was held.
+  sidebar.command('signout');
+  assert.deepEqual(log.sent, []);
+  sidebar.loading(1, false);
+  assert.deepEqual(log.sent, [[1, 'signout']]);
+});
+
+test('signing out waits for a page that can clock out first', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const { sidebar, log } = running();
+  sidebar.gone(1);
+  sidebar.command('signout');
+  assert.deepEqual([log.sent, log.loaded], [[], []]);
+  sidebar.update(1, { enabled: true, list });
+  assert.deepEqual(log.sent, [[1, 'signout']]);
+  // It is given once: a later update from the same page must not repeat it.
+  sidebar.update(1, { enabled: true, list });
+  assert.equal(log.sent.length, 1);
+  sidebar.answered(1);
+
+  sidebar.gone(1);
+  sidebar.command('signout');
+  t.mock.timers.tick(WAIT_MS + 1);
+  sidebar.update(1, { enabled: true, list });
+  assert.equal(log.sent.length, 1, 'too old to act on');
+});
+
+test('a stuck page is reloaded before it signs out', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const { sidebar, log } = running();
+  sidebar.command('signout');
+  t.mock.timers.tick(ACK_MS);
+  assert.deepEqual(log.reloaded, [1]);
+  sidebar.gone(1);
+  sidebar.update(1, { enabled: true, list });
+  assert.deepEqual(log.sent, [[1, 'signout'], [1, 'signout']]);
+});
+
+test('GoLogin is always left to the page, for its access check', () => {
+  const { sidebar, log } = running({ tabs: true });
+  sidebar.open('gologin');
+  assert.deepEqual(log.sent, [[1, 'gologin']]);
+  sidebar.open('tasks');
+  assert.deepEqual(log.opened, ['tasks']);
+  assert.equal(log.sent.length, 1);
+  sidebar.gone(1);
+  sidebar.open('gologin');
+  assert.deepEqual(log.loaded, []);
+});
+
+test('a dialog blocks clicks, and a reload frees them', () => {
+  const { sidebar, log, shell } = running();
+  sidebar.cover(1, true);
+  sidebar.open('tasks');
+  sidebar.command('settings');
+  assert.deepEqual(log.sent, []);
+  assert.equal(sidebar.isCovered(), true);
+  shell.active = 2;
+  assert.equal(sidebar.isCovered(), false, "another tab's dialog is not in the way");
+  shell.active = 1;
+  sidebar.gone(1);
+  assert.equal(sidebar.isCovered(), false);
+});
+
+test('nothing unknown can be opened', () => {
+  const { sidebar, log } = running();
+  sidebar.open('elsewhere');
+  sidebar.command('elsewhere');
+  sidebar.setGroup('elsewhere', false);
+  assert.deepEqual(log.sent, []);
+  assert.deepEqual(sidebar.layout().open, { apps: false });
+});
+
+test('only plain shapes and pictures pass as icons', () => {
+  const shapes = [['path', { d: 'M3 10a2 2 0 0 1 .709-1.528l7-6' }], ['circle', { cx: 12, cy: '12', r: '3' }]];
+  assert.deepEqual(cleanIcon({ shapes }).shapes[1], ['circle', { cx: '12', cy: '12', r: '3' }]);
+  assert.ok(cleanIcon({ image: 'data:image/png;base64,AAAA' }));
+  for (const bad of [
+    null, {}, { shapes: 'x' },
+    { shapes: [['script', {}]] },
+    { shapes: [['path', { onload: 'x' }]] },
+    { shapes: [['path', { d: 'url(javascript:1)' }]] },
+    { image: 'https://example.com/a.png' },
+    { image: 'data:text/html;base64,AAAA' },
+  ]) assert.equal(cleanIcon(bad), null);
+});
+
+test('a damaged list is refused, and a bad row dropped', () => {
+  assert.equal(cleanList({ top: [] }, cleanPath), null);
+  const cleaned = cleanList({ ...list, top: [null, { id: 'a' }, row('b', { path: 'https://evil.example/' })] }, cleanPath);
+  assert.deepEqual(cleaned.top.map(r => [r.id, r.path]), [['b', null]]);
+  assert.equal(cleanList({ ...list, user: { photo: 'file:///etc/passwd' } }, cleanPath).user.photo, null);
+});
+
+const root = path.join(__dirname, '../..');
+
+test("the shell's logos are the web app's", () => {
+  for (const file of ['bluu_long.svg', 'bluu_uu.svg']) {
+    assert.ok(fs.readFileSync(path.join(root, 'electron/public/logo', file))
+      .equals(fs.readFileSync(path.join(root, 'src/public/logo', file))), file);
+  }
+});
+
+// A file missing from `build.files` works on this machine and is absent from the release.
+test('everything the shell pages load is packaged', () => {
+  const electron = path.join(root, 'electron');
+  const { build } = JSON.parse(fs.readFileSync(path.join(electron, 'package.json'), 'utf8'));
+  const packaged = (file) => build.files.some(entry => entry === file
+    || (entry.includes('*') && new RegExp(`^${entry.replace(/[.]/g, '\\.').replace(/\*/g, '[^/]*')}$`).test(file)));
+  for (const page of ['shell-bar', 'shell-sidebar']) {
+    const read = (file) => fs.readFileSync(path.join(electron, file), 'utf8');
+    const files = [`${page}.html`, `${page}-preload.js`,
+      ...[...read(`${page}.html`).matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]),
+      ...[...read(`${page}.css`).matchAll(/url\("([^"]+)"\)/g)].map(m => m[1])];
+    for (const file of files) {
+      assert.ok(fs.existsSync(path.join(electron, file)), `${file} exists`);
+      assert.ok(packaged(file), `${file} is in build.files`);
+    }
+  }
+  for (const file of ['tabs.js', 'sidebar.js', 'broker.js']) assert.ok(packaged(file), file);
+});

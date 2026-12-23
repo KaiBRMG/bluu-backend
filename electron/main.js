@@ -12,6 +12,7 @@ const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
 const { createBroker } = require('./broker');
 const { createTabs } = require('./tabs');
+const { createSidebar } = require('./sidebar.js');
 
 const isDev = process.env.ELECTRON_DEV === 'true' || !app.isPackaged;
 const BASE_URL = isDev ? 'http://localhost:3000' : 'https://app.bluurock.com';
@@ -4181,6 +4182,7 @@ ipcMain.on('window:set-zoom', (event, factor) => {
 function setAppZoom(wc, factor) {
   appZoom = Math.min(Math.max(factor, ZOOM_MIN), ZOOM_MAX);
   wc.setZoomFactor(appZoom);
+  drawSidebar();
 }
 
 ipcMain.handle('window:get-zoom', (event) => {
@@ -5565,36 +5567,46 @@ let shellBar = null;
 
 function layoutViews(win) {
   const { width, height } = win.contentView.getBounds();
+  const below = Math.max(0, height - SHELL_BAR_HEIGHT);
+  const left = sidebarWidth();
   shellBar?.setBounds({ x: 0, y: 0, width, height: SHELL_BAR_HEIGHT });
+  if (left) sidebarView?.setBounds({ x: 0, y: SHELL_BAR_HEIGHT, width: left, height: below });
+  sidebarView?.setVisible(left > 0);
   // Only the page in front: `show` sizes the others when their turn comes.
   tabs?.active()?.page?.view.setBounds({
-    x: 0, y: SHELL_BAR_HEIGHT, width, height: Math.max(0, height - SHELL_BAR_HEIGHT),
+    x: left, y: SHELL_BAR_HEIGHT, width: Math.max(0, width - left), height: below,
   });
 }
 
-function mountShellBar(win) {
-  shellBar = new WebContentsView({
+/** One of the shell's own pages: a local file, its own small preload, no way out. */
+function mountShellView(win, { page, preload, label }) {
+  const view = new WebContentsView({
     webPreferences: {
-      preload: path.join(__dirname, 'shell-bar-preload.js'),
+      preload: path.join(__dirname, preload),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
     },
   });
-  shellBarDrawn = '';
-  shellBar.setBackgroundColor(BAR_BACKGROUND);
-  win.contentView.addChildView(shellBar);
+  view.setBackgroundColor(BAR_BACKGROUND);
+  win.contentView.addChildView(view);
 
-  const wc = shellBar.webContents;
+  const wc = view.webContents;
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
   wc.on('will-navigate', (e) => e.preventDefault());
   wc.on('render-process-gone', (_e, details) => {
-    console.error('[bar] render-process-gone:', details.reason, details.exitCode);
+    console.error(`[${label}] render-process-gone:`, details.reason, details.exitCode);
     if (details.reason === 'clean-exit') return;
-    // Delayed, so a bar that dies on load cannot spin.
-    setTimeout(() => { if (!wc.isDestroyed()) wc.loadFile(SHELL_BAR_PAGE).catch(() => {}); }, 1000);
+    // Delayed, so a view that dies on load cannot spin.
+    setTimeout(() => { if (!wc.isDestroyed()) wc.loadFile(page).catch(() => {}); }, 1000);
   });
-  wc.loadFile(SHELL_BAR_PAGE).catch(() => {});
+  wc.loadFile(page).catch(() => {});
+  return view;
+}
+
+function mountShellBar(win) {
+  shellBarDrawn = '';
+  shellBar = mountShellView(win, { page: SHELL_BAR_PAGE, preload: 'shell-bar-preload.js', label: 'bar' });
 
   win.contentView.on('bounds-changed', () => layoutViews(win));
   win.on('enter-full-screen', drawShellBar);
@@ -5674,8 +5686,168 @@ function saveTabs() {
   }
 }
 
+// ─── The sidebar ─────────────────────────────────────────────────────
+// Left of the page and below the bar, so a page that reloads, crashes or is
+// offline leaves it standing. The rules are in sidebar.js; a page fills it, and
+// draws its own while this one is off. See documentation/electron.md "The
+// shell's sidebar".
+const SIDEBAR_WIDTH = 256; // the page's own `w-64` and `w-14`, before the zoom
+const SIDEBAR_WIDTH_COLLAPSED = 56;
+
+let sidebar = null;
+let sidebarView = null;
+
+/** 0 = not showing: switched off, at sign-in, or during onboarding. */
+function sidebarWidth() {
+  if (!sidebar?.isOn() || tabs?.mode() !== 'full') return 0;
+  return Math.round((sidebar.layout().collapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH) * appZoom);
+}
+
+const sidebarFile = () => path.join(app.getPath('userData'), 'shell-sidebar.json');
+let sidebarWritten = '';
+
+function readSavedSidebar() {
+  try {
+    return JSON.parse(fs.readFileSync(sidebarFile(), 'utf8'));
+  } catch {
+    return null; // first run, or unreadable
+  }
+}
+
+/** The switch and the layout only: never the list, which is one person's. */
+function saveSidebar() {
+  const json = JSON.stringify(sidebar.saved());
+  if (json === sidebarWritten) return;
+  try {
+    fs.writeFileSync(sidebarFile(), json, 'utf8');
+    sidebarWritten = json;
+  } catch (err) {
+    console.error('[main] sidebar layout not saved:', err.message);
+  }
+}
+
+const tabPage = (tabId) => tabs?.list().find(tab => tab.id === tabId)?.page;
+
+const sidebarEffects = {
+  cleanPath: (raw) => normalizeAppPath(raw)?.relative ?? null,
+  activeTab: () => tabs?.active()?.id ?? null,
+  openTab: ({ id, path: target }) => tabs.open({ pageId: id, path: target }).handled,
+  send: (tabId, message) => sendToPage(tabPage(tabId)?.wc, 'shell-sidebar:open', message),
+  load: (tabId, target) => {
+    const rec = tabPage(tabId);
+    if (!rec) return;
+    rec.appUrl = `${BASE_URL}${target}`;
+    loadAppUrl(rec);
+  },
+  reload: (tabId) => { const rec = tabPage(tabId); if (rec) reloadPage(rec); },
+  changed: () => drawSidebar(),
+  shown: () => {
+    for (const tab of tabs?.list() ?? []) sendToPage(tab.page?.wc, 'shell-sidebar:shown', sidebar.isOn());
+  },
+};
+
+function mountSidebar(win) {
+  sidebarDrawn = '';
+  sidebar = createSidebar({ saved: readSavedSidebar(), effects: sidebarEffects });
+  sidebarView = mountShellView(win, {
+    page: path.join(__dirname, 'shell-sidebar.html'), preload: 'shell-sidebar-preload.js', label: 'sidebar',
+  });
+  sidebarView.setVisible(false);
+}
+
+let sidebarDraw = null;
+let sidebarDrawn = '';
+
+function drawSidebar() {
+  sidebarDraw ??= setImmediate(sendSidebarState);
+}
+
+function sendSidebarState() {
+  sidebarDraw = null;
+  if (!sidebarView || !tabs || !mainWindow || mainWindow.isDestroyed()) return;
+  layoutViews(mainWindow);
+  saveSidebar();
+  const active = tabs.active();
+  const state = {
+    ...sidebar.state(),
+    key: process.platform === 'darwin' ? '⌘' : 'Ctrl+',
+    zoom: appZoom, // drawn in CSS: Chromium's own zoom would change the bar with it
+    active: active?.parentId || active?.pageId || null,
+    covered: sidebar.isCovered(),
+  };
+  const drawn = JSON.stringify(state);
+  if (drawn === sidebarDrawn) return;
+  sidebarDrawn = drawn;
+  sendToPage(sidebarView.webContents, 'shell-sidebar:state', state);
+}
+
+/** Native, because a view cannot draw outside itself. */
+function openAccountMenu({ x, y } = {}) {
+  const menu = sidebar.menu();
+  if (!menu || sidebar.isCovered()) return;
+  const canAsk = sidebar.canAsk() || !tabs.active()?.page?.offline;
+  Menu.buildFromTemplate([
+    ...[menu.user.name, menu.user.groupName, `v${app.getVersion()}`]
+      .filter(Boolean).map(label => ({ label: label.replace(/&/g, '&&'), enabled: false })),
+    { type: 'separator' },
+    // Offline, only an address can be opened: there is no page to do the rest.
+    ...menu.items.map(item => ({
+      label: item.label.replace(/&/g, '&&'), enabled: canAsk || !!item.path, click: () => sidebar?.command(item.id),
+    })),
+  ]).popup({
+    window: mainWindow,
+    x: Number.isFinite(x) ? Math.round(x) : 0,
+    y: SHELL_BAR_HEIGHT + (Number.isFinite(y) ? Math.round(y) : 0),
+  });
+}
+
+function fromSidebar(event) {
+  return !!sidebarView && event.sender === sidebarView.webContents;
+}
+
+ipcMain.on('shell-sidebar:ready', (event) => {
+  if (!fromSidebar(event)) return;
+  sidebarDrawn = '';
+  drawSidebar();
+});
+
+ipcMain.on('shell-sidebar:action', (event, action, value) => {
+  if (!fromSidebar(event) || !tabs) return;
+  if (action === 'toggle') sidebar.toggle();
+  else if (action === 'group') sidebar.setGroup(value?.id, value?.open);
+  else if (action === 'menu') openAccountMenu(value);
+  else {
+    if (action === 'open') sidebar.open(value);
+    contentsOf(mainWindow)?.focus(); // `page`, the end of its tab order, does only this
+  }
+});
+
+// Pages → sidebar. Synchronous and answered in every case: the page asks before
+// its first paint, so a reload shows neither two sidebars nor a gap.
+ipcMain.on('shell-sidebar:hello', (event) => {
+  const tab = senderView(event)?.tab;
+  event.returnValue = !!(tab && sidebar?.hello(tab.id));
+});
+
+for (const [channel, handle] of Object.entries({
+  update: (tab, value) => sidebar.update(tab.id, value || {}),
+  covered: (tab, value) => sidebar.cover(tab.id, value),
+  answered: (tab) => sidebar.answered(tab.id),
+  toggle: () => { if (sidebar.isOn()) sidebar.toggle(); },
+  focus: (tab) => {
+    if (!sidebarWidth() || sidebar.isCovered() || tab !== tabs.active()) return;
+    sidebarView.webContents.focus();
+    sendToPage(sidebarView.webContents, 'shell-sidebar:focus');
+  },
+})) {
+  ipcMain.on(`shell-sidebar:${channel}`, (event, value) => {
+    const tab = senderView(event)?.tab;
+    if (tab && sidebar) handle(tab, value);
+  });
+}
+
 const tabEffects = {
-  changed: drawShellBar,
+  changed: () => { drawShellBar(); drawSidebar(); },
   // A second page must never run a second tracker, so tabs wait for the host.
   canAddTab: () => broker.isHosted('tracking'),
   pathOf: ({ page }) => {
@@ -5694,6 +5866,14 @@ const tabEffects = {
     Object.assign(rec, { view, tab });
     for (const event of ['did-navigate', 'did-navigate-in-page', 'did-finish-load', 'did-fail-load', 'render-process-gone']) {
       rec.wc.on(event, drawShellBar);
+    }
+    rec.wc.on('did-start-navigation', (details) => {
+      if (details.isMainFrame && !details.isSameDocument) sidebar?.loading(tab.id, true);
+    });
+    rec.wc.on('did-stop-loading', () => sidebar?.loading(tab.id, false));
+    // Committed, not merely started: a download starts one and replaces nothing.
+    for (const event of ['did-navigate', 'render-process-gone']) {
+      rec.wc.on(event, () => sidebar?.gone(tab.id));
     }
     mainWindow.contentView.addChildView(view);
 
@@ -5718,7 +5898,8 @@ const tabEffects = {
     }
     if (mainWindow.isFocused()) tab.page.wc.focus();
   },
-  destroy: ({ page }) => {
+  destroy: ({ id, page }) => {
+    sidebar?.closed(id);
     mainWindow.contentView.removeChildView(page.view);
     page.wc.close();
   },
@@ -5775,13 +5956,18 @@ ipcMain.on('shell-bar:action', (event, action, tabId) => {
 // has no `tab`.
 ipcMain.on('shell-tabs:report', (event, page) => {
   const tab = senderView(event)?.tab;
-  if (tab) tabs.report(tab.id, page);
+  if (!tab) return;
+  sidebar?.framed(tab.id);
+  tabs.report(tab.id, page);
 });
 
 ipcMain.on('shell-tabs:set-mode', (event, mode) => {
   const tab = senderView(event)?.tab;
+  if (!tab) return;
+  const changed = tabs.setMode(tab.id, mode || {});
+  if (tabs.mode() === 'login') sidebar?.signedOut();
   // The next person at this machine must not step back into the last one's pages.
-  if (tab && tabs.setMode(tab.id, mode || {})) {
+  if (changed) {
     tab.page.wc.navigationHistory.clear();
     drawShellBar();
   }
@@ -5885,6 +6071,7 @@ function createWindow() {
 
   attachWindow(mainWindow, { minWidth: WINDOW_MIN_W, minHeight: WINDOW_MIN_H });
   mountShellBar(mainWindow);
+  mountSidebar(mainWindow);
   tabs = createTabs({ effects: tabEffects });
   tabs.start(readSavedTabs());
 
@@ -5946,10 +6133,12 @@ function createWindow() {
   mainWindow.on('closed', () => {
     saveTabs();
     // A BaseWindow does not take its views' pages down with it.
-    for (const wc of [shellBar?.webContents, ...tabs.list().map(tab => tab.page?.wc)]) {
+    for (const wc of [shellBar?.webContents, sidebarView?.webContents, ...tabs.list().map(tab => tab.page?.wc)]) {
       if (wc && !wc.isDestroyed()) wc.close();
     }
     shellBar = null;
+    sidebarView = null;
+    sidebar = null;
     tabs = null;
     closeAllSatellites();
     broker.shutdown();

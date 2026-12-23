@@ -47,6 +47,8 @@ Rules:
 | `electron/broker.js` | Where each service runs, and supervision of the hidden host. See [The service host](#the-service-host). |
 | `electron/tabs.js` | The main window's tabs, as plain state. See [The embed bar](#the-embed-bar). |
 | `electron/shell-bar.*`, `shell-bar-preload.js` | The embed bar's own local page and bridge. |
+| `electron/sidebar.js` | The shell's sidebar, as plain state. See [The shell's sidebar](#the-shells-sidebar). |
+| `electron/shell-sidebar.*`, `shell-sidebar-preload.js` | The sidebar's own local page and bridge. |
 | `electron/shell-theme.css`, `heroui.min.css` | Theme and component styles for the shell's local pages, bundled so they work offline. |
 | `electron/host-preload.js` | `window.bluuHost`, for the hidden service host **only**. |
 | `electron/loading.html` | Local splash shown instantly on launch (logo inlined as data-URI), then the app navigates to Vercel. |
@@ -252,6 +254,30 @@ One 44px row of the shell's own chrome at the top of the **main window** (build 
 - **macOS** puts the traffic lights in the bar (`titleBarStyle: 'hidden'`). **Windows** uses a custom frame with the caption buttons over the bar (`titleBarOverlay`) and shows no menu bar; the shortcuts still come from the application menu.
 
 **Shortcuts** (application menu, both platforms): `Cmd/Ctrl+[` and `]` back and forward, `R` reload, `T` *Go to*, `W` close the tab. In a satellite, `R` reloads it and `W` closes it.
+
+## The shell's sidebar
+
+The sidebar as a view of its own, left of the page and under the bar, so a page that reloads, crashes or is offline leaves it standing. **Off for everyone** until `SHELL_SIDEBAR` in [`shellServicesConfig.ts`](../src/lib/shellServicesConfig.ts) names someone; it needs a shell with `electronAPI.shellSidebar`. A browser, an older shell and anyone outside the switch get the page's own [`AppSidebar`](../src/components/frame/AppSidebar.tsx).
+
+| Piece | Job |
+|---|---|
+| [`electron/sidebar.js`](../electron/sidebar.js) | The rules, and the check on everything a page sends. No Electron import; tests: `cd tests/electron-tabs && npm test` |
+| `electron/main.js`, "The sidebar" | The view, its width, the native account menu, sender checks |
+| `electron/shell-sidebar.{html,css,js}` | The page drawn. **A copy of `AppSidebar`'s look: change both** until no older shell is left |
+| [`useShellSidebar`](../src/components/frame/useShellSidebar.ts) | The web half: sends the list, opens what is clicked, reports dialogs |
+| [`shellIcons.tsx`](../src/components/frame/shellIcons.tsx) | Turns each `PageIcon` into shape data |
+
+**Rules.**
+
+- **The page decides what is listed and does the opening.** The shell draws the list and passes the row's id back, so a new page or a permission change needs no desktop release. The list is only what to show: the page guard and the server still decide access.
+- **Exactly one sidebar.** A page asks `isShown()` before its first paint. It is the one synchronous call in the preload, and main must always answer it. A page that reports itself without having asked is an older web version, which draws its own, so the shell turns its sidebar off.
+- **A click always arrives.** The page answers each one. If it is loading, offline or crashed, or has not answered in 4 seconds, main loads the address itself. An action with no address (sign out, GoLogin) waits up to 30 seconds for a page that can do it. **Sign-out is only ever done by a page**, because only a page clocks out first.
+- **A dialog in the page covers the sidebar**, so nobody leaves a half-filled form. Found by the dialog's backdrop (`BACKDROPS` in `useShellSidebar`): **a new kind of dialog must be added there**. It is cleared whenever the page is replaced, so it cannot stay locked.
+- **Signing out wipes the list.** `userData/shell-sidebar.json` holds only the switch, collapsed and the open groups. The page's saved layout is taken over once, on the first run.
+- **The zoom is CSS, not Chromium's**, which is kept per origin and would change the bar with it.
+- **Tab crosses between the two views** through a hidden button at each edge (`ShellSidebarLink`, and `#end` in the sidebar). `Cmd/Ctrl+B` works in both.
+- **The page's viewport is 256px narrower** (56px collapsed), so `lg:` and `xl:` layouts start at a wider window than with the page's own sidebar.
+- The photo is the only thing this view loads from outside, from the two hosts named in its Content-Security-Policy. Anywhere else shows initials.
 
 ## The service host
 

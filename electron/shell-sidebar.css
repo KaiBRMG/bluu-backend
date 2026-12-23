@@ -1,0 +1,202 @@
+/* The shell's sidebar: the measurements of src/components/frame/AppSidebar.tsx, so
+   the two look the same. main.js owns the width; the zoom is set on <body>. */
+@font-face {
+  font-family: "Google Sans"; /* the web app's own latin file */
+  font-weight: 400 700;
+  src: url("public/fonts/google-sans-latin.woff2") format("woff2");
+}
+
+@layer components {
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: var(--background);
+  }
+  body {
+    color: var(--foreground);
+    font: 500 14px/1.5 "Google Sans", var(--font-sans);
+    font-optical-sizing: auto;
+    font-variation-settings: "GRAD" 0;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  .side {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: 100%;
+    border-right: 1px solid var(--separator);
+  }
+  .side button { font-family: inherit; }
+  .side svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .side__head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    height: 48px;
+    padding: 0 8px 0 16px;
+  }
+  .side__logo {
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    outline: none;
+  }
+  .side__logo img { display: block; width: auto; height: 28px; }
+  .side__toggle img { display: none; width: auto; height: 20px; }
+  .side__toggle svg { width: 16px; height: 16px; }
+
+  .side__pages { flex: 1; min-height: 0; padding: 0 8px 8px; overflow-y: auto; }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { border-radius: 3px; background: rgba(255, 255, 255, 0.15); }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.25); }
+
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 36px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--foreground);
+    font-size: 14px;
+    font-weight: inherit;
+    line-height: 20px;
+    outline: none;
+    transition: background-color 0.15s;
+  }
+  .row:hover { background: var(--fill-hover); }
+  .row[aria-current] { background: var(--default); color: var(--default-foreground); font-weight: 500; }
+  .icon { flex: none; width: 16px; height: 16px; }
+  .row__name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .row__out { flex: none; width: 14px; height: 14px; color: var(--muted); }
+
+  .group { margin-top: 12px; }
+  .group__heading { margin: 0; }
+  .button.group__trigger {
+    justify-content: space-between;
+    width: 100%;
+    height: 32px;
+    padding: 0 10px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+  }
+  .group__label { display: flex; align-items: center; gap: 8px; }
+  .button.group__trigger .group__label .icon { width: 14px; height: 14px; }
+  .group__chevron { width: 16px; height: 16px; transition: transform 0.25s; }
+  .group[data-open="true"] .group__chevron { transform: rotate(-180deg); }
+  .group__body {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.2s;
+  }
+  .group[data-open="true"] .group__body { grid-template-rows: 1fr; }
+  .group__inner { min-height: 0; overflow: hidden; }
+  .group__inner .rows { padding: 10px 8px 8px; }
+
+  .side__foot { flex: none; padding: 8px; border-top: 1px solid var(--separator); }
+  .account {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    text-align: left;
+    outline: none;
+    transition: background-color 0.15s;
+  }
+  .account[hidden] { display: none; }
+  .account:hover { background: var(--fill-hover); }
+  .account .avatar__fallback { color: #fff; }
+  .account__text { display: grid; flex: 1; min-width: 0; }
+  .account__name,
+  .account__group { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .account__name { font-size: 14px; font-weight: 500; line-height: 20px; }
+  .account__group { color: var(--muted); font-size: 12px; font-weight: 500; line-height: 16px; }
+  .account > svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+
+  .side__logo:focus-visible,
+  .row:focus-visible,
+  .account:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
+
+  .side__end {
+    position: absolute;
+    bottom: 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    clip-path: inset(50%);
+  }
+
+  /* A dialog is open in the page. The same shade as its backdrop. */
+  .side__cover {
+    position: absolute;
+    inset: 0;
+    background: var(--backdrop);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s;
+  }
+  .side__cover[data-shown="true"] { opacity: 1; pointer-events: auto; }
+
+  /* Collapsed: icons only, and each group is a run of them under a rule. */
+  .side[data-collapsed="true"] .side__head { justify-content: center; padding: 0; }
+  .side[data-collapsed="true"] .side__logo,
+  .side[data-collapsed="true"] .side__toggle svg,
+  .side[data-collapsed="true"] .row__name,
+  .side[data-collapsed="true"] .row__out,
+  .side[data-collapsed="true"] .group__heading,
+  .side[data-collapsed="true"] .account__text,
+  .side[data-collapsed="true"] .account > svg { display: none; }
+  .side[data-collapsed="true"] .side__toggle img { display: block; }
+  .side[data-collapsed="true"] .row { justify-content: center; padding: 0; }
+  .side[data-collapsed="true"] .group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--separator); }
+  .side[data-collapsed="true"] .group__body { transition: none; }
+  .side[data-collapsed="true"] .group__inner { overflow: visible; }
+  .side[data-collapsed="true"] .group__inner .rows { padding: 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .side *, .side { transition: none !important; }
+  }
+}
