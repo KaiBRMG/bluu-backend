@@ -138,7 +138,7 @@ function LeaveForm({ target, saving, setSaving, onClose, onSubmit }: {
             </p>
           )}
         </div>
-        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+        {error && <p role="alert" className="text-sm text-danger-soft-foreground">{error}</p>}
       </Modal.Body>
       <Modal.Footer>
         <Button variant="tertiary" onPress={onClose} isDisabled={saving}>Cancel</Button>

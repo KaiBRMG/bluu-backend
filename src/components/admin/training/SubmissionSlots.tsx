@@ -13,7 +13,7 @@ interface SubmissionSlotsProps {
 const MIRROR: Record<MirrorState, { label: string; tone: string }> = {
   synced: { label: 'Synced to Drive', tone: 'text-success' },
   pending: { label: 'Drive copy pending', tone: 'text-muted' },
-  failed: { label: 'Drive copy failed', tone: 'text-danger' },
+  failed: { label: 'Drive copy failed', tone: 'text-danger-soft-foreground' },
 };
 
 /** The Drive state in words, never colour alone. */

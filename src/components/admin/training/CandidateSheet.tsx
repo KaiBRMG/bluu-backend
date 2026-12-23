@@ -259,7 +259,7 @@ function TestWork({
       {open && (
         <div className="mt-4">
           {error && !sub ? (
-            <p role="alert" className="text-sm text-danger">
+            <p role="alert" className="text-sm text-danger-soft-foreground">
               {error}
             </p>
           ) : !sub ? (

@@ -172,7 +172,7 @@ export function formatRelative(iso: string | null | undefined): string {
  * figures take a hue.
  */
 export function signedMoneyClass(amount: number): string {
-  return amount < 0 ? 'text-danger' : 'text-foreground';
+  return amount < 0 ? 'text-danger-soft-foreground' : 'text-foreground';
 }
 
 /**

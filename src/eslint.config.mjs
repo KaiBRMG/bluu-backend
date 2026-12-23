@@ -136,6 +136,11 @@ const finishedRules = FINISHED.length
               selector: `JSXAttribute[name.name='className'] TemplateElement[value.raw=/${PALETTE}/]`,
               message: PALETTE_MESSAGE,
             },
+            {
+              // Any string, not only className: tones are often kept in lookup tables.
+              selector: "Literal[value=/(?:^|\\s|:)text-danger(?:\\s|$)/]",
+              message: "Red text is text-danger-soft-foreground; --danger fails contrast as text (REDESIGN.md §3.4).",
+            },
           ],
         },
       },

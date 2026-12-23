@@ -207,7 +207,7 @@ function PinnedRow({
           <span className="text-base font-semibold leading-tight tabular-nums">
             {delta.last === null ? '—' : formatCompact(delta.last)}
           </span>
-          <span className={cn('text-xs font-medium tabular-nums', rising ? 'text-success' : falling ? 'text-danger' : 'text-muted')}>
+          <span className={cn('text-xs font-medium tabular-nums', rising ? 'text-success' : falling ? 'text-danger-soft-foreground' : 'text-muted')}>
             {delta.change === null ? '—' : formatDelta(delta.change)}
           </span>
         </span>

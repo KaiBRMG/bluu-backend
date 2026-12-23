@@ -118,7 +118,7 @@ export function TasksHomeWidget() {
                         {(t.dueDate || isAssignedTask(t) || t.blocksClockOut) && (
                           <p className="flex items-center gap-x-2 overflow-hidden whitespace-nowrap text-xs text-muted">
                             {t.dueDate && (
-                              <span className={cn('shrink-0 tabular-nums', overdue && 'font-medium text-danger')}>
+                              <span className={cn('shrink-0 tabular-nums', overdue && 'font-medium text-danger-soft-foreground')}>
                                 {overdue ? 'Overdue · ' : 'Due '}
                                 {formatDue(t.dueDate)}
                               </span>

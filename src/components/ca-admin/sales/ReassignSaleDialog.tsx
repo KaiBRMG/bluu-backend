@@ -169,7 +169,7 @@ export function ReassignSaleDialog({ sale, open, names, schedule, timezone, onCl
               <TextArea rows={2} variant="secondary" placeholder="They were on shift with this fan; the sale was credited to the sender." />
             </TextField>
 
-            {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+            {error && <p role="alert" className="text-sm text-danger-soft-foreground">{error}</p>}
           </Modal.Body>
           <Modal.Footer>
             <Button variant="tertiary" onPress={onClose} isDisabled={busy}>Cancel</Button>

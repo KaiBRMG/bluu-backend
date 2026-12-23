@@ -262,11 +262,11 @@ export default function AdminRates() {
       {isAdmin && (
         <div className="sticky -bottom-6 z-10 -mb-6 flex flex-col gap-3 border-t border-separator bg-background py-4">
           {problems.length > 0 && (
-            <ul role="alert" className="flex flex-col gap-1 text-sm text-danger">
+            <ul role="alert" className="flex flex-col gap-1 text-sm text-danger-soft-foreground">
               {[...new Set(problems)].map(problem => <li key={problem}>{problem}</li>)}
             </ul>
           )}
-          {error && !impact && <p role="alert" className="text-sm text-danger">{error}</p>}
+          {error && !impact && <p role="alert" className="text-sm text-danger-soft-foreground">{error}</p>}
           <div className="flex items-center gap-2">
             <Button onPress={() => void preview()} isPending={busy === 'preview'} isDisabled={!dirty || problems.length > 0}>
               {busy === 'preview' ? 'Checking open months…' : 'Review and save'}
@@ -291,7 +291,7 @@ export default function AdminRates() {
               they were frozen at.
             </p>
             {impact && <ImpactSummary months={impact} />}
-            {error && <p role="alert" className="text-danger">{error}</p>}
+            {error && <p role="alert" className="text-danger-soft-foreground">{error}</p>}
           </div>
         }
         cancelLabel="Keep editing"

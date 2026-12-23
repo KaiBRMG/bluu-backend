@@ -70,13 +70,13 @@ export function SubmitSuggestionDialog({
               <Input placeholder="https://x.com/example" />
             </TextField>
             {accountLink.trim() && !handle && (
-              <p className="text-xs text-danger">Enter a valid X/Twitter account link.</p>
+              <p className="text-xs text-danger-soft-foreground">Enter a valid X/Twitter account link.</p>
             )}
             {handle && !alreadyViral && (
               <p className="text-xs text-muted">Account: @{handle}</p>
             )}
             {alreadyViral && (
-              <p className="text-xs text-danger">This account is already a Viral Account.</p>
+              <p className="text-xs text-danger-soft-foreground">This account is already a Viral Account.</p>
             )}
           </Modal.Body>
 

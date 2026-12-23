@@ -33,7 +33,7 @@ function ReportSectionHeader({
     <div className="flex items-start justify-between gap-2">
       <div>
         <p className="text-xs font-medium text-foreground">{label}</p>
-        <p className="text-[11px] text-muted">{hint}</p>
+        <p className="text-xs text-muted">{hint}</p>
       </div>
       {count > 0 && <Chip size="sm" className="shrink-0 tabular-nums"><Chip.Label>{count}</Chip.Label></Chip>}
     </div>
@@ -244,11 +244,11 @@ export function ViralLinkReportCard({
                 {eligibility.account.name}
                 <span className="text-muted"> ({eligibility.account.network})</span>
                 {!isViralAccount && (
-                  <span className="text-danger"> — not a Viral Account</span>
+                  <span className="text-danger-soft-foreground"> — not a Viral Account</span>
                 )}
               </>
             )
-            : <span className="text-danger">
+            : <span className="text-danger-soft-foreground">
                 {eligibility.handle ? `@${eligibility.handle} — not in the account database` : 'Not found in the database'}
               </span>}
         </p>

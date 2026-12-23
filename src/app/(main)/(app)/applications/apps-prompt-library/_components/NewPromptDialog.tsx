@@ -133,7 +133,7 @@ function NewPromptForm({
             }}
             describedBy={errors.models ? 'prompt-models-error' : undefined}
           />
-          {errors.models && <p id="prompt-models-error" role="alert" className="text-xs text-danger">{errors.models}</p>}
+          {errors.models && <p id="prompt-models-error" role="alert" className="text-xs text-danger-soft-foreground">{errors.models}</p>}
         </div>
 
         <TextField
@@ -201,7 +201,7 @@ function NewPromptForm({
             describedBy={errors.text ? 'prompt-text-error' : undefined}
             bodyClassName="min-h-56"
           />
-          {errors.text && <p id="prompt-text-error" role="alert" className="text-xs text-danger">{errors.text}</p>}
+          {errors.text && <p id="prompt-text-error" role="alert" className="text-xs text-danger-soft-foreground">{errors.text}</p>}
         </div>
       </Modal.Body>
       <Modal.Footer>

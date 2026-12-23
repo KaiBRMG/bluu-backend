@@ -160,7 +160,7 @@ export default function TestsStrip({ detail, preparing, timezone, onOpen, onClos
               </Modal.Header>
               <Modal.Body>
                 {checking?.error ? (
-                  <p role="alert" className="text-sm text-danger">
+                  <p role="alert" className="text-sm text-danger-soft-foreground">
                     {checking.error}
                   </p>
                 ) : !checking?.result ? (

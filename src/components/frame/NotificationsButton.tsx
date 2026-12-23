@@ -81,7 +81,7 @@ function Row({
             {notification.title}
             {unread ? <span className="sr-only"> (unread)</span> : null}
           </span>
-          <span className="shrink-0 text-[11px] tabular-nums text-muted">{relativeTime(notification.createdAt, now)}</span>
+          <span className="shrink-0 text-xs tabular-nums text-muted">{relativeTime(notification.createdAt, now)}</span>
         </span>
         <span className="mt-0.5 line-clamp-2 text-xs text-muted" title={notification.message}>
           {notification.message}

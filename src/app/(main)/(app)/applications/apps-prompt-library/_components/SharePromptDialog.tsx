@@ -408,7 +408,7 @@ export function SharePromptDialog({
               </div>
 
               {error && (
-                <div role="alert" className="flex items-center gap-2 text-sm text-danger">
+                <div role="alert" className="flex items-center gap-2 text-sm text-danger-soft-foreground">
                   Couldn’t load people.
                   <Button variant="tertiary" size="sm" onPress={() => refetch()}>
                     Try again

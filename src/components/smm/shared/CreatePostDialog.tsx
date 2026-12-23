@@ -60,7 +60,7 @@ function AccountMissMessage({
 
   if (resolution?.exists && !resolution.active) {
     return (
-      <p className="text-xs text-danger">
+      <p className="text-xs text-danger-soft-foreground">
         {at} is in the database but is marked inactive, so nothing can be scheduled on it. Ask
         your team leader to reactivate the account.
       </p>
@@ -68,7 +68,7 @@ function AccountMissMessage({
   }
   if (resolution?.exists && !resolution.mine) {
     return (
-      <p className="text-xs text-danger">
+      <p className="text-xs text-danger-soft-foreground">
         {at} is in the database but is not assigned to you, so you cannot schedule posts on it.
         Ask your team leader to assign the account to you.
       </p>
@@ -79,7 +79,7 @@ function AccountMissMessage({
     // saved link points at a different handle than its name (or the cached
     // account list predates the assignment).
     return (
-      <p className="text-xs text-danger">
+      <p className="text-xs text-danger-soft-foreground">
         {at} is assigned to you, but its saved account link points at a different handle, so the
         post cannot be matched to it. Reload the page, and if it still fails, contact your team
         leader to fix the account link.
@@ -87,7 +87,7 @@ function AccountMissMessage({
     );
   }
   return (
-    <p className="text-xs text-danger">
+    <p className="text-xs text-danger-soft-foreground">
       This link does not appear to come from any accounts in the database. Make sure it is
       correct and try again. If the account name is not the same as in the link, please contact
       your team leader to fix the account name.
@@ -277,7 +277,7 @@ function PostForm({
             </p>
           )}
           {trimmedLink && !linkShapeValid && (
-            <p className="text-xs text-danger">Enter a valid x.com or twitter.com post link.</p>
+            <p className="text-xs text-danger-soft-foreground">Enter a valid x.com or twitter.com post link.</p>
           )}
           {accountNotFound && (resolving
             ? <p className="text-xs text-muted">Looking up the account…</p>
@@ -294,7 +294,7 @@ function PostForm({
             </div>
           )}
           {sameAsOriginal && (
-            <p className="text-xs text-danger">
+            <p className="text-xs text-danger-soft-foreground">
               Post Link cannot be the same as the Original Link. The previous step recorded the
               original viral post on <span className="font-semibold">another</span> account. This
               form is for your <span className="font-semibold">new</span> post on one of{' '}
@@ -302,7 +302,7 @@ function PostForm({
             </p>
           )}
           {duplicate && (
-            <p className="text-xs text-danger">
+            <p className="text-xs text-danger-soft-foreground">
               This post already exists in the database. This form is to record a{' '}
               <span className="font-semibold">new</span> post upload to one of{' '}
               <span className="font-semibold">your</span> accounts.

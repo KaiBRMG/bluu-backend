@@ -44,12 +44,12 @@ function gapText(
   if (g.fromMs >= lastEnd) {
     return live ? (
       <>
-        <span className="text-danger">Nothing has arrived since about {from}</span> ({length}) — the candidate stopped sharing
+        <span className="text-danger-soft-foreground">Nothing has arrived since about {from}</span> ({length}) — the candidate stopped sharing
         their screen or left the test.
       </>
     ) : (
       <>
-        <span className="text-danger">Recording stopped at about {from}</span>, {length} before the test ended — the candidate
+        <span className="text-danger-soft-foreground">Recording stopped at about {from}</span>, {length} before the test ended — the candidate
         stopped sharing their screen or left the test.
       </>
     );
@@ -57,13 +57,13 @@ function gapText(
   if (g.toMs <= firstBegan) {
     return (
       <>
-        <span className="text-danger">No recording for the first {length}</span>, from about {from} — the recording started late.
+        <span className="text-danger-soft-foreground">No recording for the first {length}</span>, from about {from} — the recording started late.
       </>
     );
   }
   return (
     <>
-      <span className="text-danger">No recording</span> for {length} from about {from} — the screen share stopped and was shared
+      <span className="text-danger-soft-foreground">No recording</span> for {length} from about {from} — the screen share stopped and was shared
       again, or the connection stalled.
     </>
   );

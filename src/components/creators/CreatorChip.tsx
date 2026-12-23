@@ -86,7 +86,8 @@ const AVATAR_SIZE: Record<ChipSize, string> = {
   sm: 'size-5',
 };
 
-const TEXT_SIZE: Record<ChipSize, string> = {
+/** The initials inside the face. Words beside it are always `text-xs`, the smallest size we use. */
+const INITIALS_SIZE: Record<ChipSize, string> = {
   xs: 'text-[10px]',
   sm: 'text-[11px]',
 };
@@ -208,7 +209,7 @@ export const CreatorChip = memo(function CreatorChip({
       photoURL={photoURL}
       className={cn(
         AVATAR_SIZE[size],
-        TEXT_SIZE[size],
+        INITIALS_SIZE[size],
         // `ring-offset` against the surface, so the ring reads as a border on
         // the face rather than merging into a neighbouring avatar in a dense row.
         // `ring-offset-background`, a token, so the halo matches the canvas.
@@ -236,7 +237,7 @@ export const CreatorChip = memo(function CreatorChip({
       title={stageName}
     >
       {avatar}
-      <span className={cn('truncate text-foreground', TEXT_SIZE[size])}>{stageName}</span>
+      <span className="truncate text-xs text-foreground">{stageName}</span>
     </span>
   );
 });
@@ -272,7 +273,7 @@ export const CreatorChipList = memo(function CreatorChipList({
   const byId = useCreatorMap();
 
   if (creatorIds.length === 0) {
-    return emptyLabel ? <span className={cn('text-[11px] text-muted', className)}>{emptyLabel}</span> : null;
+    return emptyLabel ? <span className={cn('text-xs text-muted', className)}>{emptyLabel}</span> : null;
   }
 
   // A Set per row, not a `.includes()` per chip. Cheap either way at these
@@ -303,7 +304,7 @@ export const CreatorChipList = memo(function CreatorChipList({
       ))}
       {hidden.length > 0 && (
         <span
-          className={cn('rounded-full bg-default px-1.5 py-px text-muted', TEXT_SIZE[size])}
+          className="rounded-full bg-default px-1.5 py-px text-xs text-muted"
           title={hidden.map(id => (overtime?.has(id) ? `${nameOf(id)} (overtime)` : nameOf(id))).join(', ')}
         >
           +{hidden.length}

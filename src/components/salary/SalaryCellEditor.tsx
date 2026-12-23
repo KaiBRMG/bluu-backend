@@ -126,7 +126,7 @@ function EditorForm({ userId, day, field, currentValue, computedValue, override,
         Calculated value: <span className="tabular-nums text-foreground">{formatSalaryField(field, computedValue)}</span>
         {override && `, currently set by ${override.setByName ?? 'an administrator'}`}
       </p>
-      {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+      {error && <p role="alert" className="text-xs text-danger-soft-foreground">{error}</p>}
       <div className="flex items-center gap-2">
         <Button type="submit" size="sm" className="flex-1" isPending={saving === 'save'} isDisabled={saving === 'revert'}>Save</Button>
         {override && (

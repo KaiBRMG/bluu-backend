@@ -612,7 +612,7 @@ export default function SnippingToolPage() {
             <div ref={sentinelRef} className="flex flex-wrap items-center gap-3">
               {error ? (
                 <>
-                  <p className="text-sm text-danger" role="alert">{error}</p>
+                  <p className="text-sm text-danger-soft-foreground" role="alert">{error}</p>
                   <Button variant="secondary" size="sm" onPress={() => { setError(null); loadPage(cursor); }}>
                     Try again
                   </Button>

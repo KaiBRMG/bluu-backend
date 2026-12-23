@@ -53,7 +53,7 @@ export function PeopleRail({
             <UserAvatar name={name} photoURL={p.photoURL} className="size-6 text-[10px]" />
             <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
             {p.overdue > 0 && (
-              <span className="shrink-0 text-xs font-medium tabular-nums text-danger">{p.overdue} late</span>
+              <span className="shrink-0 text-xs font-medium tabular-nums text-danger-soft-foreground">{p.overdue} late</span>
             )}
             <span className="shrink-0 text-xs tabular-nums text-muted">
               {p.open}<span className="sr-only"> open</span>

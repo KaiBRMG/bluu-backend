@@ -421,7 +421,7 @@ function CustomRow({ item, fanName, timezone }: { item: FanCustomItem; fanName: 
       <div className="w-36 shrink-0 text-right text-sm tabular-nums">
         {formatUsd(item.abandoned && item.abandonedAmount !== null ? item.collected + item.abandonedAmount : item.totalAmount)}
         <span className="block text-xs text-muted">
-          {item.outstanding > 0 ? <span className="text-danger">owes {formatUsd(item.outstanding)}</span>
+          {item.outstanding > 0 ? <span className="text-danger-soft-foreground">owes {formatUsd(item.outstanding)}</span>
             : item.abandoned ? <span className="text-warning">abandoned{item.abandonedAmount !== null && `, ${formatUsd(item.abandonedAmount)} unpaid`}</span>
             : item.status === 'Rejected' ? 'rejected'
             : `paid ${formatUsd(item.collected)}`}

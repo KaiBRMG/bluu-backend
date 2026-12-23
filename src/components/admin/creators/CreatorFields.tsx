@@ -107,7 +107,7 @@ export function CreatorFields({ draft, onChange, errors, photoURL, hideDrive, is
           isDisabled={isDisabled} isInvalid={!!errors.platform}
         />
         {errors.platform
-          ? <p role="alert" className="text-xs text-danger">{errors.platform}</p>
+          ? <p role="alert" className="text-xs text-danger-soft-foreground">{errors.platform}</p>
           : <p className="text-xs text-muted">Only OnlyFans accounts receive OnlyFans sales and stats.</p>}
       </div>
 

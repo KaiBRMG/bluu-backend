@@ -274,7 +274,7 @@ export function SnipImportDialog({
                 // right here, and the fix is to pick a different file in this
                 // same panel. Anything that did import is already in the
                 // library behind it.
-                <div className="text-sm text-danger" role="alert">
+                <div className="text-sm text-danger-soft-foreground" role="alert">
                   {batchSize === 1 ? (
                     <p>{failures[0].reason}</p>
                   ) : (

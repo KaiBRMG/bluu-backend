@@ -189,7 +189,7 @@ function Row({ row, onOpen }: { row: FanDirectoryRow; onOpen: () => void }) {
       <td className="table__cell text-right tabular-nums">{row.fanId ? formatUsd(row.lifetimeSpend) : '—'}</td>
       <td className="table__cell whitespace-nowrap text-right text-muted">{row.lastPurchaseAt ? daysAgo(row.lastPurchaseAt) : '—'}</td>
       <td className="table__cell text-right tabular-nums">{row.customs || '—'}</td>
-      <td className={cn('table__cell text-right tabular-nums', row.outstandingAmount > 0 ? 'text-danger' : 'text-muted')}>
+      <td className={cn('table__cell text-right tabular-nums', row.outstandingAmount > 0 ? 'text-danger-soft-foreground' : 'text-muted')}>
         {row.outstandingAmount > 0 ? formatUsd(row.outstandingAmount) : '—'}
       </td>
     </tr>

@@ -551,7 +551,7 @@ function RemoveSale({ sale, onClose, onRemoved }: { sale: SalarySale | null; onC
             It stops counting toward the agent&apos;s gross and commission straight away. This can&apos;t be undone — Infloww history is no
             longer imported, so nothing will bring it back.
           </p>
-          {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
+          {error && <p role="alert" className="mt-2 text-danger-soft-foreground">{error}</p>}
         </>
       }
       cancelLabel="Cancel"

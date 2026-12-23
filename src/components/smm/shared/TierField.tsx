@@ -40,7 +40,7 @@ export function TierField({ type, tier, onChange }: {
       />
       {!bonus
         ? <p className="text-xs text-muted">Only bonus accounts can have a tier, set this in Type</p>
-        : error && <p className="text-xs text-danger">{error}</p>}
+        : error && <p className="text-xs text-danger-soft-foreground">{error}</p>}
     </div>
   );
 }

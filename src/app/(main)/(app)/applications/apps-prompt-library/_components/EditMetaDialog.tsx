@@ -97,7 +97,7 @@ function EditMetaForm({
             }}
             describedBy={errors.models ? 'edit-models-error' : undefined}
           />
-          {errors.models && <p id="edit-models-error" role="alert" className="text-xs text-danger">{errors.models}</p>}
+          {errors.models && <p id="edit-models-error" role="alert" className="text-xs text-danger-soft-foreground">{errors.models}</p>}
         </div>
 
         <TextField

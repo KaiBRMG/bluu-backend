@@ -143,7 +143,7 @@ export function RecurrenceFields({
         </div>
       )}
 
-      <p id="task-days-hint" role={invalid ? 'alert' : undefined} className={cn('text-xs', invalid ? 'text-danger' : 'text-muted')}>
+      <p id="task-days-hint" role={invalid ? 'alert' : undefined} className={cn('text-xs', invalid ? 'text-danger-soft-foreground' : 'text-muted')}>
         {next
           ? `Next due ${next === today ? 'today' : formatDue(next)}.${value.every === 'month' && value.monthDay > 28 && value.monthDay < 31 ? ' In a shorter month, on its last day.' : ''}`
           : 'Choose at least one day.'}

@@ -141,7 +141,7 @@ export default function NotificationRecipientsDialog({
                   <Spinner aria-label="Loading recipients" />
                 </div>
               ) : error ? (
-                <p role="alert" className="py-4 text-center text-sm text-danger">{error}</p>
+                <p role="alert" className="py-4 text-center text-sm text-danger-soft-foreground">{error}</p>
               ) : (
                 <>
                   {recipients.length > 0 && (
@@ -186,7 +186,7 @@ export default function NotificationRecipientsDialog({
 
             {batch && (
               <Modal.Footer className="items-center justify-between">
-                <p role="alert" className="text-xs text-danger">{deleteError}</p>
+                <p role="alert" className="text-xs text-danger-soft-foreground">{deleteError}</p>
                 <Button variant="danger" size="sm" onPress={() => setConfirming(true)} isPending={deleting}>
                   <Trash2 className="size-4" />
                   {deleting ? 'Unsending…' : 'Unsend'}

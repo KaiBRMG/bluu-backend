@@ -133,7 +133,7 @@ export function ShiftEntry({ shift, day, dense, leave, leaveBlocked, now, format
 const LEAVE_STATUS = {
   pending: { label: 'Off — pending', className: 'text-warning' },
   approved: { label: 'Off', className: 'text-success' },
-  denied: { label: 'Off — denied', className: 'text-danger' },
+  denied: { label: 'Off — denied', className: 'text-danger-soft-foreground' },
 } as const;
 
 /** What happened to a leave request, in words. A pending one can still be withdrawn. */

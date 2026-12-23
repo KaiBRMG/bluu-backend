@@ -152,7 +152,7 @@ export function LedgerTable({ rows, data, staleLocks, picked, onPick, showDisput
                 <div className="flex min-w-28 flex-wrap items-center gap-1.5 text-xs">
                   <AttrChip>{saleTypeLabel(sale.type)}</AttrChip>
                   {(data.spansCutover || sale.source === 'onlymonster') && <AttrChip>{SOURCE_NAME[sale.source]}</AttrChip>}
-                  {sale.status === 'reverse' && <span className="text-danger">Reversed</span>}
+                  {sale.status === 'reverse' && <span className="text-danger-soft-foreground">Reversed</span>}
                   {sale.disputeId && !showDispute && (
                     staleLocks.has(sale.saleId) ? <span className="text-warning">Locked by a decided dispute</span> : <span>Disputed</span>
                   )}

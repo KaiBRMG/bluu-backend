@@ -103,7 +103,7 @@ export default function Roster({ detail, people, skewMs, onView, onReopen, onEnd
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="-ml-3 text-danger"
+                            className="-ml-3 text-danger-soft-foreground"
                             aria-label={`End ${t.id} for ${display} now`}
                             onPress={() => onEnd(person, t.id)}
                           >

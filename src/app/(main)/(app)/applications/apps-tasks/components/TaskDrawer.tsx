@@ -501,7 +501,7 @@ export function TaskDrawer({
                     />
                   )}
                   {!readOnly && html.length > TASK_TEXT_MAX && (
-                    <p role="alert" className="text-xs text-danger">That is longer than a task can hold.</p>
+                    <p role="alert" className="text-xs text-danger-soft-foreground">That is longer than a task can hold.</p>
                   )}
                 </div>
               </Drawer.Body>

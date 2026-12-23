@@ -172,16 +172,16 @@ export function PostDialog({
                       <Input placeholder={selectedHandle ? `https://x.com/${selectedHandle}/status/...` : 'https://x.com/...'} />
                     </TextField>
                     {linkChanged && !linkShapeValid && (
-                      <p className="text-xs text-danger">Enter a valid x.com or twitter.com post link.</p>
+                      <p className="text-xs text-danger-soft-foreground">Enter a valid x.com or twitter.com post link.</p>
                     )}
                     {linkChanged && handleMismatch && (
-                      <p className="text-xs text-danger">
+                      <p className="text-xs text-danger-soft-foreground">
                         This link is a post on <span className="font-medium">@{linkHandle}</span>, but the
                         selected account is <span className="font-medium">@{selectedHandle}</span>.
                       </p>
                     )}
                     {duplicate && (
-                      <p className="text-xs text-danger">
+                      <p className="text-xs text-danger-soft-foreground">
                         This post already exists in the database. This form is to record a{' '}
                         <span className="font-semibold">new</span> post upload to one of{' '}
                         <span className="font-semibold">your</span> accounts.

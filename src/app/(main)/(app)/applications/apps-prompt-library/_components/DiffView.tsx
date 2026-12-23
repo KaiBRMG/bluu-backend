@@ -52,7 +52,7 @@ export function DiffView({ before, after }: { before: string; after: string }) {
 /** Legend for the diff colours — the colours alone are not a label. */
 export function DiffLegend() {
   return (
-    <p className="flex items-center gap-3 text-[11px] text-muted">
+    <p className="flex items-center gap-3 text-xs text-muted">
       <span className="flex items-center gap-1.5">
         <span className="inline-block size-2 rounded-full bg-success" aria-hidden />
         Added

@@ -106,7 +106,7 @@ export function UserMenu({
               <Label>Give feedback</Label>
             </Dropdown.Item>
             <Dropdown.Item id="signout" textValue="Sign out" variant="danger">
-              <LogOut className="size-4 shrink-0 text-danger" aria-hidden />
+              <LogOut className="size-4 shrink-0 text-danger-soft-foreground" aria-hidden />
               <Label>Sign out</Label>
             </Dropdown.Item>
           </Dropdown.Menu>

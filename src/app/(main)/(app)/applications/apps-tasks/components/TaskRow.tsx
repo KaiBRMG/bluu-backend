@@ -84,7 +84,7 @@ function when(task: TaskDocument, today: string): { text: string; tone?: string 
   }
   if (!task.dueDate) return { text: 'No due date' };
   if (isClosed(task)) return { text: `Due ${formatDue(task.dueDate)}` };
-  if (task.dueDate < today) return { text: `Overdue · ${formatDue(task.dueDate)}`, tone: 'text-danger' };
+  if (task.dueDate < today) return { text: `Overdue · ${formatDue(task.dueDate)}`, tone: 'text-danger-soft-foreground' };
   return { text: `Due ${dayName(task.dueDate, today)}`, tone: task.dueDate === today ? 'text-foreground' : undefined };
 }
 

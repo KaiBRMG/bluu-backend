@@ -68,14 +68,14 @@ export default function AddPeopleDialog({ onAdd }: { onAdd: (emails: string) => 
                   <p className="text-xs text-muted tabular-nums">
                     {count} {count === 1 ? 'person' : 'people'}
                     {invalid.length > 0 && (
-                      <span className="text-danger">
+                      <span className="text-danger-soft-foreground">
                         {' '}· not an email: {invalid.slice(0, 3).join(', ')}
                         {invalid.length > 3 ? ` +${invalid.length - 3} more` : ''}
                       </span>
                     )}
                   </p>
                   {error && (
-                    <p role="alert" className="text-sm text-danger">
+                    <p role="alert" className="text-sm text-danger-soft-foreground">
                       {error}
                     </p>
                   )}

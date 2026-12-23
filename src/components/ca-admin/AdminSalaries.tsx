@@ -204,12 +204,13 @@ export default function AdminSalaries({ month, onMonthChange, agentUid, onAgentC
 
       {data && data.rows.length > 0 && (
         <>
-            <PlainTable aria-label={`${formatMonthLabel(month)} payroll, sorted by ${sortColumn?.label ?? 'name'}`}>
+            {/* Salary is sticky: it is the figure the page is for, so it never scrolls out of sight. */}
+            <PlainTable aria-label={`${formatMonthLabel(month)} payroll, sorted by ${sortColumn?.label ?? 'name'}`} className="[&_td]:px-3 [&_th]:px-3">
               <thead className="table__header">
                 <tr>
                   <SortHeader label="Agent" sortKey="name" sort={sort} onSort={setSort} />
                   {COLUMNS.map(c => (
-                    <SortHeader key={c.key} label={c.label} basis={c.basis} sortKey={c.key} sort={sort} onSort={setSort} className="text-right" />
+                    <SortHeader key={c.key} label={c.label} basis={c.basis} sortKey={c.key} sort={sort} onSort={setSort} className={cn('text-right', c.key === 'salary' && 'sticky right-0 bg-surface-secondary')} />
                   ))}
                 </tr>
               </thead>
@@ -232,7 +233,7 @@ export default function AdminSalaries({ month, onMonthChange, agentUid, onAgentC
                       </div>
                     </td>
                     {COLUMNS.map(c => (
-                      <td key={c.key} className={cn('table__cell whitespace-nowrap text-right tabular-nums', c.key === 'salary' && 'font-medium')}>
+                      <td key={c.key} className={cn('table__cell whitespace-nowrap text-right tabular-nums', c.key === 'salary' && 'sticky right-0 bg-surface font-medium')}>
                         {c.format(c.value(row.totals ?? ZERO_TOTALS))}
                       </td>
                     ))}
@@ -240,7 +241,7 @@ export default function AdminSalaries({ month, onMonthChange, agentUid, onAgentC
                 ))}
                 <tr className="table__row">
                   <th scope="row" colSpan={5} className="table__cell text-left font-medium">Payroll total</th>
-                  <td className="table__cell text-right text-base font-semibold tabular-nums">{formatUsd(data.payrollTotal)}</td>
+                  <td className="table__cell sticky right-0 bg-surface text-right text-base font-semibold tabular-nums">{formatUsd(data.payrollTotal)}</td>
                 </tr>
               </tbody>
             </PlainTable>
@@ -465,7 +466,7 @@ function CloseMonthDialog({ open, onClose, month, ready, blocked, onDone }: {
           <NoteField hint="optional, recorded on each month" value={note} onChange={setNote} placeholder="Signed off by finance" isDisabled={busy} />
 
           {failures.length > 0 && (
-            <ul role="alert" className="flex flex-col gap-1 text-danger">
+            <ul role="alert" className="flex flex-col gap-1 text-danger-soft-foreground">
               {failures.map(f => <li key={f.uid}>{f.name}: {f.message}</li>)}
             </ul>
           )}
@@ -650,7 +651,7 @@ function FinaliseControl({ userId, month, status, salary, onDone }: {
               placeholder={finalising ? 'Signed off by finance' : 'Late correction from the sales export'}
               isDisabled={busy}
             />
-            {error && <p role="alert" className="text-danger">{error}</p>}
+            {error && <p role="alert" className="text-danger-soft-foreground">{error}</p>}
           </div>
         }
       />
