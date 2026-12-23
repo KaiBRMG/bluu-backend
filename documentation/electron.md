@@ -273,7 +273,8 @@ The sidebar as a view of its own, left of the page and under the bar, so a page 
 **Rules.**
 
 - **The page decides what is listed and does the opening.** The shell draws the list and passes the row's id back, so a new page or a permission change needs no desktop release. The list is only what to show: the page guard and the server still decide access.
-- **The view is made when it first has to show**, so it costs nothing while switched off. The list travels on its own channel, only when it changes.
+- **It appears with the page, never beside the start-up animation.** `BootLoaderProvider` calls `reveal()` when its cover lifts, and nothing shows before the first call after a launch. A later reload leaves it standing.
+- **The view is made once it is switched on**, before it shows, so it costs nothing while off and is drawn by the time it appears. The list travels on its own channel, only when it changes.
 - **Exactly one sidebar.** A page asks `isShown()` before its first paint. It is the one synchronous call in the preload, and main must always answer it. A page that reports itself without having asked is an older web version, which draws its own, so the shell turns its sidebar off.
 - **A click always arrives.** The page answers each one. If it is loading, offline or crashed, or has not answered in 4 seconds, main loads the address itself. An action with no address (sign out, GoLogin) waits up to 30 seconds for a page that can do it. **Sign-out is only ever done by a page**, because only a page clocks out first.
 - **A dialog in the page covers the sidebar**, so nobody leaves a half-filled form. Found by the dialog's backdrop (`BACKDROPS` in `useShellSidebar`): **a new kind of dialog must be added there**. It is cleared whenever the page is replaced, so it cannot stay locked.

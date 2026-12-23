@@ -137,6 +137,8 @@ export function BootLoaderProvider({ children }: { children: React.ReactNode }) 
   useLayoutEffect(() => {
     if (show) return;
     hidePageSkeleton();
+    // The shell keeps its sidebar back until now, so it appears with the page.
+    window.electronAPI?.shellSidebar?.reveal();
     if (!isAuthRoute) markAppStarted();
   }, [show, isAuthRoute]);
 

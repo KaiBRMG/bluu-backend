@@ -50,6 +50,21 @@ test('off until a page turns it on, and pages are told', () => {
   assert.equal(log.shown, 2);
 });
 
+test('it stays hidden until a page says the app has started, then through reloads', () => {
+  const { sidebar, log } = setup({ saved: { on: true, layout: { collapsed: false, open: {} } } });
+  assert.equal(sidebar.hello(1), true); // the page still leaves room for it
+  sidebar.update(1, { enabled: true, list });
+  assert.equal(sidebar.isVisible(), false);
+  const before = log.changed;
+  sidebar.reveal();
+  assert.equal(sidebar.isVisible(), true);
+  assert.equal(log.changed, before + 1);
+  sidebar.gone(1);
+  sidebar.reveal();
+  assert.equal(sidebar.isVisible(), true);
+  assert.equal(log.changed, before + 1);
+});
+
 test("a person's own layout is taken over once, then the shell's is kept", () => {
   const { sidebar } = running();
   assert.deepEqual(sidebar.layout(), { collapsed: true, open: { apps: false } });

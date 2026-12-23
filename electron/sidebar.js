@@ -119,6 +119,7 @@ function cleanLayout(raw) {
 function createSidebar({ saved = null, effects }) {
   let on = saved?.on === true;
   let layout = saved?.layout ? cleanLayout(saved.layout) : null; // null until a page has passed its own on
+  let revealed = false; // nothing shows beside the start-up animation
   let list = null;
   const known = new Set(); // tabs whose page draws no sidebar while this one shows
   const ready = new Set(); // tabs whose page is listening for clicks
@@ -184,6 +185,7 @@ function createSidebar({ saved = null, effects }) {
 
   return {
     isOn: () => on,
+    isVisible: () => on && revealed,
     layout: currentLayout,
     menu: () => (list ? { items: list.menu, user: list.user } : null),
     isCovered: () => covered.has(effects.activeTab()),
@@ -211,6 +213,13 @@ function createSidebar({ saved = null, effects }) {
       }
       setOn(enabled);
       giveHeld(tabId);
+    },
+
+    /** A page has finished its cover, so the app has started. Later loads change nothing. */
+    reveal() {
+      if (revealed) return;
+      revealed = true;
+      effects.changed();
     },
 
     /** The frame of a page is up. One that never said hello is older, and draws its own sidebar. */

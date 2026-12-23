@@ -435,6 +435,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.send('shell-sidebar:answered');
       callback(target);
     }),
+    reveal: () => ipcRenderer.send('shell-sidebar:reveal'), // the start-up animation is over
     setCovered: (covered) => ipcRenderer.send('shell-sidebar:covered', covered),
     toggle: () => ipcRenderer.send('shell-sidebar:toggle'),
     focus: () => ipcRenderer.send('shell-sidebar:focus'),

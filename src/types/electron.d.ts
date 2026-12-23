@@ -301,6 +301,8 @@ export interface ShellSidebarAPI {
     | { enabled: true; list: ShellSidebarList; layout: { collapsed: boolean; open: Record<string, boolean> } }) => void;
   /** A row or a menu item was chosen, or another tab opened an address (`exact`) whose page is this one. */
   onOpen: (callback: (target: { id: string } | { path: string }) => void) => Unsubscribe;
+  /** The start-up cover has lifted: the sidebar may show. */
+  reveal: () => void;
   /** A dialog is open: the sidebar dims and ignores clicks. */
   setCovered: (covered: boolean) => void;
   toggle: () => void;

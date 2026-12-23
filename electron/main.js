@@ -5697,9 +5697,9 @@ const SIDEBAR_WIDTH_COLLAPSED = 56;
 let sidebar = null;
 let sidebarView = null;
 
-/** 0 = not showing: switched off, at sign-in, or during onboarding. */
+/** 0 = not showing: switched off, the app still starting, at sign-in, or during onboarding. */
 function sidebarWidth() {
-  if (!sidebar?.isOn() || tabs?.mode() !== 'full') return 0;
+  if (!sidebar?.isVisible() || tabs?.mode() !== 'full') return 0;
   return Math.round((sidebar.layout().collapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH) * appZoom);
 }
 
@@ -5747,7 +5747,7 @@ const sidebarEffects = {
   },
 };
 
-/** Made when it first has to show, so it costs nothing while it is switched off. */
+/** Made once it is switched on, so it is drawn by the time the app has started. */
 function mountSidebar(win) {
   sidebarView = mountShellView(win, {
     page: path.join(__dirname, 'shell-sidebar.html'), preload: 'shell-sidebar-preload.js', label: 'sidebar',
@@ -5765,7 +5765,7 @@ function drawSidebar() {
 function sendSidebarState() {
   sidebarDraw = null;
   if (!sidebar || !tabs || !mainWindow || mainWindow.isDestroyed()) return;
-  if (!sidebarView && sidebarWidth()) mountSidebar(mainWindow);
+  if (!sidebarView && sidebar.isOn() && tabs.mode() === 'full') mountSidebar(mainWindow);
   layoutViews(mainWindow);
   saveSidebar();
   if (!sidebarView) return;
@@ -5841,6 +5841,7 @@ ipcMain.on('shell-sidebar:hello', (event) => {
 
 for (const [channel, handle] of Object.entries({
   update: (tab, value) => sidebar.update(tab.id, value || {}),
+  reveal: () => sidebar.reveal(),
   covered: (tab, value) => sidebar.cover(tab.id, value),
   answered: (tab) => sidebar.answered(tab.id),
   toggle: () => { if (sidebar.isOn()) sidebar.toggle(); },
