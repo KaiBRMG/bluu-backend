@@ -7,6 +7,7 @@ import { ArrowLeft } from 'lucide-react';
 import { Card, Disclosure, Skeleton, Spinner, buttonVariants } from '@heroui/react';
 import { ConfirmDialog } from '@/components/states/ConfirmDialog';
 import { LoadError } from '@/components/states/LoadError';
+import { prefersReducedMotion } from '@/lib/reducedMotion';
 import { UPLOAD_GRACE_MS, getModule, getTest, type TrainingModuleId } from '@/lib/training/modules';
 import { SCREEN_CHECK_REFRESH_MS } from '@/lib/training/recording';
 import type { ModuleResponse, RecordingSlots, TestResponse, TestSummary } from '@/lib/training/types';
@@ -495,8 +496,7 @@ export function ModuleView({ moduleId }: { moduleId: TrainingModuleId }) {
                     // The briefing is on the same page, further down: take them to it.
                     window.requestAnimationFrame(() => {
                       const heading = document.getElementById('briefing-heading');
-                      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                      heading?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+                      heading?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
                       heading?.focus({ preventScroll: true });
                     });
                   }}

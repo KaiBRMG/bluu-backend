@@ -2,6 +2,7 @@
 
 import { useRef } from 'react';
 import { BrandLogo } from '@/components/public/BrandLogo';
+import { prefersReducedMotion } from '@/lib/reducedMotion';
 import { cn } from '@/lib/utils';
 
 /** A hole punched through the card: the page shows through it. */
@@ -72,7 +73,7 @@ export function Pass({
   // and reduced-motion users get no tilt at all.
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== 'mouse') return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (prefersReducedMotion()) return;
     const el = tiltRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();

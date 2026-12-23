@@ -6,7 +6,8 @@ import { ChevronDown, ChevronUp, Gift, Plus, RotateCcw, Ticket, Trash2, Trophy, 
 import { Button, Card, Chip, Input, Modal, NumberField, ScrollShadow, TextField, toast } from "@heroui/react";
 import { Button as RowButton } from "react-aria-components";
 import { ConfirmDialog } from "@/components/states/ConfirmDialog";
-import { CONFETTI_Z, confettiColours, prefersReducedMotion } from "@/lib/celebrate";
+import { CONFETTI_Z, confettiColours } from '@/lib/celebrate';
+import { prefersReducedMotion } from '@/lib/reducedMotion';
 
 // ---------------------------------------------------------------------------
 // Types

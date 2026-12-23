@@ -4,6 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ArrowRight, Check } from 'lucide-react';
 import { Button, Card, Chip, Description, Kbd, Label, Skeleton, Spinner, TextArea, TextField } from '@heroui/react';
 import { LoadError } from '@/components/states/LoadError';
+import { prefersReducedMotion } from '@/lib/reducedMotion';
 import { MAX_ANSWER_LENGTH, type TestDef } from '@/lib/training/modules';
 import type { SequenceResponse, TestResponse } from '@/lib/training/types';
 import { cn } from '@/lib/utils';
@@ -184,8 +185,7 @@ export function SequenceRoom({ initial, moduleId, test, now, onEnded, share, rec
     if (i === null || i >= images.length) return;
     focusIndex.current = null;
     const card = document.getElementById(`t7-image-${i}`);
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    card?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    card?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
     card?.querySelector('textarea')?.focus({ preventScroll: true });
   }, [images.length]);
 

@@ -1,4 +1,5 @@
 import confetti from 'canvas-confetti';
+import { prefersReducedMotion } from './reducedMotion';
 
 /** Theme tokens the confetti is drawn from; the library cannot read a class. */
 const TOKENS = ['--accent', '--success', '--warning', '--danger', '--foreground'];
@@ -16,8 +17,6 @@ function tokenHex(name: string): string {
 }
 
 export const confettiColours = () => TOKENS.map(tokenHex);
-
-export const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * One burst, for a once-ever completion (an application or an onboarding sent).
