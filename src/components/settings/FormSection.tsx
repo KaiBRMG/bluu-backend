@@ -87,7 +87,7 @@ export function SaveBar({
   onSave: () => void;
 }) {
   return (
-    <div className="sticky bottom-0 z-10 -mx-6 mt-2 flex items-center justify-end gap-3 border-t border-separator bg-background px-6 py-3">
+    <div className="sticky -bottom-6 z-10 -mx-6 -mb-6 mt-2 flex items-center justify-end gap-3 border-t border-separator bg-background px-6 py-3">
       <span className="mr-auto text-sm text-muted" aria-live="polite">
         {dirty ? (blockedReason ?? 'You have unsaved changes.') : ''}
       </span>
