@@ -939,3 +939,23 @@ an empty box is named as a problem.
 **Changed while building:** a failed agent month has Retry; Next agent keeps keyboard focus;
 a slow answer for one month can no longer replace the month now on screen; a dialog cannot
 be dismissed while it is saving.
+
+---
+
+## CA Admin — Overview (Analytics pattern) (BUILT 2026-12-23)
+
+- **Spoke:** ca-salary.md, "The Overview tab". **Purpose:** which creators the month's money
+  came from, whether any of it rests on one person, and what it cost.
+  **Main action:** open an agent on Payroll. **Users:** `ca-admin`.
+
+| # | Behaviour | Now |
+|---|---|---|
+| 1 | Six month figures: revenue and its change, payroll cost, share, profit, hours, agents earning | Kept, as tiles |
+| 2 | Things to check, each naming its rows; says so when there is nothing | Kept; the names come first, then why it matters |
+| 3 | Agent × creator grid on one shared scale, ten creators then the rest folded | Kept |
+| 4 | Profitability by agent, ranked, with a total | Kept; "Wage" now reads "Hourly pay", as on Payroll |
+| 5 | Creators by revenue, with sellers and cover as two columns, and "Sole cover" | Kept |
+| 6 | Any agent name opens them on Payroll | Kept |
+
+**Changed while building:** the wide grid scrolls inside its own frame instead of widening the page.
+Column explanations open on keyboard focus as well as on hover.

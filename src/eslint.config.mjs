@@ -81,6 +81,7 @@ const FINISHED = [
   "components/shifts/**",
   // CA Admin, tab by tab.
   "app/(main)/(app)/ca-portal/admin/**",
+  "components/ca-admin/AdminOverview.tsx",
   "components/ca-admin/AdminRates.tsx",
   "components/ca-admin/AdminSalaries.tsx",
   // Phase 7: the GoLogin window.
