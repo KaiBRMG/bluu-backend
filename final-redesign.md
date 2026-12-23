@@ -699,7 +699,7 @@ app/(main)/{auth, onboarding}    stay put → no frame
 | 3 Tracking split | Built | The manual parity script and the `time_entries` comparison (§10.2) |
 | 2 Phase 1 frame | Built | Checks that need a signed-in window (behaviour inventory, no-remount, clocked-out test, 72px, *Go to* network); Q-13 |
 | 6 Phase 2 pilot | Built | No user approval of Settings and Resources is recorded; a real save against the API; the Resources group matrix |
-| 8 Phases 3–6 | Phases 3 and 4 built. Phase 5: Creator Management, Onboarding, Content Planning built. Phase 6: Campaigns, CA Custom Requests built | Approval of the built Shift Management and Growth Tracking (they gate My Salary, CA Dashboard, analytics, CA Admin, Shift Calendar, Creator Earnings); approval of the Creator Portal Custom Requests mockup, and what Mark as complete does (gates the Queue pages); signed-in checks |
+| 8 Phases 3–6 | Phases 3 and 4 built and approved (2026-12-23). Phase 5: Creator Management, Onboarding, Content Planning, Custom Requests built. Phase 6: Campaigns, CA Custom Requests, Shift Calendar built; the Report and CA pages are in progress | Approval of the built Creator Portal Custom Requests, the first Queue page (gates Model Submissions, the disputes queue and Coverage) |
 | 10 Phase 7 GoLogin | Built | A check in the real desktop window: launch, close guard, Orbita download |
 | 11 Phases 8–9 | Phase 8 built | A real training attempt with a screen share. Phase 9 not started: §3.8a wants the overlays tested in Telegram on iOS and Android first |
 | 4 Shell build A | Built, version 1.1.0, switch off. **Not tagged** | V1 overnight and on Windows, V2, V3; §2.9 signed in on both platforms; then the release (rule 14) |
@@ -1143,3 +1143,8 @@ app.whenReady().then(async () => {
 | 2026-12-23 | 11 Phase 8, polish | (none) | Public pages measured (overflow, unnamed controls, text under 12px, contrast). No change needed, so no commit |
 | 2026-12-23 | 11 Phase 8, simplify pass | `a1dd7f5` | Done in one context, not with separate review agents. One reduced-motion helper; `/s` not-found uses `NoticePage` |
 | 2026-12-23 | 6 Phase 2, fix | `994b368` | Fields showed through under the Settings save bar while scrolling |
+| 2026-12-23 | Approvals | (none) | Built Shift Management and Growth Tracking approved. Creator Portal Custom Requests mockup approved; a completed request stays under Finished until someone dismisses it, wherever it was completed |
+| 2026-12-23 | 5 Tracking service host | `8700dbc` | Switched on for the `admin` group (owner's commit) |
+| 2026-12-23 | 9 Shell 1.2.0, fix | `3ab3053` | The loading and offline screens left a window-drag area over the page, so it got no clicks. **1.2.0 must include this** |
+| 2026-12-23 | 8 Phase 5, Custom Requests (Creator Portal) | `073e80e` | Rebuilt as the first Queue: To decide, Follow up, full list. No API change. Run with mocked data at 960 and 1440px. **Fixed:** a refused table action no longer reports success. **Awaits:** approval of the built page |
+| 2026-12-23 | 8 Phase 6, Shift Calendar | (this commit) | Rebuilt as a Schedule. **New shared parts:** `WeekNav`, `useMinuteClock`, `useCreatorsStatus`. No API change. Run with mocked data as editor and reader at 960 and 1440px, with edit and both load failures; `tsc` and `eslint` clean |

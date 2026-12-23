@@ -1,13 +1,12 @@
 'use client';
 
 import { memo, useMemo, useState } from 'react';
-import { CalendarOff, ChevronDown, ChevronLeft, ChevronRight, Plus, RefreshCcw } from 'lucide-react';
-import { parseDate } from '@internationalized/date';
-import { Button, Calendar, Popover, Skeleton, Switch } from '@heroui/react';
+import { CalendarOff, Plus, RefreshCcw } from 'lucide-react';
+import { Button, Skeleton, Switch } from '@heroui/react';
 import { PageActions } from '@/components/frame/PageTitleContext';
+import { WeekNav } from '@/components/filters/WeekNav';
 import { PersonLabel } from '@/components/people/PersonLabel';
 import { OptionSelect } from '@/components/smm/shared/OptionSelect';
-import { CalendarBody } from '@/components/states/CalendarBody';
 import { LoadError } from '@/components/states/LoadError';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { PlainTable } from '@/components/tables/PlainTable';
@@ -31,7 +30,6 @@ export default memo(function AdminShifts({ onOpenPerson }: { onOpenPerson: (uid:
   const now = useNow();
   const today = todayStr(timezone);
   const [weekStart, setWeekStart] = useState(() => getMondayOfWeek(today));
-  const [weekPickerOpen, setWeekPickerOpen] = useState(false);
   const [group, setGroup] = useState('all');
   const [showUnscheduled, setShowUnscheduled] = useState(false);
   const [draft, setDraft] = useState<ShiftDraft | null>(null);
@@ -196,33 +194,7 @@ export default memo(function AdminShifts({ onOpenPerson }: { onOpenPerson: (uid:
       </PageActions>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button isIconOnly variant="ghost" aria-label="Previous week" onPress={() => setWeekStart(addCalendarDays(weekStart, -7))}>
-          <ChevronLeft className="size-4" />
-        </Button>
-        <Popover isOpen={weekPickerOpen} onOpenChange={setWeekPickerOpen}>
-          <Button variant="secondary" className="tabular-nums">
-            Week of {dayLabel(weekStart, { day: 'numeric', month: 'short', year: 'numeric' })}
-            <ChevronDown className="size-4" aria-hidden />
-          </Button>
-          <Popover.Content placement="bottom start">
-            <Popover.Dialog aria-label="Choose a week">
-              <Calendar
-                aria-label="Week"
-                firstDayOfWeek="mon"
-                value={parseDate(weekStart)}
-                onChange={date => { setWeekStart(getMondayOfWeek(date.toString())); setWeekPickerOpen(false); }}
-              >
-                <CalendarBody weekdayStyle="narrow" />
-              </Calendar>
-            </Popover.Dialog>
-          </Popover.Content>
-        </Popover>
-        <Button isIconOnly variant="ghost" aria-label="Next week" onPress={() => setWeekStart(addCalendarDays(weekStart, 7))}>
-          <ChevronRight className="size-4" />
-        </Button>
-        <Button variant="tertiary" isDisabled={weekDays.includes(today)} onPress={() => setWeekStart(getMondayOfWeek(today))}>
-          Today
-        </Button>
+        <WeekNav weekStart={weekStart} today={today} onChange={setWeekStart} />
         <OptionSelect
           aria-label="Group"
           variant="primary"

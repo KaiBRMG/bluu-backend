@@ -2,33 +2,33 @@
 
 import { memo, useMemo } from 'react';
 import { Plus } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Button, Skeleton } from '@heroui/react';
+// A shift is a line that opens, not a HeroUI button.
+import { Button as LineButton } from 'react-aria-components';
 import { CreatorAvatar } from '@/components/creators/CreatorChip';
-import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
-import { safeTimezone } from '@/lib/utils/timezone';
-import { splitShiftAccounts } from '@/lib/salary/shiftAccounts';
-import { formatDuration, type AccountWeek, type CoverageShift, type DayCoverage } from '@/lib/shiftCoverage';
-import type { Creator } from '@/lib/campaignTracking';
+import { UserAvatar } from '@/components/people/UserAvatar';
+import { PlainTable } from '@/components/tables/PlainTable';
 import type { CalendarPerson, CalendarShift } from '@/hooks/useCaShiftCalendar';
+import type { Creator } from '@/lib/campaignTracking';
+import { splitShiftAccounts } from '@/lib/salary/shiftAccounts';
+import { formatDuration, MINUTE_MS, type AccountWeek, type DayCoverage, type Interval } from '@/lib/shiftCoverage';
+import { formatClock } from '@/lib/shiftOverview';
+import { cn } from '@/lib/utils';
+import { dayLabel } from '@/lib/utils/timezone';
 
 /**
  * The Shift Calendar grid: creators as rows, days as columns — the Shift
  * Management schedule turned around.
  *
- * Each cell lists the agents on that account that day and carries a 24-hour
- * strip under them: grey where somebody is on, orange where nobody is. The
- * hours are also written out, because a coloured bar alone says nothing to a
- * screen reader or a colour-blind reader. A gap in the past is neutral — it is
- * history, nothing to act on — so orange only ever means "still to fill".
+ * Each cell lists the agents on that account that day over a 24-hour strip:
+ * grey where somebody is on, the warning colour where nobody is. The hours are
+ * also written out, because a coloured bar alone says nothing to a screen
+ * reader or a colour-blind reader. A gap in the past is neutral — it is
+ * history, nothing to act on — so the warning only ever means "still to fill".
  *
- * Agents are greyscale on purpose: Schedule colours each agent, which across
- * forty creator rows turns into a rainbow. The face identifies them here.
+ * Lines are grey on purpose: Schedule colours each agent, which across forty
+ * creator rows turns into a rainbow. The face identifies them here.
  */
-
-const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const MAX_LINES = 3;
 
 export interface GridRow {
   account: Creator;
@@ -50,54 +50,43 @@ interface Props {
   onOpenShift: (shift: CalendarShift) => void;
 }
 
-function formatTime(ms: number, tz: string): string {
-  return new Date(ms).toLocaleTimeString('en-GB', { timeZone: safeTimezone(tz), hour: '2-digit', minute: '2-digit', hour12: false });
+/** "09:00–17:00", the end of a day read as 24:00 rather than 00:00. */
+function span({ start, end }: Interval, tz: string): string {
+  const to = formatClock(end, tz);
+  return `${formatClock(start, tz)}–${to === '00:00' ? '24:00' : to}`;
 }
 
-function dayLabel(day: string): string {
-  const [y, m, d] = day.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-}
-
-/** What the line says about when: the window, or which edge of the day it crosses. */
-function whenLabel(shift: CoverageShift, day: DayCoverage, tz: string): string {
+/** What the line says about when; an open side ('20:30–') runs into the next day or came from the last. */
+function whenLabel(shift: CalendarShift, day: DayCoverage, tz: string): string {
   const startsBefore = shift.occurrenceStart < day.dayStart;
   const endsAfter = shift.occurrenceEnd > day.dayEnd;
-  if (startsBefore && endsAfter) return 'All day';
-  if (startsBefore) return `until ${formatTime(shift.occurrenceEnd, tz)}`;
-  if (endsAfter) return `from ${formatTime(shift.occurrenceStart, tz)}`;
-  return `${formatTime(shift.occurrenceStart, tz)}–${formatTime(shift.occurrenceEnd, tz)}`;
+  if (startsBefore && endsAfter) return 'all day';
+  if (startsBefore) return `–${formatClock(shift.occurrenceEnd, tz)}`;
+  if (endsAfter) return `${formatClock(shift.occurrenceStart, tz)}–`;
+  // On the hour, the minutes only cost the name its room.
+  return span({ start: shift.occurrenceStart, end: shift.occurrenceEnd }, tz).replaceAll(':00', '');
 }
 
 function CoverageStrip({ day, past }: { day: DayCoverage; past: boolean }) {
-  const span = day.dayEnd - day.dayStart;
-  const pct = (ms: number) => `${((ms - day.dayStart) / span) * 100}%`;
-  const hasGap = day.gapMs >= 60_000;
+  const length = day.dayEnd - day.dayStart;
+  const pct = (ms: number) => `${(ms / length) * 100}%`;
+  const hasGap = day.gapMs >= MINUTE_MS;
   return (
-    <div
-      className={cn('relative mt-1.5 h-1 overflow-hidden rounded-full', hasGap ? (past ? 'bg-white/[0.08]' : 'bg-orange-400/70') : 'bg-white/45')}
-      role={hasGap ? 'img' : undefined}
-      aria-label={hasGap ? `${formatDuration(day.gapMs)} uncovered` : undefined}
-      aria-hidden={hasGap ? undefined : true}
-    >
-      {hasGap &&
-        day.covered.map(iv => (
-          <span
-            key={iv.start}
-            className="absolute inset-y-0 bg-white/45"
-            style={{ left: pct(iv.start), width: `${((iv.end - iv.start) / span) * 100}%` }}
-          />
-        ))}
+    <div aria-hidden className={cn('relative h-1 overflow-hidden rounded-full', hasGap && !past ? 'bg-warning' : 'bg-default')}>
+      {day.covered.map(iv => (
+        <span
+          key={iv.start}
+          className="absolute inset-y-0 bg-muted"
+          style={{ left: pct(iv.start - day.dayStart), width: pct(iv.end - iv.start) }}
+        />
+      ))}
     </div>
   );
 }
 
-const Cell = memo(function Cell({
-  account, day, isToday, past, tz, people, viewerUid, canEdit, onAdd, onOpenShift,
-}: {
+interface CellProps {
   account: Creator;
   day: DayCoverage;
-  isToday: boolean;
   past: boolean;
   tz: string;
   people: Map<string, CalendarPerson>;
@@ -105,175 +94,152 @@ const Cell = memo(function Cell({
   canEdit: boolean;
   onAdd: (accountId: string, day: string) => void;
   onOpenShift: (shift: CalendarShift) => void;
-}) {
-  const shown = day.shifts.slice(0, MAX_LINES);
-  const hidden = day.shifts.length - shown.length;
-  const hasGap = day.gapMs >= 60_000;
+}
+
+const Cell = memo(function Cell({ account, day, past, tz, people, viewerUid, canEdit, onAdd, onOpenShift }: CellProps) {
+  const hasGap = day.gapMs >= MINUTE_MS;
+  const shifts = day.shifts as CalendarShift[];
 
   return (
-    <td
-      className={cn(
-        'group/cell relative h-[68px] min-w-[140px] border-r border-white/[0.06] p-1.5 align-top',
-        isToday && 'bg-white/[0.025]',
-        canEdit && 'cursor-pointer hover:bg-white/[0.04]',
-      )}
-      onClick={canEdit ? e => { if (!(e.target as HTMLElement).closest('[data-shift-line]')) onAdd(account.creatorID, day.day); } : undefined}
-    >
-      <div className="space-y-0.5">
-        {shown.map(s => {
-          const cs = s as CalendarShift;
-          const person = people.get(s.userId);
-          const name = person?.displayName ?? s.userId;
-          const mine = viewerUid !== null && s.userId === viewerUid;
-          const split = splitShiftAccounts(cs.creatorIds, cs.overtimeCreatorIds);
-          const overtime = !!cs.isOvertime || split.isFullyOvertime || split.overtimeIds.includes(account.creatorID);
-          const when = whenLabel(s, day, tz);
+    <td className="table__cell group/cell p-1.5 align-top">
+      <div className="flex flex-col gap-1">
+        {shifts.map(shift => {
+          const name = people.get(shift.userId)?.displayName ?? 'Unknown agent';
+          const mine = shift.userId === viewerUid;
+          const split = splitShiftAccounts(shift.creatorIds, shift.overtimeCreatorIds);
+          const overtime = !!shift.isOvertime || split.isFullyOvertime || split.overtimeIds.includes(account.creatorID);
+          const when = whenLabel(shift, day, tz);
+          const full = `${name}, ${span({ start: shift.occurrenceStart, end: shift.occurrenceEnd }, tz)}${overtime ? ', overtime' : ''}`;
+          const line = cn(
+            'flex w-full min-w-0 items-center gap-1 rounded-lg px-1 py-0.5 text-left text-xs',
+            mine ? 'bg-accent-soft' : 'bg-default',
+          );
           const body = (
             <>
-              <Avatar className="size-4 shrink-0">
-                {person?.photoURL && <AvatarImage src={person.photoURL} alt="" />}
-                <AvatarFallback className="text-[8px] font-medium text-white" style={{ background: getAvatarColor(name || 'User') }}>
-                  {getInitials(name)}
-                </AvatarFallback>
-              </Avatar>
-              <span className={cn('min-w-0 flex-1 truncate text-[11px]', mine ? 'font-semibold text-white' : 'font-medium text-zinc-300')}>
+              <UserAvatar name={name} photoURL={people.get(shift.userId)?.photoURL} className="size-4 shrink-0 text-[8px]" />
+              <span className={cn('min-w-0 flex-1 truncate', mine && 'font-medium text-accent-soft-foreground')}>
                 {mine ? 'You' : name.split(' ')[0]}
               </span>
-              {overtime && (
-                <span className="text-[9px] font-semibold text-orange-400" title="Overtime">OT</span>
-              )}
-              <span className="shrink-0 text-[10px] tabular-nums text-zinc-400">{when}</span>
+              {overtime && <span className="shrink-0 font-medium text-warning-soft-foreground">OT</span>}
+              <span className="shrink-0 tabular-nums text-muted">{when}</span>
             </>
           );
-          const lineClass = cn(
-            'flex w-full items-center gap-1 rounded-md px-1 py-0.5 text-left',
-            mine ? 'bg-action-blue/[0.08] ring-1 ring-inset ring-action-blue/30' : 'bg-white/[0.04]',
-          );
-          return canEdit ? (
-            <button
-              key={cs.shiftId + cs.occurrenceStart}
-              type="button"
-              data-shift-line
-              title={`${name}, ${formatTime(s.occurrenceStart, tz)}–${formatTime(s.occurrenceEnd, tz)}`}
-              onClick={() => onOpenShift(cs)}
-              className={cn(lineClass, 'hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-blue')}
-            >
-              {body}
-            </button>
-          ) : (
-            <div key={cs.shiftId + cs.occurrenceStart} title={`${name}, ${formatTime(s.occurrenceStart, tz)}–${formatTime(s.occurrenceEnd, tz)}`} className={lineClass}>
-              {body}
-            </div>
+          return (
+            <span key={shift.shiftId + shift.occurrenceStart} title={full} className="block min-w-0">
+              {canEdit ? (
+                <LineButton
+                  aria-label={`Edit shift: ${full}`}
+                  onPress={() => onOpenShift(shift)}
+                  className={cn(line, 'cursor-pointer outline-none transition-colors hover:bg-default-hover data-[focus-visible]:ring-2 data-[focus-visible]:ring-focus')}
+                >
+                  {body}
+                </LineButton>
+              ) : (
+                <span className={line}>{body}</span>
+              )}
+            </span>
           );
         })}
-        {hidden > 0 && (
-          <div className="px-1 text-[10px] text-zinc-400" title={`${hidden} more shift${hidden === 1 ? '' : 's'} on ${account.stageName}`}>
-            +{hidden} more
-          </div>
-        )}
-      </div>
 
-      <CoverageStrip day={day} past={past} />
-      {hasGap && (
-        <div className={cn('mt-0.5 text-[10px] tabular-nums', past ? 'text-zinc-400' : 'text-orange-400')}>
-          {day.shifts.length === 0 ? 'Nobody on' : `${formatDuration(day.gapMs)} uncovered`}
+        <CoverageStrip day={day} past={past} />
+
+        <div className="flex min-h-6 items-center justify-between gap-1">
+          {hasGap && (
+            <span
+              title={`Nobody on ${day.gaps.map(gap => span(gap, tz)).join(', ')}`}
+              className={cn('text-xs tabular-nums', past ? 'text-muted' : 'text-warning-soft-foreground')}
+            >
+              {shifts.length === 0 ? 'Nobody on' : `${formatDuration(day.gapMs)} gap`}
+            </span>
+          )}
+          {canEdit && (
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              // Only shows on approach where the day is already covered; focus always reveals it.
+              className={cn('ml-auto size-6 min-w-6 text-muted', (!hasGap || past) && 'opacity-0 group-hover/cell:opacity-100 data-[focus-visible]:opacity-100')}
+              aria-label={`Add a shift for ${account.stageName} on ${dayLabel(day.day, { weekday: 'long', day: 'numeric', month: 'long' })}`}
+              onPress={() => onAdd(account.creatorID, day.day)}
+            >
+              <Plus className="size-3.5" />
+            </Button>
+          )}
         </div>
-      )}
-
-      {canEdit && (
-        <button
-          type="button"
-          aria-label={`Add a shift for ${account.stageName} on ${dayLabel(day.day)}`}
-          onClick={() => onAdd(account.creatorID, day.day)}
-          className="absolute right-1 top-1 flex size-5 items-center justify-center rounded-md text-zinc-400 opacity-0 transition-opacity hover:bg-white/[0.08] hover:text-white focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-blue group-hover/cell:opacity-100"
-        >
-          <Plus className="size-3" />
-        </button>
-      )}
+      </div>
     </td>
   );
 });
 
-export function ShiftCalendarGrid({
-  rows, weekDays, today, now, timezone, people, viewerUid, canEdit, onAdd, onOpenShift,
-}: Props) {
-  const header = useMemo(() => weekDays.map((day, i) => ({ day, short: DAY_SHORT[i], label: dayLabel(day) })), [weekDays]);
+export function ShiftCalendarGrid({ rows, weekDays, today, now, timezone, people, viewerUid, canEdit, onAdd, onOpenShift }: Props) {
+  const header = useMemo(
+    () => weekDays.map(day => ({ day, weekday: dayLabel(day, { weekday: 'short' }), date: dayLabel(day) })),
+    [weekDays],
+  );
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-white/[0.07]">
-      <table className="w-full min-w-[1180px] table-fixed border-collapse">
-        <caption className="sr-only">Shifts by creator account for the week; each day shows who is on and the hours nobody covers.</caption>
-        <thead>
-          <tr>
-            <th scope="col" className="sticky left-0 z-10 w-[200px] border-b border-r border-white/[0.07] bg-background px-3 py-2 text-left text-[11px] font-semibold text-zinc-400">
-              Creator
+    <PlainTable
+      aria-label={`Shifts by creator, week of ${dayLabel(weekDays[0], { day: 'numeric', month: 'long' })}`}
+      className="[&_table]:min-w-284 [&_table]:table-fixed"
+    >
+      <thead className="table__header">
+        <tr>
+          <th scope="col" className="table__column sticky left-0 z-10 w-44 bg-surface-secondary">Creator</th>
+          {header.map(({ day, weekday, date }) => (
+            <th
+              key={day}
+              scope="col"
+              aria-current={day === today ? 'date' : undefined}
+              className={cn('table__column', day === today && 'text-accent-soft-foreground')}
+            >
+              {weekday} <span className="tabular-nums">{date}</span>
             </th>
-            {header.map(h => {
-              const isToday = h.day === today;
-              return (
-                <th
-                  key={h.day}
-                  scope="col"
-                  aria-current={isToday ? 'date' : undefined}
-                  className={cn(
-                    'border-b border-r border-white/[0.07] px-2 py-2 text-center text-[11px] font-semibold',
-                    isToday ? 'border-b-2 border-b-white bg-white/[0.06] text-white' : 'bg-black/15 text-zinc-400',
-                  )}
-                >
-                  {h.short}
-                  <span className="block text-[10px] font-normal">{h.label}</span>
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ account, week, upcomingGapMs }) => (
-            <tr key={account.creatorID} className="border-b border-white/[0.06] last:border-b-0">
-              <th
-                scope="row"
-                className={cn(
-                  'sticky left-0 z-10 border-r border-white/[0.07] bg-background px-3 py-2 text-left align-middle font-normal',
-                  account.isSubAccount && 'pl-6',
-                )}
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <CreatorAvatar creatorId={account.creatorID} className="size-7 text-[11px]" />
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-medium text-white" title={account.stageName}>
-                      {account.stageName}
-                      {account.isArchived && <span className="ml-1 text-[10px] font-normal text-zinc-400">Archived</span>}
-                    </div>
-                    {upcomingGapMs >= 60_000 && (
-                      <div className="text-[10px] tabular-nums text-orange-400">{formatDuration(upcomingGapMs)} uncovered</div>
-                    )}
-                  </div>
-                </div>
-              </th>
-              {week.days.map(d => (
-                <Cell
-                  key={d.day}
-                  account={account}
-                  day={d}
-                  isToday={d.day === today}
-                  past={d.dayEnd <= now}
-                  tz={timezone}
-                  people={people}
-                  viewerUid={viewerUid}
-                  canEdit={canEdit}
-                  onAdd={onAdd}
-                  onOpenShift={onOpenShift}
-                />
-              ))}
-            </tr>
           ))}
-        </tbody>
-      </table>
-    </div>
+        </tr>
+      </thead>
+      <tbody className="table__body">
+        {rows.map(({ account, week, upcomingGapMs }) => (
+          <tr key={account.creatorID} className="table__row">
+            <th
+              scope="row"
+              className={cn('table__cell sticky left-0 z-10 bg-surface text-left align-top font-normal', account.isSubAccount && 'pl-7')}
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <CreatorAvatar creatorId={account.creatorID} className="size-7 text-[11px]" />
+                <div className="min-w-0">
+                  <div className="truncate text-sm" title={account.stageName}>{account.stageName}</div>
+                  {account.isArchived && <div className="text-xs text-muted">Archived</div>}
+                  {upcomingGapMs >= MINUTE_MS && (
+                    <div className="text-xs tabular-nums text-warning-soft-foreground">{formatDuration(upcomingGapMs)} of gaps</div>
+                  )}
+                </div>
+              </div>
+            </th>
+            {week.days.map(day => (
+              <Cell
+                key={day.day}
+                account={account}
+                day={day}
+                past={day.dayEnd <= now}
+                tz={timezone}
+                people={people}
+                viewerUid={viewerUid}
+                canEdit={canEdit}
+                onAdd={onAdd}
+                onOpenShift={onOpenShift}
+              />
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </PlainTable>
   );
 }
 
-/** Grid-shaped placeholder: the toolbar's height and a body the size of the real thing. */
 export function ShiftCalendarSkeleton() {
-  return <Skeleton className="h-[480px] w-full rounded-xl" />;
+  return (
+    <div className="flex flex-col gap-2" aria-busy="true" aria-label="Loading the shift calendar">
+      {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-16 w-full rounded-xl" />)}
+    </div>
+  );
 }

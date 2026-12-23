@@ -4,10 +4,13 @@ import type { CreateShiftPayload, ShiftUser, UpdateShiftPayload, useShifts } fro
 import type { ExpandedShift } from '@/lib/utils/recurrence';
 import ShiftModal from './ShiftModal';
 
-/** The shift to change, or where a new one goes. An absent `userId` leaves the employee to be chosen. */
-export type ShiftDraft = { shift: ExpandedShift } | { userId?: string; date: string };
+/**
+ * The shift to change, or where a new one goes. An absent `userId` leaves the
+ * employee to be chosen; `creatorId` starts it on that account.
+ */
+export type ShiftDraft = { shift: ExpandedShift } | { userId?: string; creatorId?: string; date: string };
 
-/** The shift form wired to a week's writes, for the schedule grid and the person drawer. */
+/** The shift form wired to a week's writes, for the schedule grid, the person drawer and the Shift Calendar. */
 export function ShiftEditor({ draft, users, timezone, week, onClose }: {
   draft: ShiftDraft;
   users: ShiftUser[];
@@ -17,7 +20,7 @@ export function ShiftEditor({ draft, users, timezone, week, onClose }: {
 }) {
   const target = 'shift' in draft
     ? { shift: draft.shift, onDelete: week.deleteShift }
-    : { prefillUserId: draft.userId ?? '', prefillDate: draft.date };
+    : { prefillUserId: draft.userId ?? '', prefillCreatorId: draft.creatorId, prefillDate: draft.date };
   return (
     <ShiftModal
       {...target}

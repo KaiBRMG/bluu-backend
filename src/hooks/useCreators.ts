@@ -51,6 +51,8 @@ let snapshot: Creator[] = EMPTY;
 let fetchedAt = 0;
 let inFlight: Promise<void> | null = null;
 let hydratedFromCache = false;
+/** The last load failed. Only matters while there is no snapshot to show instead. */
+let loadFailed = false;
 
 const listeners = new Set<() => void>();
 
@@ -73,6 +75,7 @@ function emit(): void {
 function setSnapshot(next: Creator[]): void {
   snapshot = next;
   fetchedAt = Date.now();
+  loadFailed = false;
   emit();
 }
 
@@ -116,7 +119,7 @@ function ensureLoaded(getToken: () => Promise<string>): void {
     try {
       const token = await getToken();
       const res = await fetch('/api/creators', { headers: { Authorization: `Bearer ${token}` } });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(`Creators failed to load: ${res.status}`);
 
       const data = (await res.json()) as { creators?: Creator[] };
 
@@ -129,7 +132,10 @@ function ensureLoaded(getToken: () => Promise<string>): void {
     } catch {
       // A failed load leaves the previous snapshot in place. Creator names are
       // decoration on most surfaces; blanking them on a transient error would be
-      // worse than showing slightly stale ones.
+      // worse than showing slightly stale ones. A page whose rows *are* the
+      // creators reads `useCreatorsStatus` instead of guessing from an empty list.
+      loadFailed = true;
+      emit();
     } finally {
       inFlight = null;
     }
@@ -294,6 +300,20 @@ export function useCreatorMap(): Map<string, Creator> {
   }, [user]);
 
   return map;
+}
+
+export type CreatorsStatus = 'loading' | 'ready' | 'failed';
+
+const getStatusSnapshot = (): CreatorsStatus =>
+  snapshot !== EMPTY ? 'ready' : loadFailed ? 'failed' : 'loading';
+const getServerStatusSnapshot = (): CreatorsStatus => 'loading';
+
+/**
+ * Whether the roster has an answer — for a page that would otherwise show a
+ * failed load as "no creators". Does not load it; pair it with a list hook.
+ */
+export function useCreatorsStatus(): CreatorsStatus {
+  return useSyncExternalStore(subscribe, getStatusSnapshot, getServerStatusSnapshot);
 }
 
 /**

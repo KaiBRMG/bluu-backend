@@ -170,6 +170,8 @@ export function useCaShiftCalendar(weekStart: string) {
   }, [send, afterWrite]);
 
   return useMemo(() => ({
+    /** Whether this week has an answer; without one an empty `shifts` means nothing. */
+    loaded: data !== null,
     canEdit: data?.canEdit ?? false,
     shifts: data?.shifts ?? EMPTY_SHIFTS,
     users: data?.users ?? EMPTY_USERS,

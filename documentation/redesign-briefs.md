@@ -771,3 +771,27 @@ Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.
 | `app/join/_components/Pass.tsx` | The onboarding pass, a drawn object handed over on arrival; no HeroUI part is a credential |
 | The tally in `app/join/_components/LimitsDeck.tsx`, and the set strip in `OnboardingApp` | Progress that is also navigation; HeroUI's ProgressBar and Meter cannot be pressed |
 | `app/training/_components/Countdown.tsx` | The test clock, the largest thing on the page, with its own phases; no HeroUI part counts down |
+
+---
+
+## Shift Calendar — Schedule pattern (follows the approved Shift Management; BUILT 2026-12-23)
+
+- **Spoke:** ca-salary.md §14. **Purpose:** see who is on each creator, and fill
+  the hours nobody is. **Main action:** open a shift, or add one in a gap.
+  **Users:** agents (read), `shift-management` holders (edit).
+
+| # | Behaviour | Now |
+|---|---|---|
+| 1 | Week paging, picker, Today | `components/filters/WeekNav` (shared with Schedule) |
+| 2 | Hide fully covered, and the band's *Show them* | One switch, *Only accounts with gaps*; they were the same control twice |
+| 3 | Accounts with uncovered hours, and the total, from now on | Summary line above the grid |
+| 4 | Sub-accounts as their own indented rows; an archived account only while it holds a shift | Kept |
+| 5 | Agent, hours, OT, "You", coverage strip, gap in words; past gaps neutral | Kept; the exact gap times are on hover |
+| 6 | Editors add (creator filled in, no employee chosen), edit, delete | The shared `ShiftEditor` |
+| 7 | Readers see no attendance, leave or time worked | Unchanged; the API decides |
+
+**Changed while building:** every shift in a cell is listed (a fourth was hidden
+behind "+1 more" with no way to open it); a failed load of the shifts or of the
+creators says so instead of showing every account as uncovered; adding is a
+button in the cell, not a click anywhere in it, so it works by keyboard.
+

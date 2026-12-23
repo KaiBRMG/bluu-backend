@@ -64,6 +64,8 @@ const FINISHED = [
   // Phase 6: Campaigns (Index) and the parts it shares with Custom Requests.
   "app/(main)/(app)/creator-portal/custom-requests/**",
   "app/(main)/(app)/ca-portal/campaigns/**",
+  "app/(main)/(app)/ca-portal/shift-calendar/**",
+  "components/ca-shift-calendar/**",
   "app/(main)/(app)/ca-portal/custom-requests/**",
   "components/campaign/{DecisionBar,EntriesByCreator,EntryDrawer,EntryFields,NewEntryDialog,RequestList,TransferEntryDialog,entryUi,useEntryActions}.tsx",
   "components/fans/FanField.tsx",

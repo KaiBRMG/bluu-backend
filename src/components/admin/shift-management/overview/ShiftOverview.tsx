@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { RefreshCcw } from 'lucide-react';
 import { Button, Skeleton } from '@heroui/react';
 import { LoadError } from '@/components/states/LoadError';
 import { useAnalyticsData } from '@/hooks/useAnalyticsData';
+import { useMinuteClock } from '@/hooks/useMinuteClock';
 import { useShiftOverview } from '@/hooks/useShiftOverview';
 import { STATE_CONFIG } from '@/lib/stateColors';
 import {
@@ -20,24 +21,6 @@ import { AttentionQueue } from './AttentionQueue';
 import type { PersonSection } from './PersonSheet';
 import { TodayTimeline } from './TodayTimeline';
 import { TeamWeek, WeekSummary } from './WeekPanels';
-
-/**
- * A minute clock for the derivations that age ("idle for 24m", "not in yet").
- * Once a minute, aligned to the minute — not the 1 Hz tick the docs warn
- * preempts navigation (CLAUDE.md, sidebar hang issue 2).
- */
-function useMinuteClock(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    let interval: ReturnType<typeof setInterval> | undefined;
-    const timeout = setTimeout(() => {
-      setNow(Date.now());
-      interval = setInterval(() => setNow(Date.now()), 60_000);
-    }, 60_000 - (Date.now() % 60_000));
-    return () => { clearTimeout(timeout); if (interval) clearInterval(interval); };
-  }, []);
-  return now;
-}
 
 /** One array, so the memoised week table is not redrawn by a new empty one. */
 const NOBODY: OverviewPerson[] = [];
