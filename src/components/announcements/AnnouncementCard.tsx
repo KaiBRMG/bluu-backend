@@ -101,7 +101,7 @@ export default function AnnouncementCard() {
     if (!user) return;
     void user
       .getIdToken()
-      .then(fetchAnnouncements)
+      .then(idToken => fetchAnnouncements(user.uid, idToken))
       .then(setAnnouncements)
       .catch((error: unknown) => {
         console.error('[AnnouncementCard] load failed:', error);

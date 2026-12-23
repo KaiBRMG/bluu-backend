@@ -270,7 +270,7 @@ export default function UpdateAvailableBanner() {
         // failure to mint one is not fatal (the route falls back to the
         // fleet-wide entries), so it must not take the whole decision down.
         const idToken = user ? await user.getIdToken().catch(() => null) : null;
-        const config = await fetchAppUpdateConfig(idToken);
+        const config = await fetchAppUpdateConfig(idToken, user?.uid);
 
         // The one gate: no config entry → this release isn't aimed at this OS
         // **or not at this user** — the client cannot tell those apart, and has

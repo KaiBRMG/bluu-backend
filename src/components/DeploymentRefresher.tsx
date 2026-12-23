@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTimeTrackingContext } from '@/contexts/TimeTrackingContext';
-import { fetchDeploymentId } from '@/lib/deploymentId';
+import { DEPLOYMENT_BACKSTOP_AGE_MS, fetchDeploymentId } from '@/lib/deploymentId';
 import { isUpdateInFlight } from '@/lib/updateInFlight';
 import { hasUnsavedTyping } from '@/lib/unsavedTyping';
 import { hidePageSkeleton, showPageSkeleton } from '@/lib/pageLoad';
@@ -241,7 +241,7 @@ export default function DeploymentRefresher() {
     if (!staleRef.current) staleRef.current = 'resume';
   }, []);
 
-  const checkDeployment = useCallback(async () => {
+  const checkDeployment = useCallback(async (maxAgeMs = MIN_CHECK_GAP_MS) => {
     if (reloadingRef.current || checkingRef.current) return;
     if (staleRef.current === 'deployment') return;
 
@@ -251,7 +251,7 @@ export default function DeploymentRefresher() {
 
     checkingRef.current = true;
     try {
-      const id = await fetchDeploymentId();
+      const id = await fetchDeploymentId(bootIdRef.current === null ? 0 : maxAgeMs);
       if (!id) return;
       if (bootIdRef.current === null) {
         bootIdRef.current = id;
@@ -337,7 +337,7 @@ export default function DeploymentRefresher() {
     window.addEventListener('online', onOnline);
     document.addEventListener('visibilitychange', onVisibility);
     const ticker = setInterval(tick, TICK_MS);
-    const backstop = setInterval(() => { void checkDeployment(); }, CHECK_INTERVAL_MS);
+    const backstop = setInterval(() => { void checkDeployment(DEPLOYMENT_BACKSTOP_AGE_MS); }, CHECK_INTERVAL_MS);
 
     void checkDeployment(); // learn this bundle's deployment id
 

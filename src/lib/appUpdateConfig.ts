@@ -67,6 +67,7 @@
  */
 import { PUBLIC_APP_ORIGIN } from './publicOrigin';
 import { compareSemver } from './semver';
+import { TAB_SHARE_MS, askOncePerMachine } from './tabRequests';
 
 /**
  * Who a targeted release is aimed at — the second gate, under the platform one.
@@ -382,21 +383,33 @@ export function getPlatformUpdate(
  * always was, so the fetch still only ever adds prompts, never removes them.
  *
  * Deliberately uncached: a stale-while-revalidate hit would reintroduce the very
- * staleness this is here to fix.
+ * staleness this is here to fix. The one exception is `sharedForUid`: every tab
+ * asks at a clock-out, so they take one answer between them (`tabRequests.ts`).
+ * Leave it out where a person pressed a button and expects a live answer.
  */
-export async function fetchAppUpdateConfig(idToken?: string | null): Promise<ClientAppUpdateConfig> {
-  const fallback = () => resolveAppUpdateConfigFor(APP_UPDATE, null);
+export async function fetchAppUpdateConfig(
+  idToken?: string | null,
+  sharedForUid?: string,
+): Promise<ClientAppUpdateConfig> {
+  const ask = () => requestAppUpdateConfig(idToken);
+  // Without a token the answer is not this person's, so it is not shared as theirs.
+  const config = idToken && sharedForUid
+    ? await askOncePerMachine(`app-update:${sharedForUid}`, TAB_SHARE_MS, ask)
+    : await ask();
+  return config ?? resolveAppUpdateConfigFor(APP_UPDATE, null);
+}
+
+async function requestAppUpdateConfig(idToken?: string | null): Promise<ClientAppUpdateConfig | null> {
   try {
     const res = await fetch('/api/app-update', {
       cache: 'no-store',
       headers: idToken ? { Authorization: `Bearer ${idToken}` } : undefined,
     });
-    if (!res.ok) return fallback();
+    if (!res.ok) return null;
     const data: unknown = await res.json();
-    if (!isAppUpdateConfig(data)) return fallback();
-    return data;
+    return isAppUpdateConfig(data) ? data : null;
   } catch {
-    return fallback();
+    return null;
   }
 }
 

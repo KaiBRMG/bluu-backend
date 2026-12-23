@@ -49,6 +49,9 @@
  * recycling an id hides a new announcement from everyone who dismissed the old.
  */
 
+import { TAB_SHARE_MS, askOncePerMachine } from './tabRequests';
+
+
 /** What the primary button does. */
 export type AnnouncementAction =
   /** Mint the caller's one-time Telegram link and open it in the system browser. */
@@ -219,8 +222,15 @@ export function selectAnnouncements(
  * wrapped in `withAuth` and 401s without a Bearer token. Calling this without
  * one returns an empty list *silently*, which looks exactly like "no
  * announcement is armed"; that is the failure this parameter exists to prevent.
+ *
+ * Every open tab asks at a clock-out, so they share one answer per `uid`
+ * (`tabRequests.ts`).
  */
-export async function fetchAnnouncements(idToken: string): Promise<ClientAnnouncement[]> {
+export async function fetchAnnouncements(uid: string, idToken: string): Promise<ClientAnnouncement[]> {
+  return (await askOncePerMachine(`announcements:${uid}`, TAB_SHARE_MS, () => requestAnnouncements(idToken))) ?? [];
+}
+
+async function requestAnnouncements(idToken: string): Promise<ClientAnnouncement[] | null> {
   try {
     const res = await fetch('/api/announcements', {
       cache: 'no-store',
@@ -230,14 +240,14 @@ export async function fetchAnnouncements(idToken: string): Promise<ClientAnnounc
       // A 401 here is a bug, not a state — the caller holds a signed-in user.
       // Say so, rather than letting it read as "nothing is armed".
       if (res.status === 401) console.error('[announcements] unauthorized — token not sent?');
-      return [];
+      return null;
     }
     const data: unknown = await res.json();
     const list = (data as { announcements?: unknown })?.announcements;
-    if (!Array.isArray(list)) return [];
+    if (!Array.isArray(list)) return null;
     return list.filter(isAnnouncementDefinition);
   } catch {
-    return [];
+    return null;
   }
 }
 

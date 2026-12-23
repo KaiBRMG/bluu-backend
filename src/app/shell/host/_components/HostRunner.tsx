@@ -10,7 +10,8 @@ import { Component, useCallback, useEffect, useRef, useState, type ReactNode } f
 import * as Sentry from '@sentry/nextjs';
 import { AuthProvider, useAuth } from '@/components/AuthProvider';
 import { UserDataProvider } from '@/hooks/useUserData';
-import { fetchDeploymentId } from '@/lib/deploymentId';
+import { DEPLOYMENT_BACKSTOP_AGE_MS, fetchDeploymentId } from '@/lib/deploymentId';
+import { TAB_SHARE_MS } from '@/lib/tabRequests';
 import { HOST_SERVICES } from '@/lib/services/hostServices';
 import type { BluuHostAPI, WantedService } from '@/types/electron';
 
@@ -72,10 +73,10 @@ function useDeploymentReload(host: BluuHostAPI): () => void {
   const bootIdRef = useRef<string | null>(null);
   const staleRef = useRef(false);
 
-  const check = useCallback(async () => {
+  const check = useCallback(async (maxAgeMs = TAB_SHARE_MS) => {
     try {
       if (!staleRef.current) {
-        const id = await fetchDeploymentId();
+        const id = await fetchDeploymentId(bootIdRef.current === null ? 0 : maxAgeMs);
         if (!id) return;
         bootIdRef.current ??= id;
         staleRef.current = id !== bootIdRef.current;
@@ -88,7 +89,7 @@ function useDeploymentReload(host: BluuHostAPI): () => void {
 
   useEffect(() => {
     void check();
-    const id = setInterval(check, DEPLOYMENT_CHECK_MS);
+    const id = setInterval(() => { void check(DEPLOYMENT_BACKSTOP_AGE_MS); }, DEPLOYMENT_CHECK_MS);
     return () => clearInterval(id);
   }, [check]);
 
