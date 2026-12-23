@@ -2,7 +2,7 @@
 
 **What this is.** The execution plan for [`REDESIGN.md`](REDESIGN.md). It checks every claim in the spec against the code as it stands on 2026-12-22, then sets out the build step by step, so an agent can run each step without first rediscovering the architecture.
 
-**Status.** Build in progress; see *Where the build stands* in §9. **Coding starts only after the user approves this plan and answers, or accepts the defaults for, the questions in §7.**
+**Status.** Build in progress; see *Where the build stands* in §9. **The order is the Release plan in §9:** architecture and desktop first, remaining redesigns after the release.
 
 **How to read the labels.**
 
@@ -70,6 +70,8 @@ v2.0 is five requirements on one shared timeline:
   - `DESIGN.md` is suspended, yet the spec still tells you to rewrite it.
   - §3.4 lowers HeroUI's field radius to 8px, while the binding screenshot shows the default 12px.
   - D21's grey field ring visibly changes every field away from that screenshot.
+
+**Priority changed by the user, 2026-12-23:** architecture and desktop work first, remaining page redesigns after the release. §9's Release plan replaces the build order below.
 
 **Recommended approach.** Follow the spec's build order (§0.3). Start with three low-risk web steps that unblock everything else:
 
@@ -571,7 +573,7 @@ The proposed default in each row is what gets built if the question is still ope
 | Q-13 | Should the 6 new portal icons follow a stated mapping? | Proposed in the Phase 1 brief for approval | Phase 1 |
 | Q-14 | Do D2, D18 and D21 (marked **User** in the spec) keep their defaults? | Windows custom frame with `titleBarOverlay`; one host; the D21 ring (see Q-4) | Steps 1, 4, 7 |
 | Q-15 **User** | Step 7a: does "nav bar" mean the left sidebar only, or also the header's timer and bell? | The sidebar only. The header's title and buttons belong to the page, so the timer and bell would need a new place, such as the embed bar's empty slot (D16) | Step 7a |
-| Q-16 **User** | Step 7a: its own release (1.3.0), or added to 1.2.0 before that is tagged? | Its own release. Adding it to 1.2.0 saves one update for staff, but delays the embed bar and makes a fault harder to trace | Step 7a |
+| Q-16 **User** | One desktop build for the host, the bar and the sidebar, or separate builds as the spec asks? | **One build.** One round of two-platform checks and one update for staff. The host and sidebar have switches, so each is still turned on alone. Separate builds would put the bar in people's hands sooner and make a fault in it easier to trace. Revised 2026-12-23 for the faster release | The Release 2 tag |
 
 ---
 
@@ -695,7 +697,49 @@ app/(main)/{auth, onboarding}    stay put → no frame
 
 ## 9. Detailed Implementation Roadmap
 
-**Where the build stands (2026-12-23).** Snapshot; the Delivery log is the record.
+**Changed by the user, 2026-12-23: release first, redesign later.** The architecture and desktop work ships as soon as it can. All remaining page redesign waits until after the release. Finished and unfinished pages can run side by side, so nothing already built has to be undone or held back.
+
+### Release plan
+
+| | What ships | State | What it waits for |
+|---|---|---|---|
+| **Release 1: web** | Everything on `redesignv2.0`: the shared frame (fixes the sidebar hang), the tracking split, the finished pages, GoLogin, the public pages. Works with the desktop app people have today | **Built** | The person's checks below, then the merge to `main` |
+| **Release 2: desktop** | One build: the service host (step 4), the embed bar (step 7) and the shell sidebar (step 7a) | Steps 4 and 7 built; 7a not started | Release 1 live; 7a built; signed-in checks on macOS and Windows; Q-16 |
+| **Release 3: switches** | Time tracking in the host (step 5), then the other services (step 5a), the shell sidebar, then several tabs (step 9). No new desktop build | Step 5 is on for the `admin` group, which has no effect until Release 2 | Release 2 installed; a clean period at each widening |
+| **After the release** | Remaining page redesigns (step 8), Mini App (step 11), GoLogin as a tab (step 10), removing the old tracker (step 12), final cleanup (step 13) | Postponed | Release 3 |
+
+**Why one desktop build and not three.** The earlier plan shipped steps 4, 7 and 7a separately so that a fault points to one change. Each build needs its own signed-in test on two platforms and its own update for every employee, and that is the slowest part of the plan. The host and the sidebar each sit behind an HTTP switch, so with both off the build changes only the window and its bar. Turning them on one at a time gives the same separation. The cost: the embed bar has no switch, so a fault in it needs another build, and it reaches staff a little later than if it shipped alone. This departs from the spec's separate-release rule, so the user confirms it (Q-16) before the tag.
+
+**Build order from here**
+
+1. Merge `main` into the branch.
+2. Step 5a, one service at a time, every switch off. Web only, so Release 1 does not wait for it.
+3. Step 7a, behind its own switch.
+4. The web half of step 9, with `maxTabs` staying at 1.
+5. Simplify pass and documentation, then hand Release 2 over for its checks.
+
+**What only a person can do**
+
+*Release 1*
+- Clock in on the new web version: idle, lock, sleep, break, reload mid-shift, clock out. Compare the `time_entries` total with the time worked (§10.2).
+- Compare one closed month and the current month on Payroll and My Salary with the live site. Every figure must match.
+- Click through the sidebar signed in as an admin and as an agent. Launch and close a GoLogin profile.
+- Open the creator Mini App in Telegram and look for colours that changed.
+- Merge to `main`. **Then**, not before, deploy the Firestore rules and indexes: the live site still has the OF Manager, which reads the collections those rules cover.
+
+*Release 2*
+- The host checks (§2.9) and bar checks (§1.9), signed in, on macOS and Windows, plus one overnight run on each. Memory on the slowest machine.
+- Approve the bar and the sidebar against their screenshots. Confirm the Windows frame (D2).
+- Tag, wait for both builds, verify the release, and only then turn on the update prompt (rule 14).
+
+*Release 3*
+- Widen each switch: one person, one group, everyone. Watch Sentry and `time_entries` between steps.
+
+**If something goes wrong.** Before rolling the web app back past the tracking split, turn the tracking switch off and let people clock out (§2.8).
+
+### Where the build stands
+
+Snapshot, 2026-12-23; the Delivery log is the record.
 
 | Step | State | Still open |
 |---|---|---|
@@ -703,19 +747,23 @@ app/(main)/{auth, onboarding}    stay put → no frame
 | 3 Tracking split | Built | The manual parity script and the `time_entries` comparison (§10.2) |
 | 2 Phase 1 frame | Built | Checks that need a signed-in window (behaviour inventory, no-remount, clocked-out test, 72px, *Go to* network); Q-13 |
 | 6 Phase 2 pilot | Built | No user approval of Settings and Resources is recorded; a real save against the API; the Resources group matrix |
-| 8 Phases 3–6 | Phases 3 and 4 built and approved (2026-12-23). Phase 5: Creator Management, Onboarding, Content Planning, Custom Requests, Creator Earnings built. Phase 6: Campaigns, CA Custom Requests, Shift Calendar, Chatter Analytics, Fan Analytics, My Salary, CA Dashboard (all but disputes), CA Admin Rates, Payroll, Overview and Sales (all but the disputes parts) built; the Report and CA pages are in progress | Approval of the built Creator Portal Custom Requests, the first Queue page (gates Model Submissions, the disputes queue and Coverage) |
+| 8 Phases 3–6 | Phases 3 and 4 built and approved (2026-12-23). Phase 5: Creator Management, Onboarding, Content Planning, Custom Requests, Creator Earnings built. Phase 6: Campaigns, CA Custom Requests, Shift Calendar, Chatter Analytics, Fan Analytics, My Salary, CA Dashboard (all but disputes), CA Admin Rates, Payroll, Overview and Sales (all but the disputes parts) built | Custom Requests, the first Queue page, approved 2026-12-23. **The remaining pages are postponed until after the release** |
 | 10 Phase 7 GoLogin | Built | A check in the real desktop window: launch, close guard, Orbita download |
 | 11 Phases 8–9 | Phase 8 built | A real training attempt with a screen share. Phase 9 not started: §3.8a wants the overlays tested in Telegram on iOS and Android first |
 | 4 Shell build A | Built, version 1.1.0, switch off. **Not tagged** | V1 overnight and on Windows, V2, V3; §2.9 signed in on both platforms; then the release (rule 14) |
-| 7 Shell build B | Built, version 1.2.0, one tab. **Not tagged**; a separate release from build A | §1.9 signed in on macOS and Windows; approval of the bar against the reference screenshot; D2 (User) confirmed; then the release (rule 14) |
-| 7a Sidebar in the shell | Added to the plan 2026-12-23. **Not started** | Q-15 and Q-16; step 7 released first |
-| 5, 5a, 9, 12, 13 | No build recorded | |
+| 7 Shell build B | Built, version 1.2.0, one tab. **Not tagged**; ships together with step 4 (Q-16) | §1.9 signed in on macOS and Windows; approval of the bar against the reference screenshot; D2 (User) confirmed; then the release (rule 14) |
+| 7a Sidebar in the shell | Added to the plan 2026-12-23. **Not started** | Q-15 |
+| 5 Tracking switch | On for `admin` (`8700dbc`); no effect until Release 2 | Release 2 |
+| 5a, 9 (web half) | Not started | Nothing; built next |
+| 12, 13 | Postponed | Release 3 |
 
-The step numbers are §0.3's. **Recommended execution order:** 1 → 3 → 2 → 4 → 6 → 7 → 8 in parallel with 5/5a and 7a → 9 → 10 → 11 → 12 → 13. Step 3 moves ahead of step 2 so the header timer can use anchors (8.2), which §0.3 allows. Every step ends with:
+The step numbers are §0.3's and have not changed; only the order has. Every step ends with:
 - if it redesigned pages, `/impeccable polish` on those surfaces (Rule 6), before the simplify pass and in its own commit;
 - its simplify pass (§0.1) in a separate commit;
 - spoke updates (rule 11);
 - a delivery-log line.
+
+## 9.1 Built, ships in Release 1
 
 ### Step 1: Phase 0, Foundation (web)
 
@@ -829,6 +877,27 @@ The step numbers are §0.3's. **Recommended execution order:** 1 → 3 → 2 →
 
 **Done when:** §3.8's Phase 1 "Done when" is met; content starts within 72px; *Go to* makes no network request; no duplicate names; Fast Origin Transfer and the navigation known-issue sections in `CLAUDE.md` are updated (the `AppLayout` hoist is done).
 
+### Step 6: Phase 2, Shared parts and pilot (web)
+
+**Objective.** The shared HeroUI parts, proven on Settings (Form) and Resources (Index).
+
+**Files:**
+- `ToastProvider` beside Sonner's Toaster.
+- Avatars, `CreatorAvatar`/`CreatorChip` on HeroUI `Avatar` (rule 7 seed kept).
+- `PageEmptyState`, the loading skeletons.
+- Status `Chip` mapping, people/creator/fan `ComboBox` pickers and a shared `FilterBar`: extracted once a second page needs each (§8.6).
+- `applications/settings/*` and `applications/apps-resources/*` redesigned.
+- Delete the overlay harness.
+
+**Depends on:** step 2.
+
+**Done when:**
+- The user approves both pages as the reference (C1).
+- Their behaviour inventories pass (Settings: every App Settings field, including the TEMPORARY "Reset Screenshot Permissions" and timer-widget toggle; Resources: the group read/write matrix from `resources.md`).
+- Both folders are added to the lint list.
+
+## 9.2 Release 2: the desktop build
+
 ### Step 4: Shell build A, host, broker, reroutes, tracking service (shell)
 
 **Objective.** One supervised host per machine, inert until a page asks for it, with tracking as its first service.
@@ -857,29 +926,6 @@ The step numbers are §0.3's. **Recommended execution order:** 1 → 3 → 2 →
 
 **Done when:** §2.9 passes with the switch on for a test user; an old web page on the new shell behaves as today; the `electron.md` IPC table and `electron.d.ts` are updated.
 
-### Step 5: Tracking step 3, enable by cohort (config)
-
-Order: one user, then one group, then everyone, through `/api/shell/config`. Each widening waits for a clean period; watch Sentry `area: time-tracking` and compare `time_entries` totals. Turning it off takes effect at the next clock-out. **Depends on:** step 4 released.
-
-### Step 6: Phase 2, Shared parts and pilot (web)
-
-**Objective.** The shared HeroUI parts, proven on Settings (Form) and Resources (Index).
-
-**Files:**
-- `ToastProvider` beside Sonner's Toaster.
-- Avatars, `CreatorAvatar`/`CreatorChip` on HeroUI `Avatar` (rule 7 seed kept).
-- `PageEmptyState`, the loading skeletons.
-- Status `Chip` mapping, people/creator/fan `ComboBox` pickers and a shared `FilterBar`: extracted once a second page needs each (§8.6).
-- `applications/settings/*` and `applications/apps-resources/*` redesigned.
-- Delete the overlay harness.
-
-**Depends on:** step 2.
-
-**Done when:**
-- The user approves both pages as the reference (C1).
-- Their behaviour inventories pass (Settings: every App Settings field, including the TEMPORARY "Reset Screenshot Permissions" and timer-widget toggle; Resources: the group read/write matrix from `resources.md`).
-- Both folders are added to the lint list.
-
 ### Step 7: Shell build B, embed bar (shell)
 
 **Objective.** The bar in a single tab, with back, forward, reload and version.
@@ -890,7 +936,7 @@ Order: one user, then one group, then everyone, through `/api/shell/config`. Eac
 
 **Files:** `electron/main.js` (window structure, views, per-tab records (H11), the login-mode bar (H13), shortcuts, `titleBarStyle`/`titleBarOverlay`, zoom on the app view only, the bar height subtracted from the content area while sizes stay outer); new `electron/shell-bar.{html,js}`, `shell-bar-preload.js`, bundled `heroui.min.css` plus the theme, all in `build.files`; `src/types/electron.d.ts`; web `shellTabs.report/setMode` calls from the frame.
 
-**Depends on:** step 1 (theme). Independent of step 4, but it **must** be a separate release from build A.
+**Depends on:** step 1 (theme). Independent of step 4, and it ships in the same build as step 4 (Q-16; the spec asked for separate releases).
 
 **Challenges:**
 - Every `mainWindow.webContents` use (8.5).
@@ -902,7 +948,7 @@ Order: one user, then one group, then everyone, through `/api/shell/config`. Eac
 
 **Done when:** §1.9 passes, apart from the multi-tab criteria.
 
-### Step 7a: Sidebar in the shell (shell build C, then web)
+### Step 7a: Sidebar in the shell (shell, then web)
 
 **Asked for by the user, 2026-12-23. Not started.** "Nav bar" is read here as the left sidebar (Q-15).
 
@@ -938,9 +984,9 @@ Order: one user, then one group, then everyone, through `/api/shell/config`. Eac
 
 **Files:** new `electron/shell-sidebar.{html,js,css}` and `shell-sidebar-preload.js`, listed in `build.files`; `electron/main.js`, `tabs.js`, `preload.js`; `src/types/electron.d.ts`; `AppFrame`, `AppSidebar`, `UserMenu`, `useOpenRoute`; `documentation/electron.md`.
 
-**Depends on:** step 7 released and stable. It should land **before step 9**, which can then use one sidebar instead of one per tab.
+**Depends on:** step 7. It should land **before step 9**, which can then use one sidebar instead of one per tab.
 
-**Release:** its own build, proposed as 1.3.0, rather than added to 1.2.0. That build already replaces the window structure and is still untested signed in; a fault should point to one change. Rule 14 applies.
+**Release:** in the one desktop build with steps 4 and 7 (Q-16), behind its own switch, off at first. Rule 14 applies.
 
 **Tests, by hand on macOS and Windows:**
 - Reload, crash and offline each leave the sidebar in place, with scroll and open groups kept.
@@ -955,25 +1001,11 @@ Order: one user, then one group, then everyone, through `/api/shell/config`. Eac
 
 **Done when:** those pass, and side-by-side screenshots of the old and new sidebar are approved by a person.
 
-### Step 8: Phases 3–6, page redesigns (web)
+## 9.3 Release 3: switches
 
-The order is from §3.8 and §4.8. **The first page of each pattern is approved before the others of that pattern start:** Today = Home, Schedule = Shift Management, Queue = Creator Portal Custom Requests, Report = the first analytics page.
+### Step 5: Tracking step 3, enable by cohort (config)
 
-Every page follows the five steps in §3.8:
-1. Brief with spoke, purpose, main action, users, pattern and **inventory**.
-2. Mockup for approval on large pages.
-3. Build with every §4.6 state.
-4. Check the inventory.
-5. Delete the old code and add the folder to the lint list.
-
-| Phase | Pages | Specific must-keep items |
-|---|---|---|
-| 3 Everyday | Home (Today), Tasks, Time Tracking and timesheet, Snipping Tool, Prompt Library (and `[llm]` routes), login, onboarding | Home's `TEMP ANALYTICS` lines; home widgets' `useBootPhase`; `useClockOutGuard` on any Clock Out button; the onboarding TCC reset once per machine; prompt deep links (`?prompt=`); Snipping Tool's "shell too old" state |
-| 4 Admin and SMM | Users, Sharing, Shifts, Notifications (Automated tab from `automatedNotifications.ts`), Training admin plus the live player; SMM accounts, growth, bonuses | Sharing's Undo-toast semantics (the known issues stay in `useAdminData`, not patched in the page); freelancer options; Apify and GoLogin rules untouched |
-| 5 Creator Portal (staff) | Custom Requests (split the 2,331 lines), Content Planning, Creator Management, Model Submissions, Onboarding (with Inbox), Creator Earnings | "Creator is a filter": cross-creator overdue first, one creator loaded at a time |
-| 6 CA Portal | Dashboard (with the disputes Queue), My Salary, Admin (5 tabs), Chatter/Fan Analytics, Custom Requests (**carousel removed**, F3), Campaigns, Shift Calendar | **Pay figures identical for the same month**, compared before and after, including after the simplify pass; `SalesBoardRow` carries no integrity fields (rule 9k) |
-
-**Depends on:** step 6. **Done when:** each phase's §3.8 "Done when" is met, every set of its pages has had `/impeccable polish` (Rule 6), and its simplify pass is done.
+Order: one user, then one group, then everyone, through `/api/shell/config`. Each widening waits for a clean period; watch Sentry `area: time-tracking` and compare `time_entries` totals. Turning it off takes effect at the next clock-out. **Depends on:** step 4 released.
 
 ### Step 5a: Move the other services to the host (web, then config)
 
@@ -984,7 +1016,7 @@ For each service:
 - Give it its own switch and cohort rollout.
 - The safe point for changing where it runs is the next host restart; for snips, never mid-upload.
 
-**Depends on:** step 4 released. **Done when:** §5.10 holds with five tabs simulated. Until step 9, use one tab plus the host plus GoLogin, and verify one listener, one toast and one ping per machine.
+**Depends on:** step 4 built. Written with every switch off; each is turned on only after Release 2. **Done when:** §5.10 holds with five tabs simulated. Until step 9, use one tab plus the host plus GoLogin, and verify one listener, one toast and one ping per machine.
 
 ### Step 9: A second tab is allowed (config, or shell if not built into B)
 
@@ -1013,6 +1045,32 @@ For each service:
 
 Then flip `maxTabs` (8.5). **Done when:** the three rules above and the multi-tab criteria in §1.9 and §2.9 pass.
 
+## 9.4 After the release (postponed 2026-12-23)
+
+Nothing here starts until Release 3 is done, unless the user says otherwise. Steps 8, 10 and 11 are partly built already; those parts ship in Release 1.
+
+**Pages left to redesign:** the disputes parts of CA Dashboard and CA Admin, CA Admin Coverage, Model Submissions, the creator Mini App, and small shared pieces (update prompt, announcement card, email migration dialog, input monitoring prompt, no-connection dialog).
+
+### Step 8: Phases 3–6, page redesigns (web)
+
+The order is from §3.8 and §4.8. **The first page of each pattern is approved before the others of that pattern start:** Today = Home, Schedule = Shift Management, Queue = Creator Portal Custom Requests, Report = the first analytics page.
+
+Every page follows the five steps in §3.8:
+1. Brief with spoke, purpose, main action, users, pattern and **inventory**.
+2. Mockup for approval on large pages.
+3. Build with every §4.6 state.
+4. Check the inventory.
+5. Delete the old code and add the folder to the lint list.
+
+| Phase | Pages | Specific must-keep items |
+|---|---|---|
+| 3 Everyday | Home (Today), Tasks, Time Tracking and timesheet, Snipping Tool, Prompt Library (and `[llm]` routes), login, onboarding | Home's `TEMP ANALYTICS` lines; home widgets' `useBootPhase`; `useClockOutGuard` on any Clock Out button; the onboarding TCC reset once per machine; prompt deep links (`?prompt=`); Snipping Tool's "shell too old" state |
+| 4 Admin and SMM | Users, Sharing, Shifts, Notifications (Automated tab from `automatedNotifications.ts`), Training admin plus the live player; SMM accounts, growth, bonuses | Sharing's Undo-toast semantics (the known issues stay in `useAdminData`, not patched in the page); freelancer options; Apify and GoLogin rules untouched |
+| 5 Creator Portal (staff) | Custom Requests (split the 2,331 lines), Content Planning, Creator Management, Model Submissions, Onboarding (with Inbox), Creator Earnings | "Creator is a filter": cross-creator overdue first, one creator loaded at a time |
+| 6 CA Portal | Dashboard (with the disputes Queue), My Salary, Admin (5 tabs), Chatter/Fan Analytics, Custom Requests (**carousel removed**, F3), Campaigns, Shift Calendar | **Pay figures identical for the same month**, compared before and after, including after the simplify pass; `SalesBoardRow` carries no integrity fields (rule 9k) |
+
+**Depends on:** step 6. **Done when:** each phase's §3.8 "Done when" is met, every set of its pages has had `/impeccable polish` (Rule 6), and its simplify pass is done.
+
 ### Step 10: Phase 7, GoLogin
 
 Redesign it as a window, keeping `CloseGuard`, `OrbitaGate`, the session lock and the 0.12.0 refusal. Once step 9 is live it becomes a tab: the close guard covers tab close, last-tab close and quit; it moves under the frame; Q-12 is applied.
@@ -1033,11 +1091,13 @@ The deletions listed in §3.8 Phase 10 (except Google Sans, which stays), plus `
 ### Dependency summary
 
 ```
-1 Phase0 ─┬─► 2 Phase1 ─► 6 Phase2 ─► 8 Phases3-6 ─► 11 Phases8-9 ─┐
-          │                       └─► 10 GoLogin(window) ──────────┤
-          └─► 7 Build B (bar) ─► 7a Sidebar ───────┐               ├─► 13 Finish
-3 Track-split ─► 4 Build A ─► 5 cohorts ─► 5a services ─► 9 tabs ─► 10 GoLogin tab
-                                   └──────────────────────────────► 12 remove in-page
+Release 1 (web: steps 1, 3, 2, 6 and the pages built so far)
+   └─► Release 2 (one desktop build: 4 host + 7 bar + 7a sidebar)
+          └─► 5 tracking switch ─► 5a service switches ─► 7a sidebar switch ─► 9 tabs
+                                                                                └─► after the release:
+                                                                                    8 pages, 10 GoLogin tab, 11 Mini App ─► 13 finish
+                                                                                    12 remove the old tracker (once nobody is below 1.1.0)
+Built meanwhile, switches off: 5a, 7a, the web half of 9
 ```
 
 ---
@@ -1074,7 +1134,7 @@ The deletions listed in §3.8 Phase 10 (except Google Sans, which stays), plus `
 
 ### 10.3 Release safety
 
-- Rule 14 two-push sequence for builds A and B (and step 9, if it needs a build); verify the release assets before arming.
+- Rule 14 two-push sequence for the desktop build; verify the release assets before arming.
 - Every new behaviour sits behind an HTTP-read switch with cohorts, so it can be turned off without a deploy race.
 - The rollback rule for tracking (§2.8) is printed in the step 5 runbook.
 - Sentry areas to watch per step: `time-tracking`, `navigation`, plus a new `shell-host` area for host claims and restarts.
@@ -1180,7 +1240,7 @@ app.whenReady().then(async () => {
 | 2026-12-22 | 8 Phase 4, close-out | `31aca3e` | Simplify pass (shared account options, training module skeleton, memoised recipient list). Polish check of the SMM pages at 960px: no page overflow, nothing changed. Type-check clean, build passes, 321 tests pass / 7 older failures (`leaveBalance`, `scheduleMatch`). **Not built:** Shift Management and Growth Tracking, both waiting on mockup approval, so Phase 4 is not complete. Stopped here (stop after Phase 4). |
 | 2026-12-22 | 4 Shell build A | `cf49f63` + simplify commit | **Built:** `electron/broker.js`, the hidden `/shell/host`, the tracking service and the page's hosted mode, `GET /api/shell/config` (ships off), the §5.7 reroutes, H17 removals, shell 1.1.0. **Defaults taken:** D18 one host for every service (marked User; reversible behind the interface), D10 no offline start, Q-6 yes. **Gates, macOS only:** V1 partial (never-shown window, 540 one-second ticks in 9 min, worst gap 1.004s); V4 passes (AudioContext runs with no gesture). **V1 overnight/Windows, V2, V3 not run.** **Verified** in Electron with the real shell, engine and view against a local stub API and fake sign-in, 26 checks: crash mid-shift, mid-break and with the server unreachable; restart limit and Retry; switch flipped mid-shift; sign-out and quit flush. Not covered: update-install and displacement flushes, screenshots, a signed-in session. **Left for 5a (web only):** a shared `electronAPI` adapter for the host, and generic `useHostService` / `useServiceOwner` hooks, once a second service exists to shape them |
 | 2026-12-23 | 7 Shell build B | `763840e` + `449db0f` | **Built:** the main window is a `BaseWindow` with a local bar view and one view per tab; `electron/tabs.js`, `shell-bar.*`, bundled theme and HeroUI CSS, `shellTabs` bridge, own application menu, shell 1.2.0. Tab support is in the shell behind `maxTabs` (stays 1), so step 9 needs web work and a config change, not a third shell build. **Defaults taken:** D2 custom Windows frame with `titleBarOverlay` (marked **User**), Q-5 yes. **Differs from the plan:** sign-in keeps an empty 44px strip, because without a title bar nothing else would move the window; `+` is hidden while one tab is allowed. **Gates, macOS:** V5 passes (`fromWebContents` also resolves a `BaseWindow`; the registry is used anyway); V7 passes (`pushState` entries give working back and forward). **Verified** in Electron with a local stub API and fake sign-in: 38 bar checks and the 26 tracking checks from step 4, plus 9 tab tests; type-check and build pass. Rendered beside the reference at 2x: controls and tabs within 1px. **Not run:** a real signed-in app, Windows, dragging the window, the traffic lights' position, a packaged build. **Simplify pass:** four angles; left the splash and offline screens in the tab's own history (a cover view would be simpler) and one helper for the snip windows' navigation lock. **For step 9:** a tab out of sight runs at full speed and throttling it has no effect, so count its polling in D17 |
-| 2026-12-23 | Step 9, the shell half (before the 1.2.0 tag) | this commit | **Built:** open tabs are saved and reopened at the next launch, each loading when first shown; a single tab cannot be closed; `goHome` is gone. Saves only once a page allows more than one tab, so 1.2.0 alone still opens on Home. **Settled:** signing out clears the saved tabs. **Added:** a page that crashes twice in a row is left for Home, so it cannot return at every launch. **Checks:** 14 tab tests, 24 broker tests; four launches of the real shell on macOS against a stub page. **Not run:** Windows, a signed-in app. **Still to do in step 9 (web):** the sidebar calls `shellTabs.open` and a page sends `maxTabs` |
+| 2026-12-23 | Step 9, the shell half (before the 1.2.0 tag) | `ff46b64` | **Built:** open tabs are saved and reopened at the next launch, each loading when first shown; a single tab cannot be closed; `goHome` is gone. Saves only once a page allows more than one tab, so 1.2.0 alone still opens on Home. **Settled:** signing out clears the saved tabs. **Added:** a page that crashes twice in a row is left for Home, so it cannot return at every launch. **Checks:** 14 tab tests, 24 broker tests; four launches of the real shell on macOS against a stub page. **Not run:** Windows, a signed-in app. **Still to do in step 9 (web):** the sidebar calls `shellTabs.open` and a page sends `maxTabs` |
 | 2026-12-23 | 8 Phase 4, approvals | – | User approved the Shift Management and Growth Tracking mockups |
 | 2026-12-23 | 8 Phase 4, Shift Management | `8de410a` | Rebuilt on HeroUI: four tabs, the person drawer, the schedule grid (registered), the shift form as one dialog with steps, Settings as a Form, and the session walkthrough. **New shared parts:** `components/charts`, `DateRangeField`, `Segmented`, `SwitchRow`. **New:** gaps in words (`rosterGaps`, 3 tests). Verified in headless Chrome with mocked data: every view and drawer section, create / edit / delete / approve-leave requests, 960px, failed load. Not signed in. 331 tests pass; 8 fail as before (7 older; 1 because `shellServicesConfig.ts` has an uncommitted `allUsers: true`). **Awaits:** approval of the built page as the first Schedule page |
 | 2026-12-23 | 8 Phase 4, Growth Tracking | `ac4f6e5` | Rebuilt on HeroUI: Overview, Posts and Accounts tabs, the account drawer, the post drawer, the usage dialog. View, period, filter and search are in the address. **New shared part:** `components/charts/StatTile`. **Changed as the mockup shows:** Signals follow the period instead of a fixed 7 days. **Fixed:** the drawer counted stopped posts among those Refresh now reads. Server: one error message names the Accounts tab; no other API change. Verified in headless Chrome with mocked data: all tabs, both drawers, usage, add, new category, search, pin, stop, delete, empty, failed load, 960px. Not signed in. Build passes; 331 tests pass, 8 fail as before |
@@ -1216,4 +1276,5 @@ app.whenReady().then(async () => {
 | 2026-12-23 | 8 Phase 6, CA Admin Overview | `5b7b406` | Month figures, things to check, the agent × creator grid, profitability and creators by revenue rebuilt; reads through `useAnalytics`. No API change. **Pay check:** every figure identical to the previous build, on made-up data. Run: full, nothing to check, no sales, no agents, load failure, all creators shown, opening an agent, 1024px |
 | 2026-12-23 | 8 Phase 6, CA Admin Sales | `454c88f` | Ledger, attention lines, bulk and single moves and the OnlyMonster mapping rebuilt; the page split into `components/ca-admin/sales/`. No API change; request bodies unchanged. **Pay check:** every row, figure and view count identical to the previous build, on made-up data. Run: load failure, empty, clean, no match, paging, focus and back, move and undo, bulk with a refusal, reassign done and refused, opening a claim, mapping and its failure, 1024px. **Waits:** the disputes feed and claim dialog (Queue) |
 | 2026-12-23 | 8 Phases 5–6, polish of the pages since `2255d1e` (`/impeccable polish`) | `6661abe` | Every state of eleven pages measured in headless Chrome with mocked data (overflow, hidden controls, unnamed controls, text under 12px, contrast); detector clean. **Fixed:** red text used `--danger` (3.8:1) in 36 finished files, now the approved `text-danger-soft-foreground`, with a lint rule so it cannot return; creator chip names were 10–11px, now 12px; the Payroll roster hid Salary at 960px, now sticky. **Left:** small text in the dispute parts, which are rebuilt with the Queue pattern |
-| 2026-12-23 | 8 Phases 5–6, simplify pass | (this commit) | Four review angles. **Shared:** `data-pin` in `globals.css` replaces hand-built sticky cells in five tables; one `LoadError`; `OptionSelect` and `MonthPicker` moved to `components/filters`, `Hint` to `components/Hint.tsx`; one `SOURCE_NAME`. **Fewer redraws:** the Sales ledger and Sales report tables no longer redraw per keystroke; a due date's deadline is worked out once; fan links no longer call the permissions API per table. **Simpler:** `ShiftCalendar` lost three props that repeated `view`. **Left for later:** one shared salary-tabs part, table density and header parts, one error-text helper, a guarded record drawer, no Insights request on the All fans tab, Payroll roster caching (risk of stale pay). Pay check repeated: identical. Build passes; 331 tests pass, the same 8 fail as before |
+| 2026-12-23 | 8 Phases 5–6, simplify pass | `334a178` | Four review angles. **Shared:** `data-pin` in `globals.css` replaces hand-built sticky cells in five tables; one `LoadError`; `OptionSelect` and `MonthPicker` moved to `components/filters`, `Hint` to `components/Hint.tsx`; one `SOURCE_NAME`. **Fewer redraws:** the Sales ledger and Sales report tables no longer redraw per keystroke; a due date's deadline is worked out once; fan links no longer call the permissions API per table. **Simpler:** `ShiftCalendar` lost three props that repeated `view`. **Left for later:** one shared salary-tabs part, table density and header parts, one error-text helper, a guarded record drawer, no Insights request on the All fans tab, Payroll roster caching (risk of stale pay). Pay check repeated: identical. Build passes; 331 tests pass, the same 8 fail as before |
+| 2026-12-23 | Plan reordered for release | this commit | **User's decision:** page redesigns wait until after the release; architecture and desktop work first. Three releases (web, desktop, switches) replace the old order. Custom Requests approved. Steps 4, 7 and 7a proposed as one desktop build (Q-16) |
