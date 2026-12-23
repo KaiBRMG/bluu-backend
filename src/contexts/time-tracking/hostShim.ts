@@ -1,3 +1,4 @@
+import { hostNotifications, installHostBridge } from '@/lib/services/hostBridge';
 import type { BluuHostAPI, HostEvent, PowerEventName, TimerWidgetPayload } from '@/types/electron';
 
 type PowerCallback = (data: { event: PowerEventName; at: number; replayed?: boolean }) => unknown;
@@ -27,7 +28,6 @@ export function createHostShim(host: BluuHostAPI) {
   };
 
   const bridge = {
-    isElectron: true,
     timeTracking: native.timeTracking,
     timerWidget: {
       update: (payload: TimerWidgetPayload) => {
@@ -35,11 +35,7 @@ export function createHostShim(host: BluuHostAPI) {
         else heldWidget = payload;
       },
     },
-    notifications: {
-      // The host has no window to bring forward, so a click opens the app.
-      show: (options: Parameters<typeof native.notifications.show>[0]) =>
-        native.notifications.show({ ...options, target: 'main' }),
-    },
+    notifications: hostNotifications(host),
     power: {
       onEvent: (callback: PowerCallback) => { powerCallback = callback; },
       removeEventListener: () => { powerCallback = null; },
@@ -61,12 +57,12 @@ export function createHostShim(host: BluuHostAPI) {
       readyToInstall: native.lifecycle.readyToInstall,
     },
     permissions: { resetScreenCapture: native.permissions.resetScreenCapture },
-  } as unknown as NonNullable<Window['electronAPI']>;
+  };
 
   return {
     /** Separate from creation, which React may run twice and keep only one of. */
     install() {
-      window.electronAPI = bridge;
+      installHostBridge(host, bridge);
     },
     onHostEvent(data: Pick<HostEvent, 'event' | 'at'>) {
       if (data.event === 'focus') {

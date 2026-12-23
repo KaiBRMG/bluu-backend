@@ -14,6 +14,9 @@ import { matchesUpdateCohort, type UpdateAudience, type UpdateCohort } from '@/l
  */
 export const SHELL_SERVICES = {
   tracking: { allUsers: false, uids: [], groups: ['admin'] },
+  notifications: { allUsers: false, uids: [], groups: [] },
+  snips: { allUsers: false, uids: [], groups: [] },
+  presence: { allUsers: false, uids: [], groups: [] },
 } satisfies Record<string, UpdateCohort>;
 
 export type ShellServiceName = keyof typeof SHELL_SERVICES;

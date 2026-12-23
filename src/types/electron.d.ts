@@ -308,10 +308,34 @@ export interface BluuHostAPI {
       readyToInstall: () => void;
     };
     app: { getPlatform: () => Promise<string>; getVersion: () => Promise<string> };
-    notifications: { show: (options: NotificationOptions) => Promise<unknown> };
+    notifications: {
+      show: (options: NotificationOptions) => Promise<unknown>;
+      onNavigate: (callback: (url: string) => void) => Unsubscribe;
+      onPlaySound: (callback: () => void) => Unsubscribe;
+    };
+    clipboard: { writeText: (text: string) => Promise<{ success: boolean }> };
+    /** As `ElectronAPI['snip']`, except that each `on…` returns its own unsubscribe. */
+    snip: {
+      configure: SnipAPI['configure'];
+      start: SnipAPI['start'];
+      onCaptured: HostSubscribe<SnipAPI['onCaptured']>;
+      onFailed: HostSubscribe<NonNullable<SnipAPI['onFailed']>>;
+      onShutter: HostSubscribe<NonNullable<SnipAPI['onShutter']>>;
+      onRecordingStarted: HostSubscribe<NonNullable<SnipAPI['onRecordingStarted']>>;
+      onRecorded: HostSubscribe<NonNullable<SnipAPI['onRecorded']>>;
+      uploadRecording: NonNullable<SnipAPI['uploadRecording']>;
+      discardRecording: NonNullable<SnipAPI['discardRecording']>;
+      listPendingRecordings: NonNullable<SnipAPI['listPendingRecordings']>;
+      onPendingChanged: HostSubscribe<NonNullable<SnipAPI['onPendingChanged']>>;
+      onUploadProgress: HostSubscribe<NonNullable<SnipAPI['onUploadProgress']>>;
+      onAudioPrefs: HostSubscribe<NonNullable<SnipAPI['onAudioPrefs']>>;
+    };
     permissions: { resetScreenCapture: () => Promise<{ success: boolean }> };
   };
 }
+
+type SnipAPI = NonNullable<ElectronAPI['snip']>;
+type HostSubscribe<F extends (callback: never) => void> = (...args: Parameters<F>) => Unsubscribe;
 
 interface ElectronAPI {
   isElectron: boolean;

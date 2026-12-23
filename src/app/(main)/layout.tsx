@@ -4,9 +4,7 @@ import { NetworkStatusProvider } from "@/contexts/NetworkStatusContext";
 import { UserDataProvider } from "@/hooks/useUserData";
 import { BootLoaderProvider } from "@/contexts/BootLoaderContext";
 import AuthWrapper from "@/components/AuthWrapper";
-import AppVersionReporter from "@/components/AppVersionReporter";
-import PresenceReporter from "@/components/PresenceReporter";
-import TimezoneReporter from "@/components/TimezoneReporter";
+import MachineReporters from "@/lib/presence/MachineReporters";
 import UpdateAvailableBanner from "@/components/UpdateAvailableBanner";
 import EmailMigrationDialog from "@/components/migration/EmailMigrationDialog";
 import InputMonitoringPrompt from "@/components/time-tracking/InputMonitoringPrompt";
@@ -27,17 +25,11 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     <AuthProvider>
       <NetworkStatusProvider>
         <UserDataProvider>
-          <AppVersionReporter />
-          {/* Outside LazyProviders on purpose: presence means "the app is open",
-              which is true before any of the lazily-imported providers have
-              loaded and stays true while clocked out — so it must not sit
-              behind anything that reads clock state. Needs nothing but auth. */}
-          <PresenceReporter />
-          {/* Outside LazyProviders for the same reason: a user with no timezone
-              reads every time in the app in UTC, and that is true from the
-              first paint — long before any provider that reads clock state has
-              loaded. Needs only auth + the user snapshot, and renders nothing. */}
-          <TimezoneReporter />
+          {/* Presence, app version and timezone. Outside LazyProviders on
+              purpose: "the app is open" and "which zone is this" are true from
+              the first paint and while clocked out, so they must not sit behind
+              anything that reads clock state. Renders nothing. */}
+          <MachineReporters />
           {/* Outside LazyProviders on purpose: it needs no context, and a
               navigation can be clicked (and stall) before the lazily-imported
               providers have finished loading. Mounted on the layout, not in

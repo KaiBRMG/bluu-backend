@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Download, Loader2, RefreshCw, Trash2, Video } from 'lucide-react';
 import { AlertDialog, Button, ProgressBar, Tooltip, toast } from '@heroui/react';
+import { discardPendingSnip, listPendingSnips, retrySnipUploads, watchPendingSnips } from '@/components/snips/snipClient';
 import { formatSnipBytes, formatSnipDuration } from '@/lib/snips';
 import { safeTimezone } from '@/lib/utils/timezone';
 import { cn } from '@/lib/utils';
@@ -33,10 +34,9 @@ export function PendingUploads({ timezone }: {
   const [confirming, setConfirming] = useState<PendingRecording | null>(null);
 
   const refresh = useCallback(async () => {
-    const api = window.electronAPI?.snip;
-    if (!api?.listPendingRecordings) return;
     try {
-      setItems(await api.listPendingRecordings());
+      const list = await listPendingSnips();
+      if (list) setItems(list);
     } catch {
       // A queue we cannot read is one we cannot act on either; leaving the
       // last known list up is better than blanking it.
@@ -44,26 +44,21 @@ export function PendingUploads({ timezone }: {
   }, []);
 
   useEffect(() => {
-    const api = window.electronAPI?.snip;
-    if (!api?.listPendingRecordings) return;
     // `refresh` sets state only after its `await`.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();
-    // Pushed by main whenever the queue changes, so this never polls.
-    api.onPendingChanged?.(setItems);
-    api.onUploadProgress?.(({ token, sent, total }) => {
+    // Pushed whenever the queue changes, so this never polls.
+    return watchPendingSnips(setItems, ({ token, sent, total }) => {
       setProgress(prev => ({ ...prev, [token]: total > 0 ? sent / total : 0 }));
     });
-    return () => api.removePendingListeners?.();
   }, [refresh]);
 
   if (items.length === 0) return null;
 
   const retryAll = () => {
-    // `SnipController` owns the upload path — it holds the one-at-a-time lock
-    // that stops a retry racing a live capture — so this asks rather than
-    // uploading itself.
-    window.dispatchEvent(new CustomEvent('bluu:snip-retry-uploads'));
+    // The upload path holds the one-at-a-time lock that stops a retry racing a
+    // live capture, so this asks rather than uploading itself.
+    retrySnipUploads();
   };
 
   const save = async (item: PendingRecording) => {
@@ -81,13 +76,14 @@ export function PendingUploads({ timezone }: {
   };
 
   const remove = async (item: PendingRecording) => {
-    // Only claim the delete the shell actually performed. `discardRecording`
-    // is optional-chained because an older build may not have it (rule 9c),
-    // and an absent bridge returns `undefined` — reporting success there would
-    // tell the user their file is gone while it is still on disk.
-    const result = await window.electronAPI?.snip?.discardRecording?.(item.token);
+    // Only claim the delete the shell actually performed. An older build
+    // may not be able to (rule 9c) and answers `undefined`; reporting success
+    // there would tell the user their file is gone while it is still on disk.
+    const result = await discardPendingSnip(item.token).catch(() => ({ success: false }));
     if (result === undefined) {
       toast.danger('Update the desktop app to delete a queued recording.');
+    } else if (!result.success) {
+      toast.danger('That recording could not be deleted. Try again.');
     } else {
       toast.success('Recording deleted');
     }

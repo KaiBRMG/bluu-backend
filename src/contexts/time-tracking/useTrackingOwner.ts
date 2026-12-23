@@ -3,12 +3,10 @@
 import { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import type { ServicesAPI, ServiceStatus } from '@/types/electron';
-import type { ShellConfig } from '@/lib/shellServicesConfig';
-import { apiRequest } from '@/lib/clientApi';
+import { hostPreferred } from '@/lib/services/shellConfig';
 import { sameAnchor } from './clock';
 import { TRACKING_SERVICE, resumeSessionIdOf, type PublishedTracking } from './protocol';
 
-const CONFIG_TIMEOUT_MS = 5_000;
 const REASK_DELAY_MS = 1_000;
 
 export type TrackingOwner =
@@ -18,18 +16,6 @@ export type TrackingOwner =
 
 const UNDECIDED: TrackingOwner = { where: 'undecided' };
 const IN_PAGE: TrackingOwner = { where: 'page', resumeSessionId: null };
-
-/** The rollout switch; `fallback` when it cannot be read in time. */
-async function hostPreferred(fallback: boolean): Promise<boolean> {
-  try {
-    const signal = AbortSignal.timeout(CONFIG_TIMEOUT_MS);
-    const res = await apiRequest('/api/shell/config', { cache: 'no-store', signal });
-    if (!res.ok) return fallback;
-    return ((await res.json()) as ShellConfig).services.tracking === true;
-  } catch {
-    return fallback;
-  }
-}
 
 /**
  * Where this page's time tracking runs, asked of the shell before the page may
@@ -67,7 +53,7 @@ export function useTrackingOwner(services: ServicesAPI | undefined, user: User |
         // Mid-shift the answer is already known, so do not wait on the network.
         const hosted = current?.owner === 'host';
         const midShift = hosted ? !!held && held.displayState !== 'clocked-out' : !!current?.hold;
-        const preferHost = midShift ? hosted : await hostPreferred(hosted);
+        const preferHost = midShift ? hosted : await hostPreferred(TRACKING_SERVICE, mine, hosted);
         if (cancelled) return;
         const answer = await services.acquire(TRACKING_SERVICE, { preferHost });
         if (answer.owner !== 'host') {

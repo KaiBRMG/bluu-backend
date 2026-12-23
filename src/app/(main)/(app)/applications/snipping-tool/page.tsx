@@ -9,6 +9,7 @@ import { auth } from '@/firebase-config';
 import { useUserData } from '@/hooks/useUserData';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
 import { getDayBoundsUTC } from '@/lib/utils/timezone';
+import { startSnip } from '@/components/snips/snipClient';
 import { copyText } from '@/lib/copyText';
 import {
   SNIP_MIC_MIN_APP_VERSION,
@@ -260,7 +261,7 @@ export default function SnippingToolPage() {
   }, []);
 
   // A capture taken while this page is open belongs at the top of it
-  // immediately. `SnipController` owns the upload wherever the user is, so it
+  // immediately. The snip engine owns the upload wherever the user is, so it
   // announces the result rather than this page polling for it.
   useEffect(() => {
     const onCreated = (event: Event) => {
@@ -280,14 +281,13 @@ export default function SnippingToolPage() {
   }, [inRange]);
 
   const startCapture = useCallback(async () => {
-    const api = window.electronAPI?.snip;
-    if (!api?.start) {
+    if (!window.electronAPI?.snip?.start) {
       toast.danger('Update the desktop app to use the Snipping Tool.');
       return;
     }
     setCapturing(true);
     try {
-      const result = await api.start();
+      const result = await startSnip();
       if (result?.error === 'recording') {
         // Not a failure — the tool is busy doing the other thing it does, and
         // the control bar for it is on screen right now.

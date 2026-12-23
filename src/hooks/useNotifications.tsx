@@ -1,19 +1,17 @@
 'use client';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import {
-  collection,
-  onSnapshot,
-  orderBy,
-  query,
-  where,
-} from 'firebase/firestore';
-import { db } from '@/firebase-config';
 import { useAuth } from '@/components/AuthProvider';
-import { useUserData } from '@/hooks/useUserData';
-import { NotificationDocument } from '@/types/firestore';
+import type { NotificationDocument } from '@/types/firestore';
 import { navigateToNotificationAction } from '@/lib/notificationNavigation';
+import {
+  NOTIFICATIONS_SERVICE, countUnread, fromPublished,
+  type NotificationsNotice, type PublishedNotifications,
+} from '@/lib/notifications/protocol';
+import { playNotificationSound, useNotificationStream } from '@/lib/notifications/useNotificationStream';
+import { usePublishedState } from '@/lib/services/usePublishedState';
+import { useServiceOwner } from '@/lib/services/useServiceOwner';
 
 interface NotificationsContextType {
   notifications: NotificationDocument[];
@@ -27,122 +25,57 @@ const NotificationsContext = createContext<NotificationsContextType>({
   loading: true,
 });
 
+const showArrived = ({ title, message }: { title: string; message: string }) => {
+  toast(title, { description: message, position: 'top-left' });
+};
+
+/**
+ * A person's notifications. The listener, the desktop banner and the sound run
+ * here, or once per machine in the desktop shell's service host; the list and
+ * the in-app toast are always drawn by the page.
+ */
 export function NotificationsProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const { user } = useAuth();
-  const { userData } = useUserData();
   const router = useRouter();
-  const [notifications, setNotifications] = useState<NotificationDocument[]>([]);
-  const [loading, setLoading] = useState(true);
-  // Track IDs seen so far to detect newly arrived notifications
-  const seenIdsRef = useRef<Set<string>>(new Set());
-  const initialLoadDoneRef = useRef(false);
+  const uid = user?.uid ?? null;
+  const owner = useServiceOwner(NOTIFICATIONS_SERVICE, uid, 'Notifications');
+  const elsewhere = owner === 'host' || owner === 'stopped';
 
-  // Register Electron toast click → navigate listener once on mount
+  const own = useNotificationStream(owner === 'page' ? uid : null, showArrived);
+  const published = usePublishedState<PublishedNotifications>(NOTIFICATIONS_SERVICE, uid, elsewhere);
+
+  // A click on a banner. The OS removes the banner at once, so a transition that
+  // never commits would strand the person with no way back to where they were
+  // being sent. `navigateToNotificationAction` arms `NavigationWatchdog`.
+  // Each of these channels reaches either this page or the host, never both.
   useEffect(() => {
-    if (!window.electronAPI?.notifications) return;
-    window.electronAPI.notifications.onNavigate((url) => {
-      // The OS toast is gone the moment it is clicked, so a transition that
-      // never commits strands the user with no way back to where they were
-      // being sent. `navigateToNotificationAction` arms `NavigationWatchdog`.
-      navigateToNotificationAction(router, url);
-    });
-    window.electronAPI.notifications.onPlaySound(() => {
-      const audio = new Audio('/mixkit-message-pop-alert-2354.mp3');
-      audio.play().catch((err) => console.error('[Sound] play error:', err));
+    const api = window.electronAPI;
+    if (!api?.notifications) return;
+    api.notifications.onNavigate(url => navigateToNotificationAction(router, url));
+    api.notifications.onPlaySound(playNotificationSound);
+    const offNotice = api.services?.onNotice(({ service, payload }) => {
+      if (service !== NOTIFICATIONS_SERVICE) return;
+      const notice = payload as NotificationsNotice;
+      if (notice.type === 'arrived') showArrived(notice);
+      else navigateToNotificationAction(router, notice.actionUrl);
     });
     return () => {
-      window.electronAPI?.notifications.removeNavigateListener();
-      window.electronAPI?.notifications.removePlaySoundListener();
+      api.notifications.removeNavigateListener();
+      api.notifications.removePlaySoundListener();
+      offNotice?.();
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [router]);
 
-  useEffect(() => {
-    if (!user) {
-      setNotifications([]);
-      setLoading(false);
-      seenIdsRef.current = new Set();
-      initialLoadDoneRef.current = false;
-      return;
+  const value = useMemo<NotificationsContextType>(() => {
+    if (published) {
+      return { notifications: fromPublished(published), unreadCount: published.unreadCount, loading: false };
     }
+    if (owner === 'page') return { ...own, unreadCount: countUnread(own.notifications) };
+    return { notifications: [], unreadCount: 0, loading: uid !== null && owner !== 'stopped' };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `own` is a new object every render
+  }, [published, owner, own.notifications, own.loading, uid]);
 
-    const q = query(
-      collection(db, 'notifications'),
-      where('userId', '==', user.uid),
-      where('dismissedByUser', '==', false),
-      orderBy('createdAt', 'desc'),
-    );
-
-    const pendingTimers: ReturnType<typeof setTimeout>[] = [];
-
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        const docs = snapshot.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<NotificationDocument, 'id'>),
-        }));
-
-        const delay = initialLoadDoneRef.current ? 0 : 5_000;
-        const timer = setTimeout(() => {
-          setNotifications(docs);
-          setLoading(false);
-
-          // Fire Electron toast + sound for newly arrived unread notifications.
-          // Skip on the very first load (would toast all existing ones on startup).
-          if (initialLoadDoneRef.current) {
-            const prefs = userData?.notificationPreferences;
-            const desktopEnabled = prefs?.desktopEnabled !== false; // default true
-            const soundEnabled = prefs?.soundEnabled !== false;     // default true
-
-            for (const doc of docs) {
-              if (!doc.read && !seenIdsRef.current.has(doc.id)) {
-                if ((desktopEnabled || soundEnabled) && window.electronAPI?.notifications) {
-                  window.electronAPI.notifications.show({
-                    title: doc.title,
-                    body: doc.message,
-                    playSound: soundEnabled,
-                    actionUrl: doc.actionUrl,
-                  });
-                }
-                toast(doc.title, {
-                  description: doc.message,
-                  position: 'top-left',
-                });
-              }
-            }
-          } else {
-            initialLoadDoneRef.current = true;
-          }
-
-          // Update seen set
-          seenIdsRef.current = new Set(docs.map((d) => d.id));
-        }, delay);
-
-        pendingTimers.push(timer);
-      },
-      (error) => {
-        console.error('[useNotifications] Snapshot error:', error);
-        setLoading(false);
-      },
-    );
-
-    return () => {
-      unsubscribe();
-      pendingTimers.forEach(clearTimeout);
-    };
-  // userData.notificationPreferences intentionally omitted — we read it inside the callback
-  // via the ref-like closure; adding it would re-subscribe unnecessarily.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
-
-  const unreadCount = notifications.filter((n) => !n.read).length;
-
-  return (
-    <NotificationsContext.Provider value={{ notifications, unreadCount, loading }}>
-      {children}
-    </NotificationsContext.Provider>
-  );
+  return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>;
 }
 
 export function useNotifications() {
