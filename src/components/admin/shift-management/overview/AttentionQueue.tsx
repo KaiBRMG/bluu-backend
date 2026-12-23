@@ -2,9 +2,10 @@
 
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { ChevronRight, X } from 'lucide-react';
-import { Button, Card, Chip, Skeleton, toast } from '@heroui/react';
+import { Button, Card, Chip, Skeleton } from '@heroui/react';
 import { UserAvatar } from '@/components/people/UserAvatar';
 import type { AttentionItem, AttentionTarget, AttentionTier, OverviewPerson } from '@/lib/shiftOverview';
+import { undoToast } from '@/lib/undoToast';
 import { ToneDot } from './personUi';
 
 /**
@@ -84,16 +85,11 @@ export function AttentionQueue({ items, people, loading, clearContext, onOpen }:
 
   const dismiss = useCallback((item: AttentionItem, name: string) => {
     writeDismissed({ ...parseDismissed(readRaw()), [item.id]: Date.now() + DISMISS_TTL_MS });
-    toast.success(`Hidden: ${name} — ${item.title.toLowerCase()}`, {
-      actionProps: {
-        children: 'Undo',
-        onPress: () => {
-          const restored = parseDismissed(readRaw());
-          delete restored[item.id];
-          writeDismissed(restored);
-        },
-      },
-    });
+    undoToast(`Hidden: ${name} — ${item.title.toLowerCase()}`, () => {
+      const restored = parseDismissed(readRaw());
+      delete restored[item.id];
+      writeDismissed(restored);
+    }, { success: true });
   }, []);
 
   const visible = useMemo(

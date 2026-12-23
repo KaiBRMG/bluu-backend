@@ -361,7 +361,7 @@ export default function SessionWalkthroughDialog({
           )}
         </div>
 
-        <Modal.Body className="text-foreground">
+        <Modal.Body>
           {visibleRows.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted">
               {model.hasLog

@@ -158,9 +158,9 @@ const TimeTrackingViews = memo(function TimeTrackingViews({
           </Tabs.Tab>
         </Tabs.List>
       </Tabs.ListContainer>
-      <Tabs.Panel id="sessions" className="px-0"><TodaySessions model={model} timezone={timezone} /></Tabs.Panel>
-      <Tabs.Panel id="history" className="px-0"><UserTimesheet /></Tabs.Panel>
-      <Tabs.Panel id="screenshots" className="px-0"><UserScreenshots /></Tabs.Panel>
+      <Tabs.Panel id="sessions"><TodaySessions model={model} timezone={timezone} /></Tabs.Panel>
+      <Tabs.Panel id="history"><UserTimesheet /></Tabs.Panel>
+      <Tabs.Panel id="screenshots"><UserScreenshots /></Tabs.Panel>
     </Tabs>
   );
 });

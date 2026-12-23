@@ -267,7 +267,7 @@ export function UsageDialog({ onClose }: { onClose: () => void }) {
             </div>
           </Modal.Header>
 
-          <Modal.Body className="flex flex-col gap-6 text-foreground">
+          <Modal.Body className="flex flex-col gap-6">
             {error && <LoadError message={error} onRetry={refresh} />}
             {!usage && !error && (
               <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading usage">

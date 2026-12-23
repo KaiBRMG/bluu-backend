@@ -109,7 +109,7 @@ export function SuggestionsSection() {
             <Modal.Header>
               <Modal.Heading>{selected?.accountName}</Modal.Heading>
             </Modal.Header>
-            <Modal.Body className="flex flex-col gap-3 text-foreground">
+            <Modal.Body className="flex flex-col gap-3">
               {selected && (
                 <>
                   <Field label="Account link"><LinkWithCopy url={selected.accountLink} /></Field>

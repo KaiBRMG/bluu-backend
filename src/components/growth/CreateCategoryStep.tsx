@@ -70,7 +70,7 @@ export function CreateCategoryStep({ platform, cancelLabel, onCancel, onCreated,
         </p>
       </Modal.Header>
 
-      <Modal.Body className="flex flex-col gap-5 text-foreground">
+      <Modal.Body className="flex flex-col gap-5">
         <TextField
           autoFocus
           isRequired

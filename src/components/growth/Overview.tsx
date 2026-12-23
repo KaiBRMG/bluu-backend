@@ -11,7 +11,6 @@ import {
   MAX_CONSECUTIVE_FAILURES, deltaFor, isReadHalted, type DayMap, type GrowthDelta,
 } from '@/lib/growth/metrics';
 import { GROWTH_PLATFORMS, PLATFORM_LABEL } from '@/lib/growth/platform';
-import { signalsFor } from '@/lib/growth/signals';
 import type { GrowthAccount } from '@/types/firestore';
 import { AccountCard } from './AccountCard';
 import { CategoryMark, PlatformIcon } from './growthUi';
@@ -72,15 +71,21 @@ export function Overview({
   const searchRef = useRef<HTMLInputElement>(null);
   useSlashFocus(searchRef);
 
-  const accountsById = useMemo(() => new Map(roster.map((a) => [a.id, a])), [roster]);
   const stopped = useMemo(() => roster.filter(isReadHalted), [roster]);
   const deltas = useMemo(
     () => new Map<string, GrowthDelta>(roster.map((a) => [a.id, deltaFor(seriesById.get(a.id) ?? {}, from)])),
     [roster, seriesById, from],
   );
-  const signals = useMemo(
-    () => signalsFor(roster, seriesById, threshold, from),
-    [roster, seriesById, threshold, from],
+  // The whole roster, whatever the filters say. Only growth counts (a collapse is a
+  // different alarm), and a change that cannot be measured is left out, not zero.
+  const growing = useMemo(
+    () => roster
+      .flatMap((account) => {
+        const percent = deltas.get(account.id)?.percent ?? null;
+        return percent !== null && percent >= threshold ? [{ account, percent }] : [];
+      })
+      .sort((a, b) => b.percent - a.percent),
+    [roster, deltas, threshold],
   );
 
   /** Only filters that would find something. */
@@ -126,9 +131,8 @@ export function Overview({
       <KeyFigures roster={roster} deltas={deltas} period={period} />
 
       <SignalsStrip
-        signals={signals}
+        growing={growing}
         stopped={stopped}
-        accountsById={accountsById}
         period={period}
         threshold={threshold}
         onThresholdChange={onThresholdChange}

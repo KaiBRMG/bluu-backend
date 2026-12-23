@@ -15,6 +15,7 @@ import { formatAge, soonestRefresh } from '@/lib/growth/postMetrics';
 import { PLATFORM_LABEL } from '@/lib/growth/platform';
 import type { GrowthCategory } from '@/lib/growth/category';
 import type { RefreshAccountResult, TrackPostsResult } from '@/hooks/useGrowthTracking';
+import { dayLabel } from '@/lib/utils/timezone';
 import type { GrowthAccount, GrowthPost } from '@/types/firestore';
 import { AccountAvatar, DeltaValue, PlatformChip, ReadProblemBadge } from './growthUi';
 import { CategorySelect } from './CategorySelect';
@@ -32,10 +33,6 @@ const HistoryChart = dynamic(() => import('./HistoryChart').then((m) => m.Histor
 });
 
 const WINDOWS = (Object.keys(RANGE_DAYS) as GrowthRange[]).map((r) => ({ value: r, label: r === 'all' ? 'All' : r }));
-
-const formatDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
-  day: 'numeric', month: 'short', timeZone: 'UTC',
-});
 
 export interface AccountDrawerProps {
   days: DayMap;
@@ -132,7 +129,7 @@ function AccountContents({
         </div>
       </Drawer.Header>
 
-      <Drawer.Body className="flex flex-col gap-6 text-foreground">
+      <Drawer.Body className="flex flex-col gap-6">
         {account.lastScrapeStatus === 'failed' && account.lastScrapeError && (
           <Alert status="danger">
             <Alert.Indicator />
@@ -235,7 +232,7 @@ function RefreshLine({ account, trackedPosts, onRefresh }: {
             ? 'Not tracked'
             : halted
               ? STOPPED_SUMMARY
-              : <>Next read <RefreshCountdown to={nextRead} prefix="in " className="font-medium" /></>}
+              : <>Next read <RefreshCountdown to={nextRead} className="font-medium" /></>}
           <span className="text-muted"> · followers read {formatAge(account.lastScrapeAt, new Date(now))}</span>
         </p>
         <p className="text-xs text-muted">
@@ -256,7 +253,7 @@ function Followers({ days, range }: { days: DayMap; range: GrowthRange }) {
   const [window, setWindow] = useState<GrowthRange>(range);
   const { delta, points } = useMemo(() => {
     const from = rangeStart(window);
-    return { delta: deltaFor(days, from), points: pointsFor(days, from, 'absolute') };
+    return { delta: deltaFor(days, from), points: pointsFor(days, from) };
   }, [days, window]);
 
   return (
@@ -270,7 +267,7 @@ function Followers({ days, range }: { days: DayMap; range: GrowthRange }) {
         <span className="text-xs text-muted">{window === 'all' ? 'all time' : `over ${RANGE_LABEL[window]}`}</span>
       </p>
       {points.length >= 2 ? (
-        <HistoryChart name="Followers" data={points} formatDate={formatDay} />
+        <HistoryChart name="Followers" data={points} formatDate={(day) => dayLabel(day)} />
       ) : (
         <p className="text-muted">
           {points.length === 1 ? 'One reading in this window. A line needs two.' : 'No readings in this window.'}
@@ -304,7 +301,7 @@ function Posts({ account, posts, loading, handlers, onTrackPost, onLoadFullHisto
       title={posts.length > 0 ? `Tracked posts (${posts.length})` : 'Tracked posts'}
       aside={next !== null && (
         <span className="text-xs text-muted">
-          Next refresh <RefreshCountdown to={next} prefix="in " className="font-medium text-foreground" />
+          Next refresh <RefreshCountdown to={next} className="font-medium text-foreground" />
         </span>
       )}
     >

@@ -90,7 +90,7 @@ export const PostCard = memo(function PostCard({ post, isOpen, handlers }: {
 
             <span className="flex items-center gap-3">
               <Sparkline
-                points={ratePointsFor(post.history, 'engagement').map((p) => ({ date: p.t, value: p.value }))}
+                points={ratePointsFor(post.history, 'engagement')}
                 width={640}
                 height={32}
                 zeroBased

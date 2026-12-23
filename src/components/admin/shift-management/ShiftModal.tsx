@@ -11,8 +11,10 @@ import { OptionSelect } from '@/components/smm/shared/OptionSelect';
 import { CalendarBody } from '@/components/states/CalendarBody';
 import type { ShiftUser, CreateShiftPayload, UpdateShiftPayload } from '@/hooks/useShifts';
 import { useSalaryConfig } from '@/hooks/useSalaryConfig';
+import { formatClock } from '@/lib/shiftOverview';
 import type { ExpandedShift } from '@/lib/utils/recurrence';
-import { toLocalDateStr as toLocalDateString, safeTimezone } from '@/lib/utils/timezone';
+import { toLocalDateStr as toLocalDateString } from '@/lib/utils/timezone';
+import { WEEKDAY_LABELS } from './analytics/analyticsTypes';
 import { CreatorAssignmentField } from './CreatorAssignmentField';
 
 // ─── Types ───────────────────────────────────────────────────────────
@@ -22,8 +24,7 @@ type DeleteMode = 'single' | 'future' | 'series';
 type SaveMode   = 'single' | 'future' | 'all';
 
 interface Props {
-  mode: 'create' | 'edit';
-  shift?: ExpandedShift;        // for edit
+  shift?: ExpandedShift;        // the one to edit; absent creates
   prefillUserId?: string;       // for create from cell click
   prefillDate?: string;         // "YYYY-MM-DD" for create from cell click
   /**
@@ -34,14 +35,12 @@ interface Props {
   prefillCreatorId?: string;
   users: ShiftUser[];
   viewerTimezone: string;       // admin's IANA timezone — all display/input is in this tz
-  onSave: (shiftId: string | null, payload: CreateShiftPayload | UpdateShiftPayload, saveMode: SaveMode) => Promise<void>;
+  onSave: (shiftId: string | null, payload: CreateShiftPayload | UpdateShiftPayload) => Promise<void>;
   onDelete?: (shiftId: string, mode: DeleteMode, overrideDate?: string) => Promise<void>;
   onClose: () => void;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────
-
-const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const FREQUENCIES = [
   { value: 'daily', label: 'Daily' },
@@ -50,10 +49,6 @@ const FREQUENCIES = [
 ];
 
 const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
-
-function toLocalTimeString(ms: number, tz: string): string {
-  return new Intl.DateTimeFormat('en-GB', { timeZone: safeTimezone(tz), hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ms));
-}
 
 /** Convert a local "YYYY-MM-DD HH:mm" in a given IANA tz to a UTC ISO string. */
 function localToUtcIso(dateStr: string, timeStr: string, tz: string): string {
@@ -130,7 +125,6 @@ function CountField({ label, hideLabel = false, value, max, isDisabled, onChange
 // ─── Component ───────────────────────────────────────────────────────
 
 export default function ShiftModal({
-  mode,
   shift,
   prefillUserId,
   prefillDate,
@@ -141,7 +135,7 @@ export default function ShiftModal({
   onDelete,
   onClose,
 }: Props) {
-  const isEdit   = mode === 'edit';
+  const isEdit   = !!shift;
   const isRecurringShift = !!shift?.isRecurring;
 
   // Only used for the "pays $X/hour" hint under the creator picker. Absent
@@ -160,8 +154,8 @@ export default function ShiftModal({
   const defaultEndDate   = shift
     ? toLocalDateString(shift.occurrenceEnd, viewerTimezone)
     : defaultStartDate;
-  const defaultStartTime = shift ? toLocalTimeString(shift.occurrenceStart, viewerTimezone) : '09:00';
-  const defaultEndTime   = shift ? toLocalTimeString(shift.occurrenceEnd,   viewerTimezone) : '17:00';
+  const defaultStartTime = shift ? formatClock(shift.occurrenceStart, viewerTimezone) : '09:00';
+  const defaultEndTime   = shift ? formatClock(shift.occurrenceEnd,   viewerTimezone) : '17:00';
 
   const [userId,        setUserId]        = useState(defaultUser);
   const [startDate,     setStartDate]     = useState(defaultStartDate);
@@ -228,8 +222,8 @@ export default function ShiftModal({
     const employeeTz       = getUserTz(userId);
     const startMs          = new Date(startUtcIso).getTime();
     const endMs            = new Date(endUtcIso).getTime();
-    const wallClockStart   = toLocalTimeString(startMs, employeeTz);
-    const wallClockEnd     = toLocalTimeString(endMs,   employeeTz);
+    const wallClockStart   = formatClock(startMs, employeeTz);
+    const wallClockEnd     = formatClock(endMs,   employeeTz);
 
     const recurrencePayload = isRecurring ? {
       frequency,
@@ -257,16 +251,13 @@ export default function ShiftModal({
 
   // ── Save handlers ────────────────────────────────────────────────────
   async function handleSave(saveMode: SaveMode) {
-    const validationError = validate();
-    if (validationError) { setError(validationError); return; }
-
     setSaving(true);
     setError(null);
 
     try {
       const payload = buildPayload();
 
-      if (isEdit && shift) {
+      if (shift) {
         const updatePayload: UpdateShiftPayload = {
           ...payload,
           ...(saveMode !== 'all' && {
@@ -274,9 +265,9 @@ export default function ShiftModal({
             overrideDate: shift.overrideDate ?? shift.startTime,
           }),
         };
-        await onSave(shift.shiftId, updatePayload, saveMode);
+        await onSave(shift.shiftId, updatePayload);
       } else {
-        await onSave(null, payload as CreateShiftPayload, saveMode);
+        await onSave(null, payload as CreateShiftPayload);
       }
 
       onClose();
@@ -333,7 +324,7 @@ export default function ShiftModal({
     <>
       <Modal.CloseTrigger />
       <Modal.Header><Modal.Heading>{isEdit ? 'Edit shift' : 'New shift'}</Modal.Heading></Modal.Header>
-      <Modal.Body className="text-foreground flex flex-col gap-5">
+      <Modal.Body className="flex flex-col gap-5">
         <OptionSelect
           label="Employee"
           value={userId}
@@ -420,7 +411,7 @@ export default function ShiftModal({
                   onSelectionChange={keys => setDaysOfWeek([...keys].map(Number))}
                   className="flex-wrap"
                 >
-                  {DAY_LABELS.map((label, dow) => <ToggleButton key={label} id={String(dow)}>{label}</ToggleButton>)}
+                  {WEEKDAY_LABELS.map((label, dow) => <ToggleButton key={label} id={String(dow)}>{label}</ToggleButton>)}
                 </ToggleButtonGroup>
               </div>
             )}
@@ -463,7 +454,7 @@ export default function ShiftModal({
   const saveScope = (
     <>
       <Modal.Header><Modal.Heading>Edit recurring shift</Modal.Heading></Modal.Header>
-      <Modal.Body className="text-foreground"><p className="text-sm">Which occurrences do you want to update?</p></Modal.Body>
+      <Modal.Body><p className="text-sm">Which occurrences do you want to update?</p></Modal.Body>
       <Modal.Footer className="flex-col items-stretch">
         <Button isDisabled={busy} onPress={() => void handleSave('single')}>This occurrence only</Button>
         <Button isDisabled={busy} variant="secondary" onPress={() => void handleSave('future')}>This and all future occurrences</Button>
@@ -475,7 +466,7 @@ export default function ShiftModal({
   const deleteStep = (
     <>
       <Modal.Header><Modal.Heading>Delete shift?</Modal.Heading></Modal.Header>
-      <Modal.Body className="text-foreground flex flex-col gap-4">
+      <Modal.Body className="flex flex-col gap-4">
         <p className="text-sm">
           {isRecurringShift ? 'Which occurrences do you want to delete? This cannot be undone.' : 'This cannot be undone.'}
         </p>

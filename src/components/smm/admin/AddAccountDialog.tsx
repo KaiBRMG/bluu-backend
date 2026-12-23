@@ -103,7 +103,7 @@ export function AddAccountDialog({
             <p className="text-sm text-muted">Register a new Twitter/X account in the database.</p>
           </Modal.Header>
 
-          <Modal.Body className="flex flex-col gap-3 text-foreground">
+          <Modal.Body className="flex flex-col gap-3">
             {/* Link first: it fills the name in, so asking for it first is the
                 order the admin actually works in. */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

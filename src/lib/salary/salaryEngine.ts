@@ -164,7 +164,7 @@ export function computeTierProgress(cumulativeGross: number, config: SalaryConfi
  * nothing at all — a shift with no accounts assigned is not a shift that was
  * worked, and paying it would quietly reward a missing assignment.
  */
-export function hourlyRateFor(accountCount: number, config: SalaryConfig): number {
+export function hourlyRateFor(accountCount: number, config: Pick<SalaryConfig, 'wageTiers'>): number {
   if (accountCount <= 0) return 0;
 
   const keys = Object.keys(config.wageTiers)

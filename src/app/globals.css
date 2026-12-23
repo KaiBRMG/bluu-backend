@@ -120,6 +120,18 @@
 }
 
 @layer components {
+  /* Dialogs and drawers hold content, which reads in the ordinary text colour.
+     HeroUI mutes it; anything secondary says text-muted itself. */
+  .modal__body,
+  .drawer__body {
+    @apply text-foreground;
+  }
+
+  /* A tab's content lines up with the tab list and the page around it. */
+  .tabs__panel {
+    @apply px-0 pt-5 pb-0;
+  }
+
   /* A page-filling view opened from inside a drawer (the training recording in
      the desktop app, which refuses real full screen). The drawer's translate
      would otherwise be its containing block. */

@@ -84,7 +84,7 @@ export function StartNewRoundDialog({
               submissions accumulate against it.
             </p>
           </Modal.Header>
-          <Modal.Body className="flex flex-col gap-3 text-foreground">
+          <Modal.Body className="flex flex-col gap-3">
             <RoundDate label="Round start" value={start} onChange={setStart} />
             <RoundDate label="Round end" value={end} onChange={setEnd} />
           </Modal.Body>

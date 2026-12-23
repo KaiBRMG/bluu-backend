@@ -5,23 +5,14 @@ import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { Button, Skeleton } from '@heroui/react';
 import { LoadError } from '@/components/states/LoadError';
 import { useShifts, getMondayOfWeek, todayStr } from '@/hooks/useShifts';
+import { useNow } from '@/hooks/useNow';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
-import { addCalendarDays, toLocalDateStr } from '@/lib/utils/timezone';
-import type { CreateShiftPayload, UpdateShiftPayload } from '@/hooks/useShifts';
+import { addCalendarDays, dayLabel, toLocalDateStr } from '@/lib/utils/timezone';
 import type { ExpandedShift } from '@/lib/utils/recurrence';
 import ShiftCard from '../ShiftCard';
-import ShiftModal from '../ShiftModal';
+import { ShiftEditor, type ShiftDraft } from '../ShiftEditor';
 
-type ModalState =
-  | { mode: 'create'; date: string }
-  | { mode: 'edit'; shift: ExpandedShift };
-
-function dayLabel(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
-    weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC',
-  });
-}
+const inWords = (day: string) => dayLabel(day, { weekday: 'short', day: 'numeric', month: 'short' });
 
 /**
  * One person's week, as a column of days rather than the Schedule grid's row —
@@ -31,10 +22,12 @@ function dayLabel(dateStr: string): string {
  */
 export function PersonShifts({ uid, date }: { uid: string; date?: string }) {
   const { timezone: tz } = useViewerTimezone();
+  const now = useNow();
   const today = todayStr(tz);
   const [weekStart, setWeekStart] = useState(() => getMondayOfWeek(date ?? today));
-  const [modal, setModal] = useState<ModalState | null>(null);
-  const { shifts, users, loading, error, refetch, createShift, updateShift, deleteShift } = useShifts(weekStart);
+  const [draft, setDraft] = useState<ShiftDraft | null>(null);
+  const week = useShifts(weekStart);
+  const { shifts, users, loading, error, refetch } = week;
 
   const user = users.find(u => u.uid === uid);
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addCalendarDays(weekStart, i)), [weekStart]);
@@ -69,7 +62,7 @@ export function PersonShifts({ uid, date }: { uid: string; date?: string }) {
           return (
             <li key={day} className="grid grid-cols-[7.5rem_minmax(0,1fr)_auto] items-start gap-3 py-2.5">
               <span className={`pt-1.5 text-sm tabular-nums ${isToday ? 'font-semibold' : 'text-muted'}`}>
-                {dayLabel(day)}{isToday && <span className="sr-only"> (today)</span>}
+                {inWords(day)}{isToday && <span className="sr-only"> (today)</span>}
               </span>
               <div className="flex flex-col gap-1.5">
                 {list.length === 0 ? (
@@ -81,7 +74,8 @@ export function PersonShifts({ uid, date }: { uid: string; date?: string }) {
                       shift={s}
                       user={user}
                       viewerTimezone={tz}
-                      onPress={() => setModal({ mode: 'edit', shift: s })}
+                      now={now}
+                      onPress={() => setDraft({ shift: s })}
                       onLeaveAction={refetch}
                     />
                   ))
@@ -90,8 +84,8 @@ export function PersonShifts({ uid, date }: { uid: string; date?: string }) {
               <Button
                 variant="ghost"
                 size="sm"
-                aria-label={`Add a shift on ${dayLabel(day)}`}
-                onPress={() => setModal({ mode: 'create', date: day })}
+                aria-label={`Add a shift on ${inWords(day)}`}
+                onPress={() => setDraft({ userId: uid, date: day })}
               >
                 <Plus className="size-4" /> Add
               </Button>
@@ -108,7 +102,7 @@ export function PersonShifts({ uid, date }: { uid: string; date?: string }) {
         <Button isIconOnly variant="ghost" aria-label="Previous week" onPress={() => setWeekStart(addCalendarDays(weekStart, -7))}>
           <ChevronLeft className="size-4" />
         </Button>
-        <span className="min-w-48 text-center text-sm tabular-nums">{dayLabel(days[0])} – {dayLabel(days[6])}</span>
+        <span className="min-w-48 text-center text-sm tabular-nums">{inWords(days[0])} – {inWords(days[6])}</span>
         <Button isIconOnly variant="ghost" aria-label="Next week" onPress={() => setWeekStart(addCalendarDays(weekStart, 7))}>
           <ChevronRight className="size-4" />
         </Button>
@@ -119,21 +113,7 @@ export function PersonShifts({ uid, date }: { uid: string; date?: string }) {
 
       {body}
 
-      {modal && (
-        <ShiftModal
-          mode={modal.mode}
-          shift={modal.mode === 'edit' ? modal.shift : undefined}
-          prefillUserId={modal.mode === 'create' ? uid : undefined}
-          prefillDate={modal.mode === 'create' ? modal.date : undefined}
-          users={users}
-          viewerTimezone={tz}
-          onSave={(shiftId, payload) => shiftId
-            ? updateShift(shiftId, payload as UpdateShiftPayload)
-            : createShift(payload as CreateShiftPayload)}
-          onDelete={modal.mode === 'edit' ? deleteShift : undefined}
-          onClose={() => setModal(null)}
-        />
-      )}
+      {draft && <ShiftEditor draft={draft} users={users} timezone={tz} week={week} onClose={() => setDraft(null)} />}
     </div>
   );
 }

@@ -16,6 +16,7 @@
  */
 
 import type { GrowthPostSnapshot } from '@/types/firestore';
+import type { SeriesPoint } from './metrics';
 
 // ─── Metrics ─────────────────────────────────────────────────────────
 
@@ -80,10 +81,9 @@ export function snapshotDate(key: string): Date {
   return new Date(`${key}:00Z`);
 }
 
-/** Sorted keys of a history map, optionally clipped to `from` (inclusive). */
-export function historyKeys(history: PostHistory, from?: string | null): string[] {
-  const keys = Object.keys(history).sort();
-  return from ? keys.filter((k) => k >= from) : keys;
+/** A history's reading keys, oldest first. */
+export function historyKeys(history: PostHistory): string[] {
+  return Object.keys(history).sort();
 }
 
 /** Reading key (`YYYY-MM-DDTHH:mm`) → the metrics read at that moment. */
@@ -201,14 +201,6 @@ export function velocityFor(
 
 // ─── Chart projection ────────────────────────────────────────────────
 
-export interface PostPoint {
-  /** Snapshot key — `YYYY-MM-DDTHH:mm`, UTC. */
-  t: string;
-  /** Milliseconds since epoch, for a time-scaled axis. */
-  ms: number;
-  value: number;
-}
-
 /**
  * One metric's readings as chart points. Readings where the scraper omitted the
  * metric are dropped rather than zeroed, so `connectNulls` bridges them the same
@@ -217,13 +209,12 @@ export interface PostPoint {
 export function pointsForMetric(
   history: PostHistory,
   metric: PostMetric | 'engagement',
-  from?: string | null,
-): PostPoint[] {
-  const points: PostPoint[] = [];
-  for (const key of historyKeys(history, from)) {
+): SeriesPoint[] {
+  const points: SeriesPoint[] = [];
+  for (const key of historyKeys(history)) {
     const value = metricValue(history[key], metric);
     if (value === null) continue;
-    points.push({ t: key, ms: snapshotDate(key).getTime(), value });
+    points.push({ date: key, value });
   }
   return points;
 }
@@ -248,58 +239,30 @@ export function pointsForMetric(
  * not equal — 6h early, then 12h, then daily, then weekly. Plotting raw
  * increments side by side would draw the weekly reading as a spike when all it
  * did was accumulate over seven times as long.
- *
- * `from` clips the output, not the input: the first pair inside the window still
- * uses the last reading *before* it as its base, so the window's opening rate is
- * a measurement rather than a gap.
  */
 export function ratePointsFor(
   history: PostHistory,
   metric: PostMetric | 'engagement',
-  from?: string | null,
-): PostPoint[] {
+): SeriesPoint[] {
   const all = pointsForMetric(history, metric);
-  const rates: PostPoint[] = [];
+  const rates: SeriesPoint[] = [];
 
   for (let i = 1; i < all.length; i += 1) {
     const prev = all[i - 1];
     const curr = all[i];
-    if (from && curr.t < from) continue;
-    const hours = (curr.ms - prev.ms) / 3_600_000;
+    const hours = (snapshotDate(curr.date).getTime() - snapshotDate(prev.date).getTime()) / 3_600_000;
     if (!(hours > 0)) continue;
-    rates.push({ t: curr.t, ms: curr.ms, value: ((curr.value - prev.value) / hours) * 24 });
+    rates.push({ date: curr.date, value: ((curr.value - prev.value) / hours) * 24 });
   }
 
   return rates;
 }
 
-/**
- * Rows for a multi-line chart: one row per reading, one column per metric.
- * Metrics a reading is missing are simply absent from the row.
- */
-export function toPostChartRows(
-  history: PostHistory,
-  metrics: readonly (PostMetric | 'engagement')[],
-  from?: string | null,
-): Array<Record<string, string | number>> {
-  return historyKeys(history, from).map((key) => {
-    const row: Record<string, string | number> = { t: key, ms: snapshotDate(key).getTime() };
-    for (const metric of metrics) {
-      const value = metricValue(history[key], metric);
-      if (value !== null) row[metric] = value;
-    }
-    return row;
-  });
-}
-
 // ─── Deltas ──────────────────────────────────────────────────────────
 
 export interface PostDelta {
-  first: number | null;
-  last: number | null;
   /** `null` until there are two readings — one reading is not a change of zero. */
   change: number | null;
-  percent: number | null;
   points: number;
 }
 
@@ -307,17 +270,12 @@ export interface PostDelta {
 export function postDeltaFor(
   history: PostHistory,
   metric: PostMetric | 'engagement',
-  from?: string | null,
 ): PostDelta {
-  const points = pointsForMetric(history, metric, from);
-  if (points.length === 0) return { first: null, last: null, change: null, percent: null, points: 0 };
-
-  const first = points[0].value;
-  const last = points[points.length - 1].value;
-  if (points.length < 2) return { first, last, change: null, percent: null, points: 1 };
-
-  const change = last - first;
-  return { first, last, change, percent: first > 0 ? (change / first) * 100 : null, points: points.length };
+  const points = pointsForMetric(history, metric);
+  return {
+    change: points.length < 2 ? null : points[points.length - 1].value - points[0].value,
+    points: points.length,
+  };
 }
 
 // ─── Freshness ───────────────────────────────────────────────────────
@@ -339,22 +297,6 @@ export function formatAge(isoTime: string | null, now: Date = new Date()): strin
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   return `${days}d ago`;
-}
-
-/**
- * Whether a post's last reading is older than its own cadence allows — the
- * per-post equivalent of `isStale`. Scaled by 2 so one missed cycle is tolerated
- * and two are not, matching `STALE_AFTER_HOURS`' reasoning for the roster.
- */
-export function isPostStale(
-  lastReadAt: string | null,
-  ageHours: number,
-  now: Date = new Date(),
-): boolean {
-  if (!lastReadAt) return false; // never read is an empty state, not a stale one
-  const interval = refreshIntervalHours(ageHours);
-  if (interval === null) return false; // frozen posts are not stale, they are done
-  return now.getTime() - Date.parse(lastReadAt) > interval * 2 * 3_600_000;
 }
 
 // ─── The next reading ────────────────────────────────────────────────

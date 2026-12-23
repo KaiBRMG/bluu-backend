@@ -102,7 +102,7 @@ export function PersonSheet({ uid, activeSessions, section, date, onSectionChang
                 </p>
               </div>
             </Drawer.Header>
-            <Drawer.Body className="text-foreground">
+            <Drawer.Body>
               <Tabs selectedKey={section} onSelectionChange={key => onSectionChange(key as PersonSection)}>
                 <Tabs.ListContainer className="w-fit max-w-full">
                   <Tabs.List aria-label={`${name}'s records`}>
@@ -112,7 +112,7 @@ export function PersonSheet({ uid, activeSessions, section, date, onSectionChang
                   </Tabs.List>
                 </Tabs.ListContainer>
                 {PERSON_SECTIONS.map(s => (
-                  <Tabs.Panel key={s.id} id={s.id} className="px-0 pt-5 pb-0">
+                  <Tabs.Panel key={s.id} id={s.id}>
                     {sections && sections[s.id]}
                   </Tabs.Panel>
                 ))}

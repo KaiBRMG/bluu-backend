@@ -39,6 +39,9 @@ function useMinuteClock(): number {
   return now;
 }
 
+/** One array, so the memoised week table is not redrawn by a new empty one. */
+const NOBODY: OverviewPerson[] = [];
+
 const WEEK_RANGE = presetRange('7d');
 
 interface ShiftOverviewProps {
@@ -47,9 +50,10 @@ interface ShiftOverviewProps {
   liveLoading: boolean;
   onOpenPerson: (uid: string, section?: PersonSection, date?: string) => void;
   onOpenAnalytics: () => void;
+  onOpenPersonAnalytics: (uid: string) => void;
 }
 
-export default function ShiftOverview({ activeSessions, liveLoading, onOpenPerson, onOpenAnalytics }: ShiftOverviewProps) {
+export default function ShiftOverview({ activeSessions, liveLoading, onOpenPerson, onOpenAnalytics, onOpenPersonAnalytics }: ShiftOverviewProps) {
   const now = useMinuteClock();
   const { data, loading, refreshing, error, refresh } = useShiftOverview();
   const week = useAnalyticsData('company', null, WEEK_RANGE.start, WEEK_RANGE.end);
@@ -151,9 +155,9 @@ export default function ShiftOverview({ activeSessions, liveLoading, onOpenPerso
 
       <TeamWeek
         data={week.data}
-        people={data?.people ?? []}
+        people={data?.people ?? NOBODY}
         loading={(week.loading && !week.data) || (loading && !data)}
-        onOpen={uid => onOpenPerson(uid, 'analytics')}
+        onOpen={onOpenPersonAnalytics}
       />
     </div>
   );

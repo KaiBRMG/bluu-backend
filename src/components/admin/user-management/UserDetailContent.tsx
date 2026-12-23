@@ -649,7 +649,7 @@ export default function UserDetailContent({
 
   return (
     <>
-      <Drawer.Body className="space-y-6 text-foreground">
+      <Drawer.Body className="space-y-6">
         {/* Access & permissions — every control here writes immediately. */}
         <section aria-labelledby={fid('access-heading')} className="space-y-4 rounded-2xl bg-surface-secondary p-4">
           <div className="flex items-baseline justify-between gap-3">

@@ -155,7 +155,7 @@ export function PostDialog({
               )}
             </Modal.Header>
 
-            <Modal.Body className="text-foreground">
+            <Modal.Body>
               {editing ? (
                 <div className="flex flex-col gap-3">
                   <OptionSelect label="Account" value={accountId} options={accountOptions} onChange={setAccountId} />

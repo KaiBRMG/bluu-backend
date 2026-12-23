@@ -5,7 +5,7 @@ import { CircleStop } from 'lucide-react';
 import { Button, Card, Label, Slider } from '@heroui/react';
 import { AccountAvatar } from './growthUi';
 import {
-  SPIKE_THRESHOLD_MAX, SPIKE_THRESHOLD_MIN, SPIKE_THRESHOLD_STEP, type GrowthSignal,
+  SPIKE_THRESHOLD_MAX, SPIKE_THRESHOLD_MIN, SPIKE_THRESHOLD_STEP,
 } from '@/lib/growth/signals';
 import { formatPercent } from '@/lib/growth/metrics';
 import type { GrowthAccount } from '@/types/firestore';
@@ -24,12 +24,12 @@ const SHOWN = 12;
  * would read as broken.
  */
 export const SignalsStrip = memo(function SignalsStrip({
-  signals, stopped, accountsById, period, threshold, onThresholdChange, onOpen,
+  growing, stopped, period, threshold, onThresholdChange, onOpen,
 }: {
-  signals: GrowthSignal[];
+  /** Strongest first. */
+  growing: { account: GrowthAccount; percent: number }[];
   /** Accounts the schedule has given up on. */
   stopped: GrowthAccount[];
-  accountsById: Map<string, GrowthAccount>;
   /** "over 30 days" */
   period: string;
   threshold: number;
@@ -37,10 +37,6 @@ export const SignalsStrip = memo(function SignalsStrip({
   onOpen: (account: GrowthAccount) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
-  const growing = signals.flatMap((signal) => {
-    const account = accountsById.get(signal.accountId);
-    return account ? [{ account, percent: signal.percent }] : [];
-  });
   const visible = showAll ? growing : growing.slice(0, SHOWN);
 
   return (

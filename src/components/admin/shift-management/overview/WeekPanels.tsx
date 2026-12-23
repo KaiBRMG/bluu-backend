@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Button, Card, Skeleton, Table } from '@heroui/react';
 import { PersonLabel } from '@/components/people/PersonLabel';
@@ -34,7 +34,7 @@ function Stat({ label, value, meta }: { label: string; value: string; meta: stri
   );
 }
 
-export function WeekSummary({
+export const WeekSummary = memo(function WeekSummary({
   data,
   loading,
   error,
@@ -143,7 +143,7 @@ export function WeekSummary({
       </Card.Footer>
     </Card>
   );
-}
+});
 
 /** A person with no rollup in the window: all zeros, no punctuality or activity to speak of. */
 function emptyRow(p: OverviewPerson): AnalyticsUserRow {
@@ -156,7 +156,7 @@ function emptyRow(p: OverviewPerson): AnalyticsUserRow {
   };
 }
 
-export function TeamWeek({
+export const TeamWeek = memo(function TeamWeek({
   data,
   people,
   loading,
@@ -231,4 +231,4 @@ export function TeamWeek({
       </Card.Content>
     </Card>
   );
-}
+});

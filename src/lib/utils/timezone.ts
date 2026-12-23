@@ -123,6 +123,14 @@ export function addCalendarDays(dateStr: string, n: number): string {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
+/** A calendar day in words ("14 Jul" by default). A day has no timezone, so none is applied. */
+export function dayLabel(
+  dateStr: string,
+  options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' },
+): string {
+  return new Date(`${dateStr}T00:00:00Z`).toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' });
+}
+
 // ─── End of a calendar day ──────────────────────────────────────────
 
 /**

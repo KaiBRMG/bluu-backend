@@ -54,7 +54,7 @@ export function PostDrawer({ post, handlers, onClose }: {
 
 function PostChart({ post }: { post: GrowthPost }) {
   const [metric, setMetric] = useState<TableMetric>('engagement');
-  const data = pointsForMetric(post.history, metric).map((p) => ({ date: p.t, value: p.value }));
+  const data = pointsForMetric(post.history, metric);
   const name = metric === 'engagement' ? 'Engagement' : METRIC_LABEL[metric];
 
   return (

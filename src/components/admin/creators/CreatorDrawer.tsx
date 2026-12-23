@@ -84,7 +84,7 @@ export function CreatorDrawer({ creator, api, onAction, onClose }: {
                 </div>
               </Drawer.Header>
 
-              <Drawer.Body className="flex flex-col gap-8 text-foreground">
+              <Drawer.Body className="flex flex-col gap-8">
                 {creator.isAiCreator && (
                   <p className="text-sm text-muted">
                     An account chat agents work with no real creator behind it. It only exists so its sales import.

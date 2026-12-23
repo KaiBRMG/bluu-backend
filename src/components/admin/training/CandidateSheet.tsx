@@ -74,7 +74,7 @@ export default function CandidateSheet({ moduleId, person, skewMs, timezone, loa
                 />
               )}
             </Drawer.Header>
-            <Drawer.Body className="text-foreground">
+            <Drawer.Body>
               {person && (
                 <Body key={person.emailHash} moduleId={moduleId} person={person} skewMs={skewMs} timezone={timezone} load={load} onRetry={onRetry} nonce={nonce} />
               )}

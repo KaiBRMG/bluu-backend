@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Button, Skeleton, toast } from '@heroui/react';
 import { LoadError } from '@/components/states/LoadError';
@@ -60,6 +60,9 @@ export default function AdminLeave() {
     );
   });
 
+  const edit = useCallback((uid: string, field: 'unpaid' | 'paid', value: string) =>
+    setDraft(prev => ({ ...prev, [uid]: { ...prev[uid], [field]: value } })), []);
+
   if (loading && !data) return <Skeleton className="h-64 w-full rounded-xl" />;
   if (error && !data) return <LoadError message={error} onRetry={reload} />;
   if (!data) return null;
@@ -105,9 +108,6 @@ export default function AdminLeave() {
       toast.danger('Some allowances were not saved', { description: failed.join(' · ') });
     }
   }
-
-  const edit = (uid: string, field: 'unpaid' | 'paid', value: string) =>
-    setDraft(prev => ({ ...prev, [uid]: { ...prev[uid], [field]: value } }));
 
   return (
     <WideSection
@@ -167,7 +167,8 @@ export default function AdminLeave() {
   );
 }
 
-function AllowanceRow({
+/** Memoised: typing in one row must not redraw everyone's fields. */
+const AllowanceRow = memo(function AllowanceRow({
   person,
   draft,
   onEdit,
@@ -215,7 +216,7 @@ function AllowanceRow({
       <BalanceCell balance={year} />
     </tr>
   );
-}
+});
 
 /** Days left, with what it is made of for anyone who asks. Negative shows as over. */
 function BalanceCell({ balance }: { balance: LeaveBalance | undefined }) {

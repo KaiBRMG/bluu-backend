@@ -118,9 +118,8 @@ export function trendStroke(change: number | null): string | undefined {
  * A follower change. `null` (fewer than two readings) is a dash, never a zero:
  * "not measured yet" and "did not change" are different facts.
  */
-export function DeltaValue({ delta, showPercent = true, className }: {
+export function DeltaValue({ delta, className }: {
   delta: GrowthDelta;
-  showPercent?: boolean;
   className?: string;
 }) {
   if (delta.change === null) {
@@ -136,7 +135,7 @@ export function DeltaValue({ delta, showPercent = true, className }: {
   return (
     <span className={cn('tabular-nums', trendClass(delta.change), className)}>
       {formatDelta(delta.change)}
-      {showPercent && delta.percent !== null && (
+      {delta.percent !== null && (
         <span className="ml-1.5 text-xs text-muted">{formatPercent(delta.percent)}</span>
       )}
     </span>

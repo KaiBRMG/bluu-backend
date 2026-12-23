@@ -11,7 +11,7 @@ import {
   AccountAvatar, CategoryDot, DeltaValue, PlatformIcon, ReadProblemBadge, SpikeBadge, trendStroke,
 } from './growthUi';
 import {
-  formatCount, formatDelta, sparklineFor, type DayMap, type GrowthDelta,
+  formatCount, formatDelta, pointsFor, type DayMap, type GrowthDelta,
 } from '@/lib/growth/metrics';
 import type { GrowthAccount } from '@/types/firestore';
 
@@ -94,7 +94,7 @@ export const AccountCard = memo(function AccountCard({
       </div>
 
       <Sparkline
-        points={sparklineFor(days, from)}
+        points={pointsFor(days, from)}
         width={480}
         height={36}
         stroke={trendStroke(delta.change)}

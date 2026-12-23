@@ -121,13 +121,6 @@ export function isGrowthAccountId(value: unknown): value is string {
     && handle.length > 0 && handle.length <= 100 && !handle.includes('/');
 }
 
-/** Profile URL for display/linking — always the canonical form. */
-export function profileUrlFor(platform: GrowthPlatform, handle: string): string {
-  return platform === 'facebook'
-    ? `https://www.facebook.com/${handle}`
-    : `https://x.com/${handle}`;
-}
-
 /** `YYYY-MM-DD` in UTC — the key format for a day in a series document. */
 export function utcDayKey(date: Date): string {
   return date.toISOString().slice(0, 10);

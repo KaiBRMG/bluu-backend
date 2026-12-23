@@ -258,7 +258,7 @@ function PostForm({
 
   return (
     <>
-      <Modal.Body className="flex flex-col gap-3 text-foreground">
+      <Modal.Body className="flex flex-col gap-3">
         <div className="flex flex-col gap-1.5">
           <TextField
             fullWidth

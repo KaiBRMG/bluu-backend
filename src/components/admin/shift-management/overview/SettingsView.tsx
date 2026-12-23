@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Trash2 } from 'lucide-react';
 import { Button, Skeleton } from '@heroui/react';
@@ -16,7 +16,7 @@ const BatchDeleteDialog = dynamic(() => import('../BatchDeleteDialog').then(m =>
  * The policy and the operations that act on everyone at once. Anything about
  * one person lives in their panel instead; this view is for the whole roster.
  */
-export default function SettingsView({ onOpenScreenshots }: { onOpenScreenshots: (uid: string) => void }) {
+export default memo(function SettingsView({ onOpenScreenshots }: { onOpenScreenshots: (uid: string) => void }) {
   const [batchOpen, setBatchOpen] = useState(false);
   const { users } = useBasicUsers();
 
@@ -57,4 +57,4 @@ export default function SettingsView({ onOpenScreenshots }: { onOpenScreenshots:
       <BatchDeleteDialog open={batchOpen} onClose={() => setBatchOpen(false)} />
     </div>
   );
-}
+});

@@ -128,7 +128,7 @@ export function AccountDialog({
             <Modal.Heading>{accountDisplayName(account)}</Modal.Heading>
           </Modal.Header>
 
-          <Modal.Body className="flex flex-col gap-4 text-foreground">
+          <Modal.Body className="flex flex-col gap-4">
             <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
               {editing ? (
                 <>

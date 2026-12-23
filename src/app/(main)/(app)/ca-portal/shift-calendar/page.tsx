@@ -218,7 +218,6 @@ export default function ShiftCalendarPage() {
 
       {canEdit && modal && (
         <ShiftModal
-          mode={modal.mode}
           shift={modal.mode === 'edit' ? (modal.shift as unknown as ExpandedShift) : undefined}
           prefillCreatorId={modal.mode === 'create' ? modal.accountId : undefined}
           prefillDate={modal.mode === 'create' ? modal.date : undefined}

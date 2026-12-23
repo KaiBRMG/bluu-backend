@@ -64,7 +64,7 @@ export function SubmitSuggestionDialog({
             </p>
           </Modal.Header>
 
-          <Modal.Body className="flex flex-col gap-1.5 text-foreground">
+          <Modal.Body className="flex flex-col gap-1.5">
             <TextField fullWidth autoFocus variant="secondary" value={accountLink} onChange={setAccountLink}>
               <Label>Account link</Label>
               <Input placeholder="https://x.com/example" />

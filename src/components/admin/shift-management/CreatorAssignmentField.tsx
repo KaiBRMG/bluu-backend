@@ -5,6 +5,7 @@ import { Autocomplete, Button, EmptyState, Label, ListBox, SearchField, useFilte
 import { Segmented } from '@/components/filters/Segmented';
 import { CreatorChip } from '@/components/creators/CreatorChip';
 import { useAssignableAccounts, useCreatorMap } from '@/hooks/useCreators';
+import { hourlyRateFor } from '@/lib/salary/salaryEngine';
 import { formatUsd } from '@/lib/salary/salaryFormat';
 import { splitShiftAccounts } from '@/lib/salary/shiftAccounts';
 import { cn } from '@/lib/utils';
@@ -66,14 +67,6 @@ interface CreatorAssignmentFieldProps {
   paysWage?: boolean;
 }
 
-/** The $/hour tier for an account count, clamped to the tiers that exist. */
-function rateFor(count: number, tiers: Record<number, number>): number | null {
-  const counts = Object.keys(tiers).map(Number).sort((a, b) => a - b);
-  if (counts.length === 0) return null;
-  const tier = counts.findLast(c => c <= count) ?? counts[0];
-  return tiers[tier];
-}
-
 export function CreatorAssignmentField({
   value,
   onChange,
@@ -96,7 +89,7 @@ export function CreatorAssignmentField({
   const split = splitShiftAccounts(value, overtimeValue);
   const paidCount = split.paidIds.length;
   const overtimeCount = split.overtimeIds.length;
-  const rate = wageTiers && paidCount > 0 ? rateFor(paidCount, wageTiers) : null;
+  const rate = wageTiers && paidCount > 0 ? hourlyRateFor(paidCount, { wageTiers }) || null : null;
 
   const assign = (next: string[]) => {
     onChange(next);

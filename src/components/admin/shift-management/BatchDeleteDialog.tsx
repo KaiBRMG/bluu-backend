@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Checkbox, CheckboxGroup, Label, Modal, Skeleton, toast } from '@heroui/react';
-import { useAuth } from '@/components/AuthProvider';
 import { DateRangeField } from '@/components/filters/DateRangeField';
 import { LoadError } from '@/components/states/LoadError';
+import { useAuthFetch } from '@/hooks/useAuthFetch';
 import { useBasicUsers } from '@/hooks/useBasicUsers';
 
 /**
@@ -33,7 +33,7 @@ function BatchDeleteForm({ deleting, setDeleting, onClose }: {
   setDeleting: (deleting: boolean) => void;
   onClose: () => void;
 }) {
-  const { user } = useAuth();
+  const authFetch = useAuthFetch();
   const { users, loading: usersLoading } = useBasicUsers();
   const today = new Date().toLocaleDateString('en-CA');
 
@@ -44,20 +44,19 @@ function BatchDeleteForm({ deleting, setDeleting, onClose }: {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // The ids, not the array: the hook hands over a new array when it re-reads its
+  // cache, and every count here is a query per person.
+  const userIds = users.map(u => u.uid).join(',');
   const loadCounts = useCallback(async () => {
-    if (!user || users.length === 0) return;
+    if (!userIds) return;
     setCountsError(null);
     try {
-      const res = await fetch(
-        `/api/time-tracking/screenshots/counts?userIds=${encodeURIComponent(users.map(u => u.uid).join(','))}`,
-        { headers: { Authorization: `Bearer ${await user.getIdToken()}` } },
-      );
-      if (!res.ok) throw new Error(`Request failed: ${res.status}`);
-      setCounts((await res.json()).counts || {});
+      const data = await authFetch(`/api/time-tracking/screenshots/counts?userIds=${encodeURIComponent(userIds)}`);
+      setCounts(data.counts ?? {});
     } catch (err) {
       setCountsError(err instanceof Error ? err.message : 'Unknown error');
     }
-  }, [user, users]);
+  }, [authFetch, userIds]);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the last error before a refetch
   useEffect(() => { void loadCounts(); }, [loadCounts]);
@@ -74,19 +73,14 @@ function BatchDeleteForm({ deleting, setDeleting, onClose }: {
   const people = `${selected.length} employee${selected.length === 1 ? '' : 's'}`;
 
   const remove = async () => {
-    if (!user || !canDelete) return;
+    if (!canDelete) return;
     setDeleting(true);
     setError(null);
     try {
-      const res = await fetch('/api/time-tracking/screenshots/batch-delete', {
+      await authFetch('/api/time-tracking/screenshots/batch-delete', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` },
         body: JSON.stringify({ userIds: selected, startDate: range.start, endDate: range.end }),
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || `Request failed: ${res.status}`);
-      }
       toast.success(`Screenshots deleted for ${people}`);
       onClose();
     } catch (err) {
@@ -101,7 +95,7 @@ function BatchDeleteForm({ deleting, setDeleting, onClose }: {
     return (
       <>
         <Modal.Header><Modal.Heading>Delete these screenshots?</Modal.Heading></Modal.Header>
-        <Modal.Body className="text-foreground">
+        <Modal.Body>
           <p className="text-sm">
             Every screenshot from <strong>{range.start}</strong> to <strong>{range.end}</strong> for{' '}
             <strong>{people}</strong> will be permanently deleted. This cannot be undone.
@@ -121,7 +115,7 @@ function BatchDeleteForm({ deleting, setDeleting, onClose }: {
     <>
       <Modal.CloseTrigger />
       <Modal.Header><Modal.Heading>Delete screenshots in bulk</Modal.Heading></Modal.Header>
-      <Modal.Body className="text-foreground flex flex-col gap-5">
+      <Modal.Body className="flex flex-col gap-5">
         <DateRangeField
           label="Days"
           start={range.start}

@@ -8,7 +8,7 @@ import { useAuthFetch } from '@/hooks/useAuthFetch';
 import { usePinnedGrowthAccounts } from '@/hooks/usePinnedGrowthAccounts';
 import { useBootPhase } from '@/contexts/BootLoaderContext';
 import {
-  STOPPED_SUMMARY, deltaFor, formatCompact, formatCount, formatDelta, rangeStart, readProblemOf, sparklineFor,
+  STOPPED_SUMMARY, deltaFor, formatCompact, formatCount, formatDelta, rangeStart, readProblemOf, pointsFor,
 } from '@/lib/growth/metrics';
 import type { PinnedGrowthAccount } from '@/types/firestore';
 import { UserAvatar } from '@/components/people/UserAvatar';
@@ -102,7 +102,7 @@ export function GrowthHomeWidget() {
       .map((account) => ({
         account,
         delta: deltaFor(account.days, from),
-        points: sparklineFor(account.days, from),
+        points: pointsFor(account.days, from),
       }));
   }, [data, pinned]);
 
@@ -172,7 +172,7 @@ function PinnedRow({
 }: {
   account: PinnedGrowthAccount;
   delta: ReturnType<typeof deltaFor>;
-  points: ReturnType<typeof sparklineFor>;
+  points: ReturnType<typeof pointsFor>;
 }) {
   const rising = delta.change !== null && delta.change > 0;
   const falling = delta.change !== null && delta.change < 0;

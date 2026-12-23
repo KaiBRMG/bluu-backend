@@ -2,20 +2,8 @@
  * Growth Tracking — chart math. Pure: no Firestore, no React, no dates beyond
  * the day keys the series already uses.
  *
- * ── What the modes are for, now that no shared-axis chart exists ────────────
- * The overview used to draw every account on one pair of axes and needed
- * `indexed` / `net` to stop a 684k page flattening a 13k one into the baseline.
- * That chart is gone — the roster is a grid of cards, each on its own scale — so
- * `absolute` is the only mode any surface asks for today. The other two stay
- * because they are the projection this data has always needed the moment two
- * accounts share an axis again, and they cost nothing sitting here.
- *
- * The governing problem this file exists to solve: the tracked accounts differ
- * by two orders of magnitude (TwinkUniversity ~684k followers, Connor ~13k). On
- * one linear axis, eleven of twelve accounts are a flat line along the bottom
- * and the chart answers "who is biggest", which nobody needed to ask. So the
- * default view is `indexed` — every account re-based to 0% at the start of the
- * selected range — and the raw counts are one of the *other* modes.
+ * The tracked accounts differ by two orders of magnitude, so each is drawn on
+ * its own scale and none share an axis.
  *
  * Gaps are normal, not exceptional. The two months of imported history were
  * typed by hand and skip most weekends, and a scrape can fail. Every function
@@ -25,9 +13,6 @@
  */
 
 import type { GrowthSnapshot } from '@/types/firestore';
-
-export const GROWTH_MODES = ['indexed', 'net', 'absolute'] as const;
-export type GrowthMode = (typeof GROWTH_MODES)[number];
 
 /**
  * The selectable windows, in days of *change* — see `rangeStart`. Ordered as
@@ -134,31 +119,9 @@ export function deltaFor(days: DayMap, from: string | null): GrowthDelta {
 
 // ─── Chart series ────────────────────────────────────────────────────
 
-/**
- * Project one account's readings into the selected mode.
- *
- * `indexed` and `net` are both measured from the account's **first reading in
- * range**, not from a fixed date — an account added mid-range starts at its own
- * zero rather than being punished for not existing earlier.
- */
-export function pointsFor(days: DayMap, from: string | null, mode: GrowthMode): SeriesPoint[] {
-  const keys = dayKeysIn(days, from);
-  if (keys.length === 0) return [];
-
-  const base = days[keys[0]].followers;
-  return keys.map((date) => {
-    const followers = days[date].followers;
-    if (mode === 'absolute') return { date, value: followers };
-    if (mode === 'net') return { date, value: followers - base };
-    // indexed — undefined against a zero baseline, so fall back to flat rather
-    // than emitting Infinity and blanking the whole chart.
-    return { date, value: base > 0 ? ((followers - base) / base) * 100 : 0 };
-  });
-}
-
-/** A compact value series for an inline sparkline. */
-export function sparklineFor(days: DayMap, from: string | null): SeriesPoint[] {
-  return pointsFor(days, from, 'absolute');
+/** An account's readings in range, as chart points. */
+export function pointsFor(days: DayMap, from: string | null): SeriesPoint[] {
+  return dayKeysIn(days, from).map((date) => ({ date, value: days[date].followers }));
 }
 
 // ─── Formatting ──────────────────────────────────────────────────────

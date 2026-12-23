@@ -76,18 +76,26 @@ export default function ShiftManagementPage() {
     setState(prev => ({ ...prev, person: { uid, section, date } }));
   }, []);
 
+  // Stable, with the views memoised: `activeSessions` changes on every heartbeat
+  // anyone sends, and only the overview shows it.
+  const openAnalytics = useCallback(() => setState(prev => ({ ...prev, view: 'analytics' })), []);
+  const openShifts = useCallback((uid: string) => openPerson(uid, 'shifts'), [openPerson]);
+  const openPersonAnalytics = useCallback((uid: string) => openPerson(uid, 'analytics'), [openPerson]);
+  const openScreenshots = useCallback((uid: string) => openPerson(uid, 'screenshots'), [openPerson]);
+
   const views = {
     overview: (
       <ShiftOverview
         activeSessions={activeSessions}
         liveLoading={liveLoading}
         onOpenPerson={openPerson}
-        onOpenAnalytics={() => setView('analytics')}
+        onOpenAnalytics={openAnalytics}
+        onOpenPersonAnalytics={openPersonAnalytics}
       />
     ),
-    schedule: <AdminShifts onOpenPerson={uid => openPerson(uid, 'shifts')} />,
-    analytics: <AdminAnalytics onOpenPerson={uid => openPerson(uid, 'analytics')} />,
-    settings: <SettingsView onOpenScreenshots={uid => openPerson(uid, 'screenshots')} />,
+    schedule: <AdminShifts onOpenPerson={openShifts} />,
+    analytics: <AdminAnalytics onOpenPerson={openPersonAnalytics} />,
+    settings: <SettingsView onOpenScreenshots={openScreenshots} />,
   };
 
   return (
@@ -99,7 +107,7 @@ export default function ShiftManagementPage() {
           </Tabs.List>
         </Tabs.ListContainer>
         {VIEWS.map(v => (
-          <Tabs.Panel key={v.id} id={v.id} className="px-0 pt-5 pb-0">{views[v.id]}</Tabs.Panel>
+          <Tabs.Panel key={v.id} id={v.id}>{views[v.id]}</Tabs.Panel>
         ))}
       </Tabs>
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Alert, Skeleton } from '@heroui/react';
 import { ChartColumn } from 'lucide-react';
 import { LoadError } from '@/components/states/LoadError';
@@ -30,7 +30,7 @@ function AnalyticsSkeleton() {
   );
 }
 
-export default function AdminAnalytics({ lockedUserId, onOpenPerson }: {
+export default memo(function AdminAnalytics({ lockedUserId, onOpenPerson }: {
   /** Pin the view to one person and hide the scope pickers — the person drawer's Analytics section. */
   lockedUserId?: string;
   /** Makes the By-employee rows open the person's drawer. */
@@ -138,4 +138,4 @@ export default function AdminAnalytics({ lockedUserId, onOpenPerson }: {
       {body}
     </div>
   );
-}
+});

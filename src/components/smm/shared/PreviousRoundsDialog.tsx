@@ -70,7 +70,7 @@ export function PreviousRoundsDialog({
           <Modal.Header>
             <Modal.Heading>Previous rounds</Modal.Heading>
           </Modal.Header>
-          <Modal.Body className="flex flex-col gap-6 text-foreground">
+          <Modal.Body className="flex flex-col gap-6">
             {loading ? (
               <div className="flex flex-col gap-2" role="status" aria-label="Loading rounds">
                 {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-10 w-full rounded-lg" />)}

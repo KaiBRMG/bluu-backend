@@ -99,7 +99,7 @@ function AddAccountSteps({ onAdd, onBusyChange, onDone }: {
         </p>
       </Modal.Header>
 
-      <Modal.Body className="flex flex-col gap-5 text-foreground">
+      <Modal.Body className="flex flex-col gap-5">
         <div className="flex flex-col gap-2">
           <Label id="growth-platform">Platform</Label>
           <Segmented

@@ -631,7 +631,7 @@ function PromptBody({
       </div>
 
       {/* ── Body ───────────────────────────────────────────────────────── */}
-      <Drawer.Body className="m-0 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 text-foreground">
+      <Drawer.Body className="m-0 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
         {/* The version's own note, above the text it explains. */}
         {noteOnScreen && !showDiff && (
           <section

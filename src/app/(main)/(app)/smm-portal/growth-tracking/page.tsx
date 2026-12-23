@@ -226,7 +226,7 @@ export default function GrowthTrackingPage() {
             {VIEWS.map((v) => <Tabs.Tab key={v} id={v} className="whitespace-nowrap">{labels[v]}<Tabs.Indicator /></Tabs.Tab>)}
           </Tabs.List>
         </Tabs.ListContainer>
-        {VIEWS.map((v) => <Tabs.Panel key={v} id={v} className="px-0 pt-5 pb-0">{views[v]}</Tabs.Panel>)}
+        {VIEWS.map((v) => <Tabs.Panel key={v} id={v}>{views[v]}</Tabs.Panel>)}
       </Tabs>
 
       <AccountDrawer

@@ -158,7 +158,7 @@ export default function NewUserDialog({ groups, onCreate, disabled = false }: Ne
               <p className="text-sm text-muted">They can sign in as soon as this is saved, with the Google account below.</p>
             </Modal.Header>
             <form onSubmit={handleSubmit} noValidate className="contents">
-              <Modal.Body className="space-y-4 text-foreground">
+              <Modal.Body className="space-y-4">
                 <div className="space-y-1.5">
                   <ToggleButtonGroup
                     selectionMode="single"

@@ -8,20 +8,12 @@ import type { ExpandedShift } from '@/lib/utils/recurrence';
 import type { ShiftUser } from '@/hooks/useShifts';
 import { invalidateShiftCalendarCache } from '@/hooks/useShiftCalendar';
 import { invalidateLeaveRequestsCache } from '@/hooks/useLeaveRequests';
-import { useNow } from '@/hooks/useNow';
-import { useAuth } from '@/components/AuthProvider';
+import { ApiError, useAuthFetch } from '@/hooks/useAuthFetch';
 import { CreatorChipList } from '@/components/creators/CreatorChip';
 import { splitShiftAccounts } from '@/lib/salary/shiftAccounts';
 import { formatClock } from '@/lib/shiftOverview';
 import { getShiftColor } from '@/lib/utils/avatar';
-
-function formatWorked(seconds: number): string {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  if (h === 0) return `${m}m`;
-  if (m === 0) return `${h}h`;
-  return `${h}h ${m}m`;
-}
+import { formatDuration } from './analytics/analyticsTypes';
 
 const ATTENDANCE = {
   'on-time': { dot: 'bg-success', label: 'On time' },
@@ -49,17 +41,18 @@ interface ShiftCardProps {
   user: ShiftUser;
   /** The admin's timezone — times are displayed in it. */
   viewerTimezone: string;
+  /** The grid's clock (`useNow`), so a week of cards shares one. */
+  now: number;
   onPress: () => void;
   onLeaveAction: () => void;
 }
 
 /** One shift on the roster. The card opens it; a leave request on it is its own button. */
-export default function ShiftCard({ shift, user, viewerTimezone, onPress, onLeaveAction }: ShiftCardProps) {
-  const { user: authUser } = useAuth();
+export default function ShiftCard({ shift, user, viewerTimezone, now, onPress, onLeaveAction }: ShiftCardProps) {
+  const authFetch = useAuthFetch();
   const [isActioning, setIsActioning] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
 
-  const now = useNow();
   const isPast = shift.occurrenceEnd <= now;
   const isFuture = shift.occurrenceStart > now;
   const color = getShiftColor(user.uid);
@@ -93,51 +86,27 @@ export default function ShiftCard({ shift, user, viewerTimezone, onPress, onLeav
   const leave = shift.leaveRequest;
 
   async function handleLeaveAction(action: 'approve' | 'deny') {
-    if (!authUser || !shift.leaveRequest) return;
+    if (!shift.leaveRequest) return;
     setIsActioning(true);
     try {
-      const idToken = await authUser.getIdToken();
-      const res = await fetch(`/api/shifts/leave/${shift.leaveRequest.leaveId}/approve`, {
+      // A refusal is an answer, not a glitch: approving leave an agent has no
+      // balance for returns a 409 naming the fix (ca-salary.md §6).
+      await authFetch(`/api/shifts/leave/${shift.leaveRequest.leaveId}/approve`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ action }),
       });
 
-      // Checked, and the server's own message shown. This used to be
-      // fire-and-forget, which was survivable while approval could not fail on
-      // anything an admin controls. It can now: approving leave an agent has no
-      // balance for is refused with a 409 naming the fix, and a refusal this
-      // surface swallowed would look exactly like a success — the shift simply
-      // staying on the roster, which is also what a successful *denial* looks
-      // like. `useAdminLeaveQueue` already does this; this is the second call
-      // site, and the one that gets forgotten (ca-salary.md §6).
-      if (!res.ok) {
-        let message = `Could not ${action} this request (${res.status})`;
-        try {
-          const body = await res.json();
-          if (body?.error) message = body.error;
-        } catch {
-          /* keep the status-based message */
-        }
-        toast.danger(message);
-        return;
-      }
-
-      // Approving released this occurrence, which changes the *agent's* roster —
+      // Approving released this occurrence, which changes the *agent's* roster,
       // and their dashboard caches it under a key this grid otherwise never
-      // touches. `onLeaveAction` only refreshes the admin week view, so without
-      // this the shift stayed on their calendar while the accounts it released
-      // showed up on the overtime board immediately (that board caches nothing).
-      // Reaches this tab only; other renderers revalidate on focus.
+      // touches. Reaches this tab only; other renderers revalidate on focus.
       invalidateShiftCalendarCache(shift.userId);
       invalidateLeaveRequestsCache(shift.userId);
       setLeaveOpen(false);
       onLeaveAction();
     } catch (err) {
-      console.error('[ShiftCard] leave action failed', err);
-      // A thrown request is a network failure, and an admin who saw nothing
-      // happen would click again. The console alone was never the audience.
-      toast.danger(`Could not ${action} this request. Check your connection and try again.`);
+      toast.danger(err instanceof ApiError
+        ? err.message
+        : `Could not ${action} this request. Check your connection and try again.`);
     } finally {
       setIsActioning(false);
     }
@@ -203,7 +172,7 @@ export default function ShiftCard({ shift, user, viewerTimezone, onPress, onLeav
           </span>
         )}
         {isPast && shift.timeWorkedSeconds !== null && (
-          <span className="tabular-nums text-muted">Worked {formatWorked(shift.timeWorkedSeconds)}</span>
+          <span className="tabular-nums text-muted">Worked {formatDuration(shift.timeWorkedSeconds)}</span>
         )}
       </CardButton>
     </div>

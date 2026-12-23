@@ -17,6 +17,9 @@
  *    zero reads as the surface itself — a true one-hue ramp, never a rainbow.
  */
 
+import { formatSpan } from '@/lib/shiftOverview';
+import { addCalendarDays, dayLabel } from '@/lib/utils/timezone';
+
 // Categorical — assigned in FIXED order, never cycled.
 export const SERIES_WORKING = '#4176f6';
 export const SERIES_BREAK   = '#00a86f';
@@ -33,14 +36,9 @@ export const SEQUENTIAL_HUE = '#4176f6';
 
 // ─── Formatters ──────────────────────────────────────────────────────
 
-/** 9015 → "2h 30m". Compact enough for axis ticks and stat tiles. */
+/** 9000 → "2h 30m". Compact enough for axis ticks and stat tiles. */
 export function formatDuration(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) return '0m';
-  const h = Math.floor(seconds / 3600);
-  const m = Math.round((seconds % 3600) / 60);
-  if (h === 0) return `${m}m`;
-  if (m === 0) return `${h}h`;
-  return `${h}h ${m}m`;
+  return Number.isFinite(seconds) ? formatSpan(seconds * 1000) : '0m';
 }
 
 /** Hours as a bare number, for axes where the unit is in the label. */
@@ -48,18 +46,13 @@ export function toHours(seconds: number): number {
   return Math.round((seconds / 3600) * 10) / 10;
 }
 
-export function formatPercent(v: number | null, digits = 0): string {
+export function formatPercent(v: number | null): string {
   if (v === null || !Number.isFinite(v)) return '—';
-  return `${(v * 100).toFixed(digits)}%`;
+  return `${(v * 100).toFixed(0)}%`;
 }
 
-/** "2026-07-14" → "14 Jul". Parsed as wall-clock, never shifted by UTC. */
-export function formatDateShort(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
-    day: 'numeric', month: 'short', timeZone: 'UTC',
-  });
-}
+/** "2026-07-14" → "14 Jul". One argument only: chart axes also pass an index. */
+export const formatDateShort = (day: string) => dayLabel(day);
 
 export const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -73,18 +66,13 @@ export interface DateRange { start: string; end: string }
 
 const iso = (d: Date) => d.toLocaleDateString('en-CA');
 
-function addDays(dateStr: string, n: number): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-}
-
 /**
  * Rollups are computed nightly and never cover the current local day, so every
  * range ends YESTERDAY. Anchoring the presets here keeps the UI honest instead
  * of showing today as a zero.
  */
 export function yesterdayStr(): string {
-  return addDays(iso(new Date()), -1);
+  return addCalendarDays(iso(new Date()), -1);
 }
 
 export function presetRange(preset: PresetId): DateRange {
@@ -92,9 +80,9 @@ export function presetRange(preset: PresetId): DateRange {
   const [y, m] = end.split('-').map(Number);
 
   switch (preset) {
-    case '7d':  return { start: addDays(end, -6), end };
-    case '30d': return { start: addDays(end, -29), end };
-    case '90d': return { start: addDays(end, -89), end };
+    case '7d':  return { start: addCalendarDays(end, -6), end };
+    case '30d': return { start: addCalendarDays(end, -29), end };
+    case '90d': return { start: addCalendarDays(end, -89), end };
     case 'this-month': {
       const first = `${y}-${String(m).padStart(2, '0')}-01`;
       return { start: first, end };
@@ -106,7 +94,7 @@ export function presetRange(preset: PresetId): DateRange {
       const [ly, lmo] = lm.split('-').map(Number);
       return { start: `${ly}-${String(lmo).padStart(2, '0')}-01`, end: lm };
     }
-    default: return { start: addDays(end, -29), end };
+    default: return { start: addCalendarDays(end, -29), end };
   }
 }
 

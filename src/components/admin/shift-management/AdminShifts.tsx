@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { CalendarOff, ChevronDown, ChevronLeft, ChevronRight, Plus, RefreshCcw } from 'lucide-react';
 import { parseDate } from '@internationalized/date';
 import { Button, Calendar, Popover, Skeleton, Switch } from '@heroui/react';
@@ -12,39 +12,32 @@ import { LoadError } from '@/components/states/LoadError';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { PlainTable } from '@/components/tables/PlainTable';
 import { useShifts, getMondayOfWeek, todayStr } from '@/hooks/useShifts';
-import type { CreateShiftPayload, UpdateShiftPayload } from '@/hooks/useShifts';
+import { useNow } from '@/hooks/useNow';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
 import { rosterGaps, type Interval } from '@/lib/shiftCoverage';
 import { formatClock } from '@/lib/shiftOverview';
 import type { ExpandedShift } from '@/lib/utils/recurrence';
-import { addCalendarDays, toLocalDateStr } from '@/lib/utils/timezone';
+import { addCalendarDays, dayLabel, toLocalDateStr } from '@/lib/utils/timezone';
 import ShiftCard from './ShiftCard';
-import ShiftModal from './ShiftModal';
+import { ShiftEditor, type ShiftDraft } from './ShiftEditor';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** An absent `userId` leaves the employee to be chosen in the form. */
-type ModalState =
-  | { mode: 'create'; userId?: string; date: string }
-  | { mode: 'edit'; shift: ExpandedShift };
-
-function dayLabel(day: string, options: Intl.DateTimeFormatOptions): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' });
-}
 
 const weekday = (day: string) => dayLabel(day, { weekday: 'short' });
 
 /** A week of everyone's shifts: people down the side, days across. */
-export default function AdminShifts({ onOpenPerson }: { onOpenPerson: (uid: string) => void }) {
+export default memo(function AdminShifts({ onOpenPerson }: { onOpenPerson: (uid: string) => void }) {
   const { timezone } = useViewerTimezone();
+  const now = useNow();
   const today = todayStr(timezone);
   const [weekStart, setWeekStart] = useState(() => getMondayOfWeek(today));
   const [weekPickerOpen, setWeekPickerOpen] = useState(false);
   const [group, setGroup] = useState('all');
   const [showUnscheduled, setShowUnscheduled] = useState(false);
-  const [modal, setModal] = useState<ModalState | null>(null);
+  const [draft, setDraft] = useState<ShiftDraft | null>(null);
 
-  const { shifts, users, loading, error, refetch, createShift, updateShift, deleteShift } = useShifts(weekStart);
+  const week = useShifts(weekStart);
+  const { shifts, users, loading, error, refetch } = week;
 
   const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => addCalendarDays(weekStart, i)), [weekStart]);
 
@@ -83,6 +76,14 @@ export default function AdminShifts({ onOpenPerson }: { onOpenPerson: (uid: stri
     );
   }, [inGroup, shifts, weekDays, weekStart, timezone]);
 
+  // Formatted once per day rather than once per cell.
+  const days = useMemo(() => weekDays.map(day => ({
+    day,
+    weekday: weekday(day),
+    date: dayLabel(day),
+    long: dayLabel(day, { weekday: 'long', day: 'numeric', month: 'long' }),
+  })), [weekDays]);
+
   let body;
   if (error) {
     body = <LoadError message={error} onRetry={refetch} />;
@@ -114,14 +115,14 @@ export default function AdminShifts({ onOpenPerson }: { onOpenPerson: (uid: stri
           <thead className="table__header">
             <tr>
               <th scope="col" className="table__column sticky left-0 z-10 w-44 bg-surface-secondary">Person</th>
-              {weekDays.map(day => (
+              {days.map(({ day, weekday: name, date }) => (
                 <th
                   key={day}
                   scope="col"
                   aria-current={day === today ? 'date' : undefined}
                   className={`table__column ${day === today ? 'text-accent-soft-foreground' : ''}`}
                 >
-                  {weekday(day)} <span className="tabular-nums">{dayLabel(day, { day: 'numeric', month: 'short' })}</span>
+                  {name} <span className="tabular-nums">{date}</span>
                 </th>
               ))}
             </tr>
@@ -139,7 +140,7 @@ export default function AdminShifts({ onOpenPerson }: { onOpenPerson: (uid: stri
                     <PersonLabel name={user.displayName} photoURL={user.photoURL} />
                   </Button>
                 </th>
-                {weekDays.map(day => {
+                {days.map(({ day, long }) => {
                   const dayShifts = cells.get(`${user.uid}:${day}`) ?? [];
                   return (
                     <td key={day} className="table__cell group/cell p-1 align-top">
@@ -150,7 +151,8 @@ export default function AdminShifts({ onOpenPerson }: { onOpenPerson: (uid: stri
                             shift={shift}
                             user={user}
                             viewerTimezone={timezone}
-                            onPress={() => setModal({ mode: 'edit', shift })}
+                            now={now}
+                            onPress={() => setDraft({ shift })}
                             onLeaveAction={refetch}
                           />
                         ))}
@@ -162,8 +164,8 @@ export default function AdminShifts({ onOpenPerson }: { onOpenPerson: (uid: stri
                           className={dayShifts.length > 0
                             ? 'h-6 text-muted opacity-0 group-hover/cell:opacity-100 data-[focus-visible]:opacity-100'
                             : 'h-12 text-muted'}
-                          aria-label={`Add a shift for ${user.displayName} on ${dayLabel(day, { weekday: 'long', day: 'numeric', month: 'long' })}`}
-                          onPress={() => setModal({ mode: 'create', userId: user.uid, date: day })}
+                          aria-label={`Add a shift for ${user.displayName} on ${long}`}
+                          onPress={() => setDraft({ userId: user.uid, date: day })}
                         >
                           <Plus className="size-4" />
                         </Button>
@@ -187,7 +189,7 @@ export default function AdminShifts({ onOpenPerson }: { onOpenPerson: (uid: stri
           size="sm"
           className="ml-auto"
           isDisabled={users.length === 0}
-          onPress={() => setModal({ mode: 'create', date: weekDays.includes(today) ? today : weekStart })}
+          onPress={() => setDraft({ date: weekDays.includes(today) ? today : weekStart })}
         >
           <Plus className="size-4" /> New shift
         </Button>
@@ -242,24 +244,10 @@ export default function AdminShifts({ onOpenPerson }: { onOpenPerson: (uid: stri
 
       {body}
 
-      {modal && (
-        <ShiftModal
-          mode={modal.mode}
-          shift={modal.mode === 'edit' ? modal.shift : undefined}
-          prefillUserId={modal.mode === 'create' ? modal.userId ?? '' : undefined}
-          prefillDate={modal.mode === 'create' ? modal.date : undefined}
-          users={users}
-          viewerTimezone={timezone}
-          onSave={(shiftId, payload) => shiftId
-            ? updateShift(shiftId, payload as UpdateShiftPayload)
-            : createShift(payload as CreateShiftPayload)}
-          onDelete={modal.mode === 'edit' ? deleteShift : undefined}
-          onClose={() => setModal(null)}
-        />
-      )}
+      {draft && <ShiftEditor draft={draft} users={users} timezone={timezone} week={week} onClose={() => setDraft(null)} />}
     </div>
   );
-}
+});
 
 /** When nobody is scheduled, in words: a hole in a grid of people is easy to miss. */
 function GapsLine({ gaps, who, timezone }: { gaps: ReturnType<typeof rosterGaps>; who: string; timezone: string }) {

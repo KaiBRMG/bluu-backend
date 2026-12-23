@@ -160,7 +160,7 @@ const PostRow = memo(function PostRow({ post, metric, onOpen }: {
       <td className="table__cell text-right"><VelocityValue velocity={velocityFor(post.history, metric)} className="text-xs" /></td>
       <td className="table__cell">
         <Sparkline
-          points={pointsForMetric(post.history, metric).map((p) => ({ date: p.t, value: p.value }))}
+          points={pointsForMetric(post.history, metric)}
           className="ml-auto"
         />
       </td>

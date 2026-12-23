@@ -63,7 +63,7 @@ export function ShowAllPostsDialog({
           <Modal.Header>
             <Modal.Heading>All posts</Modal.Heading>
           </Modal.Header>
-          <Modal.Body className="text-foreground">
+          <Modal.Body>
             <PostsTable
               posts={posts}
               columns={['accountName', 'postDate', 'postLink', 'caption']}

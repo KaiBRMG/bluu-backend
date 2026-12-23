@@ -85,11 +85,9 @@ export function useCooldownMinutes(lastAt: string | null | undefined, windowMs: 
 export const RefreshCountdown = memo(function RefreshCountdown({
   to,
   className,
-  prefix = '',
 }: {
   to: string | number | null;
   className?: string;
-  prefix?: string;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const frozen = typeof to === 'string' && isFrozenRefreshAt(to);
@@ -101,12 +99,12 @@ export const RefreshCountdown = memo(function RefreshCountdown({
     if (target === null || !Number.isFinite(target)) return;
 
     const paint = () => {
-      if (ref.current) ref.current.textContent = prefix + formatCountdown(target - Date.now());
+      if (ref.current) ref.current.textContent = `in ${formatCountdown(target - Date.now())}`;
     };
     paint();
     const id = setInterval(paint, 1000);
     return () => clearInterval(id);
-  }, [target, prefix]);
+  }, [target]);
 
   if (frozen) return <span className={cn('text-muted', className)}>no more refreshes</span>;
   if (target === null || !Number.isFinite(target)) {
@@ -120,7 +118,7 @@ export const RefreshCountdown = memo(function RefreshCountdown({
   // empty node so the line does not collapse and reflow for that one frame.
   return (
     <span ref={ref} className={cn('tabular-nums', className)}>
-      {prefix}&hellip;
+      in &hellip;
     </span>
   );
 });
@@ -263,7 +261,7 @@ export function PostScheduleLine({ post }: { post: GrowthPost }) {
     <div className="min-w-0">
       <p className="text-sm">
         {stopped ? STOPPED_SUMMARY : post.isActive ? (
-          <>Next refresh <RefreshCountdown to={post.nextRefreshAt} prefix="in " className="font-medium" /></>
+          <>Next refresh <RefreshCountdown to={post.nextRefreshAt} className="font-medium" /></>
         ) : 'No further refreshes scheduled'}
       </p>
       <p className="text-xs text-muted">Refreshed <ReadFreshness post={post} /></p>

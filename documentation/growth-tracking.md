@@ -188,7 +188,7 @@ Focus stays on the chosen tab, which is the tab pattern's own behaviour; the pan
 
 ### Signals
 
-**A signal is derived, never stored.** [`src/lib/growth/signals.ts`](../src/lib/growth/signals.ts) reads the same day-keyed series everything else does.
+**A signal is derived, never stored.** The Overview filters the changes it has already worked out for its cards; [`src/lib/growth/signals.ts`](../src/lib/growth/signals.ts) holds only the threshold's limits.
 
 - **It follows the page's period**, as in the approved design. (It was fixed at seven days until 2026-12-23, when the period moved to the top of the page and began to drive everything under it.) The band says which period it means.
 - **The threshold is a slider on the band, 12% by default.** There is no correct value: 12% is ordinary for a repost farm and extraordinary for a page with 684k followers. It is view state; nothing is written. The band never disappears, because a control whose surface vanishes as you drag it reads as broken.

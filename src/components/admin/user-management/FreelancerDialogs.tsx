@@ -57,7 +57,7 @@ export function EndDateDialog({ user, name, onClose, onChangeAccess }: DialogPro
                 : 'Without an end date, access stays until you revoke it.'}
             </p>
           </Modal.Header>
-          <Modal.Body className="text-foreground">
+          <Modal.Body>
             <EndDateField id="end-date" value={day} onChange={setDay} timezone={timezone} disabled={saving} />
           </Modal.Body>
           <Modal.Footer>
@@ -115,7 +115,7 @@ export function ConvertDialog({ user, name, groups, onClose, onChangeAccess }: D
             </p>
           </Modal.Header>
           <form onSubmit={convert} className="contents">
-            <Modal.Body className="space-y-4 text-foreground">
+            <Modal.Body className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <TextField variant="secondary" value={firstName} onChange={setFirstName} maxLength={100} isDisabled={saving}>
                   <Label>First name</Label>

@@ -112,7 +112,7 @@ export function ViralCopyDialog({
                   If you copied a post from a Viral Account, add the original link below. Otherwise choose “No”.
                 </p>
               </Modal.Header>
-              <Modal.Body className="text-foreground">
+              <Modal.Body>
                 <TextField fullWidth autoFocus variant="secondary" value={originalLink} onChange={setOriginalLink}>
                   <Label>Original Link</Label>
                   <Input placeholder="https://x.com/user/status/1950957999700258876" />
@@ -149,7 +149,7 @@ export function ViralCopyDialog({
                 </p>
               </Modal.Header>
 
-              <Modal.Body className="text-foreground">
+              <Modal.Body>
                 <ViralLinkReportCard eligibility={eligibility} link={originalLink} />
               </Modal.Body>
 

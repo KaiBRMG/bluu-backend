@@ -96,7 +96,7 @@ export function PostsTab({
             />
             <Segmented aria-label="Metric shown" value={metric} options={TABLE_METRICS} onChange={setMetric} />
             <p className="ml-auto text-xs text-muted">
-              Next refresh <RefreshCountdown to={next} prefix="in " className="font-medium text-foreground" />
+              Next refresh <RefreshCountdown to={next} className="font-medium text-foreground" />
               {spend && <> · <Spend spend={spend} /></>}
             </p>
           </div>

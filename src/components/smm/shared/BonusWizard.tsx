@@ -81,7 +81,7 @@ export function BonusWizard({
               <Modal.Header>
                 <Modal.Heading>Submit your post information</Modal.Heading>
               </Modal.Header>
-              <Modal.Body className="flex flex-col gap-3 text-foreground">
+              <Modal.Body className="flex flex-col gap-3">
                 <div className="space-y-1 rounded-lg border border-border p-3 text-sm">
                   <p className="break-words"><span className="text-muted">Post link: </span>{post.postLink || '—'}</p>
                   <p>
@@ -125,7 +125,7 @@ export function BonusWizard({
                 <Modal.Heading>Bonus submitted</Modal.Heading>
                 <p className="text-sm text-muted">Your submission is awaiting admin approval.</p>
               </Modal.Header>
-              <Modal.Body className="text-foreground">
+              <Modal.Body>
                 <div className="space-y-1 rounded-lg border border-border p-4 text-center">
                   <p className="text-sm text-muted">{result.status}</p>
                   <p className="text-2xl font-semibold tabular-nums">{formatMoney(result.bonusAmount)}</p>

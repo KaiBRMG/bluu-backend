@@ -322,6 +322,8 @@ function ShiftBreaksSection({
 
 // ─── Shared cells + editor ─────────────────────────────────────────────
 
+type Resolved = ReturnType<typeof resolveTimeTrackingSettings>;
+
 function ValueCell({ text, source, custom }: { text: string; source: string; custom: boolean }) {
   return (
     <td className="table__cell">
@@ -331,6 +333,20 @@ function ValueCell({ text, source, custom }: { text: string; source: string; cus
       </div>
       {!custom && <div className="truncate text-xs text-muted">{source}</div>}
     </td>
+  );
+}
+
+function SettingCells({ values, sources }: Resolved) {
+  const cell = (text: string, source: SettingSource) => (
+    <ValueCell text={text} source={sourceLabel(source)} custom={source.kind === 'user'} />
+  );
+  const idle = idleSummary(values, sources);
+  return (
+    <>
+      {cell(idle.text, idle.source)}
+      {cell(formatValue('enableScreenshots', values.enableScreenshots), sources.enableScreenshots)}
+      {cell(formatValue('inputMonitoring', values.inputMonitoring), sources.inputMonitoring)}
+    </>
   );
 }
 
@@ -370,7 +386,7 @@ function OverrideEditor({
 }: {
   title: string;
   overrides: TimeTrackingOverrides;
-  inherited: { values: TimeTrackingSettings; sources: Record<TimeTrackingSettingKey, SettingSource> };
+  inherited: Resolved;
   onSave: (patch: OverridePatch) => Promise<number>;
   onDone: () => void;
 }) {
@@ -540,13 +556,7 @@ function GroupsSection({
   onSave: (id: string, patch: OverridePatch) => Promise<number>;
 }) {
   const ordered = useMemo(() => sortGroupsByPrecedence(groups), [groups]);
-  const orgSources: Record<TimeTrackingSettingKey, SettingSource> = {
-    enableIdleTimeout: { kind: 'org' },
-    idleTimeoutMinutes: { kind: 'org' },
-    idleInputMode: { kind: 'org' },
-    enableScreenshots: { kind: 'org' },
-    inputMonitoring: { kind: 'org' },
-  };
+  const inherited = useMemo(() => resolveTimeTrackingSettings(org, [], {}), [org]);
 
   return (
     <WideSection
@@ -556,45 +566,29 @@ function GroupsSection({
       <PlainTable aria-label="Group settings">
         <SettingsColumns first="Group" />
         <tbody className="table__body">
-          {ordered.map(group => {
-            const { values } = resolveTimeTrackingSettings(org, [], group.overrides);
-            const o = group.overrides;
-            const idleCustom =
-              o.enableIdleTimeout !== undefined ||
-              (values.enableIdleTimeout && (o.idleTimeoutMinutes !== undefined || o.idleInputMode !== undefined));
-            return (
-              <tr key={group.id} className="table__row">
-                <th scope="row" className="table__cell text-left font-normal">
-                  <div className="text-sm font-medium">{group.name}</div>
-                  <div className="text-xs tabular-nums text-muted">
-                    {group.memberCount} {group.memberCount === 1 ? 'member' : 'members'} tracking time
-                  </div>
-                </th>
-                <ValueCell text={idleText(values)} custom={idleCustom} source="Organization default" />
-                <ValueCell
-                  text={formatValue('enableScreenshots', values.enableScreenshots)}
-                  custom={o.enableScreenshots !== undefined}
-                  source="Organization default"
-                />
-                <ValueCell
-                  text={formatValue('inputMonitoring', values.inputMonitoring)}
-                  custom={o.inputMonitoring !== undefined}
-                  source="Organization default"
-                />
-                <EditCell label={`Edit settings for ${group.name}`}>
-                  {close => (
-                    <OverrideEditor
-                      title={group.name}
-                      overrides={group.overrides}
-                      inherited={{ values: org, sources: orgSources }}
-                      onSave={patch => onSave(group.id, patch)}
-                      onDone={close}
-                    />
-                  )}
-                </EditCell>
-              </tr>
-            );
-          })}
+          {ordered.map(group => (
+            <tr key={group.id} className="table__row">
+              <th scope="row" className="table__cell text-left font-normal">
+                <div className="text-sm font-medium">{group.name}</div>
+                <div className="text-xs tabular-nums text-muted">
+                  {group.memberCount} {group.memberCount === 1 ? 'member' : 'members'} tracking time
+                </div>
+              </th>
+              {/* An override reads as Custom here, exactly as a person's own does. */}
+              <SettingCells {...resolveTimeTrackingSettings(org, [], group.overrides)} />
+              <EditCell label={`Edit settings for ${group.name}`}>
+                {close => (
+                  <OverrideEditor
+                    title={group.name}
+                    overrides={group.overrides}
+                    inherited={inherited}
+                    onSave={patch => onSave(group.id, patch)}
+                    onDone={close}
+                  />
+                )}
+              </EditCell>
+            </tr>
+          ))}
         </tbody>
       </PlainTable>
     </WideSection>
@@ -682,7 +676,6 @@ function UsersSection({
           <SettingsColumns first="Person" />
           <tbody className="table__body">
             {filtered.map(u => {
-              const idle = idleSummary(u.effective, u.sources);
               const userGroups = u.groups.map(id => groupById.get(id)).filter((g): g is TimeTrackingSettingsGroup => !!g);
               const name = u.displayName || 'User';
               return (
@@ -698,17 +691,7 @@ function UsersSection({
                       </div>
                     </div>
                   </th>
-                  <ValueCell text={idle.text} source={sourceLabel(idle.source)} custom={idle.source.kind === 'user'} />
-                  <ValueCell
-                    text={formatValue('enableScreenshots', u.effective.enableScreenshots)}
-                    source={sourceLabel(u.sources.enableScreenshots)}
-                    custom={u.sources.enableScreenshots.kind === 'user'}
-                  />
-                  <ValueCell
-                    text={formatValue('inputMonitoring', u.effective.inputMonitoring)}
-                    source={sourceLabel(u.sources.inputMonitoring)}
-                    custom={u.sources.inputMonitoring.kind === 'user'}
-                  />
+                  <SettingCells values={u.effective} sources={u.sources} />
                   <EditCell label={`Edit settings for ${name}`}>
                     {close => (
                       <OverrideEditor

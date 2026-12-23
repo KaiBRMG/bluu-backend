@@ -68,7 +68,7 @@ export function AddCreatorDialog({ api, onClose }: {
                 <Modal.Heading>{created.name} added</Modal.Heading>
                 <p className="text-sm text-muted">Send them this link. Opening it in Telegram connects their account and signs them in.</p>
               </Modal.Header>
-              <Modal.Body className="text-foreground">
+              <Modal.Body>
                 <TelegramLink connected={false} initialUrl={created.url} onMint={() => api.mintTelegramLink(created.uid)} />
               </Modal.Body>
               <Modal.Footer><Button onPress={onClose}>Done</Button></Modal.Footer>
@@ -83,7 +83,7 @@ export function AddCreatorDialog({ api, onClose }: {
                     : 'Creates their portal account. They sign in through Telegram once you send them a link.'}
                 </p>
               </Modal.Header>
-              <Modal.Body className="flex flex-col gap-4 text-foreground">
+              <Modal.Body className="flex flex-col gap-4">
                 <CreatorFields
                   draft={draft} onChange={next => setDraft(prev => ({ ...prev, ...next }))} errors={errors}
                   hideDrive={isAiCreator} isDisabled={saving} autoFocus

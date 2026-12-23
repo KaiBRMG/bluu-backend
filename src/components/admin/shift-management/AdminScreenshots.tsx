@@ -5,13 +5,13 @@ import { ChevronLeft, ChevronRight, ImageOff, Trash2 } from 'lucide-react';
 import { Button, Checkbox, Meter, Skeleton, toast } from '@heroui/react';
 // A thumbnail is a picture that opens, not a HeroUI button.
 import { Button as RowButton } from 'react-aria-components';
-import { useAuth } from '@/components/AuthProvider';
 import { ConfirmDialog } from '@/components/states/ConfirmDialog';
 import { LoadError } from '@/components/states/LoadError';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { DayPicker } from '@/components/timesheet/DayPicker';
 import { ScreenshotViewer } from '@/components/timesheet/ScreenshotViewer';
 import { useAdminScreenshots } from '@/hooks/useAdminScreenshots';
+import { useAuthFetch } from '@/hooks/useAuthFetch';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
 import { formatClock } from '@/lib/shiftOverview';
 import { addCalendarDays } from '@/lib/utils/timezone';
@@ -24,7 +24,7 @@ export default function AdminScreenshots({ selectedUserId, initialDate }: {
   /** Day to open on (YYYY-MM-DD). */
   initialDate?: string;
 }) {
-  const { user } = useAuth();
+  const authFetch = useAuthFetch();
   const { timezone } = useViewerTimezone();
   const today = new Date().toLocaleDateString('en-CA');
 
@@ -54,18 +54,13 @@ export default function AdminScreenshots({ selectedUserId, initialDate }: {
   const screenshotIds = groups.filter(g => selected.has(g.captureGroup)).flatMap(g => g.screens.map(s => s.id));
 
   const remove = async () => {
-    if (!user || screenshotIds.length === 0) return;
+    if (screenshotIds.length === 0) return;
     setDeleting(true);
     try {
-      const res = await fetch('/api/time-tracking/screenshots/delete', {
+      await authFetch('/api/time-tracking/screenshots/delete', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` },
         body: JSON.stringify({ screenshotIds }),
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || `Request failed: ${res.status}`);
-      }
       toast.success(`${screenshotIds.length} screenshot${screenshotIds.length === 1 ? '' : 's'} deleted`);
       setSelected(new Set());
       await refetch();
