@@ -19,21 +19,19 @@
  * credits to someone who has left, with no single agent on shift, is held by
  * nobody (`attributedBy: 'departed'`) and says so: *Former agent in BuddyX*.
  *
- * Hues borrow `STATUS_COLORS` (DESIGN.md §2): blue is information — the row
- * differs for a recorded reason — and orange is attention: the attribution has
- * since moved a moved sale to someone else (`attributionConflict`). A move the
- * attribution has since agreed with is a quiet greyscale note.
+ * `accent` is information (the row differs for a recorded reason), `warning` is
+ * attention (the attribution has since moved a moved sale to someone else,
+ * `attributionConflict`), and a move the attribution now agrees with is quiet.
  */
 import { ArrowLeftRight, CalendarClock, UserX, type LucideIcon } from 'lucide-react';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { STATUS_COLORS } from '@/lib/campaignTracking';
-import { cn } from '@/lib/utils';
+import { Chip } from '@heroui/react';
 import { statusClassOf } from '@/lib/onlymonster/classify';
 import type { SalarySale } from '@/lib/salary/salaryTypes';
+import { Hint } from './SalaryClock';
 
-const INFO = STATUS_COLORS['In Progress'];
-const ATTENTION = STATUS_COLORS['Awaiting Approval'];
-const QUIET = 'text-zinc-400 bg-white/[0.06]';
+const INFO = 'accent';
+const ATTENTION = 'warning';
+const QUIET = 'default';
 
 /** A uid as a reader should see it: "you" on their own report, "nobody" for no one. */
 export function holderName(uid: string | null, names: Record<string, string>, viewerUid?: string | null): string {
@@ -180,30 +178,15 @@ function Pill({
   icon: Icon = ArrowLeftRight,
   children,
 }: {
-  tone: string;
+  tone: 'accent' | 'warning' | 'default';
   pill: string;
   /** ⇄ for a move; a calendar for a credit the shift schedule made, which moved nothing. */
   icon?: LucideIcon;
   children: React.ReactNode;
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-label={pill}
-          className={cn(
-            'inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-            tone,
-          )}
-        >
-          <Icon className="size-3" aria-hidden />
-          {pill}
-        </button>
-      </TooltipTrigger>
-      {/* Radix links the content to the trigger (aria-describedby), so a
-          screen reader hears the pill, then the sentence. */}
-      <TooltipContent className="max-w-72">{children}</TooltipContent>
-    </Tooltip>
+    <Hint hint={children}>
+      <Chip size="sm" variant="soft" color={tone}><Icon className="size-3" aria-hidden /> {pill}</Chip>
+    </Hint>
   );
 }

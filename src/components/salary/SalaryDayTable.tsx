@@ -2,11 +2,12 @@
 
 import { useState } from 'react';
 import { AlertTriangle, ChevronRight, Pencil, StickyNote } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Button } from '@heroui/react';
+import { AttrChip, BasisTag } from '@/components/analytics/analyticsUi';
 import { CreatorChipList } from '@/components/creators/CreatorChip';
+import { PlainTable } from '@/components/tables/PlainTable';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
-import { HintedLabel, SALARY_DAY_HINT, ShiftWindow } from './SalaryClock';
+import { Hint, HintedLabel, SALARY_DAY_HINT, ShiftWindow } from './SalaryClock';
 import { SalaryCellEditor } from './SalaryCellEditor';
 import { formatDayLabelWithWeekday, currentDayKey } from '@/lib/salary/salaryDate';
 import { splitShiftAccounts } from '@/lib/salary/shiftAccounts';
@@ -24,7 +25,7 @@ import type {
   SalaryOverrideField,
   SalaryShiftBreakdown,
 } from '@/lib/salary/salaryTypes';
-import { BasisTag } from '@/components/analytics/analyticsUi';
+import { cn } from '@/lib/utils';
 
 /**
  * The month grid — one row per calendar day, exactly like the sheet it replaces.
@@ -44,7 +45,7 @@ import { BasisTag } from '@/components/analytics/analyticsUi';
  * ## The two marks
  *
  * A **pencil** means an admin replaced that figure; its tooltip carries who,
- * when, why, and what the system had computed. An **amber triangle** on the row
+ * when, why, and what the system had computed. A **warning triangle** on the row
  * means sales landed on a day with no shift on record — the hours (and so the
  * wage) could not be derived, which is a data problem, not a zero.
  *
@@ -87,7 +88,7 @@ interface SalaryDayTableProps {
 const MISSING_SHIFT_EXPLANATION =
   'Sales landed on this day but no shift is on record, so hours and hourly pay could not be worked out.';
 
-// A column named only by its basis is labelled by the tag alone (DESIGN.md §5).
+// A column named only by its basis is labelled by the tag alone.
 const COLUMNS: Array<{ key: string; label: string; field?: SalaryOverrideField; hint?: string; basis?: 'gross' | 'net' }> = [
   { key: 'day', label: 'Date', hint: SALARY_DAY_HINT },
   { key: 'gross', label: 'Gross', basis: 'gross', field: 'grossEarnings', hint: 'Gross — total sales for the day, reversals deducted.' },
@@ -133,48 +134,28 @@ export function SalaryDayTable({
   const canEdit = editable && !locked && !!userId;
 
   return (
-    // Focusable and named. A horizontally scrolling region that only responds to
-    // a pointer is a WCAG 2.1.1 failure, and it bites hardest here: at the 1024px
-    // Electron window floor the content column is ~704px, so the rightmost column
-    // — Salary, the number this table exists to show — started off-screen. The
-    // minimum width came down from 820px and the numeric columns gave up a little
-    // horizontal padding, which closes most of that gap; the rest is now
-    // reachable from the keyboard.
-    <div
-      tabIndex={0}
-      role="region"
-      aria-label="Daily salary breakdown, scrollable"
-      className="overflow-x-auto rounded-lg border border-white/[0.07] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50"
+    <PlainTable
+      aria-label="Daily salary breakdown. Each row is one calendar day; figures marked as edited were set by an administrator."
+      className="[&_table]:min-w-2xl [&_td]:px-2 [&_td]:py-1.5 [&_tbody_th]:py-1.5 [&_thead_th:not(:first-child)]:px-2"
     >
-      <table className="w-full min-w-[720px] border-collapse text-sm">
-        <caption className="sr-only">
-          Daily salary breakdown. Each row is one calendar day; figures marked as edited were set by an administrator.
-        </caption>
-        <thead>
-          <tr className="border-b border-white/[0.07]">
-            {COLUMNS.map(column => (
-              <th
-                key={column.key}
-                scope="col"
-                className={cn(
-                  'whitespace-nowrap py-2.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400',
-                  column.key === 'day' ? 'px-3 text-left' : 'px-2.5 text-right',
-                )}
-              >
-                {column.hint && column.basis ? (
-                  // The tag is the label; the tooltip is the hint, so the tag's own title is muted.
-                  <HintedLabel label={<BasisTag basis={column.basis} note="" />} hint={column.hint} className="border-b-0" />
-                ) : column.hint ? (
-                  <HintedLabel label={column.label} hint={column.hint} />
-                ) : (
-                  column.label
-                )}
-              </th>
-            ))}
-          </tr>
-        </thead>
+      <thead className="table__header">
+        <tr>
+          {COLUMNS.map(column => (
+            <th key={column.key} scope="col" className={cn('table__column whitespace-nowrap', column.key !== 'day' && 'text-right')}>
+              {column.hint && column.basis ? (
+                // The tag is the label; the tooltip is the hint, so the tag's own title is muted.
+                <HintedLabel label={<BasisTag basis={column.basis} note="" />} hint={column.hint} className="border-b-0" />
+              ) : column.hint ? (
+                <HintedLabel label={column.label} hint={column.hint} />
+              ) : (
+                column.label
+              )}
+            </th>
+          ))}
+        </tr>
+      </thead>
 
-        <tbody className="divide-y divide-white/[0.045]">
+        <tbody className="table__body">
           {month.days.map(day => (
             <DayRow
               key={day.day}
@@ -192,26 +173,25 @@ export function SalaryDayTable({
         </tbody>
 
         <tfoot>
-          <tr className="border-t border-white/[0.12] bg-white/[0.02] font-semibold">
-            <th scope="row" className="px-3 py-3 text-left text-xs uppercase tracking-wide text-zinc-400">
-              Total
-            </th>
-            <td className={cn('px-2.5 py-3 text-right tabular-nums', signedMoneyClass(month.totals.grossEarnings))}>
-              {formatUsd(month.totals.grossEarnings)}
-            </td>
-            <td className="px-2.5 py-3 text-right tabular-nums">{formatUsd(month.totals.netEarnings)}</td>
-            <td className="px-2.5 py-3 text-right text-zinc-400">—</td>
-            <td className="px-2.5 py-3 text-right tabular-nums">{formatUsd(month.totals.commission)}</td>
-            <td className="px-2.5 py-3 text-right tabular-nums">{formatHours(month.totals.hours)}</td>
-            <td className="px-2.5 py-3 text-right text-zinc-400">—</td>
-            <td className="px-2.5 py-3 text-right text-zinc-400">—</td>
-            <td className="px-2.5 py-3 text-right tabular-nums">{formatUsd(month.totals.wage)}</td>
-            <td className="px-2.5 py-3 text-right tabular-nums">{formatUsd(month.totals.salary)}</td>
+          <tr className="font-semibold tabular-nums">
+            <th scope="row" className="px-4 py-3 text-left text-sm">Total</th>
+            <Total className={signedMoneyClass(month.totals.grossEarnings)}>{formatUsd(month.totals.grossEarnings)}</Total>
+            <Total>{formatUsd(month.totals.netEarnings)}</Total>
+            <Total />
+            <Total>{formatUsd(month.totals.commission)}</Total>
+            <Total>{formatHours(month.totals.hours)}</Total>
+            <Total />
+            <Total />
+            <Total>{formatUsd(month.totals.wage)}</Total>
+            <Total>{formatUsd(month.totals.salary)}</Total>
           </tr>
         </tfoot>
-      </table>
-    </div>
+    </PlainTable>
   );
+}
+
+function Total({ children = '—', className }: { children?: string; className?: string }) {
+  return <td className={cn('whitespace-nowrap text-right text-sm', children === '—' && 'text-muted', className)}>{children}</td>;
 }
 
 // ─── Row ─────────────────────────────────────────────────────────────
@@ -273,10 +253,7 @@ function DayRow({
     const override = field ? day.overrides[field] : undefined;
     const cellKey = `${day.day}:${key}`;
 
-    // No blue ink on an overridden figure. Action Blue already means "today" two
-    // rows down and "magnitude" in the sales report, and at 14px on the canvas it
-    // measures ~4.3:1 — under the AA floor for the one number most likely to be
-    // disputed. The pencil carries the signal instead, in both modes.
+    // The pencil carries "edited"; the figure itself stays in the text colour.
     const content = (
       <span className={cn('tabular-nums', className)} title={titleText}>
         {display}
@@ -286,28 +263,14 @@ function DayRow({
 
     if (!canEdit || !field || !userId) {
       return (
-        <td className="whitespace-nowrap px-2.5 py-2 text-right">
+        <td className="table__cell whitespace-nowrap text-right">
           {override ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                {/* Who changed this figure on someone's pay is not supplementary,
-                    so it is announced unconditionally rather than left to a hover
-                    a keyboard cannot perform. The tooltip is now reinforcement. */}
-                <span
-                  tabIndex={0}
-                  className="inline-flex cursor-help items-center gap-1 rounded-sm focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                >
-                  {content}
-                  <Pencil className="size-3 text-action-blue" aria-hidden />
-                  <span className="sr-only">
-                    <OverrideExplanation field={field} override={override} />
-                  </span>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-64 leading-relaxed">
-                <OverrideExplanation field={field} override={override} />
-              </TooltipContent>
-            </Tooltip>
+            <Hint className="gap-1" hint={<OverrideExplanation field={field} override={override} />}>
+              {content}
+              <Pencil className="size-3 text-accent" aria-hidden />
+              {/* Who changed someone's pay is announced, not left to a hover. */}
+              <span className="sr-only"><OverrideExplanation field={field} override={override} /></span>
+            </Hint>
           ) : (
             content
           )}
@@ -316,14 +279,13 @@ function DayRow({
     }
 
     return (
-      <td className="whitespace-nowrap px-1 py-1 text-right">
+      <td className="table__cell whitespace-nowrap !px-0 !py-0.5 text-right">
         <SalaryCellEditor
           open={openCell === cellKey}
           onOpenChange={next => setOpenCell(next ? cellKey : null)}
           userId={userId}
           day={day.day}
           field={field}
-          label={key}
           currentValue={rawValue}
           computedValue={override?.computed ?? rawValue}
           override={override}
@@ -340,119 +302,62 @@ function DayRow({
 
   return (
     <>
-    <tr className={cn(isEmpty && 'text-zinc-400', isToday && 'bg-action-blue/[0.06]')}>
-      <th scope="row" className="whitespace-nowrap px-3 py-2 text-left font-normal">
+    <tr className={cn('table__row', isEmpty && 'text-muted', isToday && '[&>*]:bg-accent-soft')}>
+      <th scope="row" className="table__cell whitespace-nowrap text-left font-normal">
         <span className="inline-flex items-center gap-1.5">
-          {/* The disclosure sits in the date cell rather than on the figures it
-              explains, because every one of those cells is an editor on the
-              payroll surface and a second click target inside one is how you
-              open a popover by trying to expand a row. It also keeps the
-              affordance in the same place on both surfaces. */}
+          {/* In the date cell, not on the figures it explains: on the payroll
+              surface every one of those is an editor. */}
           {expandable ? (
-            <button
-              type="button"
-              onClick={() => setExpanded(v => !v)}
+            <Button
+              isIconOnly size="sm" variant="ghost"
+              className="-ml-1 size-6 min-w-6"
+              onPress={() => setExpanded(v => !v)}
               aria-expanded={expanded}
-              className="-ml-1 inline-flex shrink-0 rounded-sm p-0.5 text-zinc-500 transition-colors duration-[120ms] hover:text-zinc-300 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              aria-label={`${expanded ? 'Hide' : 'Show'} the ${pluralise(shifts.length, 'shift')} behind ${formatDayLabelWithWeekday(day.day)}`}
             >
-              <ChevronRight
-                className={cn('size-3.5 transition-transform duration-[120ms]', expanded && 'rotate-90')}
-                aria-hidden
-              />
-              <span className="sr-only">
-                {expanded ? 'Hide' : 'Show'} the {pluralise(shifts.length, 'shift')} behind{' '}
-                {formatDayLabelWithWeekday(day.day)}
-              </span>
-            </button>
+              <ChevronRight className={cn('size-3.5 text-muted transition-transform', expanded && 'rotate-90')} aria-hidden />
+            </Button>
           ) : (
-            // Keeps the date column's text aligned down the whole table; a
-            // chevron on some rows and not others would otherwise indent them.
-            <span className="inline-block w-3.5 shrink-0" aria-hidden />
+            // Keeps the dates aligned down the whole table.
+            <span className="-ml-1 inline-block w-6 shrink-0" aria-hidden />
           )}
 
           {onInspectDay && day.saleCount > 0 ? (
-            <button
-              type="button"
-              onClick={() => onInspectDay(day.day)}
-              className="rounded-sm text-left transition-colors duration-[120ms] hover:text-white hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50"
-            >
+            <Button size="sm" variant="ghost" className="-mx-1 h-6 px-1 text-sm font-normal hover:underline" onPress={() => onInspectDay(day.day)}>
               {formatDayLabelWithWeekday(day.day)}
-            </button>
+            </Button>
           ) : (
             <span className={cn(isToday && 'font-medium text-foreground')}>{formatDayLabelWithWeekday(day.day)}</span>
           )}
 
-          {/* The icon was `aria-hidden` on a hover-only trigger, so this fact —
-              the hours could not be derived — reached neither a screen reader nor
-              a keyboard. One sentence, declared once, rendered in both places. */}
           {day.missingShift && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  tabIndex={0}
-                  className="inline-flex shrink-0 cursor-help rounded-sm focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                >
-                  <AlertTriangle className="size-3.5 text-orange-400" aria-hidden />
-                  <span className="sr-only">{MISSING_SHIFT_EXPLANATION}</span>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-64 text-center leading-relaxed">
-                {MISSING_SHIFT_EXPLANATION}
-              </TooltipContent>
-            </Tooltip>
+            <Hint hint={MISSING_SHIFT_EXPLANATION} className="shrink-0">
+              <AlertTriangle className="size-3.5 text-warning" aria-hidden />
+              <span className="sr-only">{MISSING_SHIFT_EXPLANATION}</span>
+            </Hint>
           )}
 
           {day.note && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  tabIndex={0}
-                  className="inline-flex shrink-0 cursor-help rounded-sm focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                >
-                  <StickyNote className="size-3.5 text-zinc-400" aria-hidden />
-                  <span className="sr-only">{day.note}</span>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-64 leading-relaxed">{day.note}</TooltipContent>
-            </Tooltip>
+            <Hint hint={day.note} className="shrink-0">
+              <StickyNote className="size-3.5 text-muted" aria-hidden />
+              <span className="sr-only">{day.note}</span>
+            </Hint>
           )}
 
-          {/* An attribute chip, in greyscale. Overtime is a property the day
-              carries, not a state it is in (DESIGN.md §5) — and the two hues
-              this table already spends, orange on an inferred account count and
-              on the missing-shift triangle, both mean "check this". Overtime
-              needs no checking, so giving it a hue here would make a routine day
-              read as a problem. */}
-          {hasOvertime && (
-            <span className="shrink-0 rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-zinc-300">
-              OT
-            </span>
-          )}
-
-          {/* Approved leave, on the same greyscale attribute chip as OT and for
-              the same reason: it is a fact the day carries, not a problem. It
-              is what explains a dimmed, empty row — the shift was released when
-              the leave was approved, so without it the day reads as a day not
-              worked. Spelled out rather than abbreviated: "PL"/"UL" is one
-              letter apart and this is someone's pay. */}
-          {day.leave?.map(type => (
-            <span
-              key={type}
-              className="shrink-0 rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-zinc-300"
-            >
-              {type === 'paid' ? 'Paid leave' : 'Unpaid leave'}
-            </span>
-          ))}
+          {/* Facts the day carries, not problems, so greyscale. Leave is what
+              explains an empty row: its shift was released on approval. */}
+          {hasOvertime && <AttrChip>OT</AttrChip>}
+          {day.leave?.map(type => <AttrChip key={type}>{type === 'paid' ? 'Paid leave' : 'Unpaid leave'}</AttrChip>)}
         </span>
       </th>
 
       {cell('gross', 'grossEarnings', day.grossEarnings === 0 ? '—' : formatUsd(day.grossEarnings), day.grossEarnings, signedMoneyClass(day.grossEarnings))}
 
-      <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
+      <td className="table__cell whitespace-nowrap text-right tabular-nums">
         {day.netEarnings === 0 ? '—' : formatUsd(day.netEarnings)}
       </td>
 
-      {cell('pct', 'commissionPercent', formatPercent(day.commissionPercent), day.commissionPercent, 'text-zinc-400')}
+      {cell('pct', 'commissionPercent', formatPercent(day.commissionPercent), day.commissionPercent, 'text-muted')}
       {cell('commission', 'commission', day.commission === 0 ? '—' : formatUsd(day.commission), day.commission)}
       {cell('hours', 'hours', formatHours(day.hours), day.hours)}
 
@@ -461,7 +366,7 @@ function DayRow({
         'accountCount',
         day.accountCount === 0 ? '—' : String(day.accountCount),
         day.accountCount,
-        day.accountCountSource === 'sales' ? 'text-orange-400' : undefined,
+        day.accountCountSource === 'sales' ? 'text-warning' : undefined,
         // Suppressed on an overridden count, where the figure is an admin's
         // instruction and the union arithmetic below no longer describes it.
         // The orange count needs its reason in words: colour alone says nothing.
@@ -481,7 +386,7 @@ function DayRow({
         'hourlyRate',
         day.hourlyRate === 0 ? '—' : `${isBlendedRate ? '~' : ''}${formatUsd(day.hourlyRate)}`,
         day.hourlyRate,
-        'text-zinc-400',
+        'text-muted',
         isBlendedRate
           ? `Blended across ${pluralise(payingShifts.length, 'shift')}. Hourly pay is the sum of each shift at its own rate, not hours times this figure.`
           : undefined,
@@ -563,10 +468,10 @@ function ShiftRow({
         : 'Regular';
 
   return (
-    <tr className="bg-white/[0.02] text-[13px] text-zinc-400">
-      <th scope="row" className="py-1.5 pl-9 pr-3 text-left font-normal">
+    <tr className="table__row text-muted">
+      <th scope="row" className="table__cell pl-14 text-left font-normal">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="font-medium text-zinc-300">{kind}</span>
+          <span className="font-medium text-foreground">{kind}</span>
           <ShiftWindow startMs={shift.occurrenceStart} scheduledHours={shift.scheduledHours} timezone={timezone} />
           <CreatorChipList
             creatorIds={shift.creatorIds}
@@ -579,7 +484,7 @@ function ShiftRow({
               the last day that had some, and the row has to say which day, or
               the count is unverifiable. */}
           {shift.paidLeave && (
-            <span className="text-[11px] text-zinc-400">
+            <span className="text-xs">
               {shift.paidLeaveBasisDay
                 ? `${shift.payableHours}h on ${formatDayLabelWithWeekday(shift.paidLeaveBasisDay)}’s accounts`
                 : 'No recent accounts to rate it on — an admin sets the count'}
@@ -587,7 +492,7 @@ function ShiftRow({
           )}
           {shift.paysWage && overtimeIds.length > 0 && !split.isFullyOvertime && (
             <span
-              className="text-[11px] text-orange-400"
+              className="text-xs text-warning"
               title="Worked inside this shift for the sales only. They add no hours and do not raise the hourly rate."
             >
               {overtimeIds.length} overtime
@@ -596,22 +501,20 @@ function ShiftRow({
         </span>
       </th>
 
-      {/* `zinc-400`: `zinc-500` measures 3.99:1 on this ground and fails AA at
-          11px (DESIGN.md §2). */}
-      <td colSpan={4} className="px-2.5 py-1.5 text-right text-[11px] text-zinc-400">
+      <td colSpan={4} className="table__cell text-right text-xs">
         {isFirst && 'Commission is earned on the day’s sales, not split by shift'}
       </td>
 
-      <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums">
+      <td className="table__cell whitespace-nowrap text-right tabular-nums">
         {formatHours(shift.payableHours)}
       </td>
-      <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums">
+      <td className="table__cell whitespace-nowrap text-right tabular-nums">
         {shift.accountCount === 0 ? '—' : shift.accountCount}
       </td>
-      <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums">
+      <td className="table__cell whitespace-nowrap text-right tabular-nums">
         {shift.paysWage ? formatUsd(shift.hourlyRate) : '—'}
       </td>
-      <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums">
+      <td className="table__cell whitespace-nowrap text-right tabular-nums">
         {shift.paysWage ? (
           formatUsd(shift.wage)
         ) : (
@@ -620,7 +523,7 @@ function ShiftRow({
           </span>
         )}
       </td>
-      <td className="px-2.5 py-1.5" />
+      <td className="table__cell" />
     </tr>
   );
 }
@@ -640,7 +543,7 @@ function OverrideExplanation({
         Edited by {override.setByName ?? 'an administrator'}
         {override.reason ? ` — ${override.reason}` : ''}
       </span>
-      <span className="block text-zinc-400">
+      <span className="block text-muted">
         Calculated value: <span className="tabular-nums">{computed}</span>
       </span>
     </span>

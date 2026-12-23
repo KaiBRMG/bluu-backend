@@ -24,7 +24,6 @@ let inflight: Promise<FreshnessStatus | null> | null = null;
  */
 const SALES_CACHE_PREFIXES = [
   'bluu_admin_sales_v2:',
-  'bluu_salary_sales_v2:',
   'bluu_salary_month_v1:',
   'bluu_ca_overview_v3:',
   'bluu_bx_analytics_v1:',

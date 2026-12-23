@@ -1,7 +1,8 @@
 'use client';
 
-import { cn } from '@/lib/utils';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import type { ReactNode } from 'react';
+import { Tooltip } from '@heroui/react';
+import { AttrChip } from '@/components/analytics/analyticsUi';
 import { formatDayLabel, formatDayLabelWithWeekday } from '@/lib/salary/salaryDate';
 import {
   formatSaleDateTime,
@@ -12,6 +13,7 @@ import {
   localDayKey,
   readsSalaryClock,
 } from '@/lib/salary/salaryFormat';
+import { cn } from '@/lib/utils';
 
 /**
  * The two clocks on the salary surfaces, made explicit.
@@ -28,89 +30,78 @@ import {
 export const SALARY_DAY_HINT =
   'Salary days run midnight to midnight SAST (UTC+2) for every agent, wherever they are. A shift is paid on the day it starts; each sale counts on the SAST day it happened.';
 
-/** `asChild` forwards props but adds no tabIndex — without one a hint is mouse-only. */
-const HINT_TRIGGER =
-  'cursor-help rounded-sm focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50';
-
-/** A column label with a dotted underline that explains itself on hover or focus. */
-export function HintedLabel({ label, hint, className }: { label: React.ReactNode; hint: string; className?: string }) {
+/** Something that explains itself on hover or keyboard focus. The trigger is a `div`: never put it in a `p`. */
+export function Hint({ hint, children, className }: { hint: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span tabIndex={0} className={cn(HINT_TRIGGER, 'border-b border-dotted border-white/20', className)}>
-          {label}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-64 text-center leading-relaxed">{hint}</TooltipContent>
+    <Tooltip delay={0}>
+      <Tooltip.Trigger className={cn('inline-flex cursor-help items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus', className)}>
+        {children}
+      </Tooltip.Trigger>
+      <Tooltip.Content className="max-w-72">{hint}</Tooltip.Content>
     </Tooltip>
   );
+}
+
+/** A column label with a dotted underline that explains itself. */
+export function HintedLabel({ label, hint, className }: { label: ReactNode; hint: string; className?: string }) {
+  return <Hint hint={hint} className={cn('border-b border-dotted border-muted', className)}>{label}</Hint>;
 }
 
 /** The ledger's "When" cell: local time, plus the salary day when the two differ. */
 export function SaleWhen({ occurredAt, day, timezone }: { occurredAt: string; day: string; timezone: string }) {
   const ms = Date.parse(occurredAt);
+  const local = formatSaleDateTime(occurredAt, timezone);
   const sameClock = readsSalaryClock(ms, timezone);
-  const crossesDay = !sameClock && localDayKey(ms, timezone) !== day;
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span tabIndex={0} className={cn(HINT_TRIGGER, 'inline-flex items-center gap-1.5')}>
-          {formatSaleDateTime(occurredAt, timezone)}
-          {crossesDay && (
-            <span className="rounded-full bg-white/[0.06] px-1.5 py-0.5 text-[11px] text-zinc-300">
-              Counts {formatDayLabel(day)}
-            </span>
+    <Hint
+      hint={
+        <>
+          {sameClock ? (
+            <p>{local} — your time, which is also SAST.</p>
+          ) : (
+            <>
+              <p>Your time ({formatZoneOffset(ms, timezone)}): {local}</p>
+              <p>SAST (GMT+2): {formatSaleDateTimeInSalaryZone(occurredAt)}</p>
+            </>
           )}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-64 leading-relaxed">
-        {sameClock ? (
-          <p>{formatSaleDateTime(occurredAt, timezone)} — your time, which is also SAST.</p>
-        ) : (
-          <>
-            <p>Your time ({formatZoneOffset(ms, timezone)}): {formatSaleDateTime(occurredAt, timezone)}</p>
-            <p>SAST (GMT+2): {formatSaleDateTimeInSalaryZone(occurredAt)}</p>
-          </>
-        )}
-        <p className="mt-1">Counts toward salary day {formatDayLabelWithWeekday(day)}.</p>
-      </TooltipContent>
-    </Tooltip>
+          <p className="mt-1">Counts toward salary day {formatDayLabelWithWeekday(day)}.</p>
+        </>
+      }
+    >
+      {local}
+      {!sameClock && localDayKey(ms, timezone) !== day && <AttrChip>Counts {formatDayLabel(day)}</AttrChip>}
+    </Hint>
   );
 }
 
 /** A shift's scheduled window in the reader's time, with the roster's SAST window on hover. */
-export function ShiftWindow({
-  startMs,
-  scheduledHours,
-  timezone,
-}: {
+export function ShiftWindow({ startMs, scheduledHours, timezone }: {
   startMs: number;
   scheduledHours: number;
   timezone: string;
 }) {
   const local = formatShiftWindow(startMs, scheduledHours, timezone);
   if (!local) return null;
-  const sameClock = readsSalaryClock(startMs, timezone);
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span tabIndex={0} className={cn(HINT_TRIGGER, 'tabular-nums')}>
-          {local}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-64 leading-relaxed">
-        {sameClock ? (
-          <p>Your time, which is also SAST.</p>
-        ) : (
-          <>
-            <p>Your time ({formatZoneOffset(startMs, timezone)}).</p>
-            <p>SAST (GMT+2): {formatShiftWindowInSalaryZone(startMs, scheduledHours)}</p>
-          </>
-        )}
-        <p className="mt-1">Paid on the SAST day the shift starts.</p>
-      </TooltipContent>
-    </Tooltip>
+    <Hint
+      className="tabular-nums"
+      hint={
+        <>
+          {readsSalaryClock(startMs, timezone) ? (
+            <p>Your time, which is also SAST.</p>
+          ) : (
+            <>
+              <p>Your time ({formatZoneOffset(startMs, timezone)}).</p>
+              <p>SAST (GMT+2): {formatShiftWindowInSalaryZone(startMs, scheduledHours)}</p>
+            </>
+          )}
+          <p className="mt-1">Paid on the SAST day the shift starts.</p>
+        </>
+      }
+    >
+      {local}
+    </Hint>
   );
 }

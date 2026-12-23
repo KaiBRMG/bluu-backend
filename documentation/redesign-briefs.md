@@ -858,3 +858,27 @@ carried it, the page ignored it).
 | 6 | Handle-only fan: link to an id (admin) and move to the new address | Kept |
 | 7 | Report: figures, months, per creator, customs with money, purchases, names, earned by, acquired through, subscriptions | Kept |
 | 8 | Fan not found; not rostered; failed with Retry | Kept |
+
+---
+
+## My Salary and the shared salary parts — Report pattern (BUILT 2026-12-23)
+
+- **Spoke:** ca-salary.md. **Purpose:** what am I paid, and why. **Main action:**
+  read one month. **Users:** agents; CA Admin → Payroll reuses the same parts.
+
+| # | Behaviour | Now |
+|---|---|---|
+| 1 | Month in the address; no month opens the one payroll still owes; future months fall back | Kept |
+| 2 | Finalised notice with who finalised it | Kept, as an Alert |
+| 3 | Overview: salary, commission + hourly, ladder, gross, net, hours, days, sales, best day | Kept; the figures sit beside the headline |
+| 4 | How this was calculated | Kept, one Disclosure |
+| 5 | Daily breakdown: edited, note, missing shift, overtime and leave marks; shifts under a day; totals | Kept |
+| 6 | A date opens that day's sales and focus follows | Kept |
+| 7 | Sales: four figures, by day, by creator, by type, ledger with search and filters, 150 rows then the rest, reversals, leave, moved away | Kept. Creator and Type now show counts; two date pickers became one range |
+| 8 | Payroll only: edit a figure with a reason, revert, remove an Infloww sale | Kept |
+
+**Pay check:** the same made-up month, open and finalised, was read off the old and
+the new build: every figure in every row is identical.
+
+**Changed while building:** a refresh that fails now says so above the earlier
+figures (it used to fail silently); "Your commission rate is follows" is corrected.

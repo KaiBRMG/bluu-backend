@@ -75,6 +75,8 @@ const FINISHED = [
   "components/campaign/{DecisionBar,EntriesByCreator,EntryDrawer,EntryFields,NewEntryDialog,RequestList,TransferEntryDialog,entryUi,useEntryActions}.tsx",
   "app/(main)/(app)/ca-portal/fan-analytics/**",
   "components/fans/**",
+  "app/(main)/(app)/ca-portal/dashboard/salary/**",
+  "components/salary/**",
   // Phase 7: the GoLogin window.
   "app/gologin/**",
   "components/brand/**",

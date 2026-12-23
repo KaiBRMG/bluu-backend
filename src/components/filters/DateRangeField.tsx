@@ -4,13 +4,14 @@ import { parseDate } from '@internationalized/date';
 import { DateField, DateRangePicker, Label, RangeCalendar } from '@heroui/react';
 
 /** A first and last calendar day (inclusive), as `YYYY-MM-DD`, typed or picked. */
-export function DateRangeField({ label, hideLabel = false, start, end, max, isInvalid, onChange }: {
+export function DateRangeField({ label, hideLabel = false, start, end, min, max, isInvalid, onChange }: {
   label: string;
   hideLabel?: boolean;
   /** Empty strings for a range still to be chosen. */
   start: string;
   end: string;
-  /** The last day that can be chosen. */
+  /** The first and last days that can be chosen. */
+  min?: string;
   max?: string;
   isInvalid?: boolean;
   onChange: (start: string, end: string) => void;
@@ -19,6 +20,7 @@ export function DateRangeField({ label, hideLabel = false, start, end, max, isIn
     <DateRangePicker
       aria-label={hideLabel ? label : undefined}
       value={start && end ? { start: parseDate(start), end: parseDate(end) } : null}
+      minValue={min ? parseDate(min) : undefined}
       maxValue={max ? parseDate(max) : undefined}
       isInvalid={isInvalid}
       onChange={next => { if (next) onChange(next.start.toString(), next.end.toString()); }}

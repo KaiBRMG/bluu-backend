@@ -250,10 +250,20 @@ export function SaleKindLegend({ className }: { className?: string }) {
 }
 
 /** Gross by day, tips stacked under PPV. Shared by the team band, the agent's own trend and the report. */
-export function DailySalesChart({ daily, className }: { daily: ChatterDailyPoint[]; className?: string }) {
+export function DailySalesChart({ daily, className, onSelectDay }: {
+  daily: Pick<ChatterDailyPoint, 'day' | 'tipsGross' | 'ppvGross'>[];
+  className?: string;
+  /** A bar was clicked. Offer the same choice in a control too: bars take no keyboard focus. */
+  onSelectDay?: (day: string) => void;
+}) {
   return (
     <ChartFrame label="Sales per day, PPV and tips, gross" className={cn('h-52', className)}>
-      <BarChart data={daily} margin={{ left: 4, right: 8, top: 8 }}>
+      <BarChart
+        data={daily}
+        margin={{ left: 4, right: 8, top: 8 }}
+        className={onSelectDay && 'cursor-pointer'}
+        onClick={onSelectDay && (({ activeLabel }) => { if (activeLabel !== undefined) onSelectDay(String(activeLabel)); })}
+      >
         <CartesianGrid vertical={false} />
         <XAxis {...AXIS} dataKey="day" minTickGap={12} tickFormatter={(day: string) => String(Number(day.slice(8)))} />
         <YAxis {...AXIS} width={56} tickFormatter={v => `$${formatCount(Number(v))}`} />

@@ -19,10 +19,8 @@ import type { SalaryConfig, SalaryTierProgress } from '@/lib/salary/salaryTypes'
  * its data would imply and carries no target — a segment that could never fill
  * would read as permanent incompleteness.
  *
- * Colour is rationed to one voice: the tiers behind you are a neutral overlay,
- * the band you are in is Action Blue, the bands ahead are empty. Nothing
- * gradients and nothing animates on a loop — this sits on a console people look
- * at all day (DESIGN.md §2, §5).
+ * One accent: the tiers behind you are neutral, the band you are in is the
+ * accent, the bands ahead are empty.
  */
 
 interface CommissionLadderProps {
@@ -99,8 +97,8 @@ export function CommissionLadder({
           <div key={segment.index} style={{ flexGrow: segment.span / totalSpan }} className="min-w-0">
             <span
               className={cn(
-                'block truncate text-[11px] font-semibold tabular-nums transition-colors duration-[120ms]',
-                segment.isCurrent ? 'text-action-blue' : 'text-zinc-400',
+                'block truncate text-xs font-semibold tabular-nums',
+                segment.isCurrent ? 'text-accent' : 'text-muted',
               )}
             >
               {formatPercent(segment.percent)}
@@ -118,23 +116,13 @@ export function CommissionLadder({
             style={{ flexGrow: segment.span / totalSpan }}
             className={cn(
               'relative h-2 min-w-0 overflow-hidden rounded-full',
-              segment.isCurrent ? 'bg-action-blue/15' : 'bg-white/[0.07]',
+              segment.isCurrent ? 'bg-accent-soft' : 'bg-default',
             )}
           >
-            {/* `scaleX`, not `width`. `width` is a layout property, so each
-                frame relayouts and repaints up to four bars; a transform is
-                composited. Same reason the creator portal's runway fill is
-                written this way. Duration comes down to the house 120ms budget
-                (DESIGN.md §1) — 300ms on a bar that animates from zero on every
-                mount was a third of a second of movement nobody asked to watch.
-                `origin-left` is what makes the scale grow from the band's start
-                rather than its centre. */}
+            {/* `scaleX`, not `width`: a transform does not relayout. */}
             <div
-              className="absolute inset-y-0 left-0 w-full origin-left rounded-full transition-transform duration-[120ms] ease-out"
-              style={{
-                transform: `scaleX(${segment.fill})`,
-                backgroundColor: segment.isCurrent ? 'var(--action-blue)' : 'rgba(255,255,255,0.28)',
-              }}
+              className={cn('absolute inset-0 origin-left rounded-full transition-transform', segment.isCurrent ? 'bg-accent' : 'bg-muted')}
+              style={{ transform: `scaleX(${segment.fill})` }}
             />
           </div>
         ))}
@@ -144,7 +132,7 @@ export function CommissionLadder({
         <div className="mt-1.5 flex w-full gap-1" aria-hidden>
           {segments.map(segment => (
             <div key={segment.index} style={{ flexGrow: segment.span / totalSpan }} className="min-w-0">
-              <span className="block truncate text-[11px] tabular-nums text-zinc-400">
+              <span className="block truncate text-xs tabular-nums text-muted">
                 {formatUsdCompact(segment.floor)}
               </span>
             </div>
@@ -153,7 +141,7 @@ export function CommissionLadder({
       )}
 
       {/* The sentence is the actual answer; the rail is the context for it. */}
-      <p className="mt-2.5 text-sm text-zinc-400">
+      <p className="mt-2.5 text-sm text-muted">
         {tier.grossToNext === null || tier.nextPercent === null ? (
           <>
             You&apos;re on the top rate of{' '}

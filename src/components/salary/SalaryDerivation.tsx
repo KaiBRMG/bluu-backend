@@ -1,13 +1,13 @@
 'use client';
 
 import { useMemo } from 'react';
-import { ChevronDown } from 'lucide-react';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Disclosure } from '@heroui/react';
 import { formatDayLabel } from '@/lib/salary/salaryDate';
 import { formatHours, formatPercent, formatUsd, pluralise } from '@/lib/salary/salaryFormat';
 import { round2 } from '@/lib/salary/salaryEngine';
 import type { SalaryDayResult, SalaryMonthResult, SalaryOverrideField } from '@/lib/salary/salaryTypes';
 import { BasisTag, LEDGER_NET_NOTE } from '@/components/analytics/analyticsUi';
+import { PlainTable } from '@/components/tables/PlainTable';
 
 /**
  * "How this was calculated" — the agent's own month, worked through.
@@ -25,6 +25,7 @@ import { BasisTag, LEDGER_NET_NOTE } from '@/components/analytics/analyticsUi';
  * and named, because an edited figure no longer follows from the rule above it.
  */
 
+const TABLE = '[&_td]:py-2 [&_tbody_th]:py-2';
 const COMMISSION_FIELDS: SalaryOverrideField[] = ['grossEarnings', 'commissionPercent', 'commission'];
 const WAGE_FIELDS: SalaryOverrideField[] = ['hours', 'accountCount', 'hourlyRate', 'wage'];
 
@@ -53,130 +54,126 @@ export function SalaryDerivation({ data }: { data: SalaryMonthResult }) {
   const derivation = useMemo(() => derive(data), [data]);
   const { commissionBands, wageBands, editedWage, salaryAdjustment, editedDays } = derivation;
   const { totals, config } = data;
-  const keep = Math.round(100 - config.deductionRate * 100);
 
   return (
-    <Collapsible className="mt-4 border-t border-white/[0.07] pt-3">
-      <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 rounded-sm text-left text-sm font-medium text-zinc-200 hover:text-white focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
-        How this was calculated
-        <ChevronDown className="size-4 text-zinc-400 transition-transform duration-[120ms] group-data-[state=open]:rotate-180" aria-hidden />
-      </CollapsibleTrigger>
-
-      <CollapsibleContent className="mt-3 space-y-5 text-sm">
-        <div>
-          <h3 className="font-medium">Commission · {formatUsd(totals.commission)}</h3>
-          <p className="mt-1 max-w-[70ch] text-zinc-400">
-            Your commission rate is follows a tiered structure and is applied to your NET sales. Commission rates reset each month. The more sales you make, the higher your commission rate for the rest of the month. 
-          </p>
-          {commissionBands.length === 0 ? (
-            <p className="mt-2 text-zinc-400">No sales this month yet.</p>
-          ) : (
-            <table className="mt-2 w-full border-collapse text-sm">
-              <thead>
-                <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-                  <th scope="col" className="py-1.5 pr-3 font-semibold">Rate</th>
-                  <th scope="col" className="py-1.5 pr-3 font-semibold">Days</th>
-                  <th scope="col" className="py-1.5 pr-3 text-right font-semibold">
-                    <span className="inline-flex items-center gap-1.5">Sales <BasisTag basis="net" note={LEDGER_NET_NOTE} /></span>
-                  </th>
-                  <th scope="col" className="py-1.5 text-right font-semibold">Commission</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/[0.045]">
-                {commissionBands.map(band => (
-                  <tr key={`${band.percent}:${band.first}`}>
-                    <th scope="row" className="py-1.5 pr-3 text-left font-medium tabular-nums">
-                      {formatPercent(band.percent)}
-                    </th>
-                    <td className="py-1.5 pr-3 text-zinc-300">
-                      {band.first === band.last ? formatDayLabel(band.first) : `${formatDayLabel(band.first)} – ${formatDayLabel(band.last)}`}
-                      <span className="text-zinc-400">
-                        {' · '}
-                        {pluralise(band.days, 'day')} with sales
-                        {band.edited > 0 && ` · ${band.edited} edited`}
-                      </span>
-                    </td>
-                    <td className="py-1.5 pr-3 text-right tabular-nums">{formatUsd(band.net)}</td>
-                    <td className="py-1.5 text-right tabular-nums">{formatUsd(band.commission)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-
-        <div>
-          <h3 className="font-medium">Hourly pay · {formatUsd(totals.wage)}</h3>
-          <p className="mt-1 max-w-[70ch] text-zinc-400">
-            Each shift pays per hour at the rate for the number of accounts assigned to you. Hours are your tracked time plus a{' '}
-            {config.graceMinutes}-minute grace period. Your paid hours are capped at your shift time. 
-          </p>
-          {wageBands.length === 0 && editedWage.days === 0 ? (
-            <p className="mt-2 text-zinc-400">No paid hours this month yet.</p>
-          ) : (
-            <table className="mt-2 w-full border-collapse text-sm">
-              <thead>
-                <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-                  <th scope="col" className="py-1.5 pr-3 font-semibold">Rate</th>
-                  <th scope="col" className="py-1.5 pr-3 text-right font-semibold">Hours</th>
-                  <th scope="col" className="py-1.5 text-right font-semibold">Pay</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/[0.045]">
-                {wageBands.map(band => (
-                  <tr key={`${band.rate}:${band.accounts}`}>
-                    <th scope="row" className="py-1.5 pr-3 text-left font-normal">
-                      <span className="font-medium tabular-nums">{formatUsd(band.rate)}/h</span>
-                      {band.accounts > 0 && <span className="text-zinc-400"> · {pluralise(band.accounts, 'account')}</span>}
-                    </th>
-                    <td className="py-1.5 pr-3 text-right tabular-nums">{formatHours(band.hours)}</td>
-                    <td className="py-1.5 text-right tabular-nums">{formatUsd(band.wage)}</td>
-                  </tr>
-                ))}
-                {editedWage.days > 0 && (
+    <Disclosure>
+      <Disclosure.Heading>
+        <Disclosure.Trigger className="flex w-full items-center justify-between gap-2 rounded-lg text-base font-medium">
+          How this was calculated
+          <Disclosure.Indicator />
+        </Disclosure.Trigger>
+      </Disclosure.Heading>
+      <Disclosure.Content>
+        <Disclosure.Body className="flex flex-col -mx-2 gap-6 pt-4 text-sm">
+          <section className="flex flex-col gap-2">
+            <h3 className="font-medium">Commission: {formatUsd(totals.commission)}</h3>
+            <p className="max-w-prose text-muted">
+              Your commission rate follows a tiered structure and is applied to your net sales. The more you sell, the higher your
+              rate for the rest of the month. Rates reset each month.
+            </p>
+            {commissionBands.length === 0 ? (
+              <p className="text-muted">No sales this month yet.</p>
+            ) : (
+              <PlainTable aria-label="Commission by rate" className={TABLE}>
+                <thead className="table__header">
                   <tr>
-                    <th scope="row" className="py-1.5 pr-3 text-left font-normal text-zinc-300">
-                      Set by an administrator
-                      <span className="text-zinc-400"> · {pluralise(editedWage.days, 'day')}</span>
+                    <th scope="col" className="table__column">Rate</th>
+                    <th scope="col" className="table__column">Days</th>
+                    <th scope="col" className="table__column text-right">
+                      <span className="inline-flex items-center gap-1.5">Sales <BasisTag basis="net" note={LEDGER_NET_NOTE} /></span>
                     </th>
-                    <td className="py-1.5 pr-3 text-right tabular-nums">{formatHours(editedWage.hours)}</td>
-                    <td className="py-1.5 text-right tabular-nums">{formatUsd(editedWage.wage)}</td>
+                    <th scope="col" className="table__column text-right">Commission</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
-          )}
-        </div>
+                </thead>
+                <tbody className="table__body">
+                  {commissionBands.map(band => (
+                    <tr key={`${band.percent}:${band.first}`} className="table__row">
+                      <th scope="row" className="table__cell text-left font-medium tabular-nums">{formatPercent(band.percent)}</th>
+                      <td className="table__cell">
+                        {band.first === band.last ? formatDayLabel(band.first) : `${formatDayLabel(band.first)} – ${formatDayLabel(band.last)}`}
+                        <span className="text-muted">
+                          {' · '}
+                          {pluralise(band.days, 'day')} with sales
+                          {band.edited > 0 && ` · ${band.edited} edited`}
+                        </span>
+                      </td>
+                      <td className="table__cell text-right tabular-nums">{formatUsd(band.net)}</td>
+                      <td className="table__cell text-right tabular-nums">{formatUsd(band.commission)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </PlainTable>
+            )}
+          </section>
 
-        <div className="border-t border-white/[0.07] pt-3">
-          <p className="flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-zinc-400">
-              {formatUsd(totals.commission)} commission + {formatUsd(totals.wage)} hourly pay
-              {salaryAdjustment !== 0 && (
-                <>
-                  {' '}
-                  {salaryAdjustment > 0 ? '+' : '−'} {formatUsd(Math.abs(salaryAdjustment))} set by an administrator
-                </>
-              )}
-            </span>
-            <span className="font-semibold tabular-nums">{formatUsd(totals.salary)}</span>
-          </p>
-          {editedDays.length > 0 && (
-            <p className="mt-2 text-xs text-zinc-400">
-              {pluralise(editedDays.length, 'day')} edited by an administrator (
-              {editedDays.slice(0, 6).map(formatDayLabel).join(', ')}
-              {editedDays.length > 6 && `, and ${editedDays.length - 6} more`}). The Daily breakdown marks each one with
-              who changed it and why.
+          <section className="flex flex-col gap-2">
+            <h3 className="font-medium">Hourly pay: {formatUsd(totals.wage)}</h3>
+            <p className="max-w-prose text-muted">
+              Each shift pays per hour, at the rate for the number of accounts assigned to you. Hours are your tracked time plus a{' '}
+              {config.graceMinutes}-minute grace period, capped at your shift time.
             </p>
-          )}
-          {data.status !== 'finalized' && (
-            <p className="mt-2 text-xs text-zinc-400">
-              Until payroll finalises the month, these figures update as sales sync and shifts are recorded.
+            {wageBands.length === 0 && editedWage.days === 0 ? (
+              <p className="text-muted">No paid hours this month yet.</p>
+            ) : (
+              <PlainTable aria-label="Hourly pay by rate" className={TABLE}>
+                <thead className="table__header">
+                  <tr>
+                    <th scope="col" className="table__column">Rate</th>
+                    <th scope="col" className="table__column text-right">Hours</th>
+                    <th scope="col" className="table__column text-right">Pay</th>
+                  </tr>
+                </thead>
+                <tbody className="table__body">
+                  {wageBands.map(band => (
+                    <tr key={`${band.rate}:${band.accounts}`} className="table__row">
+                      <th scope="row" className="table__cell text-left font-normal">
+                        <span className="font-medium tabular-nums">{formatUsd(band.rate)}/h</span>
+                        {band.accounts > 0 && <span className="text-muted"> · {pluralise(band.accounts, 'account')}</span>}
+                      </th>
+                      <td className="table__cell text-right tabular-nums">{formatHours(band.hours)}</td>
+                      <td className="table__cell text-right tabular-nums">{formatUsd(band.wage)}</td>
+                    </tr>
+                  ))}
+                  {editedWage.days > 0 && (
+                    <tr className="table__row">
+                      <th scope="row" className="table__cell text-left font-normal">
+                        Set by an administrator
+                        <span className="text-muted"> · {pluralise(editedWage.days, 'day')}</span>
+                      </th>
+                      <td className="table__cell text-right tabular-nums">{formatHours(editedWage.hours)}</td>
+                      <td className="table__cell text-right tabular-nums">{formatUsd(editedWage.wage)}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </PlainTable>
+            )}
+          </section>
+
+          <div className="flex flex-col gap-2">
+            <p className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="text-muted">
+                {formatUsd(totals.commission)} commission + {formatUsd(totals.wage)} hourly pay
+                {salaryAdjustment !== 0 && ` ${salaryAdjustment > 0 ? '+' : '−'} ${formatUsd(Math.abs(salaryAdjustment))} set by an administrator`}
+              </span>
+              <span className="text-base font-semibold tabular-nums">{formatUsd(totals.salary)}</span>
             </p>
-          )}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
+            {editedDays.length > 0 && (
+              <p className="text-xs text-muted">
+                {pluralise(editedDays.length, 'day')} edited by an administrator (
+                {editedDays.slice(0, 6).map(formatDayLabel).join(', ')}
+                {editedDays.length > 6 && `, and ${editedDays.length - 6} more`}). The Daily breakdown marks each one with
+                who changed it and why.
+              </p>
+            )}
+            {data.status !== 'finalized' && (
+              <p className="text-xs text-muted">
+                Until payroll finalises the month, these figures update as sales sync and shifts are recorded.
+              </p>
+            )}
+          </div>
+        </Disclosure.Body>
+      </Disclosure.Content>
+    </Disclosure>
   );
 }
 
