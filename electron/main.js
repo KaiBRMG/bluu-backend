@@ -280,7 +280,10 @@ const broker = createBroker({
     toHost: (channel, payload) => sendTo(hostWindow, channel, payload),
     toTabs: (channel, payload) => {
       sendToAppPages(channel, payload);
-      if (channel === 'services:status') drawShellBar(); // whether a tab may be added
+      if (channel === 'services:status') { // whether a tab may be added
+        tabs?.restore();
+        drawShellBar();
+      }
     },
     onServiceDown: (name) => RELEASE_NATIVE[name]?.(),
   },
@@ -4611,6 +4614,9 @@ function attachView(win, wc, { isMain, appUrl, label }) {
       rec.reloadCount = 0;
     }
     rec.reloadCount += 1;
+    // Twice in a row: leave that page for Home. Tabs are reopened at launch, so a
+    // page that always crashes would otherwise come back every time.
+    if (rec.tab && rec.reloadCount > 1) rec.appUrl = BASE_URL;
 
     if (rec.reloadCount > RELOAD_MAX) {
       console.error('[main] renderer crashed too many times — parking on offline screen');
@@ -5609,6 +5615,8 @@ function drawShellBar() {
 function sendShellBarState() {
   shellBarDraw = null;
   if (!shellBar || !tabs || !mainWindow || mainWindow.isDestroyed()) return;
+  // Every tab change and navigation comes through here, so it is where to save too.
+  savedTabsTimer ??= setTimeout(saveTabs, SAVE_TABS_DELAY_MS);
   const active = tabs.active();
   const history = contentsOf(mainWindow)?.navigationHistory;
   const state = {
@@ -5630,11 +5638,52 @@ function sendShellBarState() {
   sendToPage(shellBar.webContents, 'shell-bar:state', state);
 }
 
+// The open tabs, kept for the next launch. Best-effort: losing them only means
+// starting on Home. `tabs.snapshot()` decides when there is anything to keep.
+const SAVE_TABS_DELAY_MS = 1000;
+let savedTabsTimer = null;
+let savedTabsWritten = '';
+
+const savedTabsFile = () => path.join(app.getPath('userData'), 'open-tabs.json');
+
+function readSavedTabs() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(savedTabsFile(), 'utf8'));
+    return {
+      active: saved.active,
+      tabs: saved.tabs.map(tab => ({ ...tab, path: normalizeAppPath(tab.path)?.relative })),
+    };
+  } catch {
+    return null; // none saved, or unreadable
+  }
+}
+
+function saveTabs() {
+  clearTimeout(savedTabsTimer);
+  savedTabsTimer = null;
+  const snapshot = tabs?.snapshot();
+  if (snapshot === undefined) return;
+  const json = JSON.stringify(snapshot);
+  if (json === savedTabsWritten) return;
+  try {
+    if (snapshot) fs.writeFileSync(savedTabsFile(), json, 'utf8');
+    else fs.rmSync(savedTabsFile(), { force: true });
+    savedTabsWritten = json;
+  } catch (err) {
+    console.error('[main] open tabs not saved:', err.message);
+  }
+}
+
 const tabEffects = {
   changed: drawShellBar,
   // A second page must never run a second tracker, so tabs wait for the host.
   canAddTab: () => broker.isHosted('tracking'),
-  create: (tab, target) => {
+  pathOf: ({ page }) => {
+    if (page.wc.isDestroyed() || !isAppUrl(page.wc.getURL())) return null;
+    const { pathname, search } = new URL(page.wc.getURL());
+    return normalizeAppPath(`${pathname}${search}`)?.relative ?? null;
+  },
+  create: (tab, target, { splash }) => {
     const view = new WebContentsView({
       webPreferences: { ...APP_PAGE_PREFERENCES, v8CacheOptions: 'code' }, // V8 code caching, for a faster start-up
     });
@@ -5648,7 +5697,7 @@ const tabEffects = {
     }
     mainWindow.contentView.addChildView(view);
 
-    if (target || isDev) {
+    if (!splash || isDev) {
       loadAppUrl(rec);
     } else {
       // Show local loading screen instantly, then navigate to the hosted app once it's ready
@@ -5672,15 +5721,6 @@ const tabEffects = {
   destroy: ({ page }) => {
     mainWindow.contentView.removeChildView(page.view);
     page.wc.close();
-  },
-  // The last tab stands in for a new one, so it starts with no history.
-  goHome: ({ page }) => {
-    page.appUrl = BASE_URL;
-    page.wc.once('did-finish-load', () => {
-      page.wc.navigationHistory.clear();
-      drawShellBar();
-    });
-    loadAppUrl(page);
   },
 };
 
@@ -5846,7 +5886,7 @@ function createWindow() {
   attachWindow(mainWindow, { minWidth: WINDOW_MIN_W, minHeight: WINDOW_MIN_H });
   mountShellBar(mainWindow);
   tabs = createTabs({ effects: tabEffects });
-  tabs.start();
+  tabs.start(readSavedTabs());
 
   // ─── Flush time-tracking before the window closes ──────────────────
   // The window `close` event is the single choke-point that fires for BOTH the
@@ -5904,8 +5944,9 @@ function createWindow() {
   // survives the flush veto above — and without it `window-all-closed` would never
   // fire and the app would never quit.
   mainWindow.on('closed', () => {
+    saveTabs();
     // A BaseWindow does not take its views' pages down with it.
-    for (const wc of [shellBar?.webContents, ...tabs.list().map(tab => tab.page.wc)]) {
+    for (const wc of [shellBar?.webContents, ...tabs.list().map(tab => tab.page?.wc)]) {
       if (wc && !wc.isDestroyed()) wc.close();
     }
     shellBar = null;

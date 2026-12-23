@@ -18,11 +18,11 @@ function cleanText(value, max) {
 }
 
 /**
- * @param effects.create(tab, path)  make its page, load `path` (null = the splash, then Home) and
- *                                  return what `tab.page` should hold
+ * @param effects.create(tab, path, { splash }) make its page, load `path` (null = Home), behind the
+ *                                  splash if asked, and return what `tab.page` should hold
  * @param effects.show(tab, previous) put its page in front of the one showing before, if any
  * @param effects.destroy(tab)
- * @param effects.goHome(tab)        what closing the last tab does
+ * @param effects.pathOf(tab)        the app path its page is on, or null
  * @param effects.canAddTab()        false while a second page would run a second time tracker
  * @param effects.changed()          something the bar draws has changed
  */
@@ -31,26 +31,35 @@ function createTabs({ effects }) {
   let activeId = null;
   let nextId = 1;
   let maxTabs = 1;
+  let limitGiven = false; // whether a page has said how many
   // `full` until a page says otherwise: a web version that never reports still
   // gets a working bar.
   let mode = 'full'; // 'full' | 'onboarding' | 'login'
+  // Last run's tabs, until a page allows more than one: { list, front }.
+  let waiting = null;
 
   const find = (id) => tabs.find(tab => tab.id === id) || null;
   const active = () => find(activeId);
-  const canClose = () => mode === 'full';
+  // The window always has a page, so a single tab cannot be closed.
+  const canClose = () => mode === 'full' && tabs.length > 1;
   const canAdd = () => mode === 'full' && tabs.length < maxTabs && !!effects.canAddTab();
 
-  function add(path, pageId) {
-    const tab = { id: nextId++, pageId: pageId || null, title: DEFAULT_TITLE };
+  const makeTab = ({ path = null, pageId = null, title = DEFAULT_TITLE } = {}) => (
+    { id: nextId++, pageId, title, path, page: null }
+  );
+
+  function add(entry, options) {
+    const tab = makeTab(entry);
     tabs.push(tab);
-    tab.page = effects.create(tab, path);
-    activate(tab.id);
+    activate(tab.id, options);
     return tab;
   }
 
-  function activate(id) {
+  /** A tab's page is made when it is first shown, so restored tabs cost nothing until then. */
+  function activate(id, { splash = false } = {}) {
     const tab = find(id);
     if (!tab) return false;
+    tab.page ??= effects.create(tab, tab.path, { splash });
     const previous = active();
     activeId = id;
     effects.show(tab, previous);
@@ -62,7 +71,24 @@ function createTabs({ effects }) {
     const index = tabs.indexOf(tab);
     if (tab.id === activeId) activate((tabs[index + 1] || tabs[index - 1]).id);
     tabs = tabs.filter(other => other !== tab);
-    effects.destroy(tab);
+    if (tab.page) effects.destroy(tab);
+    effects.changed();
+  }
+
+  /** Puts last run's other tabs back around the one that opened at launch. */
+  function restore() {
+    if (!waiting || !canAdd()) return;
+    const { list, front } = waiting;
+    waiting = null;
+    const [first] = tabs;
+    let room = maxTabs - 1;
+    tabs = list.flatMap((entry, index) => {
+      if (index === front) return [first];
+      // The first tab may have moved to a page that is also in the list.
+      if (entry.pageId === first.pageId || room < 1) return [];
+      room -= 1;
+      return [makeTab(entry)];
+    });
     effects.changed();
   }
 
@@ -73,9 +99,40 @@ function createTabs({ effects }) {
     mode: () => mode,
     canAdd,
     canClose,
-    activate,
+    activate: (id) => activate(id),
+    restore,
 
-    start: () => add(null, null),
+    /** `saved` is an earlier `snapshot()`, its paths already validated by main. */
+    start(saved) {
+      const pageIds = new Set();
+      const list = (saved?.tabs || []).flatMap((entry) => {
+        const pageId = cleanText(entry?.pageId, 64);
+        if (!pageId || !entry.path || pageIds.has(pageId)) return [];
+        pageIds.add(pageId);
+        return [{ pageId, path: entry.path, title: cleanText(entry.title, 80) || DEFAULT_TITLE }];
+      }).slice(0, TAB_LIMIT);
+      const front = Math.max(0, list.findIndex(entry => entry.pageId === saved?.active));
+      if (list.length) waiting = { list, front };
+      return add(list[front], { splash: true });
+    },
+
+    /**
+     * What to reopen next time: `{ tabs, active }`, null for nothing, or
+     * undefined while no page has said (keep what is already saved).
+     */
+    snapshot() {
+      if (mode === 'login') return null;
+      if (mode !== 'full' || !limitGiven) return undefined;
+      if (maxTabs < 2) return null;
+      const live = (tab) => {
+        tab.path = (tab.page && effects.pathOf(tab)) || tab.path;
+        return { pageId: tab.pageId, title: tab.title, path: tab.path };
+      };
+      const list = waiting
+        ? waiting.list.map((entry, index) => (index === waiting.front ? live(tabs[0]) : entry))
+        : tabs.map(live);
+      return { tabs: list.filter(entry => entry.pageId && entry.path), active: active().pageId };
+    },
 
     /**
      * A sidebar click: switch to the page's tab, or open one. `path` is already
@@ -85,19 +142,17 @@ function createTabs({ effects }) {
     open({ pageId, path }) {
       const id = cleanText(pageId, 64);
       if (!id || maxTabs < 2) return { handled: false };
+      restore();
       const existing = tabs.find(tab => tab.pageId === id);
       if (existing) return { handled: activate(existing.id) };
       if (!canAdd()) return { handled: false };
-      add(path, id);
+      add({ path, pageId: id });
       return { handled: true };
     },
 
-    /** The last tab is never removed: the window always has a page. */
     close(id) {
       const tab = find(id);
-      if (!tab || !canClose()) return;
-      if (tabs.length === 1) effects.goHome(tab);
-      else remove(tab);
+      if (tab && canClose()) remove(tab);
     },
 
     report(id, page) {
@@ -114,15 +169,23 @@ function createTabs({ effects }) {
       if (!tab) return false;
       const before = mode;
       mode = !signedIn ? 'login' : onboarding ? 'onboarding' : 'full';
-      if (Number.isInteger(max)) maxTabs = Math.min(Math.max(max, 1), TAB_LIMIT);
+      if (Number.isInteger(max)) {
+        maxTabs = Math.min(Math.max(max, 1), TAB_LIMIT);
+        limitGiven = true;
+        if (maxTabs < 2) waiting = null;
+      }
       if (mode === 'login') {
-        // Signing out signs every tab out: keep the one that said so.
+        // Signing out signs every tab out: keep the one that said so. The next
+        // person must not get this one's pages back either.
+        waiting = null;
         activate(tab.id);
         for (const other of tabs.slice()) if (other !== tab) remove(other);
         tab.pageId = null;
+        tab.path = null;
         tab.title = DEFAULT_TITLE;
       }
       if (mode !== before) effects.changed();
+      restore();
       return (before === 'login') !== (mode === 'login');
     },
   };

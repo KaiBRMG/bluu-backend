@@ -380,7 +380,7 @@ audience and stays as it is until its phase.
 
 ---
 
-## Shift Management — Schedule pattern (mockup AWAITING APPROVAL)
+## Shift Management — Schedule pattern (mockup APPROVED 2026-12-23)
 
 - **Spoke:** time-tracking.md, ca-salary.md. **Purpose:** see who is working, fix
   what is wrong, and plan who works next. **Main action:** open the person or
@@ -426,7 +426,7 @@ audience and stays as it is until its phase.
 
 ---
 
-## Growth Tracking — Report pattern (mockup AWAITING APPROVAL)
+## Growth Tracking — Report pattern (mockup APPROVED 2026-12-23)
 
 - **Spoke:** growth-tracking.md. **Purpose:** see how follower counts are moving
   and what moved them. **Main action:** open an account. **Users:** everyone

@@ -4,20 +4,21 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createTabs, DEFAULT_TITLE } = require('../../electron/tabs.js');
 
-function setup({ canAddTab = true } = {}) {
-  const log = { created: [], shown: [], destroyed: [], home: [], changed: 0 };
+function setup({ canAddTab = true, saved } = {}) {
+  const log = { created: [], shown: [], destroyed: [], changed: 0 };
+  const shell = { canAddTab };
   const tabs = createTabs({
     effects: {
-      create: (tab, p) => log.created.push([tab.id, p]),
+      create: (tab, p) => { log.created.push([tab.id, p]); return { path: p }; },
       show: (tab) => log.shown.push(tab.id),
       destroy: (tab) => log.destroyed.push(tab.id),
-      goHome: (tab) => log.home.push(tab.id),
-      canAddTab: () => canAddTab,
+      pathOf: (tab) => tab.page.path,
+      canAddTab: () => shell.canAddTab,
       changed: () => { log.changed += 1; },
     },
   });
-  const first = tabs.start();
-  return { tabs, log, first };
+  const first = tabs.start(saved);
+  return { tabs, log, first, shell };
 }
 const signedIn = { signedIn: true, onboarding: false };
 
@@ -38,11 +39,17 @@ test('with one tab allowed, a sidebar click is left to the page', () => {
   assert.equal(tabs.count(), 1);
 });
 
-test('closing the last tab goes Home and keeps it', () => {
+test('a single tab cannot be closed', () => {
   const { tabs, log, first } = setup();
+  tabs.setMode(first.id, { ...signedIn, maxTabs: 3 });
+  assert.equal(tabs.canClose(), false);
   tabs.close(first.id);
-  assert.deepEqual(log.home, [first.id]);
   assert.equal(tabs.count(), 1);
+  tabs.open({ pageId: 'tasks', path: '/t' });
+  assert.equal(tabs.canClose(), true);
+  tabs.close(first.id);
+  assert.equal(tabs.canClose(), false);
+  assert.deepEqual(log.destroyed, [first.id]);
 });
 
 test('nothing closes at sign-in or during onboarding', () => {
@@ -51,7 +58,7 @@ test('nothing closes at sign-in or during onboarding', () => {
   tabs.close(first.id);
   tabs.setMode(first.id, { signedIn: true, onboarding: true });
   tabs.close(first.id);
-  assert.deepEqual(log.home, []);
+  assert.deepEqual(log.destroyed, []);
 });
 
 test('several tabs: open, switch to one already open, close to the neighbour', () => {
@@ -107,6 +114,76 @@ test('what a page sends is bounded', () => {
   tabs.setMode(first.id, { ...signedIn, maxTabs: 1e9 });
   for (let i = 0; i < 60; i += 1) tabs.open({ pageId: `p${i}`, path: '/' });
   assert.equal(tabs.count(), 50);
+});
+
+const saved = {
+  active: 'tasks',
+  tabs: [
+    { pageId: 'home', title: 'Home', path: '/' },
+    { pageId: 'tasks', title: 'Tasks', path: '/t?view=mine' },
+    { pageId: 'users', title: 'Users', path: '/u' },
+  ],
+};
+const pageIds = (tabs) => tabs.list().map(tab => tab.pageId);
+
+test('last run\'s tabs return in order, each loading when first shown', () => {
+  const { tabs, log, first } = setup({ saved });
+  assert.deepEqual(log.created, [[first.id, '/t?view=mine']]);
+  assert.equal(tabs.count(), 1);
+  tabs.setMode(first.id, signedIn); // has not said how many yet
+  assert.equal(tabs.count(), 1);
+  assert.equal(tabs.snapshot(), undefined); // so what is saved stays saved
+  tabs.setMode(first.id, { ...signedIn, maxTabs: 5 });
+  assert.deepEqual(pageIds(tabs), ['home', 'tasks', 'users']);
+  assert.equal(tabs.active(), first);
+  assert.equal(log.created.length, 1);
+  assert.deepEqual(tabs.snapshot(), saved);
+  tabs.close(tabs.list()[2].id); // never shown, so there is no page to destroy
+  assert.deepEqual(log.destroyed, []);
+  tabs.activate(tabs.list()[0].id);
+  assert.deepEqual(log.created[1], [tabs.active().id, '/']);
+  tabs.activate(first.id);
+  tabs.activate(tabs.list()[0].id);
+  assert.equal(log.created.length, 2);
+});
+
+test('they wait for the host, and nothing is lost meanwhile', () => {
+  const { tabs, first, shell } = setup({ saved, canAddTab: false });
+  tabs.setMode(first.id, { ...signedIn, maxTabs: 5 });
+  assert.equal(tabs.count(), 1);
+  assert.deepEqual(tabs.snapshot(), saved);
+  shell.canAddTab = true;
+  tabs.restore();
+  assert.equal(tabs.count(), 3);
+});
+
+test('restoring neither duplicates a page nor passes the limit', () => {
+  const { tabs, first } = setup({ saved });
+  tabs.report(first.id, { pageId: 'users', title: 'Users' });
+  tabs.setMode(first.id, { ...signedIn, maxTabs: 5 });
+  assert.deepEqual(pageIds(tabs), ['home', 'users']);
+  const small = setup({ saved });
+  small.tabs.setMode(small.first.id, { ...signedIn, maxTabs: 2 });
+  assert.deepEqual(pageIds(small.tabs), ['home', 'tasks']);
+});
+
+test('nothing is kept with one tab allowed, or after signing out', () => {
+  const one = setup({ saved });
+  one.tabs.setMode(one.first.id, { ...signedIn, maxTabs: 1 });
+  assert.equal(one.tabs.snapshot(), null);
+  const out = setup({ saved });
+  out.tabs.setMode(out.first.id, { signedIn: false });
+  assert.equal(out.tabs.snapshot(), null);
+  out.tabs.setMode(out.first.id, { ...signedIn, maxTabs: 5 });
+  assert.equal(out.tabs.count(), 1);
+});
+
+test('a damaged saved list starts on Home', () => {
+  for (const bad of [null, {}, { tabs: [null, { pageId: 1, path: '/x' }, { pageId: 'a' }] }]) {
+    const { tabs, log } = setup({ saved: bad });
+    assert.deepEqual(log.created.map(([, p]) => p), [null]);
+    assert.equal(tabs.count(), 1);
+  }
 });
 
 test("the shell's theme is the web app's dark theme, exactly", () => {

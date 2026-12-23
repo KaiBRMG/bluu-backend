@@ -240,7 +240,12 @@ One 44px row of the shell's own chrome at the top of the **main window** (build 
 - **Sign-in shows no bar**, only the empty strip that moves the window; onboarding shows the controls and one tab that cannot be closed. `AuthWrapper` reports this. A web version that never reports gets the full bar.
 - **Reload on the splash, the offline screen or a crashed page loads the app** instead of reloading that page. Those local pages are removed from history once the app loads, so Back never reaches them. Signing in or out clears history.
 - **A tab that is not showing runs at full speed.** It keeps `visibilityState` at `visible`, and `setBackgroundThrottling(true)` was measured to change nothing once the window has been shown. Count its polling before raising `maxTabs`.
-- **Closing the last tab goes Home.** It never hides or closes the window.
+- **A single tab cannot be closed.** It has no close button, and `Cmd/Ctrl+W` does nothing in the main window then. (At sign-in it still closes the window.)
+- **The open tabs come back at the next launch**, once a page has allowed more than one (`maxTabs` ≥ 2). Until then the app opens on Home and saves nothing.
+  - Saved in `userData/open-tabs.json`: page id, title and app path, one second after any change and again when the window closes. Paths go through `normalizeAppPath` when read.
+  - The tab that was showing opens first. The others return when a second tab is allowed and the host runs time tracking, and each loads its page when it is first shown.
+  - Signing out deletes the file, and so does a page sending `maxTabs: 1`.
+  - A page that crashes twice in a row is left for Home, so it cannot return at every launch.
 - **Zoom applies to pages, never to the bar.** Window sizes are outer sizes, so a page is 44px shorter than its window.
 - **Keyboard focus returns to the page** after any click on the bar and whenever the window gains focus.
 - **macOS** puts the traffic lights in the bar (`titleBarStyle: 'hidden'`). **Windows** uses a custom frame with the caption buttons over the bar (`titleBarOverlay`) and shows no menu bar; the shortcuts still come from the application menu.
