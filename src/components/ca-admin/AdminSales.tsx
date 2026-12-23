@@ -5,7 +5,7 @@ import { Receipt, X } from 'lucide-react';
 import { Alert, Button, Card, Disclosure, Skeleton, toast } from '@heroui/react';
 import { InfoTip, LEDGER_PPV_ATTRIBUTION, LEDGER_TIPS_ATTRIBUTION } from '@/components/analytics/analyticsUi';
 import { PeriodPicker } from '@/components/analytics/PeriodPicker';
-import { DisputeDetailDialog } from '@/components/disputes/DisputeDetailDialog';
+import { DisputeDrawer } from '@/components/disputes/DisputeDrawer';
 import { disputeStage, OUTCOME_LABEL, verdictToast } from '@/components/disputes/disputeStatus';
 import type { Facet } from '@/components/filters/FacetMenu';
 import { FilterBar, type FilterGroup } from '@/components/filters/FilterBar';
@@ -311,7 +311,7 @@ export default function AdminSales({ timezone, initialView = 'all' }: { timezone
         </>
       )}
 
-      <DisputeDetailDialog
+      <DisputeDrawer
         dispute={detail}
         open={detailOpen}
         onOpenChange={setDetailOpen}

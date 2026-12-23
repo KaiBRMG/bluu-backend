@@ -548,7 +548,7 @@ Helpers: [`salaryAuth.ts`](../src/lib/salary/salaryAuth.ts).
   Rates         tiers, wage table, grace, deduction, rate basis — saved
                 through a dry run (`PUT ?preview=1`) that shows payroll
                 before/after for every open month and who changes tier
-  Disputes      the admin desk — bulk bar, all filters (unchanged)
+  (Disputes)    no tab of its own: `?tab=disputes` opens Sales on its Disputed view
 
 /ca-portal/dashboard        LEFT  salary card · leave balance · shift calendar
                                   (own shifts + overtime + request leave)
@@ -574,8 +574,8 @@ they do open — ran at `max-w-5xl` with a third of the window unused beside it.
 The page's contents are now the dashboard's **right-hand column**
 ([`SaleDisputesPanel`](../src/components/disputes/SaleDisputesPanel.tsx)), in
 three blocks ordered by whether anyone is waiting: **Needs your review** (the
-only block with buttons), **Decided** (verdicts on your own claims), **Your
-claims** (open, with the stage each is sitting at). Four review rows and three
+only block with verdict buttons), **Recently decided** (verdicts on your own
+claims), **Your open disputes** (with the stage each is sitting at). Four review rows and three
 claim rows; past that the count links into the dialog.
 
 Five things about the move are load-bearing:
@@ -594,7 +594,7 @@ Five things about the move are load-bearing:
   **Anyone who held Disputes but not Dashboard needs Dashboard granting.**
 - **The full workspace is one component, rendered in a dialog.**
   [`DisputesWorkspace`](../src/components/disputes/DisputesWorkspace.tsx) is the
-  old page body verbatim — both paginated feeds, both Open/Resolved tabs, the
+  old page body — both paginated feeds, each with its Open/Resolved toggle, the
   ledger table, the "How disputes work" note. The page lost its route and
   nothing else, and there is no second implementation to drift.
 - **The column reads one endpoint, not three.**
@@ -605,12 +605,14 @@ Five things about the move are load-bearing:
   strict subset of it, run twice (rule 9). Neither query orders or ranges, so
   both are served by equality merge-join on single-field indexes: **no
   composite index, nothing to deploy with the code.**
-- **Verdicts live in exactly two places and share their machinery.** The
-  compact row's tick/cross and the detail dialog's Approve/Reject both call the
-  panel's one `rule()`, and both open the same shared
-  [`RejectReasonBar`](../src/components/disputes/disputeUi.tsx) — which the wide
-  queue on the dialog now uses too. Three copies of a reason field is how one of
-  them quietly loses its `Esc` handler.
+- **Verdicts share their machinery everywhere.** Every review row
+  ([`ReviewRow`](../src/components/disputes/ReviewRow.tsx), in the column and in
+  All disputes) and the record drawer
+  ([`DisputeDrawer`](../src/components/disputes/DisputeDrawer.tsx)) use one
+  `VerdictBar`: Approve, or Reject with an optional reason typed in the same
+  place. Reject, overturn and un-transfer all ask through one
+  [`ReasonForm`](../src/components/disputes/disputeUi.tsx). `Esc` cancels the
+  form without closing the drawer, and a write that fails keeps the typed words.
 
 ### A dispute's `Creator` can be a sub-account, and the serialiser did not know
 
@@ -632,10 +634,10 @@ Two changes, at both ends:
   single place this subsystem draws a creator, and it offers the server's name
   to `CreatorChip` as an override **only when the server actually resolved
   one**. Otherwise the chip falls back to the shared roster, which is the better
-  informed of the two. Four call sites — the dashboard column, the detail
-  dialog, the wide review queue and the ledger — plus the admin table, which was
+  informed of the two. Four call sites — the dashboard column, the record
+  drawer, the review rows and the ledger — plus the admin table, which was
   drawing creators through `UserChip`. All five were rule 7 drift: creators
-  render through `CreatorChip`, people through `PersonTag`/`UserChip`.
+  render through `CreatorChip`, people through `Person` (`disputeUi.tsx`).
 
 ### `resolvedAt`, and why the dashboard needed it
 
@@ -722,7 +724,7 @@ Three calls worth not re-litigating:
 | [`CreatorChip.tsx`](../src/components/creators/CreatorChip.tsx) | **The house pattern for showing a creator** — `Avatar` + profile picture, initials fallback seeded from the stage name |
 | [`creatorAccountService.ts`](../src/lib/services/creatorAccountService.ts) | Creators + sub-accounts as one assignable list; validates ids across both collections |
 | [`useCreators.ts`](../src/hooks/useCreators.ts) | Module-level shared store behind every creator chip — one fetch, one parse, one `Map` per page |
-| [`SaleDisputesPanel.tsx`](../src/components/disputes/SaleDisputesPanel.tsx) | The dashboard's Sale Disputes column — review queue, verdicts, your open claims, and the three dialogs behind it |
+| [`SaleDisputesPanel.tsx`](../src/components/disputes/SaleDisputesPanel.tsx) | The dashboard's Sale Disputes column — review queue, verdicts, your open claims, and the drawer and two dialogs behind it |
 | [`DisputesWorkspace.tsx`](../src/components/disputes/DisputesWorkspace.tsx) | The old `/ca-portal/disputes` body, now rendered inside `AllDisputesDialog` |
 | [`disputeSerialise.ts`](../src/lib/services/disputeSerialise.ts) | One projection of a `disputes` doc, shared by the paginated list and the summary. `resolveNames` is what keeps a dispute list off an N+1 |
 | [`useDisputeSummary.ts`](../src/hooks/useDisputeSummary.ts) | The column's single read. Uncached and revalidated on focus — a verdict is a decision someone is waiting on |

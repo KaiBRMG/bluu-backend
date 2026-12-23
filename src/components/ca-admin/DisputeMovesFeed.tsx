@@ -1,54 +1,33 @@
 'use client';
 
-/**
- * CA Admin → Sales — **Moved by dispute**, the panel the tab leads with.
- *
- * Since 2026-10-19 a dispute needs one approval: the agent holding the claimed
- * sales approves, and the sales move. The admin is no longer a gate, so their
- * question changes from "what must I rule on?" to "what just moved, and was it
- * right?" — this feed answers it, newest approval first, over the last 14 days
- * whatever period the ledger below is on.
- *
- * ## The shape (DESIGN.md §5, the decision queue — in its audit form)
- *
- * - **One row per claim**, grouped under day rails in the reader's zone. Line
- *   one is the move itself — amount, creator, *holder → filer* — and who
- *   approved it, when. Line two is the filer's argument in full, because it is
- *   the whole basis of the decision being audited. A Meta line appears only for
- *   what needs reading: a partial move, or an overturn.
- * - **The whole row opens the claim** (an `inset-0` overlay button; the action
- *   lane sits `relative` above it), so the per-sale detail and Un-transfer are
- *   one click away.
- * - **Overturn is on the row** and opens its reason in place under it — never a
- *   modal. Required: it takes back money an agent was told they have.
- * - **An overturned claim stays in the feed**, struck through and saying who
- *   overturned it and why, so a second admin is not left wondering where a move
- *   they saw went.
- * - **It never paginates.** The newest rows, then a link that puts the ledger
- *   on its Disputed view for the same 14 days — the feed is a glance; the
- *   ledger is the archive.
- */
-
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
-import { SURFACE } from '@/lib/surfaces';
-import { formatRelative, formatSaleDateTime, localDayKey, pluralise } from '@/lib/salary/salaryFormat';
-import { addDays, formatDayLabelWithWeekday } from '@/lib/salary/salaryDate';
-import { useDisputesData } from '@/hooks/useDisputesData';
-import type { DisputeDocument } from '@/types/firestore';
+import { Button, Card, Skeleton } from '@heroui/react';
 import { formatMoney, skipReasons } from '@/components/disputes/disputeStatus';
-import { DisputeScope, LoadError, OVERTURN_COPY, PersonTag, RejectReasonBar } from '@/components/disputes/disputeUi';
+import { DisputeScope, OVERTURN_COPY, Person, ReasonForm } from '@/components/disputes/disputeUi';
+import { LoadError } from '@/components/states/LoadError';
+import { useDisputesData } from '@/hooks/useDisputesData';
+import { addDays, formatDayLabelWithWeekday } from '@/lib/salary/salaryDate';
+import { formatRelative, formatSaleDateTime, localDayKey, pluralise } from '@/lib/salary/salaryFormat';
+import { cn } from '@/lib/utils';
+import type { DisputeDocument } from '@/types/firestore';
 
-export function DisputeMovesFeed({
-  timezone,
-  refreshKey,
-  onOpen,
-  onOverturn,
-  onShowAll,
-}: {
+/**
+ * CA Admin → Sales: what disputes moved, newest approval first, over the server's
+ * window whatever period the ledger below is on. The agent holding a sale
+ * approves a claim on it, so the admin's question is "what just moved, and was
+ * it right?".
+ *
+ * - **One row per claim**: the move itself, who approved it, and the filer's
+ *   argument in full, because that is the basis of the decision being checked.
+ * - **Overturn asks for its reason in place**, and needs one: it takes back money
+ *   an agent was told they have.
+ * - **An overturned claim stays**, struck through and saying who and why, so a
+ *   second admin can see where a move they remember went.
+ * - **It never pages.** Past the newest rows, a link puts the ledger on its
+ *   Disputed view for the same days.
+ */
+export function DisputeMovesFeed({ timezone, refreshKey, onOpen, onOverturn, onShowAll }: {
   timezone: string;
   /** Bumped by the page after any write that could change a move. */
   refreshKey: number;
@@ -65,7 +44,6 @@ export function DisputeMovesFeed({
   const [windowDays, setWindowDays] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-
   /** Bumped by Retry; the page's `refreshKey` covers every other refetch. */
   const [retryKey, setRetryKey] = useState(0);
 
@@ -94,175 +72,125 @@ export function DisputeMovesFeed({
   const days = useMemo(() => groupByDay(disputes, timezone), [disputes, timezone]);
   const more = total - disputes.length;
 
+  let body;
+  if (loading) body = <FeedSkeleton />;
+  else if (error) {
+    body = (
+      <LoadError
+        message="What disputes moved could not be read."
+        onRetry={() => {
+          setError(false);
+          setLoading(true);
+          setRetryKey(k => k + 1);
+        }}
+      />
+    );
+  } else if (disputes.length === 0) {
+    body = <p className="text-sm text-muted">Nothing has moved by dispute in the last {windowDays} days.</p>;
+  } else {
+    body = (
+      <>
+        <ol className="flex flex-col gap-4">
+          {days.map(day => (
+            <li key={day.key}>
+              <h4 className="text-xs text-muted">{day.label}</h4>
+              <ul className="divide-y divide-separator">
+                {day.disputes.map(d => <MovedRow key={d.id} dispute={d} timezone={timezone} onOpen={onOpen} onOverturn={onOverturn} />)}
+              </ul>
+            </li>
+          ))}
+        </ol>
+        {more > 0 && windowDays && (
+          <Button size="sm" variant="ghost" className="-ml-3 self-start" onPress={() => onShowAll(windowDays)}>
+            Show {pluralise(more, 'more claim')} in the ledger <ArrowRight className="size-4" aria-hidden />
+          </Button>
+        )}
+      </>
+    );
+  }
+
   return (
-    <section aria-labelledby="moved-by-dispute" className={cn('rounded-xl px-4 pb-2 pt-3.5', SURFACE)}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 id="moved-by-dispute" className="text-sm font-semibold">
-          Moved by dispute
-        </h3>
-        <p className="text-xs text-zinc-400">
-          {windowDays ? `Last ${windowDays} days` : 'Recent'}
-          {!loading && !error && total > 0 && <> · <span className="tabular-nums">{pluralise(total, 'claim')}</span></>}
-          {' · '}approved by the agent holding the sale
+    <Card role="region" aria-labelledby="moved-by-dispute">
+      <div>
+        <h3 id="moved-by-dispute" className="text-base font-medium">Moved by dispute</h3>
+        <p className="text-sm tabular-nums text-muted">
+          {!loading && !error && total > 0
+            ? `${pluralise(total, 'claim')} approved in the last ${windowDays} days, whatever period is chosen above`
+            : 'Claims approved recently, whatever period is chosen above'}
         </p>
       </div>
-
-      {loading ? (
-        <FeedSkeleton />
-      ) : error ? (
-        <LoadError
-          onRetry={() => {
-            setError(false);
-            setLoading(true);
-            setRetryKey(k => k + 1);
-          }}
-        />
-      ) : disputes.length === 0 ? (
-        <p className="py-3 text-sm text-zinc-400">Nothing has moved by dispute in the last {windowDays} days.</p>
-      ) : (
-        <>
-          <ol className="mt-1">
-            {days.map(day => (
-              <li key={day.key}>
-                <h4 className="pb-0.5 pt-2.5 text-xs font-medium text-zinc-400">{day.label}</h4>
-                <ul className="divide-y divide-white/[0.07]">
-                  {day.disputes.map(d => (
-                    <MovedRow key={d.id} dispute={d} timezone={timezone} onOpen={onOpen} onOverturn={onOverturn} />
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ol>
-          {more > 0 && windowDays && (
-            <div className="border-t border-white/[0.07] py-2">
-              <Button size="xs" variant="ghost" className="h-7 text-zinc-300" onClick={() => onShowAll(windowDays)}>
-                {pluralise(more, 'more claim')} in the last {windowDays} days — show them in the ledger
-                <ArrowRight className="size-3" aria-hidden />
-              </Button>
-            </div>
-          )}
-        </>
-      )}
-    </section>
+      {body}
+    </Card>
   );
 }
 
-// ─── One move ────────────────────────────────────────────────────────
-
-function MovedRow({
-  dispute: d,
-  timezone,
-  onOpen,
-  onOverturn,
-}: {
+function MovedRow({ dispute: d, timezone, onOpen, onOverturn }: {
   dispute: DisputeDocument;
   timezone: string;
   onOpen: (dispute: DisputeDocument) => void;
   onOverturn: (dispute: DisputeDocument, reason: string) => Promise<void>;
 }) {
   const [overturning, setOverturning] = useState(false);
-  const [busy, setBusy] = useState(false);
 
   const overturned = Boolean(d.overturnedAt) || d.AdminApproval === 'Rejected';
-  const count = d.version === 2 ? d.sales.length : 1;
   const skipped = d.transferResult?.skipped ?? [];
-  const moved = d.transferResult?.transferred.length ?? count;
+  const moved = d.transferResult?.transferred.length ?? (d.version === 2 ? d.sales.length : 1);
   const reverted = d.untransfers.length;
   const money = formatMoney(d.saleAmount);
-  const approver = approvedByLine(d);
+  const filer = d.createdByName || 'a former agent';
 
   return (
-    <li className="group/row relative -mx-2 rounded-md px-2 py-2.5 transition-colors duration-[120ms] hover:bg-white/[0.04]">
-      {/* The whole row opens the claim; the action lane sits above this. */}
-      <button
-        type="button"
-        onClick={() => onOpen(d)}
-        aria-label={`Open the ${money} dispute ${d.createdByName || 'a former agent'} filed`}
-        className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50"
-      />
-
-      <div className="pointer-events-none flex flex-col gap-x-4 gap-y-1 sm:flex-row sm:items-start">
-        <span
-          className={cn(
-            'w-20 shrink-0 text-sm font-semibold tabular-nums sm:text-right',
-            overturned && 'text-zinc-400 line-through decoration-zinc-500',
-          )}
-        >
-          {money}
-        </span>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-            <DisputeScope dispute={d} />
-            <span aria-hidden className="text-zinc-400">·</span>
-            {/* The move itself: off the holder, onto the filer. */}
-            <span className="inline-flex min-w-0 items-center gap-1.5">
-              <PersonTag name={d.assignedToName} photoURL={d.assignedToPhotoURL} size="sm" className="text-zinc-300" />
-              <ArrowRight className="size-3 shrink-0 text-zinc-400" aria-label="moved to" />
-              <PersonTag name={d.createdByName} photoURL={d.createdByPhotoURL} size="sm" className="font-medium" />
-            </span>
-          </div>
-
-          {d.Comment && <p className="mt-1 max-w-[70ch] text-sm text-pretty text-zinc-400">{d.Comment}</p>}
-
-          {overturned ? (
-            <p className="mt-1 text-[11px] font-medium text-red-400">
-              Overturned{d.overturnedByName ? ` by ${d.overturnedByName}` : ''}
-              {d.overturnedAt && <> · {formatRelative(d.overturnedAt)}</>}
-              {d.overturnReason && <> — “{d.overturnReason}”</>}
-            </p>
-          ) : (skipped.length > 0 || reverted > 0) && (
-            <p className="mt-1 text-[11px] font-medium text-orange-400">
-              {pluralise(moved, 'sale')} moved
-              {skipped.length > 0 && <> · {skipped.length} not moved — {skipReasons(skipped)}</>}
-              {reverted > 0 && <> · {reverted} reverted since</>}
-            </p>
-          )}
+    <li className="flex flex-col gap-2 py-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span className={cn('text-sm font-semibold tabular-nums', overturned && 'text-muted line-through')}>{money}</span>
+          <DisputeScope dispute={d} />
+          {/* The move itself: off the holder, onto the filer. */}
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <Person name={d.assignedToName} photoURL={d.assignedToPhotoURL} none="Unassigned" />
+            <ArrowRight className="size-4 shrink-0 text-muted" aria-hidden />
+            <span className="sr-only">moved to</span>
+            <Person name={d.createdByName} photoURL={d.createdByPhotoURL} />
+          </span>
         </div>
-
-        <div className="flex shrink-0 items-center gap-3 sm:min-h-6">
-          <p className="text-[11px] text-zinc-400">
-            {approver}
-            {d.approvedAt && (
-              <>
-                {approver ? ' · ' : ''}
-                <time dateTime={d.approvedAt} title={`${formatSaleDateTime(d.approvedAt, timezone)} · ${timezone}`} className="tabular-nums">
-                  {formatRelative(d.approvedAt)}
-                </time>
-              </>
-            )}
-          </p>
-          {!overturned && !overturning && (
-            <Button
-              size="xs"
-              variant="ghost"
-              onClick={() => setOverturning(true)}
-              aria-label={`Overturn the ${money} move to ${d.createdByName || 'a former agent'}`}
-              className="pointer-events-auto relative h-6 text-red-400 hover:bg-red-500/10 hover:text-red-300 dark:hover:bg-red-500/10"
-            >
-              Overturn
-            </Button>
+        <p className="text-xs text-muted">
+          {approvedByLine(d)}
+          {d.approvedAt && (
+            <>, <time dateTime={d.approvedAt} title={`${formatSaleDateTime(d.approvedAt, timezone)} · ${timezone}`} className="tabular-nums">{formatRelative(d.approvedAt)}</time></>
+          )}
+        </p>
+        <div className="flex shrink-0 gap-2">
+          <Button size="sm" variant="ghost" aria-label={`Open the ${money} dispute ${filer} filed`} onPress={() => onOpen(d)}>Open</Button>
+          {!overturned && (
+            <Button size="sm" variant="danger-soft" isDisabled={overturning} aria-label={`Overturn the ${money} move to ${filer}`} onPress={() => setOverturning(true)}>Overturn</Button>
           )}
         </div>
       </div>
 
-      {overturning && (
-        <div className="relative sm:pl-24">
-          <RejectReasonBar
-            id={`overturn-${d.id}`}
-            busy={busy}
+      {d.Comment && <p className="max-w-prose whitespace-pre-wrap text-sm text-muted [overflow-wrap:anywhere]">{d.Comment}</p>}
+
+      {overturned ? (
+        <p className="text-sm text-danger-soft-foreground">
+          Overturned{d.overturnedByName && ` by ${d.overturnedByName}`}
+          {d.overturnedAt && `, ${formatRelative(d.overturnedAt)}`}
+          {d.overturnReason && `: “${d.overturnReason}”`}
+        </p>
+      ) : (skipped.length > 0 || reverted > 0) && (
+        <p className="text-sm text-warning">
+          {pluralise(moved, 'sale')} moved
+          {skipped.length > 0 && ` · ${skipped.length} not moved: ${skipReasons(skipped)}`}
+          {reverted > 0 && ` · ${reverted} reverted since`}
+        </p>
+      )}
+
+      {overturning && !overturned && (
+        <div className="rounded-2xl bg-surface-secondary p-3">
+          <ReasonForm
             copy={OVERTURN_COPY}
             onCancel={() => setOverturning(false)}
             onConfirm={async reason => {
-              setBusy(true);
-              try {
-                await onOverturn(d, reason ?? '');
-                setOverturning(false);
-              } catch {
-                // The page toasts; the bar stays open with the reason typed.
-              } finally {
-                setBusy(false);
-              }
+              await onOverturn(d, reason ?? '');
+              setOverturning(false);
             }}
           />
         </div>
@@ -278,8 +206,6 @@ function approvedByLine(d: DisputeDocument): string {
   // Approved before who-approved was recorded.
   return 'Approved';
 }
-
-// ─── Day rails ───────────────────────────────────────────────────────
 
 function groupByDay(disputes: DisputeDocument[], timezone: string) {
   const today = localDayKey(Date.now(), timezone);
@@ -301,15 +227,11 @@ function groupByDay(disputes: DisputeDocument[], timezone: string) {
 
 function FeedSkeleton() {
   return (
-    <div className="mt-3 space-y-4 pb-2" aria-busy>
-      {[0, 1, 2].map(i => (
-        <div key={i} className="flex gap-4">
-          <Skeleton className="h-4 w-16 shrink-0 rounded" />
-          <div className="flex-1 space-y-2">
-            <Skeleton className="h-4 w-72 max-w-full rounded" />
-            <Skeleton className="h-3.5 w-[28rem] max-w-full rounded" />
-          </div>
-          <Skeleton className="hidden h-3.5 w-32 rounded sm:block" />
+    <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading what disputes moved">
+      {[0, 1].map(i => (
+        <div key={i} className="flex flex-col gap-2">
+          <Skeleton className="h-6 w-80 max-w-full rounded-lg" />
+          <Skeleton className="h-5 w-md max-w-full rounded-lg" />
         </div>
       ))}
     </div>

@@ -1,169 +1,75 @@
 'use client';
 
-/**
- * The ledger — "Your disputes".
- *
- * Opposite task to the queue: nothing here needs a decision, you are checking
- * where your filings got to. So it stays a real table (amounts align in a
- * column), with one derived Status cell instead of two raw approval enums, and
- * the comment on an expandable sub-row rather than clipped to 15 characters
- * behind a hover card that a keyboard can never reach.
- */
-
 import { Fragment, useState } from 'react';
-import { ChevronDownIcon } from 'lucide-react';
-import {
-  Table, TableHeader, TableBody, TableRow, TableHead, TableCell,
-} from '@/components/ui/table';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ChevronDown } from 'lucide-react';
+import { Button } from '@heroui/react';
+import { PlainTable } from '@/components/tables/PlainTable';
+import { formatSaleDateTime } from '@/lib/salary/salaryFormat';
 import type { DisputeDocument } from '@/types/firestore';
 import { formatMoney } from './disputeStatus';
-import { DisputeCreatorChip, PersonTag, SaleDate, StagePill, QuietLine, LoadError } from './disputeUi';
-import { FeedFooter } from './DisputeReviewQueue';
+import { DisputeScope, Person, SaleDate, StageChip } from './disputeUi';
 
-const COLUMN_COUNT = 7;
+const COLUMNS = 7;
 
-interface DisputeLedgerProps {
-  disputes: DisputeDocument[];
-  loading: boolean;
-  error: boolean;
-  onRetry: () => void;
-  page: number;
-  totalPages: number;
-  total: number;
-  onPageChange: (page: number) => void;
-  userTimezone: string;
-  emptyLine: string;
-}
-
-export function DisputeLedger({
-  disputes,
-  loading,
-  error,
-  onRetry,
-  page,
-  totalPages,
-  total,
-  onPageChange,
-  userTimezone,
-  emptyLine,
-}: DisputeLedgerProps) {
+/**
+ * Where the agent's own claims got to. Nothing here needs a decision, so it is a
+ * table and not a queue, with the comment on a row of its own when asked for.
+ */
+export function DisputeLedger({ disputes, timezone }: { disputes: DisputeDocument[]; timezone: string }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  if (error) return <LoadError onRetry={onRetry} />;
-  if (loading) return <LedgerSkeleton />;
-  if (disputes.length === 0) return <QuietLine>{emptyLine}</QuietLine>;
-
   return (
-    <div>
-      {/* Seven columns crush before they scroll in a narrow window; the
-          container above them is already `overflow-x-auto`. */}
-      <Table className="min-w-[46rem]">
-        <TableHeader>
-          <TableRow>
-            <TableHead>Sale date</TableHead>
-            <TableHead className="text-right">Amount</TableHead>
-            <TableHead>Fan</TableHead>
-            <TableHead>Creator</TableHead>
-            <TableHead>Reviewer</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="w-8">
-              <span className="sr-only">Comment</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {disputes.map(d => {
-            const expanded = expandedId === d.id;
-            return (
-              <Fragment key={d.id}>
-                <TableRow className={expanded ? 'border-b-0' : undefined}>
-                  <TableCell>
-                    <SaleDate iso={d.saleDate} timezone={userTimezone} className="text-zinc-400" />
-                  </TableCell>
-                  <TableCell className="text-right font-medium tabular-nums text-white">
-                    {formatMoney(d.saleAmount)}
-                  </TableCell>
-                  <TableCell className="max-w-[14rem] truncate" title={d.fanName}>
-                    {d.fanName}
-                  </TableCell>
-                  <TableCell className="max-w-[12rem]">
-                    <DisputeCreatorChip dispute={d} />
-                  </TableCell>
-                  <TableCell className="max-w-[12rem]">
-                    <PersonTag name={d.assignedToName} photoURL={d.assignedToPhotoURL} />
-                  </TableCell>
-                  <TableCell>
-                    <StagePill dispute={d} />
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {d.Comment && (
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-expanded={expanded}
-                        aria-controls={`comment-${d.id}`}
-                        aria-label={expanded ? 'Hide your comment' : 'Show your comment'}
-                        onClick={() => setExpandedId(expanded ? null : d.id)}
-                        className="text-zinc-400 hover:text-white"
-                      >
-                        <ChevronDownIcon
-                          className={`transition-transform duration-[120ms] ease-out ${expanded ? 'rotate-180' : ''}`}
-                        />
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-
-                {expanded && (
-                  <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={COLUMN_COUNT} className="pt-0">
-                      <p id={`comment-${d.id}`} className="max-w-[75ch] text-sm text-pretty text-zinc-400">
-                        {d.Comment}
-                      </p>
-                    </TableCell>
-                  </TableRow>
-                )}
-              </Fragment>
-            );
-          })}
-        </TableBody>
-      </Table>
-
-      <FeedFooter shown={disputes.length} total={total} page={page} totalPages={totalPages} onPageChange={onPageChange} />
-    </div>
-  );
-}
-
-// ─── Skeleton — same column rhythm as the table above ─────────────────
-
-const SKELETON_HEADERS = ['Sale date', 'Amount', 'Fan', 'Creator', 'Reviewer', 'Status', ''];
-const SKELETON_WIDTHS = ['w-32', 'w-16', 'w-24', 'w-28', 'w-28', 'w-24', 'w-4'];
-
-function LedgerSkeleton() {
-  return (
-    <Table className="min-w-[46rem]">
-      <TableHeader>
-        <TableRow>
-          {SKELETON_HEADERS.map((label, i) => (
-            <TableHead key={i} className={i === COLUMN_COUNT - 1 ? 'w-8' : undefined}>
-              {label}
-            </TableHead>
-          ))}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {[0, 1, 2, 3].map(row => (
-          <TableRow key={row}>
-            {SKELETON_WIDTHS.map((w, i) => (
-              <TableCell key={i}>
-                <Skeleton className={`h-4 ${w} ${i === 1 ? 'ml-auto' : ''}`} />
-              </TableCell>
-            ))}
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <PlainTable aria-label="Your disputes" className="[&_table]:min-w-3xl [&_td]:px-3 [&_th]:px-3">
+      <thead className="table__header">
+        <tr>
+          <th scope="col" className="table__column">Sale date</th>
+          <th scope="col" className="table__column text-right">Amount</th>
+          <th scope="col" className="table__column">Fan</th>
+          <th scope="col" className="table__column">Creator</th>
+          <th scope="col" className="table__column">Reviewer</th>
+          <th scope="col" className="table__column">Status</th>
+          <th scope="col" className="table__column"><span className="sr-only">Comment</span></th>
+        </tr>
+      </thead>
+      <tbody className="table__body">
+        {disputes.map(d => {
+          const expanded = expandedId === d.id;
+          return (
+            <Fragment key={d.id}>
+              <tr className="table__row">
+                <td className="table__cell"><SaleDate iso={d.saleDate} timezone={timezone} format={formatSaleDateTime} className="text-muted" /></td>
+                <td className="table__cell text-right font-medium tabular-nums">{formatMoney(d.saleAmount)}</td>
+                <td className="table__cell max-w-40 truncate" title={d.fanName}>{d.fanName || '—'}</td>
+                <td className="table__cell max-w-44"><span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><DisputeScope dispute={d} /></span></td>
+                <td className="table__cell max-w-44"><Person name={d.assignedToName} photoURL={d.assignedToPhotoURL} none="An admin" /></td>
+                <td className="table__cell"><StageChip dispute={d} hint /></td>
+                <td className="table__cell text-right">
+                  {d.Comment && (
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="ghost"
+                      aria-expanded={expanded}
+                      aria-controls={expanded ? `comment-${d.id}` : undefined}
+                      aria-label={`Your comment on the ${formatMoney(d.saleAmount)} dispute`}
+                      onPress={() => setExpandedId(expanded ? null : d.id)}
+                    >
+                      <ChevronDown className={`size-4 transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`} aria-hidden />
+                    </Button>
+                  )}
+                </td>
+              </tr>
+              {expanded && (
+                <tr className="table__row" id={`comment-${d.id}`}>
+                  <td colSpan={COLUMNS} className="table__cell">
+                    <p className="max-w-prose whitespace-pre-wrap text-sm text-muted [overflow-wrap:anywhere]">{d.Comment}</p>
+                  </td>
+                </tr>
+              )}
+            </Fragment>
+          );
+        })}
+      </tbody>
+    </PlainTable>
   );
 }

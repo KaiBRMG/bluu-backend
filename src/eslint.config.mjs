@@ -80,12 +80,15 @@ const FINISHED = [
   "components/salary/**",
   "app/(main)/(app)/ca-portal/dashboard/page.tsx",
   "components/shifts/**",
+  // The dashboard's disputes column and its dialogs (Queue).
+  "components/disputes/**",
   // CA Admin, tab by tab.
   "app/(main)/(app)/ca-portal/admin/**",
   "components/ca-admin/AdminOverview.tsx",
   "components/ca-admin/AdminRates.tsx",
   "components/ca-admin/AdminSalaries.tsx",
   "components/ca-admin/AdminSales.tsx",
+  "components/ca-admin/DisputeMovesFeed.tsx",
   "components/ca-admin/OnlyMonsterMappingSection.tsx",
   "components/ca-admin/sales/**",
   // Phase 7: the GoLogin window.

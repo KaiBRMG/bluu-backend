@@ -1,55 +1,35 @@
 'use client';
 
-/**
- * File a dispute — v2: claim specific sales (tips and PPVs), found by search.
- *
- * An approved dispute *moves the sale* inside Bluu Backend (the sales sources
- * are read-only), so the agent no longer types a sale's details; they pick the
- * sales themselves. The search is deliberately narrow (D6): one creator, a
- * window inside the open months (this month or last), no totals. PPVs are claimable like tips — they were
- * refused only while BuddyX, which cannot reassign a PPV, was where the fix
- * had to be made.
- *
- * **Selection persists across filter changes** — sales from two creators can go
- * into one claim. That is the opposite call from the admin bulk bar, and it is
- * deliberate: here the selection *is* the claim being built, not an action on
- * the rows in view. The footer shows it whole, with the split it will become
- * (one dispute per current holder, D5).
- *
- * A refused submission (a sale locked by someone else a moment ago) keeps the
- * dialog open with those rows marked in words. Nothing typed is lost.
- */
-
 import { useEffect, useMemo, useState } from 'react';
-import { format } from 'date-fns';
-import { Loader2Icon, RotateCcw, X } from 'lucide-react';
-import { toast } from 'sonner';
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Skeleton } from '@/components/ui/skeleton';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { SEGMENT_ITEM_CLASS } from '@/lib/surfaces';
-import { DatePicker } from '@/components/ui/date-picker';
+import { Alert, Button, Checkbox, Description, FieldError, Input, Label, Modal, Skeleton, Tag, TagGroup, TextArea, TextField, toast } from '@heroui/react';
 import { useAuth } from '@/components/AuthProvider';
-import { useMappedCreators } from '@/hooks/useMappedCreators';
-import { useOpenArchivedCreators } from '@/hooks/useOpenArchivedCreators';
-import { useAuthFetch } from '@/hooks/useAuthFetch';
-import { CreatorCombobox } from '@/components/analytics/CreatorCombobox';
-import { CreatorChip } from '@/components/creators/CreatorChip';
 import { AttrChip, BasisTag, FanLabel, InfoTip, LEDGER_PPV_ATTRIBUTION, LEDGER_TIPS_ATTRIBUTION } from '@/components/analytics/analyticsUi';
-import { PersonTag } from './disputeUi';
-import { formatSaleDateTime, formatUsd, formatZoneOffset, pluralise } from '@/lib/salary/salaryFormat';
-import { saleTypeLabel } from '@/lib/salary/saleTypes';
+import { CreatorCombobox } from '@/components/analytics/CreatorCombobox';
+import { CreatorAvatar } from '@/components/creators/CreatorChip';
+import { DateRangeField } from '@/components/filters/DateRangeField';
+import { Segmented } from '@/components/filters/Segmented';
+import { LoadError } from '@/components/states/LoadError';
+import { PlainTable } from '@/components/tables/PlainTable';
+import { useAuthFetch } from '@/hooks/useAuthFetch';
+import { useMappedCreators } from '@/hooks/useMappedCreators';
+import { useNow } from '@/hooks/useNow';
+import { useOpenArchivedCreators } from '@/hooks/useOpenArchivedCreators';
 import { MAX_DISPUTE_SALES } from '@/lib/disputes/disputeRules';
+import { addMonths, currentMonthKey, formatDayLabel } from '@/lib/salary/salaryDate';
+import { formatSaleDateTime, formatUsd, formatZoneOffset, localDayKey, pluralise } from '@/lib/salary/salaryFormat';
+import { saleTypeLabel } from '@/lib/salary/saleTypes';
+import { safeTimezone } from '@/lib/utils/timezone';
 import { cn } from '@/lib/utils';
+import { Person } from './disputeUi';
 
 const COMMENT_MAX = 2000;
+
+const KINDS = [
+  { value: 'all', label: 'All' },
+  { value: 'tip', label: 'Tips' },
+  { value: 'ppv', label: 'PPV' },
+] as const;
+type Kind = (typeof KINDS)[number]['value'];
 
 interface SearchRow {
   saleId: string;
@@ -66,40 +46,62 @@ interface SearchRow {
 
 type Picked = SearchRow & { creatorId: string };
 
-interface CreateDisputeDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  timezone: string;
-  /** Runs after a successful submission (the column refetches). */
-  onSubmitted?: () => void | Promise<void>;
+/** One search's answer, kept with what was asked: one creator's sales must never show under another's name. */
+interface Found {
+  query: string;
+  rows: SearchRow[];
+  truncated: boolean;
+  error: string | null;
 }
 
-/** "1 dispute to Queen (2 sales), 1 to admin (unassigned)" — the split D5 will make. */
+const nounOf = (row: SearchRow) => (row.kind === 'ppv' ? 'PPV' : 'tip');
+
+/** "1 dispute to Queen (2 sales), 1 to an admin (unassigned)": one per agent holding a sale (D5). */
 function describeSplit(groups: Array<{ label: string; count: number }>): string {
   return groups
     .map((g, i) => `${i === 0 ? '1 dispute' : '1'} to ${g.label}${groups.length > 1 ? ` (${pluralise(g.count, 'sale')})` : ''}`)
     .join(', ');
 }
 
-const dayKey = (d: Date) => format(d, 'yyyy-MM-dd');
-
-export function CreateDisputeDialog({ open, onOpenChange, timezone, onSubmitted }: CreateDisputeDialogProps) {
+/**
+ * File a dispute — v2: claim specific sales (tips and PPVs), found by search.
+ *
+ * An approved dispute *moves the sale* inside Bluu Backend (the sales sources
+ * are read-only), so the agent no longer types a sale's details; they pick the
+ * sales themselves. The search is deliberately narrow (D6): one creator, a
+ * window inside the open months (this month or last), no totals.
+ *
+ * **Selection persists across filter changes** — sales from two creators can go
+ * into one claim. That is the opposite call from the admin bulk bar, and it is
+ * deliberate: here the selection *is* the claim being built, not an action on
+ * the rows in view. The footer shows it whole, with the split it will become
+ * (one dispute per current holder, D5).
+ *
+ * A refused submission (a sale locked by someone else a moment ago) keeps the
+ * dialog open with those rows marked in words. Nothing typed is lost.
+ */
+export function CreateDisputeDialog({ open, onOpenChange, timezone, onSubmitted }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  timezone: string;
+  /** Runs after a successful submission (the column refetches). */
+  onSubmitted?: () => void | Promise<void>;
+}) {
   const { user } = useAuth();
   const authFetch = useAuthFetch();
+  const now = useNow();
   const mappedCreatorIds = useMappedCreators();
   // An archived creator's sales stay disputable until its archive month is finalised.
   const openArchivedIds = useOpenArchivedCreators();
 
   const [creatorId, setCreatorId] = useState<string | null>(null);
-  const [from, setFrom] = useState<Date | undefined>(() => new Date());
-  const [to, setTo] = useState<Date | undefined>(() => new Date());
+  // Unset means today, worked out as it is drawn: the dialog stays mounted for as
+  // long as the window is open, which can be weeks.
+  const [days, setDays] = useState<{ from: string; to: string } | null>(null);
   const [fanId, setFanId] = useState('');
-  const [kind, setKind] = useState<'all' | 'tip' | 'ppv'>('all');
+  const [kind, setKind] = useState<Kind>('all');
 
-  const [rows, setRows] = useState<SearchRow[] | null>(null);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const [truncated, setTruncated] = useState(false);
+  const [found, setFound] = useState<Found | null>(null);
   const [retryKey, setRetryKey] = useState(0);
 
   const [picked, setPicked] = useState<Map<string, Picked>>(new Map());
@@ -109,45 +111,38 @@ export function CreateDisputeDialog({ open, onOpenChange, timezone, onSubmitted 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const fanNeedle = fanId.trim();
-  const visibleRows =
-    rows && (fanNeedle || kind !== 'all')
-      ? rows.filter(r => (!fanNeedle || r.fanId === fanNeedle) && (kind === 'all' || r.kind === kind))
-      : rows;
+  const zone = safeTimezone(timezone);
+  const today = localDayKey(now, zone);
+  const oldest = `${addMonths(currentMonthKey(now), -1)}-01`;
+  const { from, to } = days ?? { from: today, to: today };
+  const windowError =
+    to < from ? 'The end is before the start.'
+      : from < oldest ? 'Only this month and last can be disputed.'
+        : null;
 
-  const zoneLabel = formatZoneOffset(Date.now(), timezone);
-  const windowError = from && to && to < from ? 'The end is before the start.' : null;
-
-  // ── Search ── (by creator and window only; the fan and kind filters are
-  // applied to the rows in hand, so changing them costs no request)
+  // By creator and window only: the fan and type filters narrow the rows in hand,
+  // so changing them costs no request.
+  const query = creatorId && !windowError
+    ? new URLSearchParams({ creatorId, from, to, timezone }).toString()
+    : null;
   useEffect(() => {
-    if (!open || !user || !creatorId || !from || !to || windowError) {
-      setRows(null);
-      return;
-    }
+    if (!open || !user || !query) return;
     let cancelled = false;
-    (async () => {
-      setSearching(true);
-      setSearchError(null);
-      try {
-        const params = new URLSearchParams({ creatorId, from: dayKey(from), to: dayKey(to), timezone });
-        const body = await authFetch(`/api/ca-sales/search?${params}`);
-        if (!cancelled) {
-          setRows(body.rows ?? []);
-          setTruncated(body.truncated === true);
-        }
-      } catch (err) {
-        if (!cancelled) setSearchError(err instanceof Error ? err.message : 'Search failed');
-      } finally {
-        if (!cancelled) setSearching(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, user, authFetch, creatorId, from, to, timezone, windowError, retryKey]);
+    authFetch(`/api/ca-sales/search?${query}`)
+      .then(body => {
+        if (!cancelled) setFound({ query, rows: body.rows ?? [], truncated: body.truncated === true, error: null });
+      })
+      .catch(err => {
+        if (!cancelled) setFound({ query, rows: [], truncated: false, error: err instanceof Error ? err.message : 'The search failed.' });
+      });
+    return () => { cancelled = true; };
+  }, [open, user, authFetch, query, retryKey]);
 
-  const toggle = (row: SearchRow, on: boolean) => {
+  const result = found && found.query === query ? found : null;
+  const fanNeedle = fanId.trim();
+  const rows = (result?.rows ?? []).filter(r => (!fanNeedle || r.fanId === fanNeedle) && (kind === 'all' || r.kind === kind));
+
+  const pick = (row: SearchRow, on: boolean) => {
     setPicked(prev => {
       const next = new Map(prev);
       if (on && creatorId) next.set(row.saleId, { ...row, creatorId });
@@ -156,19 +151,19 @@ export function CreateDisputeDialog({ open, onOpenChange, timezone, onSubmitted 
     });
   };
 
-  // ── The split preview: one dispute per current holder ──
   const selection = [...picked.values()];
   const split = useMemo(() => {
     const groups = new Map<string, { label: string; count: number }>();
     for (const row of picked.values()) {
       const key = row.holder?.uid ?? '__none__';
-      const g = groups.get(key) ?? { label: row.holder ? row.holder.displayName || 'a former agent' : 'admin (unassigned)', count: 0 };
+      const g = groups.get(key) ?? { label: row.holder ? row.holder.displayName || 'a former agent' : 'an admin (unassigned)', count: 0 };
       g.count += 1;
       groups.set(key, g);
     }
     return [...groups.values()];
   }, [picked]);
-  const selectedGross = selection.reduce((s, r) => s + r.gross, 0);
+  const selectedGross = selection.reduce((sum, r) => sum + r.gross, 0);
+  const tooMany = selection.length > MAX_DISPUTE_SALES;
 
   const reset = () => {
     setPicked(new Map());
@@ -181,10 +176,10 @@ export function CreateDisputeDialog({ open, onOpenChange, timezone, onSubmitted 
   };
 
   async function submit() {
-    if (!user) return;
+    if (!user || submitting) return;
     const text = comment.trim();
     if (!text) {
-      setCommentError('Say why these sales are yours — it is the whole basis of the decision.');
+      setCommentError('Say why these sales are yours. The decision rests on it.');
       return;
     }
     setSubmitting(true);
@@ -204,7 +199,7 @@ export function CreateDisputeDialog({ open, onOpenChange, timezone, onSubmitted 
         return;
       }
       const count = Array.isArray(body.disputes) ? body.disputes.length : 1;
-      toast.success(count === 1 ? 'Dispute submitted' : `${count} disputes submitted — one per agent holding a sale`);
+      toast.success(count === 1 ? 'Dispute submitted' : `${count} disputes submitted, one per agent holding a sale`);
       reset();
       onOpenChange(false);
       await onSubmitted?.();
@@ -215,190 +210,184 @@ export function CreateDisputeDialog({ open, onOpenChange, timezone, onSubmitted 
     }
   }
 
+  let results;
+  if (!creatorId) results = <Quiet>Pick a creator to find their sales.</Quiet>;
+  else if (windowError) results = <Quiet>Pick other days to search.</Quiet>;
+  else if (!result) {
+    results = (
+      <div className="flex flex-col gap-2" aria-busy="true" aria-label="Searching for sales">
+        {[0, 1, 2].map(i => <Skeleton key={i} className="h-11 rounded-xl" />)}
+      </div>
+    );
+  } else if (result.error) {
+    results = <LoadError message={result.error} onRetry={() => { setFound(null); setRetryKey(k => k + 1); }} />;
+  } else if (rows.length === 0) {
+    const what = kind === 'tip' ? 'tips' : kind === 'ppv' ? 'PPVs' : 'sales';
+    const when = from === to ? `on ${formatDayLabel(from)}` : `between ${formatDayLabel(from)} and ${formatDayLabel(to)}`;
+    results = <Quiet>No {what} {fanNeedle && `from fan ${fanNeedle} `}on this creator {when}, other than your own.</Quiet>;
+  } else {
+    results = (
+      <PlainTable
+        aria-label="Sales found"
+        className="[&_.table\_\_scroll-container]:max-h-72 [&_.table\_\_scroll-container]:overflow-y-auto [&_table]:min-w-xl [&_td]:px-3 [&_td]:py-2 [&_th]:px-3"
+      >
+        <thead className="table__header sticky top-0 z-10">
+          <tr>
+            <th scope="col" className="table__column">Sale</th>
+            <th scope="col" className="table__column">Type</th>
+            <th scope="col" className="table__column">Fan</th>
+            <th scope="col" className="table__column">Held by</th>
+            <th scope="col" className="table__column text-right"><BasisTag basis="gross" /></th>
+          </tr>
+        </thead>
+        <tbody className="table__body">
+          {rows.map(row => {
+            const reason = refused.get(row.saleId) ?? (row.disputed ? 'Already disputed' : row.finalised ? 'Month finalised' : null);
+            const checked = picked.has(row.saleId);
+            const when = formatSaleDateTime(row.occurredAt, zone);
+            return (
+              <tr key={row.saleId} className={cn('table__row', checked && '[&>td]:bg-[color-mix(in_oklab,var(--accent)_16%,var(--surface))]')}>
+                <td className="table__cell">
+                  <Checkbox
+                    aria-label={`Claim the ${formatUsd(row.gross)} ${nounOf(row)} at ${when}${reason ? `. ${reason}` : ''}`}
+                    isSelected={checked}
+                    isDisabled={submitting || (reason !== null && !checked)}
+                    onChange={on => pick(row, on)}
+                  >
+                    <Checkbox.Content>
+                      <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
+                      <span className="whitespace-nowrap font-normal tabular-nums">{when}</span>
+                    </Checkbox.Content>
+                  </Checkbox>
+                </td>
+                <td className="table__cell"><AttrChip>{saleTypeLabel(row.type)}</AttrChip></td>
+                <td className="table__cell max-w-40"><FanLabel name={row.fanName} fanId={row.fanId} className="block" /></td>
+                <td className="table__cell max-w-44">
+                  {row.holder ? <Person name={row.holder.displayName} photoURL={null} /> : <span className="text-muted">Unassigned</span>}
+                  {reason && <span className={cn('block text-xs', refused.has(row.saleId) ? 'text-warning' : 'text-muted')}>{reason}</span>}
+                </td>
+                <td className="table__cell text-right font-medium tabular-nums">{formatUsd(row.gross)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </PlainTable>
+    );
+  }
+
   return (
-    <Dialog
-      open={open}
+    <Modal.Backdrop
+      isOpen={open}
+      isKeyboardDismissDisabled={submitting}
       onOpenChange={next => {
-        if (!next && !submitting) setSubmitError(null);
+        if (submitting) return;
+        if (!next) setSubmitError(null);
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>New dispute</DialogTitle>
-          <DialogDescription>
-            Find the tips and PPVs that should be yours. Once the chatter holding them approves, they move to your sales report.
-          </DialogDescription>
-        </DialogHeader>
-
-        {/* ── Filters ── */}
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="flex flex-col gap-1">
-            <Label className="text-xs text-zinc-400">Creator</Label>
-            <CreatorCombobox value={creatorId} onChange={setCreatorId} allowedIds={mappedCreatorIds} includeArchivedIds={openArchivedIds} placeholder="Pick a creator" />
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label className="text-xs text-zinc-400">From</Label>
-            <DatePicker value={from} onChange={setFrom} className="h-8 w-40 text-sm" />
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label className="text-xs text-zinc-400">To</Label>
-            <DatePicker value={to} onChange={setTo} className="h-8 w-40 text-sm" />
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="dispute-fan" className="text-xs text-zinc-400">Fan ID (optional)</Label>
-            <Input
-              id="dispute-fan"
-              value={fanId}
-              onChange={e => setFanId(e.target.value.replace(/\D/g, ''))}
-              className="h-8 w-32 font-mono text-xs"
-              inputMode="numeric"
-            />
-          </div>
-        </div>
-        <p className={cn('-mt-1 text-[11px]', windowError ? 'text-red-400' : 'text-zinc-400')}>
-          {windowError ?? `Search any days this month or last. Days and times are in your timezone (${zoneLabel}).`}
-        </p>
-
-        {/* ── Results ── */}
-        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
-          <ToggleGroup type="single" variant="outline" size="sm" value={kind} onValueChange={v => v && setKind(v as typeof kind)} aria-label="Kind">
-            <ToggleGroupItem value="all" className={SEGMENT_ITEM_CLASS}>All</ToggleGroupItem>
-            <ToggleGroupItem value="tip" className={SEGMENT_ITEM_CLASS}>Tips</ToggleGroupItem>
-            <ToggleGroupItem value="ppv" className={SEGMENT_ITEM_CLASS}>PPV</ToggleGroupItem>
-          </ToggleGroup>
-          <span className="inline-flex items-center gap-1">Tips <InfoTip text={LEDGER_TIPS_ATTRIBUTION} /></span>
-          <span className="inline-flex items-center gap-1">PPV <InfoTip text={LEDGER_PPV_ATTRIBUTION} /></span>
-          <span className="inline-flex items-center gap-1.5">· Amounts <BasisTag basis="gross" /></span>
-        </div>
-        <div
-          tabIndex={0}
-          role="region"
-          aria-label="Sales found, scrollable"
-          className="max-h-72 min-h-24 overflow-y-auto rounded-lg border border-white/[0.07] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50"
-        >
-          {!creatorId ? (
-            <p className="p-3 text-sm text-zinc-400">Pick a creator and a day to find sales.</p>
-          ) : searching && !rows ? (
-            <div className="space-y-2 p-3">
-              {[0, 1, 2].map(i => <Skeleton key={i} className="h-9 w-full rounded-md" />)}
-            </div>
-          ) : searchError ? (
-            <div className="flex items-center gap-3 p-3">
-              <p className="text-sm text-red-400">{searchError}</p>
-              <Button size="xs" variant="outline" onClick={() => setRetryKey(k => k + 1)}>
-                <RotateCcw className="size-3" aria-hidden /> Try again
-              </Button>
-            </div>
-          ) : visibleRows && visibleRows.length === 0 ? (
-            <p className="p-3 text-sm text-zinc-400">
-              No {kind === 'tip' ? 'tips' : kind === 'ppv' ? 'PPVs' : 'sales'} {fanNeedle ? `from fan ${fanNeedle} ` : ''}from this creator between {from && format(from, 'd MMM')} and {to && format(to, 'd MMM')}, other than your own.
+      <Modal.Container size="lg" scroll="inside">
+        <Modal.Dialog className="sm:max-w-3xl">
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Heading>New dispute</Modal.Heading>
+            <p className="text-sm text-muted">
+              Find the tips and PPVs that should be yours. Once the chat agent holding them approves, they move to your sales report and pay follows.
             </p>
-          ) : (
-            <ul className="divide-y divide-white/[0.07]">
-              {(visibleRows ?? []).map(row => {
-                const reason = refused.get(row.saleId) ?? (row.disputed ? 'Disputed' : row.finalised ? 'Finalised month' : null);
-                const checked = picked.has(row.saleId);
-                const disabled = reason !== null && !checked;
-                const id = `sale-${row.saleId}`;
-                const noun = row.kind === 'ppv' ? 'PPV' : 'tip';
-                return (
-                  <li key={row.saleId} className={cn('flex items-center gap-3 px-3 py-2 text-sm', checked && 'bg-action-blue/[0.10]')}>
-                    <Checkbox
-                      id={id}
-                      checked={checked}
-                      disabled={disabled}
-                      onCheckedChange={v => toggle(row, v === true)}
-                      aria-label={`Claim the ${formatUsd(row.gross)} ${noun} at ${formatSaleDateTime(row.occurredAt, timezone)}`}
-                      className="data-[state=checked]:border-[#2563eb] data-[state=checked]:bg-[#2563eb] data-[state=checked]:text-white"
-                    />
-                    <label htmlFor={id} className="w-28 shrink-0 tabular-nums text-zinc-400">
-                      {formatSaleDateTime(row.occurredAt, timezone)}
-                    </label>
-                    <AttrChip>{saleTypeLabel(row.type)}</AttrChip>
-                    <FanLabel name={row.fanName} fanId={row.fanId} className="min-w-0 flex-1" />
-                    <span className="w-28 shrink-0 truncate text-xs">
-                      {row.holder ? <PersonTag name={row.holder.displayName} photoURL={null} size="sm" /> : <span className="text-zinc-400">Unassigned</span>}
-                    </span>
-                    <span className="w-20 shrink-0 text-right tabular-nums">{formatUsd(row.gross)}</span>
-                    <span className={cn('w-28 shrink-0 text-right text-[11px]', refused.has(row.saleId) ? 'text-orange-400' : 'text-zinc-400')}>
-                      {reason ?? ''}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
-          <span>An approved sale moves to you in Bluu Backend, and pay follows it.</span>
-          {truncated && <span>Showing the first 500 — narrow the window to see the rest.</span>}
-        </div>
+          </Modal.Header>
 
-        {/* ── The claim being built ── */}
-        {selection.length > 0 && (
-          <div className="rounded-lg border border-white/[0.07] bg-white/[0.025] p-3">
-            <p className="text-xs font-medium text-zinc-300">Your claim</p>
-            <ul className="mt-2 flex flex-wrap gap-1.5">
-              {selection.map(row => (
-                <li key={row.saleId} className="inline-flex items-center gap-1.5 rounded-md bg-white/[0.06] py-0.5 pl-1.5 pr-0.5 text-xs">
-                  <CreatorChip creatorId={row.creatorId} size="xs" avatarOnly />
-                  <span className="tabular-nums">{formatUsd(row.gross)}</span>
-                  {refused.has(row.saleId) && <span className="text-orange-400">· {refused.get(row.saleId)}</span>}
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    className="size-5 text-zinc-400"
-                    aria-label={`Remove the ${formatUsd(row.gross)} ${row.kind === 'ppv' ? 'PPV' : 'tip'} from the claim`}
-                    onClick={() => toggle(row, false)}
-                  >
-                    <X className="size-3" aria-hidden />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+          <Modal.Body className="flex flex-col gap-5">
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="flex flex-col gap-1">
+                  <Label aria-hidden>Creator</Label>
+                  <CreatorCombobox value={creatorId} onChange={setCreatorId} allowedIds={mappedCreatorIds} includeArchivedIds={openArchivedIds} placeholder="Pick a creator" />
+                </div>
+                <DateRangeField label="Days" start={from} end={to} min={oldest} max={today} isInvalid={windowError !== null} onChange={(start, end) => setDays({ from: start, to: end })} />
+                <TextField className="min-w-36 flex-1" value={fanId} onChange={value => setFanId(value.replace(/\D/g, ''))}>
+                  <Label>Fan ID (optional)</Label>
+                  <Input inputMode="numeric" />
+                </TextField>
+              </div>
+              {windowError
+                ? <p role="alert" className="text-xs text-danger-soft-foreground">{windowError}</p>
+                : <p className="text-xs text-muted">Search any days this month or last. Days and times are in your timezone ({formatZoneOffset(now, zone)}).</p>}
+            </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="dispute-comment" className="text-xs text-zinc-400">Why are these yours?</Label>
-          <Textarea
-            id="dispute-comment"
-            value={comment}
-            maxLength={COMMENT_MAX}
-            onChange={e => {
-              setComment(e.target.value);
-              if (commentError) setCommentError(null);
-            }}
-            rows={3}
-            aria-invalid={commentError ? true : undefined}
-            placeholder="I was on shift with this fan — they tipped after my PPV at 14:10."
-          />
-          {commentError && <p role="alert" className="text-xs text-red-400">{commentError}</p>}
-        </div>
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
+                <Segmented aria-label="Type of sale" size="sm" value={kind} options={KINDS} onChange={setKind} />
+                <span className="inline-flex items-center gap-1">Who gets tips <InfoTip text={LEDGER_TIPS_ATTRIBUTION} /></span>
+                <span className="inline-flex items-center gap-1">Who gets PPVs <InfoTip text={LEDGER_PPV_ATTRIBUTION} /></span>
+              </div>
+              {results}
+              {result?.truncated && <p className="text-xs text-warning">Only the first 500 are shown. Pick fewer days to see the rest.</p>}
+            </div>
 
-        {submitError && <p role="alert" className="text-sm text-red-400">{submitError}</p>}
+            {/* Outlives the filters above: the selection is the claim being built, and it can span creators. */}
+            {selection.length > 0 && (
+              <TagGroup
+                size="sm"
+                onRemove={keys => setPicked(prev => new Map([...prev].filter(([id]) => !keys.has(id))))}
+              >
+                <Label>Your claim</Label>
+                <TagGroup.List>
+                  {selection.map(row => (
+                    <Tag key={row.saleId} id={row.saleId} textValue={`${formatUsd(row.gross)} ${nounOf(row)}`}>
+                      <CreatorAvatar creatorId={row.creatorId} className="size-4 text-[10px]" />
+                      <span className="tabular-nums">{formatUsd(row.gross)}</span>
+                      {refused.has(row.saleId) && <span className="text-warning">{refused.get(row.saleId)}</span>}
+                    </Tag>
+                  ))}
+                </TagGroup.List>
+              </TagGroup>
+            )}
 
-        <DialogFooter className="items-center gap-3 sm:justify-between">
-          <p className="text-xs text-zinc-400" aria-live="polite">
-            {selection.length === 0
-              ? `Pick up to ${MAX_DISPUTE_SALES} sales.`
-              : `${pluralise(selection.length, 'sale')} · ${formatUsd(selectedGross)} gross → ${describeSplit(split)}`}
-          </p>
-          <div className="flex gap-2">
-            <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={submitting}>
-              Cancel
-            </Button>
-            <Button
-              onClick={() => void submit()}
-              disabled={submitting || selection.length === 0 || selection.length > MAX_DISPUTE_SALES}
+            <TextField
+              fullWidth
+              isRequired
+              validationBehavior="aria"
+              isInvalid={commentError !== null}
+              isDisabled={submitting}
+              value={comment}
+              maxLength={COMMENT_MAX}
+              onChange={value => {
+                setComment(value);
+                setCommentError(null);
+              }}
             >
-              {submitting && <Loader2Icon className="activity-spinner size-3.5 animate-spin" aria-hidden />}
-              Submit dispute
-            </Button>
-          </div>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+              <Label>Why are these yours?</Label>
+              <TextArea rows={3} placeholder="I was on shift with this fan, and they tipped after my PPV at 14:10." />
+              {commentError ? <FieldError>{commentError}</FieldError> : <Description>The chat agent holding the sale reads this before they decide.</Description>}
+            </TextField>
+
+            {submitError && (
+              <Alert status="danger" role="alert">
+                <Alert.Indicator />
+                <Alert.Content>
+                  <Alert.Title>Not submitted</Alert.Title>
+                  <Alert.Description>{submitError}</Alert.Description>
+                </Alert.Content>
+              </Alert>
+            )}
+          </Modal.Body>
+
+          <Modal.Footer className="flex-wrap items-center justify-between">
+            <p className={cn('min-w-0 flex-1 text-sm tabular-nums', tooMany ? 'text-danger-soft-foreground' : 'text-muted')} aria-live="polite">
+              {selection.length === 0 ? `Pick up to ${MAX_DISPUTE_SALES} sales.`
+                : tooMany ? `${pluralise(selection.length, 'sale')} picked. A claim holds up to ${MAX_DISPUTE_SALES}.`
+                  : `${pluralise(selection.length, 'sale')}, ${formatUsd(selectedGross)} gross: ${describeSplit(split)}`}
+            </p>
+            <div className="flex gap-2">
+              <Button variant="tertiary" onPress={() => onOpenChange(false)} isDisabled={submitting}>Cancel</Button>
+              <Button onPress={() => void submit()} isPending={submitting} isDisabled={selection.length === 0 || tooMany}>Submit dispute</Button>
+            </div>
+          </Modal.Footer>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
+}
+
+function Quiet({ children }: { children: React.ReactNode }) {
+  return <p className="rounded-2xl bg-surface-secondary px-4 py-6 text-center text-sm text-muted">{children}</p>;
 }
