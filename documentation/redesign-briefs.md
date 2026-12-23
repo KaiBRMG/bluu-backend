@@ -534,6 +534,20 @@ Inventory (kept unless noted):
 9. Every write refreshes the shared creator store.
 10. States: skeleton, none yet, nothing matches with Clear filters, failed load with Retry.
 
+## Onboarding (Creator Portal) — Index pattern (Resources approved; BUILT)
+
+Spoke: `documentation/creator-onboarding.md`. Purpose: see who has finished their onboarding form and message them. Main action: **Message @handle**. Users: holders of the Onboarding page.
+
+Inventory (kept unless noted):
+
+1. Tabs Applicants and Inbox; the Inbox loads only when opened and its tab counts what needs a look. **New:** tab, stage, mail filter and search are in the address (`view, stage, mail, q`).
+2. Applicants by stage with counts (Completed first, In progress, Stalled, Not opened, All). **Changed:** a table. **New:** search by name, stage name, handle or email.
+3. Row: name, stage name, track, stage, progress while part-way, when, when and how often the link was sent, by whom. A name opens the answers.
+4. Action by stage: message on Telegram and copy the handle, WhatsApp when there is no handle, or send a new link (the old one stops working).
+5. Answers: contact first, draft notice, You, Limits as Will make / Won't make with notes, Persona; every label from the question model. **Changed:** a drawer.
+6. Inbox: Needs a look, Replied, Filtered out, All with counts; sender, outcome, time, website form, who replied, subject, message with working links, reasons, send error, Send reply.
+7. States: skeleton, an empty text per filter, nothing matches with Clear filters, failed load with Retry. **Fixed:** a failed read of the answers left the drawer loading for ever.
+
 ## Register of approved custom components (REDESIGN.md §3.6)
 
 Kept here until it is copied into REDESIGN.md §3.6, which is the user's file.

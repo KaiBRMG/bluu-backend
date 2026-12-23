@@ -892,9 +892,6 @@ export function locate(
  * not stored — it is "started, and silent for STALL_AFTER_DAYS" — because the
  * whole point of the staff page is that many applicants start and never finish,
  * and a stored flag would need a job to set it.
- *
- * Hues borrow the house triad from `STATUS_COLORS` semantics: blue is moving,
- * orange waits on a person, green is done, zinc is neutral.
  */
 export type OnboardingStage = 'completed' | 'started' | 'stalled' | 'invited';
 
@@ -911,14 +908,11 @@ export function onboardingStage(
   return now - last > STALL_AFTER_DAYS * 86_400_000 ? 'stalled' : 'started';
 }
 
-export const ONBOARDING_STAGE_META: Record<
-  OnboardingStage,
-  { label: string; classes: string; dot: string }
-> = {
-  completed: { label: 'Completed', classes: 'text-green-400 bg-green-500/10 border-green-500/30', dot: 'bg-green-400' },
-  started: { label: 'In progress', classes: 'text-blue-400 bg-blue-500/10 border-blue-500/30', dot: 'bg-blue-400' },
-  stalled: { label: 'Stalled', classes: 'text-orange-400 bg-orange-500/10 border-orange-500/30', dot: 'bg-orange-400' },
-  invited: { label: 'Not opened', classes: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/30', dot: 'bg-zinc-400' },
+export const ONBOARDING_STAGE_LABEL: Record<OnboardingStage, string> = {
+  completed: 'Completed',
+  started: 'In progress',
+  stalled: 'Stalled',
+  invited: 'Not opened',
 };
 
 /** `@name` → `https://t.me/name`, for the staff page's primary action. */

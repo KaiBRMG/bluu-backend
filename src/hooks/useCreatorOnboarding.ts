@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@heroui/react';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
 import type { InquirySummary, OnboardingDetail, OnboardingSummary } from '@/types/creatorOnboarding';
 
@@ -35,7 +35,7 @@ export function useOnboardings() {
         const message = e instanceof Error ? e.message : 'Could not load onboarding';
         setOnboardings((prev) => {
           if (prev === null) setError(message);
-          else toast.error(message);
+          else toast.danger(message);
           return prev ?? [];
         });
       });
@@ -46,7 +46,7 @@ export function useOnboardings() {
 
   /** Rotates the link and re-sends the welcome email. */
   const resend = useCallback(
-    async (id: string): Promise<boolean> => {
+    async (id: string) => {
       try {
         const data = await authFetch('/api/creator-onboarding/invite', {
           method: 'POST',
@@ -55,10 +55,8 @@ export function useOnboardings() {
         toast.success('New onboarding link sent', { description: data?.to ? `To ${data.to}` : undefined });
         detailCache.delete(id);
         reload();
-        return true;
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Could not send the email');
-        return false;
+        toast.danger(e instanceof Error ? e.message : 'Could not send the email');
       }
     },
     [authFetch, reload],
@@ -71,10 +69,15 @@ export function useOnboardings() {
 export function useOnboardingDetail(id: string | null) {
   const authFetch = useAuthFetch();
   const [loaded, setLoaded] = useState<OnboardingDetail | null>(null);
-  const [failedId, setFailedId] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
+  const [key, setKey] = useState(0);
 
   const detail = id ? (detailCache.get(id) ?? (loaded?.id === id ? loaded : null)) : null;
-  const loading = id !== null && detail === null && failedId !== id;
+  const error = detail === null && failed?.id === id ? failed.message : null;
+  const retry = useCallback(() => {
+    setFailed(null);
+    setKey((k) => k + 1);
+  }, []);
 
   useEffect(() => {
     if (!id || detailCache.has(id)) return;
@@ -88,15 +91,15 @@ export function useOnboardingDetail(id: string | null) {
       })
       .catch((e: unknown) => {
         if (cancelled) return;
-        setFailedId(id);
-        toast.error(e instanceof Error ? e.message : 'Could not load answers');
+        setFailed({ id, message: e instanceof Error ? e.message : 'Could not load answers' });
       });
     return () => {
       cancelled = true;
     };
-  }, [id, authFetch]);
+  }, [id, authFetch, key]);
 
-  return { detail, loading };
+  /** Neither `detail` nor `error` means it is still loading. */
+  return { detail, error, retry };
 }
 
 export function useInquiries(enabled: boolean) {
@@ -139,7 +142,7 @@ export function useInquiries(enabled: boolean) {
         reload();
       } catch (e) {
         setInquiries(previous);
-        toast.error(e instanceof Error ? e.message : 'Could not send the reply');
+        toast.danger(e instanceof Error ? e.message : 'Could not send the reply');
       }
     },
     [authFetch, inquiries, reload],

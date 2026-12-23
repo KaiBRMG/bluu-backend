@@ -37,7 +37,7 @@
 | `src/app/api/creator-onboarding/route.ts` · `[id]/route.ts` | Staff list (projected, no answers) and one record |
 | `src/app/api/creator-inquiries/route.ts` · `[id]/reply/route.ts` | Inbox list and manual reply |
 | `src/app/join/` | The public onboarding surface (server shell + `_components/` + `_lib/useAutosave.ts`) |
-| `src/app/(main)/(app)/creator-portal/onboarding/` | Staff page: Applicants + Inbox tabs, answers sheet |
+| `src/app/(main)/(app)/creator-portal/onboarding/` | Staff page: Applicants + Inbox tabs, answers drawer |
 | `src/app/(main)/(app)/creator-portal/model-submissions/components/InvitePromptCard.tsx` | The approval → "email their onboarding link?" card |
 | `src/lib/services/pageNotify.ts` | `notifyPageHolders(pageId, content)` — in-app + Telegram to every holder of a page permission |
 | `src/hooks/useCreatorOnboarding.ts` | `useOnboardings`, `useOnboardingDetail`, `useInquiries` |
@@ -127,7 +127,7 @@ Three **sets** with honest minutes (You 6 · Your limits 3 · Your persona 4), s
 
 - Page `creators-onboarding` (its own permission). Seed it as a copy of Model Submissions' with `node scripts/seed-onboarding-permission.js --write`, then `node scripts/repair-permissions.js --fix` (or wait for the 03:00 UTC sync).
 - **Applicants** tab, defaulting to **Completed** — the rows ready to act on, each with **Message @handle** (t.me, opened in the system browser) and copy. Other stages: In progress, **Stalled** (derived: started and silent for `STALL_AFTER_DAYS` = 5 — not stored, so no job maintains it), Not opened. Non-completed rows offer **Send new link** (rotates + re-sends).
-- The list API projects with `select()` — answers never travel until a row is opened. The answers sheet lays them out for use: contact first, "You" as label/value, limits as **Will make / Won't make** columns with notes, then the persona.
+- The list API projects with `select()` — answers never travel until a row is opened. A failed read offers Retry. The answers drawer lays them out for use: contact first, "You" as label/value, limits as **Will make / Won't make** columns with notes, then the persona.
 - **Inbox** tab, defaulting to **Needs a look** (held, failed, rate-limited). Every row shows the filter's reasons; **Send reply** sends the standard reply by hand (idempotency key `inquiry-reply/<id>`; a second reply is refused).
 
 Model Submissions itself moved into the Creator Portal on 2026-09-28 (`/creator-portal/model-submissions`). Its pageId stays `apps-model-submissions` deliberately — renaming it would revoke it from everyone. `/applications/apps-model-submissions` 307-redirects (old notifications carry that `actionUrl`).
