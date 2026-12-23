@@ -462,6 +462,8 @@ It is shown **read-only** under Shift Management → Organization settings → *
 
 Displayed *clock times* still render in the viewer's own timezone. Only the bucketing is fixed.
 
+**The agent's roster is dated in the viewer's zone, not bucketed by salary day.** `ShiftCalendar` files shifts, overtime offers and "Today" under the viewer's calendar day, and `LeaveBalanceCard` names a leave day the same way, so a date always agrees with the time beside it: 19:00 SAST on the 24th shows as 01:00 on the **25th** in Manila. The pay day for that shift is still the 24th. Offers are stored by salary day, so the calendar fetches one day wider on each side and re-buckets by `windowStart`.
+
 For an agent outside UTC+2 the two clocks disagree (a 23:30 SAST tip is "5:30 AM" the next day on a UTC+8 clock), so every time on the salary surfaces names its clock. [`SalaryClock.tsx`](../src/components/salary/SalaryClock.tsx) owns this: the ledger's `SaleWhen` cell shows local time, adds an inline **"Counts {day}"** chip whenever the local date differs from the sale's salary day, and on hover gives both local and SAST times. `ShiftWindow` does the same for a shift's scheduled window, and `SALARY_DAY_HINT` is the one wording of the boundary used by the Date column, the daily chart and the day banner. "Same clock" is decided by **UTC offset at that instant** (`readsSalaryClock`), not zone name, so Johannesburg/Maputo readers see no redundant SAST line.
 
 ### Never hand a raw timezone to `Intl`

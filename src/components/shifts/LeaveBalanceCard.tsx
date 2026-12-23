@@ -8,10 +8,12 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBootPhase } from '@/contexts/BootLoaderContext';
 import { useUserData } from '@/hooks/useUserData';
+import { useViewerTimezone } from '@/hooks/useViewerTimezone';
+import { toLocalDateStr } from '@/lib/utils/timezone';
 import { useLeaveRequests, type LeaveRequest } from '@/hooks/useLeaveRequests';
 import { computeLeaveBalance, describeLeaveBalance, leavePeriodOf } from '@/lib/leave/leaveBalance';
 import { useNow } from '@/hooks/useNow';
-import { currentMonthKey, formatDayLabelWithWeekday, formatMonthName, toDayKey } from '@/lib/salary/salaryDate';
+import { currentMonthKey, formatDayLabelWithWeekday, formatMonthName } from '@/lib/salary/salaryDate';
 import { pluralise } from '@/lib/salary/salaryFormat';
 
 /**
@@ -193,6 +195,7 @@ function DecisionPills({ leaveRequests }: { leaveRequests: LeaveRequest[] }) {
   // Refreshed when the window comes back to the user, which is when they would
   // next look at it.
   const now = useNow();
+  const { timezone } = useViewerTimezone();
 
   const dismiss = useCallback((leaveId: string) => {
     setDismissed(prev => {
@@ -219,7 +222,7 @@ function DecisionPills({ leaveRequests }: { leaveRequests: LeaveRequest[] }) {
     <ul className="mt-2.5 flex flex-wrap gap-1.5 border-t border-white/[0.07] pt-2.5">
       {recent.map(leave => {
         const approved = leave.status === 'approved';
-        const day = formatDayLabelWithWeekday(toDayKey(leave.occurrenceStart));
+        const day = formatDayLabelWithWeekday(toLocalDateStr(leave.occurrenceStart, timezone));
         return (
           <li
             key={leave.leaveId}

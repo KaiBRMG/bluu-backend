@@ -29,7 +29,6 @@ import { RequestLeaveDialog, MIN_LEAVE_NOTICE_DAYS, type LeaveTarget } from './R
 import { isWithinRequestWindow } from '@/lib/leave/leaveBalance';
 import {
   addDays,
-  currentDayKey,
   currentMonthKey,
   dayOfWeek,
   daysInMonth,
@@ -40,12 +39,11 @@ import {
   formatMonthLabel,
   monthOfDay,
   startOfWeek,
-  toDayKey,
 } from '@/lib/salary/salaryDate';
 import { formatHours, pluralise } from '@/lib/salary/salaryFormat';
 import type { ExpandedShift } from '@/lib/utils/recurrence';
 import { matchLeaveToOccurrences, occurrenceKey } from '@/lib/utils/leaveMatch';
-import { safeTimezone } from '@/lib/utils/timezone';
+import { safeTimezone, toLocalDateStr, todayStr } from '@/lib/utils/timezone';
 import { CreatorChip, CreatorChipList } from '@/components/creators/CreatorChip';
 import { splitShiftAccounts } from '@/lib/salary/shiftAccounts';
 
@@ -121,6 +119,11 @@ import { splitShiftAccounts } from '@/lib/salary/shiftAccounts';
  * Every time here renders in the viewer's timezone. The roster is managed in
  * SAST and half the team is in the Philippines; making people convert in their
  * heads (or in a browser extension) is the thing this is replacing.
+ *
+ * The **date** follows the same clock. A shift sits under the day it starts on
+ * for the viewer (19:00 SAST on the 24th is 01:00 on the 25th in Manila), and so
+ * do overtime offers and "Today". Pay still counts it on the SAST day — that is
+ * the salary surfaces' business, not the roster's.
  */
 
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -201,10 +204,17 @@ export function ShiftCalendar({
   const isWeek = view === 'week';
   const month = monthProp ?? currentMonthKey();
 
+  // Every day key on this panel is the **viewer's** calendar day, matching the
+  // times printed beside it — never the salary day.
+  const tz = safeTimezone(timezone);
+  const today = todayStr(tz);
+
   // The week the arrows are parked on. Local state, not a prop: the dashboard has
   // no other use for it, and lifting it would make every arrow press re-render
-  // the page rather than this panel.
-  const [weekStart, setWeekStart] = useState(() => startOfWeek(currentDayKey()));
+  // the page rather than this panel. `null` follows today, so a timezone that
+  // arrives after mount still opens on the right week.
+  const [pickedWeek, setWeekStart] = useState<string | null>(null);
+  const weekStart = useMemo(() => pickedWeek ?? startOfWeek(today), [pickedWeek, today]);
   const weekEnd = addDays(weekStart, 6);
 
   // A week can straddle a month boundary; a month never does. Fetching whole
@@ -245,8 +255,10 @@ export function ShiftCalendar({
     error: offersError,
     refetch: refetchOffers,
   } = useCoverageOffers({
-    from: rangeStart,
-    to: lookaheadEnd,
+    // Offers are stored by salary day, which can be a day either side of the
+    // viewer's. Fetch wide, then bucket by the viewer's day below.
+    from: addDays(rangeStart, -1),
+    to: addDays(lookaheadEnd, 1),
     status: 'available',
     enabled: showOvertime,
   });
@@ -298,8 +310,6 @@ export function ShiftCalendar({
   // screen has long finished with.
   useBootPhase('shift-calendar', gateBoot && loading && !refreshing);
 
-  const tz = safeTimezone(timezone);
-  const today = currentDayKey();
   // Not read in the render body — that would make the output depend on when React
   // happened to re-render. But this renderer routinely stays open for weeks
   // (CLAUDE.md rule 9c), and a clock captured once per mount eventually offers
@@ -334,7 +344,7 @@ export function ShiftCalendar({
   const { cells, weeks } = useMemo(() => {
     const shiftsByDay = new Map<string, ExpandedShift[]>();
     for (const shift of shifts) {
-      const key = toDayKey(shift.occurrenceStart);
+      const key = toLocalDateStr(shift.occurrenceStart, tz);
       const list = shiftsByDay.get(key);
       if (list) list.push(shift);
       else shiftsByDay.set(key, [shift]);
@@ -344,9 +354,10 @@ export function ShiftCalendar({
     const offersByDay = new Map<string, CoverageOfferRow[]>();
     if (showOvertime) {
       for (const offer of offers) {
-        const list = offersByDay.get(offer.day);
+        const key = toLocalDateStr(offer.windowStart, tz);
+        const list = offersByDay.get(key);
         if (list) list.push(offer);
-        else offersByDay.set(offer.day, [offer]);
+        else offersByDay.set(key, [offer]);
       }
       for (const list of offersByDay.values()) list.sort((a, b) => a.windowStart - b.windowStart);
     }
@@ -378,7 +389,7 @@ export function ShiftCalendar({
     for (let i = 0; i < padded.length; i += 7) weeks.push(padded.slice(i, i + 7));
 
     return { cells: built, weeks };
-  }, [isWeek, weekStart, month, shifts, offers, showOvertime]);
+  }, [isWeek, weekStart, month, shifts, offers, showOvertime, tz]);
 
   // One formatter for the whole grid. Constructing an `Intl.DateTimeFormat` is
   // the expensive half (~50-100us); `.format()` is cheap. This was an inline
@@ -475,7 +486,7 @@ export function ShiftCalendar({
               <Button
                 size="xs"
                 variant="ghost"
-                onClick={() => setWeekStart(startOfWeek(today))}
+                onClick={() => setWeekStart(null)}
                 className="ml-1 text-zinc-400"
               >
                 This week
@@ -566,11 +577,13 @@ export function ShiftCalendar({
   // the ones the reader has no way to see from here. Plain array work over a
   // list that is already small; not a hook, because it sits below the early
   // returns and both of those render before any offer has arrived.
-  const upcomingOffers = showOvertime ? offers.filter(offer => offer.day > rangeEnd) : [];
-  const firstUpcomingDay = upcomingOffers.reduce<string | null>(
-    (earliest, offer) => (earliest === null || offer.day < earliest ? offer.day : earliest),
-    null,
-  );
+  const upcomingDays = showOvertime
+    ? offers
+        .map(offer => toLocalDateStr(offer.windowStart, tz))
+        .filter(day => day > rangeEnd && day <= lookaheadEnd)
+        .sort()
+    : [];
+  const firstUpcomingDay = upcomingDays[0] ?? null;
 
   const scopeLabel = isWeek ? formatWeekLabel(weekStart) : formatMonthLabel(month);
 
@@ -860,7 +873,7 @@ export function ShiftCalendar({
           orange for one meaning is the drift DESIGN.md §5 names by example.
           Rank is carried by order and by wording, not by a new token.
 
-          Suppressed on an errored fetch — `upcomingOffers` comes from the same
+          Suppressed on an errored fetch — `upcomingDays` comes from the same
           request, so a failure there has already been reported honestly above
           and a confident count here would contradict it. */}
       {showOvertime && !offersError && firstUpcomingDay !== null && (
@@ -873,7 +886,7 @@ export function ShiftCalendar({
                 omission — it names the date instead, which is the actionable
                 half either way. */}
             {isWeek
-              ? `${pluralise(upcomingOffers.length, 'account')} available next week`
+              ? `${pluralise(upcomingDays.length, 'account')} available next week`
               : 'More overtime is on the board after this month'}{' '}
             — the first on {formatDayLabelWithWeekday(firstUpcomingDay)}.
           </span>
