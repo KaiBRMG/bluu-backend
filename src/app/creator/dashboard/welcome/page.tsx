@@ -10,8 +10,8 @@ import {
   Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { ACCENT_BTN, COLOR, FOCUS_RING, PAGE_GROUND_STYLE, SURFACE } from "../../theme";
-import { PortalHeader } from "../../components/PortalHeader";
+import { Card } from "@heroui/react";
+import { ExternalButton, PORTAL_H1, PortalPage } from "../../components/PortalPage";
 
 /**
  * The welcome guide — the one screen a creator reads once rather than daily.
@@ -27,19 +27,12 @@ const CONTENT_EXAMPLES_URL =
 
 export default function WelcomePage() {
   return (
-    <div className="min-h-dvh" style={PAGE_GROUND_STYLE}>
-      <PortalHeader title="Welcome Guide" />
-
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-10 px-3 pt-8 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-12 md:pb-16">
-        <header>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl" style={{ color: COLOR.ink }}>
-            Welcome to Bluu Rock
-          </h1>
-          <p className="mt-2 text-sm italic" style={{ color: COLOR.azureText }}>
-            shape. develop. impact.
-          </p>
-        </header>
-
+    <PortalPage
+      title="Welcome Guide"
+      heading={<h1 className={PORTAL_H1}>Welcome to Bluu Rock</h1>}
+      intro="shape. develop. impact."
+    >
+      <div className="flex flex-col gap-10">
         <Section icon={Users} title="How we work">
           <P>
             Bluu Rock manages the day-to-day operations of your account, including chatting,
@@ -88,17 +81,15 @@ export default function WelcomePage() {
             For a custom request, name the file with its <Code>CR</Code> code. If there are
             several files, put them in a folder named with the code instead.
           </P>
-          <div
-            className={`mt-1 flex flex-col gap-2 rounded-xl px-4 py-4 ${SURFACE.card}`}
-          >
-            <p className="text-sm font-medium" style={{ color: COLOR.ink }}>
-              Content examples
-            </p>
-            <p className="text-sm leading-relaxed" style={{ color: COLOR.ink2 }}>
-              Use the examples in this folder as a reference or inspiration when filming.
-            </p>
-            <ExternalAction href={CONTENT_EXAMPLES_URL}>Open the examples folder</ExternalAction>
-          </div>
+          <Card>
+            <Card.Header>
+              <Card.Title>Content examples</Card.Title>
+              <Card.Description>Use the examples in this folder as a reference or inspiration when filming.</Card.Description>
+            </Card.Header>
+            <Card.Content>
+              <ExternalAction href={CONTENT_EXAMPLES_URL}>Open the examples folder</ExternalAction>
+            </Card.Content>
+          </Card>
         </Section>
 
         <Section icon={Rocket} title="What's coming">
@@ -126,77 +117,35 @@ export default function WelcomePage() {
           <ExternalAction href="/terms">Read the Terms &amp; Privacy Policy</ExternalAction>
         </Section>
       </div>
-    </div>
+    </PortalPage>
   );
 }
 
 // ── Pieces ───────────────────────────────────────────────────────────────────
 
 function P({ children }: { children: React.ReactNode }) {
-  // 65–75ch measure. The guide is the one screen in the portal that runs as
-  // prose, so it is the one screen where measure matters.
-  return (
-    <p className="max-w-[68ch] text-sm leading-relaxed text-pretty" style={{ color: COLOR.ink2 }}>
-      {children}
-    </p>
-  );
+  return <p className="max-w-[68ch] text-pretty text-sm leading-relaxed text-muted">{children}</p>;
 }
 
 function Strong({ children }: { children: React.ReactNode }) {
-  return (
-    <strong className="font-semibold" style={{ color: COLOR.ink }}>
-      {children}
-    </strong>
-  );
+  return <strong className="font-semibold text-foreground">{children}</strong>;
 }
 
 function Code({ children }: { children: React.ReactNode }) {
-  return (
-    <code
-      className="pf-mono rounded px-1 py-0.5 text-xs whitespace-nowrap"
-      style={{ background: COLOR.raised, color: COLOR.ink }}
-    >
-      {children}
-    </code>
-  );
+  return <code className="whitespace-nowrap rounded-md bg-surface-secondary px-1.5 py-0.5 font-mono text-xs text-foreground">{children}</code>;
 }
 
 function ExternalAction({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className={`inline-flex min-h-11 w-fit items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors ${ACCENT_BTN} ${FOCUS_RING}`}
-    >
-      {children} <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
-    </a>
-  );
+  return <ExternalButton href={href} className="w-fit">{children} <ExternalLink className="size-4 shrink-0" aria-hidden /></ExternalButton>;
 }
 
-function Section({
-  icon: Icon,
-  title,
-  children,
-}: {
-  icon: LucideIcon;
-  title: string;
-  children: React.ReactNode;
-}) {
+function Section({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-center gap-2.5">
-        <span
-          className="grid size-7 shrink-0 place-items-center rounded-lg"
-          style={{ background: COLOR.raised }}
-        >
-          <Icon className="size-4" style={{ color: COLOR.azure }} aria-hidden="true" />
-        </span>
-        <h2 className="text-base font-semibold" style={{ color: COLOR.ink }}>
-          {title}
-        </h2>
-      </div>
-      <div className="flex flex-col gap-3">{children}</div>
+      <h2 className="flex items-center gap-2.5 text-base font-semibold">
+        <Icon className="size-4 text-muted" aria-hidden /> {title}
+      </h2>
+      {children}
     </section>
   );
 }

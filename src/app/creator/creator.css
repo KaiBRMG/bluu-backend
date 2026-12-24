@@ -2,7 +2,8 @@
  * Creator Portal — segment-scoped styles.
  *
  * Imported by `src/app/creator/layout.tsx` only, so nothing here reaches the
- * internal Electron console. Everything is namespaced `pf-` (portal).
+ * staff app. Everything is namespaced `pf-` (portal). Colours are HeroUI tokens,
+ * set by the components.
  *
  * Rule for every animation below: **the base style is the finished state.** If
  * the animation never runs — a headless render, a hidden tab, reduced motion,
@@ -10,23 +11,13 @@
  * gates visibility on a transition.
  */
 
-/* ── The numeric voice ─────────────────────────────────────────────────────── */
-
-.pf-mono {
-  font-family: var(--font-portal-mono), ui-monospace, "SFMono-Regular", "Menlo",
-    "Consolas", monospace;
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1;
-}
-
 /* ── The completion seal ───────────────────────────────────────────────────────
  * The portal's ONE authored moment. A creator's whole reason for opening this
  * app is to finish something, so finishing is the beat that gets the motion
  * budget. The node on the spine fills, a ring expands out of it once, and the
  * row recedes. ~380ms total, nothing loops, nothing bounces.
  *
- * Do not extend this vocabulary to other interactions — its scarcity is the
- * point, exactly as DESIGN.md says of the onboarding completion screen.
+ * Do not extend this vocabulary to other interactions: its scarcity is the point.
  */
 
 @keyframes pf-seal {

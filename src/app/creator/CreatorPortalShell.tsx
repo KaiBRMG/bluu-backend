@@ -7,9 +7,9 @@ import {
   signInWithCustomToken,
   signOut,
 } from 'firebase/auth';
+import { Button, Card, Spinner } from '@heroui/react';
 import { auth } from '@/firebase-config';
 import { CreatorAuthProvider, useCreatorAuth } from '@/components/CreatorAuthProvider';
-import { Loader } from '@/components/ui/loader';
 import {
   clearTelegramInitData,
   describeTelegramLaunch,
@@ -17,7 +17,7 @@ import {
   readTelegramInitData,
 } from '@/lib/telegramWebApp';
 import { TELEGRAM_MINI_APP_URL } from '@/lib/telegramConfig';
-import { COLOR, PRIMARY_BTN } from './theme';
+import { TAP } from './theme';
 
 /**
  * The creator portal's front door.
@@ -80,14 +80,9 @@ type Status =
   | 'error';
 
 /**
- * A refusal screen.
- *
- * The card is **opaque**, not the glassmorphic `bg-zinc-900/80 backdrop-blur-md`
- * it used to be — DESIGN.md §5 forbids that construction, and it was carried on
- * this screen as an acknowledged deferral. It is also the wrong tool here: this
- * is the surface a locked-out creator screenshots and forwards to someone for
- * help, so every character on it has to survive being looked at, including the
- * diagnostic line at the bottom.
+ * A refusal screen. A locked-out creator screenshots this and forwards it to
+ * someone for help, so everything on it, the diagnostic line included, has to
+ * stay readable in that picture.
  */
 function Screen({
   title,
@@ -97,57 +92,31 @@ function Screen({
 }: {
   title: string;
   body: string;
-  action?: { label: string; onClick: () => void };
+  action?: { label: string; onPress: () => void };
   /** Technical cause, for the person the creator forwards this screenshot to.
    *  Muted and last so it never competes with the instruction above it. */
   detail?: string | null;
 }) {
   return (
-    <main
-      className="flex min-h-dvh items-center justify-center px-6"
-      style={{ background: COLOR.void }}
-    >
-      <div
-        className="w-full max-w-sm rounded-2xl p-8 text-center"
-        style={{ background: COLOR.surface, border: `1px solid ${COLOR.line}` }}
-      >
-        {/* The logo is the one non-Avatar image in the portal. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo/bluu_long.svg" alt="Bluu Rock" className="mx-auto mb-6 h-8 w-auto" />
-        <h1 className="text-lg font-semibold" style={{ color: COLOR.ink }}>
-          {title}
-        </h1>
-        <p className="mt-3 text-sm leading-relaxed" style={{ color: COLOR.ink2 }}>
-          {body}
-        </p>
-        {action && (
-          <button
-            type="button"
-            onClick={action.onClick}
-            className={`mt-6 min-h-12 w-full rounded-xl px-6 text-sm font-semibold transition-colors ${PRIMARY_BTN}`}
-          >
-            {action.label}
-          </button>
-        )}
-        {detail && (
-          <p
-            className="pf-mono mt-6 pt-4 text-xs leading-relaxed break-all"
-            style={{ borderTop: `1px solid ${COLOR.line}`, color: COLOR.ink3 }}
-          >
-            {detail}
-          </p>
-        )}
-      </div>
+    <main className="flex min-h-dvh items-center justify-center px-6">
+      <Card className="w-full max-w-sm">
+        <Card.Content className="flex flex-col items-center p-4 text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo/bluu_long.svg" alt="Bluu Rock" className="mb-6 h-8 w-auto" />
+          <h1 className="text-lg font-semibold">{title}</h1>
+          <p className="mt-3 text-sm leading-relaxed text-muted">{body}</p>
+          {action && <Button size="lg" fullWidth className={`mt-6 ${TAP}`} onPress={action.onPress}>{action.label}</Button>}
+          {detail && <p className="mt-6 break-all font-mono text-xs leading-relaxed text-muted">{detail}</p>}
+        </Card.Content>
+      </Card>
     </main>
   );
 }
 
 const loader = (
-  <div
-    className="flex min-h-dvh items-center justify-center"
-    style={{ background: COLOR.void }}
-  >
-    <Loader />
+  <div className="flex min-h-dvh items-center justify-center" role="status">
+    <Spinner size="lg" aria-hidden />
+    <span className="sr-only">Signing you in</span>
   </div>
 );
 
@@ -333,8 +302,8 @@ function CreatorAuthWrapper({ children }: { children: React.ReactNode }) {
       return (
         <Screen
           title="Open in Telegram"
-          body="The Creator Portal now runs inside Telegram. Open it from the Bluu Rock bot — or tap the Creator Portal button in your chat with the bot."
-          action={{ label: 'Open in Telegram', onClick: openInTelegram }}
+          body="The Creator Portal now runs inside Telegram. Open it from the Bluu Rock bot, or tap the Creator Portal button in your chat with the bot."
+          action={{ label: 'Open in Telegram', onPress: openInTelegram }}
           detail={diagnostic}
         />
       );
@@ -359,7 +328,7 @@ function CreatorAuthWrapper({ children }: { children: React.ReactNode }) {
         <Screen
           title="Something went wrong"
           body="We couldn't sign you in just now. Check your connection and try again."
-          action={{ label: 'Try again', onClick: () => window.location.reload() }}
+          action={{ label: 'Try again', onPress: () => window.location.reload() }}
           detail={diagnostic}
         />
       );

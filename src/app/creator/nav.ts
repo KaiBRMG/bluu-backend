@@ -2,7 +2,7 @@ import { CalendarCheck, HeartHandshake, ImagePlay, Sun } from "lucide-react";
 
 /**
  * The portal's four destinations, in one place — rendered by the desktop
- * `Sidebar` (full `title`) and the mobile `CreatorBottomNav` (`shortTitle`,
+ * `CreatorSidebar` (full `title`) and the mobile `CreatorBottomNav` (`shortTitle`,
  * which has to fit a quarter of a phone's width). Add a destination here, not
  * twice. Past four tabs the bar needs rethinking, not a fifth squeeze.
  *

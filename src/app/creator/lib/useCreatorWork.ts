@@ -5,7 +5,7 @@ import { collection, onSnapshot, orderBy, query, where } from "firebase/firestor
 import { db } from "@/firebase-config";
 import { firestoreToEntry, type CampaignEntry } from "@/lib/campaignTracking";
 import { apiRequest } from "@/lib/clientApi";
-import { toast } from "sonner";
+import { toast } from "@heroui/react";
 import { useCreatorAuth } from "@/components/CreatorAuthProvider";
 import {
   buildAgenda,
@@ -15,6 +15,7 @@ import {
   type ContentEntry,
 } from "./agenda";
 import { errorFeedback, successFeedback } from "./haptics";
+import { TAP } from "../theme";
 
 /**
  * The portal's single data layer: both listeners, the visibility rule, and the
@@ -233,7 +234,7 @@ export function useCreatorWork(): CreatorWork {
         });
         if (!res.ok) throw new Error(String(res.status));
         toast.success(
-          item.kind === "custom" ? "Sent back — no longer marked done" : "Restored to your schedule",
+          item.kind === "custom" ? "Taken back, so it is no longer marked done" : "Restored to your schedule",
         );
       } catch {
         // The revert failed, so the record really is still completed. Put the
@@ -241,7 +242,7 @@ export function useCreatorWork(): CreatorWork {
         // claiming something the server does not agree with.
         setCompleted((s) => new Set(s).add(item.key));
         errorFeedback();
-        toast.error("Couldn't undo that — please try again");
+        toast.danger("Couldn't undo that. Please try again.");
       }
     },
     [restore],
@@ -267,17 +268,25 @@ export function useCreatorWork(): CreatorWork {
         });
         if (!res.ok) throw new Error(String(res.status));
         successFeedback();
-        toast.success("Done", {
+        // The only way back from a stray tap: a full-size target, up for longer
+        // than an ordinary confirmation.
+        const shown = toast.success("Done", {
           description: "Your manager will check it over.",
-          action: { label: "Undo", onClick: () => void undo(item) },
-          // Sonner draws this 24px tall; it is the only way back from a stray tap.
-          actionButtonStyle: { height: 44, paddingInline: 16, borderRadius: 12 },
+          timeout: 8000,
+          actionProps: {
+            children: "Undo",
+            className: TAP,
+            onPress: () => {
+              toast.close(shown);
+              void undo(item);
+            },
+          },
         });
       } catch {
         window.clearTimeout(t);
         restore(item.key);
         errorFeedback();
-        toast.error("Couldn't mark that done", {
+        toast.danger("Couldn't mark that done", {
           description: "Check your connection and try again.",
         });
       } finally {

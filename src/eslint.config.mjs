@@ -87,13 +87,10 @@ const FINISHED = [
   "components/disputes/**",
   // CA Admin, tab by tab.
   "app/(main)/(app)/ca-portal/admin/**",
-  "components/ca-admin/AdminOverview.tsx",
-  "components/ca-admin/AdminRates.tsx",
-  "components/ca-admin/AdminSalaries.tsx",
-  "components/ca-admin/AdminSales.tsx",
-  "components/ca-admin/DisputeMovesFeed.tsx",
-  "components/ca-admin/OnlyMonsterMappingSection.tsx",
-  "components/ca-admin/sales/**",
+  "components/ca-admin/**",
+  "app/(main)/(app)/creator-portal/model-submissions/**",
+  // Phase 9: the creator Mini App.
+  "app/creator/**",
   // Phase 7: the GoLogin window.
   "app/gologin/**",
   "components/brand/**",
