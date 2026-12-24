@@ -13,10 +13,10 @@ import { matchesUpdateCohort, type UpdateAudience, type UpdateCohort } from '@/l
  * split does not ask the shell and would run a second tracker.
  */
 export const SHELL_SERVICES = {
-  tracking: { allUsers: false, uids: [], groups: ['admin', 'OFAM'] },
-  notifications: { allUsers: false, uids: [], groups: ['admin', 'OFAM'] },  
-  snips: { allUsers: false, uids: [], groups: ['admin', 'OFAM'] },
-  presence: { allUsers: false, uids: [], groups: ['admin', 'OFAM'] },
+  tracking: { allUsers: true, uids: [], groups: ['admin', 'OFAM'] },
+  notifications: { allUsers: true, uids: [], groups: ['admin', 'OFAM'] },  
+  snips: { allUsers: true, uids: [], groups: ['admin', 'OFAM'] },
+  presence: { allUsers: true, uids: [], groups: ['admin', 'OFAM'] },
 } satisfies Record<string, UpdateCohort>;
 
 /**
@@ -24,14 +24,14 @@ export const SHELL_SERVICES = {
  * shell with `electronAPI.shellSidebar`). Read once per page load, so turning it
  * off reaches each person at their next reload.
  */
-export const SHELL_SIDEBAR: UpdateCohort = { allUsers: false, uids: [], groups: ['admin', 'OFAM'] };
+export const SHELL_SIDEBAR: UpdateCohort = { allUsers: true, uids: [], groups: ['admin', 'OFAM'] };
 
 /**
  * Who may have several pages open as tabs. It turns on every service and the
  * shell's sidebar for them too, whatever the lists above say: each tab would
  * otherwise run its own copy.
  */
-export const SHELL_TABS: UpdateCohort = { allUsers: false, uids: [], groups: ['admin', 'OFAM'] };
+export const SHELL_TABS: UpdateCohort = { allUsers: true, uids: [], groups: ['admin', 'OFAM'] };
 /** Opening one more replaces the tab longest out of use (electron/tabs.js). */
 const MAX_TABS = 10;
 
