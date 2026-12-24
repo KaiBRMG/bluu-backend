@@ -122,14 +122,23 @@ type Mode = 'none' | 'optional' | 'blocking';
  *               `auto` the moment the check answers. Still no download link
  *               (per the rule above) — the only actions offered are Check again
  *               and, as a last resort, quitting.
+ * - `relaunch` — the shell is still holding an older release than the one now
+ *               required: it looked before that one was published, and shells up
+ *               to 2.0.0 never look again while they hold an answer. Downloading
+ *               would mean updating twice, so the only offer is quit and reopen.
  */
-type Delivery = 'auto' | 'manual' | 'restart';
+type Delivery = 'auto' | 'manual' | 'restart' | 'relaunch';
 /** Sub-state of the auto path. */
 type Phase = 'prompt' | 'downloading' | 'installing' | 'error';
 
 /** How often the restart path re-reads the shell's check, and for how long. */
 const RESTART_POLL_INTERVAL_MS = 2000;
 const RESTART_POLL_WINDOW_MS = 60_000;
+
+/** The shell's pending release is older than the one the policy asks for. */
+function isSuperseded(pending: string | null | undefined, required: string | null): boolean {
+  return !!pending && !!required && compareSemver(pending, required) < 0;
+}
 
 export default function UpdateAvailableBanner() {
   const { displayState, isHydrating } = useTimeTrackingContext();
@@ -149,6 +158,8 @@ export default function UpdateAvailableBanner() {
   // Guards the async decision against overlapping runs, now that it can be
   // re-entered on any clock-out. Not a "decided" latch — `mode` is that.
   const evaluatingRef = useRef(false);
+  // The policy's version, for the restart path's poll.
+  const requiredRef = useRef<string | null>(null);
   // Bumped when the shell reports an update *after* we already looked.
   const [availableTick, setAvailableTick] = useState(0);
   // Bumped on each transition INTO clocked-out. Every clock-out is a prompt
@@ -285,9 +296,16 @@ export default function UpdateAvailableBanner() {
 
         const updater = api.updater;
         const inApp = await canAutoUpdate(platform);
-        const pending = inApp && updater?.getPending && updater.download
+        let pending = inApp && updater?.getPending && updater.download
           ? await updater.getPending().catch(() => null)
           : null;
+        requiredRef.current = cfg.latestVersion;
+        // Holding a superseded release: ask again. Newer shells answer with the
+        // current one; older ones ignore this and are sent to `relaunch`.
+        if (isSuperseded(pending?.version, cfg.latestVersion)) {
+          await updater?.check?.()?.catch(() => {});
+          pending = (await updater?.getPending?.().catch(() => null)) ?? pending;
+        }
 
         // Re-check live clock state after every await, on EVERY delivery path:
         // the user may have clocked in while we were resolving. Bailing here is
@@ -298,7 +316,10 @@ export default function UpdateAvailableBanner() {
 
         setDownloadUrl(config.downloadUrl);
         setCurrent(appVersion);
-        if (pending) {
+        if (pending && isSuperseded(pending.version, cfg.latestVersion)) {
+          setTarget(cfg.latestVersion);
+          setDelivery('relaunch');
+        } else if (pending) {
           setTarget(pending.version ?? cfg.latestVersion);
           setDelivery('auto');
         } else {
@@ -339,6 +360,10 @@ export default function UpdateAvailableBanner() {
     if (!updater?.getPending || !updater.download) return false;
     const pending = await updater.getPending().catch(() => null);
     if (!pending) return false;
+    if (isSuperseded(pending.version, requiredRef.current)) {
+      setDelivery('relaunch');
+      return true;
+    }
     setTarget(prev => pending.version ?? prev);
     setCheckError(null);
     setPhase('prompt');
@@ -489,6 +514,9 @@ export default function UpdateAvailableBanner() {
       ? 'Bluu Backend hasn’t been able to reach the update server. Check your connection and press Check again.'
       : 'Bluu Backend is contacting the update server. This can take a moment on a slow connection.';
 
+  const needsRelaunch = delivery === 'relaunch';
+  const relaunchLine = 'To get it, quit Bluu Backend completely (⌘Q on a Mac), then open it again. Closing the window may not be enough.';
+
   const checkAgain = (
     <Button isPending={checking} onPress={() => void recheck()}>
       <RefreshCw />{checking ? 'Checking…' : 'Check again'}
@@ -507,7 +535,7 @@ export default function UpdateAvailableBanner() {
         title={inProgress ? 'Updating Bluu Backend' : 'Update required'}
         footer={showWindow ? (
           <Button onPress={() => showWindow()}>Show update window</Button>
-        ) : needsRestart ? checkAgain : (
+        ) : needsRelaunch ? undefined : needsRestart ? checkAgain : (
           <>
             {/* An optional update that failed to download must not trap the user
                 in a modal: let them carry on and retry at the next clock-out. */}
@@ -530,7 +558,9 @@ export default function UpdateAvailableBanner() {
             ? 'Finishing up and restarting Bluu Backend. This only takes a moment. Please don’t quit the app.'
             : phase === 'downloading'
               ? 'Downloading the update. Bluu Backend will restart by itself when it’s ready.'
-              : needsRestart
+              : needsRelaunch
+                ? `This update includes important security and app improvements. ${relaunchLine}`
+                : needsRestart
                 ? `This update includes important security and app improvements. ${restartLine}`
                 : 'This update includes important security and app improvements. You must update to continue using Bluu Backend.'}
         </p>
@@ -559,11 +589,12 @@ export default function UpdateAvailableBanner() {
       icon={Download}
       title="Update available"
       onDismiss={() => setDismissed(true)}
-      actions={needsRestart ? checkAgain : (
+      actions={needsRelaunch ? undefined : needsRestart ? checkAgain : (
         <Button onPress={delivery === 'auto' ? startDownload : openDownload}><Download />Download update</Button>
       )}
     >
       <p className="tabular-nums">{versionLine}</p>
+      {needsRelaunch && <p className="mt-2">{relaunchLine}</p>}
       {needsRestart && <p className="mt-2">{restartLine}</p>}
     </CornerCard>
   );

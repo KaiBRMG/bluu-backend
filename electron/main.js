@@ -6420,12 +6420,15 @@ function closeUpdateWindow() {
 
 /** The page's dialog explains the failure and offers another try. */
 function updateFailed(err) {
+  downloading = false;
   if (updateWindow) {
     closeUpdateWindow();
     revealMainWindow();
   }
   sendToRenderer('updater:status', { status: 'error', message: updaterErrorLine(err) });
 }
+
+let downloading = false; // set from the Download press until it fails or installs
 
 function registerAutoUpdater() {
   if (!AUTO_UPDATE_SUPPORTED || isDev) return;
@@ -6471,6 +6474,7 @@ function registerAutoUpdater() {
   ipcMain.on('updater:download', () => {
     if (!pendingUpdate) return;
     openUpdateWindow();
+    downloading = true;
     autoUpdater.downloadUpdate().catch((err) => {
       console.error('Update download failed:', err);
       updateFailed(err);
@@ -6480,11 +6484,11 @@ function registerAutoUpdater() {
   ipcMain.on('updater:show-window', revealUpdateWindow);
 
   // Coalesced so the banner, the manual dialog and a "Check again" click can
-  // never have two checks racing each other — and skipped once an update is
-  // already known.
+  // never have two checks racing each other. A known update is checked again, so
+  // a release published since replaces it; a download under way is left alone.
   let checkInFlight = null;
   function runUpdateCheck() {
-    if (updateInstallStarted || pendingUpdate) return Promise.resolve();
+    if (updateInstallStarted || downloading) return Promise.resolve();
     if (checkInFlight) return checkInFlight;
     checkInFlight = autoUpdater.checkForUpdates()
       .catch((err) => {

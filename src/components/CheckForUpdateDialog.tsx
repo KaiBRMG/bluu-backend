@@ -88,7 +88,7 @@ type Outcome =
   | 'not-desktop';
 
 /** Sub-state of the in-app download. */
-type Phase = 'idle' | 'waiting' | 'ready' | 'downloading' | 'installing' | 'error';
+type Phase = 'idle' | 'waiting' | 'relaunch' | 'ready' | 'downloading' | 'installing' | 'error';
 
 const HEADINGS: Record<Exclude<Outcome, 'checking'>, { title: string; icon: LucideIcon; status: 'success' | 'accent' | 'warning' }> = {
   'up-to-date': { title: 'You’re up to date', icon: CircleCheck, status: 'success' },
@@ -126,6 +126,8 @@ export default function CheckForUpdateDialog({
   // window, without the effects having to share a "should I re-run" flag.
   const [nonce, setNonce] = useState(0);
   const runningRef = useRef(false);
+  // The newest release in the feed, for the polling effect below.
+  const releasedRef = useRef<string | null>(null);
   // Read by the polling effect below, which must NOT depend on `phase`: it sets
   // `phase` itself, so a `phase` dependency would tear down and restart its own
   // interval on every transition it caused.
@@ -162,6 +164,7 @@ export default function CheckForUpdateDialog({
         setCurrent(appVersion);
         setInApp(await canAutoUpdate(os));
         setLatest(release.version);
+        releasedRef.current = release.version;
 
         // No answer from the feed, or a build too old to say what it is: either
         // way nothing can be compared, and "up to date" would be a guess.
@@ -210,15 +213,20 @@ export default function CheckForUpdateDialog({
     setPollExhausted(false);
     // Optional on older shells — never called without a catch, since there the
     // invoke can reject with "no handler".
-    void updater.check?.()?.catch(() => {});
+    const checked = Promise.resolve(updater.check?.()).catch(() => {});
 
     const tick = async () => {
+      // Wait for the check first: until it ends, a held release may be an old one.
+      await checked;
       const pending = await getPending().catch(() => null);
       if (cancelled) return;
       if (pending) {
         if (timer) clearInterval(timer);
-        setLatest(prev => pending.version ?? prev);
-        setPhase('ready');
+        const released = releasedRef.current;
+        // A shell up to 2.0.0 keeps the release it first found until it restarts.
+        const superseded = !!pending.version && !!released && compareSemver(pending.version, released) < 0;
+        if (!superseded) setLatest(prev => pending.version ?? prev);
+        setPhase(superseded ? 'relaunch' : 'ready');
         return;
       }
       waited += PENDING_POLL_INTERVAL_MS;
@@ -319,6 +327,12 @@ export default function CheckForUpdateDialog({
               {outcome === 'not-desktop' &&
                 'Updates are for the Bluu Backend desktop app. There’s nothing to update in a browser.'}
             </p>
+
+            {updating && phase === 'relaunch' && (
+              <p className="text-muted">
+                To get it, quit Bluu Backend completely (⌘Q on a Mac), then open it again. Closing the window may not be enough.
+              </p>
+            )}
 
             {/* Waiting on the shell's own check. */}
             {updating && phase === 'waiting' && (
