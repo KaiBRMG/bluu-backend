@@ -42,7 +42,7 @@ const IDLE_RESUME_CHECK_MS    = 5_000;           // poll for resume every 5s
 const LOCK_CONFIRM_IDLE_SECONDS = 60;            // a `lock` is only "user walked away" if they were active just before it
 const SAMPLE_GAP_TOLERANCE_MS = 60_000;          // native sampler ticks every 5s — a hole this big means the process was stopped
 const BREAK_DURATION_SECONDS  = 2700;            // 45-minute break allowance per period
-const WORK_PERIOD_SECONDS     = 8 * 3600;        // new break period unlocked every 8 hours
+const WORK_PERIOD_SECONDS     = 8 * 3600;        // new break period unlocked every 8 hours since clock-in
 const SCREENSHOT_WINDOW_MS    = 15 * 60 * 1000;
 const STALE_THRESHOLD_MS      = 15 * 60 * 1000; // 15 minutes — beyond this, don't resume
 const BREAK_POLICY_REFRESH_MS = 15 * 60 * 1000; // re-read shift no-break windows while a session runs
@@ -90,9 +90,15 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-/** Total break seconds allowed based on how many 8-hour periods have elapsed. */
-function computeBreakAllowance(workingSeconds: number): number {
-  const periods = Math.floor(workingSeconds / WORK_PERIOD_SECONDS) + 1;
+/**
+ * Total break seconds allowed at `atMs`: 45 minutes from clock-in, plus another
+ * 45 for every 8 hours since. Wall-clock on purpose: staff are told "your second
+ * break becomes available after 8 hours", so breaks, idle and pauses must never
+ * push it back.
+ */
+function computeBreakAllowance(clockInMs: number | null, atMs: number): number {
+  const sinceClockIn = clockInMs === null ? 0 : Math.max(0, (atMs - clockInMs) / 1000);
+  const periods = Math.floor(sinceClockIn / WORK_PERIOD_SECONDS) + 1;
   return periods * BREAK_DURATION_SECONDS;
 }
 
@@ -102,7 +108,7 @@ interface TimeTrackingContextType {
   elapsedSeconds:        number;
   breakRemainingSeconds: number | null;
   breakUsedSeconds:      number;
-  breakAllowanceSeconds: number;  // total break seconds allowed so far (grows every 8h)
+  breakAllowanceSeconds: number;  // total break seconds allowed so far (grows every 8h since clock-in)
   /** Non-null while a break may not start: first/last hour of a scheduled shift (§3g). */
   breakBlock:            BreakBlockWindow | null;
   startTracking:         () => Promise<void>;
@@ -282,6 +288,9 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
   const sessionBaseSecondsRef = useRef(0);
   // Cumulative break seconds used this session (restored from buffer on crash recovery)
   const breakUsedSecondsRef = useRef(0);
+  // The session's clock-in (the log's own `clock-in` timestamp), which the break
+  // allowance counts from. Not `sessionStartMsRef`: that is null after a reload.
+  const clockInMsRef = useRef<number | null>(null);
 
   // Refs that mirror volatile state — used inside interval callbacks
   const displayStateRef  = useRef(displayState);
@@ -520,7 +529,7 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
       setBreakStartTime(logState === 'on-break' ? boundaryMs : null);
       setElapsedSeconds(totals.workingSeconds);
       setBreakUsedSeconds(totals.breakSeconds);
-      setBreakAllowanceSeconds(computeBreakAllowance(totals.workingSeconds));
+      setBreakAllowanceSeconds(computeBreakAllowance(clockInMsRef.current, now));
       setDisplayState(logState);
 
       console.warn(`[TimeTracking] Repaired desync: log said '${logState}', renderer said 'working'`);
@@ -593,8 +602,9 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
             const totals = parseBuffer(buf.events);
             sessionBaseSecondsRef.current = totals.workingSeconds;
             breakUsedSecondsRef.current = totals.breakSeconds;
+            clockInMsRef.current = buf.startTime;
             setBreakUsedSeconds(totals.breakSeconds);
-            setBreakAllowanceSeconds(computeBreakAllowance(totals.workingSeconds));
+            setBreakAllowanceSeconds(computeBreakAllowance(buf.startTime, Date.now()));
 
             const state = data.session.currentState;
             if (state === 'working' || state === 'idle') {
@@ -722,6 +732,7 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
       sessionBaseSecondsRef.current = 0;
       breakUsedSecondsRef.current = 0;
       sessionStartMsRef.current = null;
+      clockInMsRef.current = null;
       prevScreenshotMsRef.current = null;
     }
   }, [user]);
@@ -1106,13 +1117,17 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
     }
 
     if (displayState === 'on-break' && breakStartTime) {
-      const allowanceAtStart = computeBreakAllowance(sessionBaseSecondsRef.current) - breakUsedSecondsRef.current;
+      // Fixed at the break's start, so the widget can count it down from one
+      // anchor. A break running at the 8h mark ends on the allowance it began
+      // with; the next one can start straight away.
+      const allowance = computeBreakAllowance(clockInMsRef.current, breakStartTime);
+      const allowanceAtStart = allowance - breakUsedSecondsRef.current;
       const tick = () => {
         const elapsed = Math.floor((Date.now() - breakStartTime) / 1000);
         const remaining = Math.max(0, allowanceAtStart - elapsed);
         setBreakRemainingSeconds(remaining);
         setBreakUsedSeconds(breakUsedSecondsRef.current + elapsed);
-        setBreakAllowanceSeconds(computeBreakAllowance(sessionBaseSecondsRef.current));
+        setBreakAllowanceSeconds(allowance);
 
         if (remaining <= 0) {
           const sid = sessionIdRef.current;
@@ -1146,12 +1161,11 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
             const currentSegment = Math.floor((Date.now() - startTime) / 1000);
             const totalWorking = sessionBaseSecondsRef.current + currentSegment;
             setElapsedSeconds(totalWorking);
-            setBreakAllowanceSeconds(computeBreakAllowance(totalWorking));
           }
         } else {
           setElapsedSeconds(sessionBaseSecondsRef.current);
-          setBreakAllowanceSeconds(computeBreakAllowance(sessionBaseSecondsRef.current));
         }
+        setBreakAllowanceSeconds(computeBreakAllowance(clockInMsRef.current, Date.now()));
         setBreakUsedSeconds(breakUsedSecondsRef.current);
       };
       tick();
@@ -1183,11 +1197,11 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
       entryStartTime,
       breakStartTime,
       // Mirrors `allowanceAtStart` in the break branch of the tick above: both
-      // read the same two refs at the same commit, so the countdown the widget
+      // read the same refs at the same commit, so the countdown the widget
       // shows is the one the page shows.
       breakRemainingAtStartSeconds: Math.max(
         0,
-        computeBreakAllowance(sessionBaseSecondsRef.current) - breakUsedSecondsRef.current,
+        computeBreakAllowance(clockInMsRef.current, breakStartTime ?? Date.now()) - breakUsedSecondsRef.current,
       ),
     }));
   }, [timerWidgetEnabled, displayState, entryStartTime, breakStartTime]);
@@ -1215,7 +1229,7 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
         const segment = Math.floor((Date.now() - entryStartTimeRef.current) / 1000);
         const total = sessionBaseSecondsRef.current + segment;
         setElapsedSeconds(total);
-        setBreakAllowanceSeconds(computeBreakAllowance(total));
+        setBreakAllowanceSeconds(computeBreakAllowance(clockInMsRef.current, Date.now()));
       } else if (state === 'idle' || state === 'paused') {
         setElapsedSeconds(sessionBaseSecondsRef.current);
       }
@@ -1488,6 +1502,7 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
         sessionBaseSecondsRef.current = 0;
         breakUsedSecondsRef.current = 0;
         sessionStartMsRef.current = Date.now();
+        clockInMsRef.current = fresh.startTime;
         prevScreenshotMsRef.current = null;
         setBreakAllowanceSeconds(BREAK_DURATION_SECONDS);
         setSessionId(fresh.sessionId);
@@ -1501,6 +1516,7 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
       sessionBaseSecondsRef.current = 0;
       breakUsedSecondsRef.current = 0;
       sessionStartMsRef.current = Date.now();
+      clockInMsRef.current = data.startTime;
       prevScreenshotMsRef.current = null;
       setBreakAllowanceSeconds(BREAK_DURATION_SECONDS);
       setSessionId(data.sessionId);
@@ -1538,6 +1554,7 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
       sessionBaseSecondsRef.current = 0;
       breakUsedSecondsRef.current = 0;
       sessionStartMsRef.current = null;
+      clockInMsRef.current = null;
       prevScreenshotMsRef.current = null;
       if (user) invalidateTimesheetCache(user.uid);
       // Let the update prompt re-surface on a manual clock-out (see UpdateAvailableBanner).
@@ -1605,7 +1622,7 @@ export function TimeTrackingProvider({ children }: { children: ReactNode }) {
     const sid = sessionId;
     if (!sid) return;
     // Block break if the full allowance for the current period has been used
-    if (breakUsedSecondsRef.current >= computeBreakAllowance(sessionBaseSecondsRef.current)) return;
+    if (breakUsedSecondsRef.current >= computeBreakAllowance(clockInMsRef.current, Date.now())) return;
     // First/last hour of a scheduled shift. Evaluated against windows already
     // fetched, so this check never waits on the network (§3c).
     const block = breakBlockAt(breakBlockWindows, Date.now());

@@ -123,9 +123,17 @@ function addCalendarDays(dateStr, n) {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
-/** Mirror of TimeTrackingContext.computeBreakAllowance. */
-function computeBreakAllowance(workingSeconds) {
-  const periods = Math.floor(workingSeconds / WORK_PERIOD_SECONDS) + 1;
+/**
+ * Mirror of TimeTrackingContext.computeBreakAllowance over a whole day: 45 min,
+ * plus 45 for every 8 hours a session ran since its own clock-in (wall-clock:
+ * breaks, idle and pauses count). `sessionBounds` is flat [start, end] pairs.
+ */
+function computeBreakAllowance(sessionBounds) {
+  let periods = 1;
+  for (let i = 0; i < sessionBounds.length; i += 2) {
+    const seconds = Math.max(0, (sessionBounds[i + 1] - sessionBounds[i]) / 1000);
+    periods += Math.floor(seconds / WORK_PERIOD_SECONDS);
+  }
   return periods * BREAK_DURATION_SECONDS;
 }
 
@@ -451,7 +459,7 @@ async function computeUserDay(db, userId, userData, dateStr) {
 
     focusBlockCount, focusSecondsInBlocks, longestFocusBlockSeconds, interruptionCount,
 
-    breakAllowanceSeconds: computeBreakAllowance(workingSeconds),
+    breakAllowanceSeconds: computeBreakAllowance(sessionBounds),
     noBreakDay: workingSeconds >= NO_BREAK_MIN_WORKING_SECONDS && breakSeconds === 0,
 
     hasIncompleteLog, hasManualEntry, sessionIds,
