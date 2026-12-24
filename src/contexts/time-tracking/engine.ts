@@ -274,6 +274,9 @@ export function useTimeTrackingEngine(
   const sessionBaseSecondsRef = useRef(0);
   // Cumulative break seconds used this session (restored from buffer on crash recovery)
   const breakUsedSecondsRef = useRef(0);
+  // The session's clock-in (the log's own `clock-in` timestamp), which the break
+  // allowance counts from. Not `sessionStartMsRef`: that is null after a reload.
+  const clockInMsRef = useRef<number | null>(null);
 
   // Refs that mirror volatile state — used inside interval callbacks
   const displayStateRef  = useRef(displayState);
@@ -512,7 +515,7 @@ export function useTimeTrackingEngine(
       setBreakStartTime(logState === 'on-break' ? boundaryMs : null);
       setElapsedSeconds(totals.workingSeconds);
       setBreakUsedSeconds(totals.breakSeconds);
-      setBreakAllowanceSeconds(computeBreakAllowance(totals.workingSeconds));
+      setBreakAllowanceSeconds(computeBreakAllowance(clockInMsRef.current, now));
       setDisplayState(logState);
 
       console.warn(`[TimeTracking] Repaired desync: log said '${logState}', renderer said 'working'`);
@@ -612,8 +615,9 @@ export function useTimeTrackingEngine(
             const totals = parseBuffer(buf.events);
             sessionBaseSecondsRef.current = totals.workingSeconds;
             breakUsedSecondsRef.current = totals.breakSeconds;
+            clockInMsRef.current = buf.startTime;
             setBreakUsedSeconds(totals.breakSeconds);
-            setBreakAllowanceSeconds(computeBreakAllowance(totals.workingSeconds));
+            setBreakAllowanceSeconds(computeBreakAllowance(buf.startTime, Date.now()));
 
             const state = logState ?? data.session.currentState;
             if (state === 'working' || state === 'idle') {
@@ -748,6 +752,7 @@ export function useTimeTrackingEngine(
       sessionBaseSecondsRef.current = 0;
       breakUsedSecondsRef.current = 0;
       sessionStartMsRef.current = null;
+      clockInMsRef.current = null;
       prevScreenshotMsRef.current = null;
     }
   }, [user, enabled]);
@@ -1135,13 +1140,17 @@ export function useTimeTrackingEngine(
     }
 
     if (displayState === 'on-break' && breakStartTime) {
-      const allowanceAtStart = computeBreakAllowance(sessionBaseSecondsRef.current) - breakUsedSecondsRef.current;
+      // Fixed at the break's start, so the widget can count it down from one
+      // anchor. A break running at the 8h mark ends on the allowance it began
+      // with; the next one can start straight away.
+      const allowance = computeBreakAllowance(clockInMsRef.current, breakStartTime);
+      const allowanceAtStart = allowance - breakUsedSecondsRef.current;
       const tick = () => {
         const elapsed = Math.floor((Date.now() - breakStartTime) / 1000);
         const remaining = Math.max(0, allowanceAtStart - elapsed);
         setBreakRemainingSeconds(remaining);
         setBreakUsedSeconds(breakUsedSecondsRef.current + elapsed);
-        setBreakAllowanceSeconds(computeBreakAllowance(sessionBaseSecondsRef.current));
+        setBreakAllowanceSeconds(allowance);
 
         if (remaining <= 0) {
           const sid = sessionIdRef.current;
@@ -1175,12 +1184,11 @@ export function useTimeTrackingEngine(
             const currentSegment = Math.floor((Date.now() - startTime) / 1000);
             const totalWorking = sessionBaseSecondsRef.current + currentSegment;
             setElapsedSeconds(totalWorking);
-            setBreakAllowanceSeconds(computeBreakAllowance(totalWorking));
           }
         } else {
           setElapsedSeconds(sessionBaseSecondsRef.current);
-          setBreakAllowanceSeconds(computeBreakAllowance(sessionBaseSecondsRef.current));
         }
+        setBreakAllowanceSeconds(computeBreakAllowance(clockInMsRef.current, Date.now()));
         setBreakUsedSeconds(breakUsedSecondsRef.current);
       };
       tick();
@@ -1216,11 +1224,11 @@ export function useTimeTrackingEngine(
       entryStartTime,
       breakStartTime,
       // Mirrors `allowanceAtStart` in the break branch of the tick above: both
-      // read the same two refs at the same commit, so the countdown the widget
+      // read the same refs at the same commit, so the countdown the widget
       // shows is the one the page shows.
       breakRemainingAtStartSeconds: Math.max(
         0,
-        computeBreakAllowance(sessionBaseSecondsRef.current) - breakUsedSecondsRef.current,
+        computeBreakAllowance(clockInMsRef.current, breakStartTime ?? Date.now()) - breakUsedSecondsRef.current,
       ),
     };
     const payload = buildTimerWidgetPayload({ enabled: true, ...inputs });
@@ -1229,7 +1237,7 @@ export function useTimeTrackingEngine(
     pushTimerWidgetState(timerWidgetEnabled ? payload : { visible: false });
     // Keep the previous object when nothing changed (e.g. a widget-setting
     // toggle), so context consumers do not re-render for nothing.
-    const next = toAnchor(payload, sessionBaseSecondsRef.current, breakUsedSecondsRef.current);
+    const next = toAnchor(payload, sessionBaseSecondsRef.current, breakUsedSecondsRef.current, clockInMsRef.current);
     setAnchor(prev => (sameAnchor(prev, next) ? prev : next));
   }, [timerWidgetEnabled, displayState, entryStartTime, breakStartTime]);
 
@@ -1258,7 +1266,7 @@ export function useTimeTrackingEngine(
         const segment = Math.floor((Date.now() - entryStartTimeRef.current) / 1000);
         const total = sessionBaseSecondsRef.current + segment;
         setElapsedSeconds(total);
-        setBreakAllowanceSeconds(computeBreakAllowance(total));
+        setBreakAllowanceSeconds(computeBreakAllowance(clockInMsRef.current, Date.now()));
       } else if (state === 'idle' || state === 'paused') {
         setElapsedSeconds(sessionBaseSecondsRef.current);
       }
@@ -1531,6 +1539,7 @@ export function useTimeTrackingEngine(
         sessionBaseSecondsRef.current = 0;
         breakUsedSecondsRef.current = 0;
         sessionStartMsRef.current = Date.now();
+        clockInMsRef.current = fresh.startTime;
         prevScreenshotMsRef.current = null;
         setBreakAllowanceSeconds(BREAK_DURATION_SECONDS);
         setSessionId(fresh.sessionId);
@@ -1544,6 +1553,7 @@ export function useTimeTrackingEngine(
       sessionBaseSecondsRef.current = 0;
       breakUsedSecondsRef.current = 0;
       sessionStartMsRef.current = Date.now();
+      clockInMsRef.current = data.startTime;
       prevScreenshotMsRef.current = null;
       setBreakAllowanceSeconds(BREAK_DURATION_SECONDS);
       setSessionId(data.sessionId);
@@ -1581,6 +1591,7 @@ export function useTimeTrackingEngine(
       sessionBaseSecondsRef.current = 0;
       breakUsedSecondsRef.current = 0;
       sessionStartMsRef.current = null;
+      clockInMsRef.current = null;
       prevScreenshotMsRef.current = null;
       if (user) sinkRef.current.timesheetChanged(user.uid);
       // Let the update prompt re-surface on a manual clock-out (see UpdateAvailableBanner).
@@ -1648,7 +1659,7 @@ export function useTimeTrackingEngine(
     const sid = sessionId;
     if (!sid) return;
     // Block break if the full allowance for the current period has been used
-    if (breakUsedSecondsRef.current >= computeBreakAllowance(sessionBaseSecondsRef.current)) return;
+    if (breakUsedSecondsRef.current >= computeBreakAllowance(clockInMsRef.current, Date.now())) return;
     // First/last hour of a scheduled shift. Evaluated against windows already
     // fetched, so this check never waits on the network (§3c).
     const block = breakBlockAt(breakBlockWindows, Date.now());
@@ -1741,6 +1752,7 @@ function toAnchor(
   p: ReturnType<typeof buildTimerWidgetPayload>,
   workedBaseSeconds: number,
   breakUsedBaseSeconds: number,
+  clockInMs: number | null,
 ): TimerAnchor | null {
   if (!p.visible || !p.state || !p.mode || p.baseSeconds === undefined) return null;
   return {
@@ -1750,5 +1762,6 @@ function toAnchor(
     anchorMs: p.anchorMs ?? null,
     workedBaseSeconds,
     breakUsedBaseSeconds,
+    clockInMs,
   };
 }

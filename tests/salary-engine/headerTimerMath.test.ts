@@ -2,7 +2,7 @@ import { anchorSeconds, formatHms } from '@/components/frame/headerTimerMath';
 
 const A = (over: Partial<Parameters<typeof anchorSeconds>[0]>) => ({
   state: 'working' as const, mode: 'count-up' as const, baseSeconds: 100, anchorMs: 1_000_000,
-  workedBaseSeconds: 100, breakUsedBaseSeconds: 0, ...over,
+  workedBaseSeconds: 100, breakUsedBaseSeconds: 0, clockInMs: null, ...over,
 });
 
 describe('anchorSeconds', () => {

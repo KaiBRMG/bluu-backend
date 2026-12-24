@@ -11,7 +11,7 @@ import type { TimerAnchor } from '@/contexts/time-tracking/types';
 const T = 1_800_000_000_000;
 const anchor = (over: Partial<TimerAnchor> = {}): TimerAnchor => ({
   state: 'working', mode: 'count-up', baseSeconds: 600, anchorMs: T,
-  workedBaseSeconds: 600, breakUsedBaseSeconds: 300, ...over,
+  workedBaseSeconds: 600, breakUsedBaseSeconds: 300, clockInMs: T - 900_000, ...over,
 });
 
 describe('deriveClock', () => {
@@ -20,11 +20,18 @@ describe('deriveClock', () => {
       elapsedSeconds: 660, breakRemainingSeconds: null, breakUsedSeconds: 300, breakAllowanceSeconds: 2700,
     });
   });
-  it('unlocks a second allowance once eight hours are worked', () => {
-    const a = anchor({ baseSeconds: 8 * 3600 - 1, workedBaseSeconds: 8 * 3600 - 1 });
+  it('unlocks the second break 8 hours after clock-in, whatever was worked', () => {
+    // Only 10 minutes worked: breaks, idle and pauses must not push it back.
+    const a = anchor({ clockInMs: T - 8 * 3600_000 + 1000 });
     expect(deriveClock('working', a, T).breakAllowanceSeconds).toBe(2700);
     expect(deriveClock('working', a, T + 1000).breakAllowanceSeconds).toBe(5400);
-    expect(computeBreakAllowance(16 * 3600)).toBe(8100);
+    expect(computeBreakAllowance(T, T + 12 * 3600_000)).toBe(5400);
+    expect(computeBreakAllowance(T, T + 16 * 3600_000)).toBe(8100);
+    expect(computeBreakAllowance(null, T)).toBe(2700);
+  });
+  it('keeps the allowance a break started with when it runs past 8 hours', () => {
+    const a = anchor({ state: 'on-break', mode: 'count-down', baseSeconds: 2400, clockInMs: T - 8 * 3600_000 + 1000 });
+    expect(deriveClock('on-break', a, T + 60_000)).toMatchObject({ breakRemainingSeconds: 2340, breakAllowanceSeconds: 2700 });
   });
   it('counts a break down while worked time stands still', () => {
     const a = anchor({ state: 'on-break', mode: 'count-down', baseSeconds: 2400 });

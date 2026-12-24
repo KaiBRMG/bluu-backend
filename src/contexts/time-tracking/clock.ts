@@ -3,11 +3,17 @@ import { anchorSeconds } from '@/components/frame/headerTimerMath';
 import type { TimeTrackingContextType, TimerAnchor } from './types';
 
 export const BREAK_DURATION_SECONDS = 2700;     // 45-minute break allowance per period
-const WORK_PERIOD_SECONDS           = 8 * 3600; // new break period unlocked every 8 hours
+const WORK_PERIOD_SECONDS           = 8 * 3600; // new break period unlocked every 8 hours since clock-in
 
-/** Total break seconds allowed based on how many 8-hour periods have elapsed. */
-export function computeBreakAllowance(workingSeconds: number): number {
-  const periods = Math.floor(workingSeconds / WORK_PERIOD_SECONDS) + 1;
+/**
+ * Total break seconds allowed at `atMs`: 45 minutes from clock-in, plus another
+ * 45 for every 8 hours since. Wall-clock on purpose: staff are told "your second
+ * break becomes available after 8 hours", so breaks, idle and pauses must never
+ * push it back.
+ */
+export function computeBreakAllowance(clockInMs: number | null, atMs: number): number {
+  const sinceClockIn = clockInMs == null ? 0 : Math.max(0, (atMs - clockInMs) / 1000);
+  const periods = Math.floor(sinceClockIn / WORK_PERIOD_SECONDS) + 1;
   return periods * BREAK_DURATION_SECONDS;
 }
 
@@ -36,7 +42,7 @@ export function deriveClock(state: TimerDisplayState, anchor: TimerAnchor | null
       elapsedSeconds: anchor.workedBaseSeconds,
       breakRemainingSeconds: anchorSeconds(anchor, nowMs),
       breakUsedSeconds: anchor.breakUsedBaseSeconds + onBreak,
-      breakAllowanceSeconds: computeBreakAllowance(anchor.workedBaseSeconds),
+      breakAllowanceSeconds: computeBreakAllowance(anchor.clockInMs, anchor.anchorMs ?? nowMs),
     };
   }
   const elapsedSeconds = anchorSeconds(anchor, nowMs);
@@ -44,12 +50,13 @@ export function deriveClock(state: TimerDisplayState, anchor: TimerAnchor | null
     elapsedSeconds,
     breakRemainingSeconds: null,
     breakUsedSeconds: anchor.breakUsedBaseSeconds,
-    breakAllowanceSeconds: computeBreakAllowance(elapsedSeconds),
+    breakAllowanceSeconds: computeBreakAllowance(anchor.clockInMs, nowMs),
   };
 }
 
 export function sameAnchor(a: TimerAnchor | null, b: TimerAnchor | null): boolean {
   if (a === null || b === null) return a === b;
   return a.state === b.state && a.mode === b.mode && a.baseSeconds === b.baseSeconds && a.anchorMs === b.anchorMs
-    && a.workedBaseSeconds === b.workedBaseSeconds && a.breakUsedBaseSeconds === b.breakUsedBaseSeconds;
+    && a.workedBaseSeconds === b.workedBaseSeconds && a.breakUsedBaseSeconds === b.breakUsedBaseSeconds
+    && a.clockInMs === b.clockInMs;
 }

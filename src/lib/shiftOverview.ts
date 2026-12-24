@@ -88,7 +88,7 @@ export interface LiveSession {
 
 /** Idle this long, uninterrupted, is worth a look (the idle state itself is not). */
 const IDLE_ALERT_MS = 20 * 60 * 1000;
-/** Matches one shift's break allowance (`computeBreakAllowance`: 45 min per 8h). */
+/** Matches one shift's break allowance (`computeBreakAllowance`: 45 min per 8h since clock-in). */
 const BREAK_ALERT_MS = 45 * 60 * 1000;
 /**
  * The heartbeat runs every 15 min while working, so two missed beats plus slack

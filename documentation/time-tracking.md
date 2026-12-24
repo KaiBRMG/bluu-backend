@@ -184,7 +184,7 @@ setDisplayState('idle');      // never ran
 
 `Promise.all` rejects on the network half while the IndexedDB write still lands, so the log said `idle` and the renderer went on ticking as `working`. Two compounding failures follow, and **the second is the damaging one**:
 
-1. **Elapsed time double-counts.** The pre-idle segment is credited to `sessionBaseSecondsRef` *and* keeps accruing through a stale `entryStartTime`, so the display reads `base + (now − clock-in)`. Crossing 8h then doubles `computeBreakAllowance` — a 45-min allowance renders as 1:30 and the `startBreak` guard hands out break nobody earned. The ledger is unaffected (`/stop` re-derives from the log), so the giveaway is **the timer disagreeing with "Total worked" right below it**.
+1. **Elapsed time double-counts.** The pre-idle segment is credited to `sessionBaseSecondsRef` *and* keeps accruing through a stale `entryStartTime`, so the display reads `base + (now − clock-in)`. (It used to unlock the second break early too; the allowance now counts from clock-in, §3g.) The ledger is unaffected (`/stop` re-derives from the log), so the giveaway is **the timer disagreeing with "Total worked" right below it**.
 2. **Recovery dies.** The idle-resume poll (`IDLE_RESUME_CHECK_MS`, 5s) and the `unlock`/`resume` power handler *both* only run while `displayState === 'idle'`. With the renderer stuck on `working`, nothing is left to write the matching `idle-end`. A spurious idle that should self-correct in five seconds instead runs to the next clock-out — banking real work as idle and scoring every screenshot in it **0% activity**.
 
 `syncTransition(transition)` in `time-tracking/engine.ts` is the only sanctioned caller. It is fire-and-forget and reports failures to Sentry (`area: 'time-tracking'`, `reason: 'transition-sync-failed'`) — they were previously silent `console.error`s, which is how **~43h of mislabelled time across 9 users accumulated unnoticed over 45 days**.
@@ -254,6 +254,7 @@ An **organization-only** policy on the same Settings view, in its own section *B
 - **`GET /api/time-tracking/break-policy`** expands the caller's own occurrences for ±1 day and returns `{ restricted, windows: [{ start, end, reason: 'shift-start' | 'shift-end' }] }`. Policy off → 1 doc read, no shift queries. Touching/overlapping occurrences are **merged first** (`computeBreakBlockWindows`), so back-to-back shifts (regular + cover) are one shift — the seam is not a "last hour" + "first hour". A shift under 2h is closed to breaks end to end.
 - **Renderer:** `TimeTrackingContext` fetches the windows when a session becomes active and every 15 min after (`BREAK_POLICY_REFRESH_MS`) — over HTTP, so a flip reaches long-lived renderers (rule 9c) within 15 min. **The Break press never waits on the network (§3c):** `startBreak` checks `breakBlockAt(windows, Date.now())` against what is already loaded and toasts the reason. A failed fetch keeps the last known windows; none known = unrestricted (fail-open, like the policy's soft enforcement elsewhere). `breakBlock` is exposed on the context and flips on a timer at each window edge, not via the 1 Hz tick, so it survives the tick being taken out of React.
 - **Enforcement is renderer-side**, the same as the 45-min allowance guard: breaks are events in the local log, and no server route starts one.
+- **RULE — the break allowance counts from clock-in, by the wall clock.** 45 min at clock-in plus 45 min for every 8 hours since (`computeBreakAllowance(clockInMs, atMs)`). Breaks, idle and pauses do **not** push the second break back: staff are told it becomes available after 8 hours, and that must stay true. Never derive it from worked seconds. The clock-in is the log's own (`buf.startTime`), so it survives a reload; a new session starts a new count. A running break keeps the allowance it started with.
 - **UI:** both Break buttons (home widget, time-tracking page) render greyed out (disabled) while blocked, with the tooltip `BREAK_BLOCKED_TOOLTIP` — *"Breaks are not available during the first and last hour of your shift"*. A disabled button has `pointer-events-none`, so the tooltip hangs off a focusable `<span tabIndex={0}>` wrapper (keyboard reachable too). The `startBreak` toast (`breakBlockMessage`, with the unlock time in the viewer's `safeTimezone`) remains as the backstop.
 
 **RULE — a heartbeat gap alone must never erase worked time.** The heartbeat period (15 min) sits only 5 min under `SLEEP_GAP_THRESHOLD_MS` (20 min), so a throttled timer or a stalled network call can overshoot it while the machine was awake and the user was working. `wasAwakeDuring(from, to)` settles it with evidence: the native sampler ticks every 5s in the main process, so samples spanning the gap **prove** the machine was running and the patch is skipped; a hole (> `SAMPLE_GAP_TOLERANCE_MS`) means it genuinely slept. It is deliberately conservative — it returns `false` (patch, i.e. legacy behavior) whenever it cannot prove wakefulness: no sampler on older builds, samples aged out of the 45-min retention, or IPC failure.
@@ -456,7 +457,7 @@ It `require`s the same `functions/rollup.js` module as the CF, so backfilled and
 | `interruptionCount` | `idle-start` + `break-start` + **user** `pause` events. Synthetic sleep-gap pauses excluded (see traps). |
 | `fragmentationRatio` | `interruptionCount / (workingSeconds/3600)` — interruptions per working hour. |
 | `focusRatio` | `focusSecondsInBlocks / workingSeconds`. |
-| Break allowance | Mirrors `computeBreakAllowance`: `(floor(workingSeconds/28800)+1) * 2700`. Utilisation = Σbreak / Σallowance. |
+| Break allowance | Mirrors `computeBreakAllowance`: `(1 + Σ floor(sessionSpanSeconds/28800)) * 2700`, each session's span running from its own clock-in to its clock-out. Days rolled up before 2026-12-24 used working seconds. Utilisation = Σbreak / Σallowance. |
 | `noBreakDay` | `workingSeconds >= 4h && breakSeconds === 0`. |
 | Consecutive days | Doc presence with `workingSeconds > 0`. The API fetches **7 extra days before `start`** as a streak seed — without it a streak crossing the range boundary is truncated. |
 | Punctuality | `onTime / (onTime + late)`, thresholds `ON_TIME_BEFORE_MS` 15min / `LATE_AFTER_MS` 30min. |
@@ -552,7 +553,7 @@ The mapping mirrors the tick branch for branch, which is the whole point:
 | `displayState` | Widget | Sourced from |
 |---|---|---|
 | `working` | counts **up** | `sessionBaseSecondsRef` + `entryStartTime` |
-| `on-break` | counts the **break allowance down** | `computeBreakAllowance(base) − breakUsedSecondsRef`, anchored at `breakStartTime` |
+| `on-break` | counts the **break allowance down** | `computeBreakAllowance(clockInMs, breakStartTime) − breakUsedSecondsRef`, anchored at `breakStartTime` |
 | `idle`, `paused` | **stopped**, holding `sessionBaseSecondsRef` | the same value the page renders for those states |
 | `clocked-out` | **destroyed** | — |
 

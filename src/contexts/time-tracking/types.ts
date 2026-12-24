@@ -19,6 +19,8 @@ export interface TimerAnchor {
   workedBaseSeconds: number;
   /** Break seconds used before the current break. */
   breakUsedBaseSeconds: number;
+  /** The session's clock-in, which the break allowance counts from. */
+  clockInMs: number | null;
 }
 
 /**
@@ -33,7 +35,7 @@ export interface TimeTrackingContextType {
   anchor:                TimerAnchor | null;
   breakRemainingSeconds: number | null;
   breakUsedSeconds:      number;
-  breakAllowanceSeconds: number;  // total break seconds allowed so far (grows every 8h)
+  breakAllowanceSeconds: number;  // total break seconds allowed so far (grows every 8h since clock-in)
   /** Non-null while a break may not start: first/last hour of a scheduled shift (§3g). */
   breakBlock:            BreakBlockWindow | null;
   startTracking:         () => Promise<void>;
