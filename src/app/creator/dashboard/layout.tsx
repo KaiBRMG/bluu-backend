@@ -89,7 +89,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           NOT here. Padding this container while every page ground is `min-h-dvh`
           inside it makes the minimum document height `100dvh + 4rem`, so even an
           empty page scrolls 64px into flat ground. */}
-      <SidebarInset style={{ background: COLOR.void }}>{children}</SidebarInset>
+      <SidebarInset className="min-w-0" style={{ background: COLOR.void }}>{children}</SidebarInset>
       <CreatorBottomNav />
     </SidebarProvider>
   );

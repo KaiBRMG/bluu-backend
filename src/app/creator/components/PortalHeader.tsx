@@ -71,7 +71,7 @@ export function PortalHeader({ title }: { title?: string }) {
             target="_blank"
             rel="noreferrer"
             onClick={() => tapFeedback()}
-            className={`inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors ${ACCENT_BTN} ${FOCUS_RING}`}
+            className={`inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors ${ACCENT_BTN} ${FOCUS_RING}`}
           >
             <FolderOpen className="size-4 shrink-0" aria-hidden="true" />
             {/* Below `sm` the label is dropped so the logo, Drive and the
@@ -88,7 +88,7 @@ export function PortalHeader({ title }: { title?: string }) {
           <PopoverTrigger asChild>
             <Button
               variant="ghost"
-              className={`h-11 items-center gap-2 rounded-xl px-2 hover:bg-[#1e2934] ${FOCUS_RING}`}
+              className={`h-11 min-w-11 items-center gap-2 rounded-xl px-2 hover:bg-[#1e2934] ${FOCUS_RING}`}
               aria-label="Account"
             >
               <Avatar size="sm" className="ring-1 ring-[#293440]">
@@ -112,7 +112,7 @@ export function PortalHeader({ title }: { title?: string }) {
             align="end"
             className={`w-60 overflow-hidden rounded-xl p-0 ${SURFACE.overlay}`}
           >
-            <div className="border-b px-4 py-3" style={{ borderColor: COLOR.line }}>
+            <div className="px-4 py-3">
               <p className="truncate text-sm font-semibold" style={{ color: COLOR.ink }}>
                 {stageName}
               </p>
@@ -122,8 +122,8 @@ export function PortalHeader({ title }: { title?: string }) {
                 </p>
               )}
             </div>
-            <div className="p-1.5">
-              {driveLink && (
+            {driveLink && (
+              <div className="border-t p-1.5" style={{ borderColor: COLOR.line }}>
                 <a
                   href={driveLink}
                   target="_blank"
@@ -135,8 +135,8 @@ export function PortalHeader({ title }: { title?: string }) {
                   Google Drive folder
                   <ExternalLink className="ml-auto size-3.5" aria-hidden="true" />
                 </a>
-              )}
-            </div>
+              </div>
+            )}
           </PopoverContent>
         </Popover>
       </div>

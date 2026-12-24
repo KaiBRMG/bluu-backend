@@ -153,7 +153,7 @@ function Strong({ children }: { children: React.ReactNode }) {
 function Code({ children }: { children: React.ReactNode }) {
   return (
     <code
-      className="pf-mono rounded px-1 py-0.5 text-xs"
+      className="pf-mono rounded px-1 py-0.5 text-xs whitespace-nowrap"
       style={{ background: COLOR.raised, color: COLOR.ink }}
     >
       {children}

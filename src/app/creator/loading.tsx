@@ -47,7 +47,7 @@ export default function CreatorPortalLoading() {
                   style={{ background: COLOR.line }}
                 />
               </span>
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0 flex-1 px-3">
                 <span
                   className="block h-3.5 animate-pulse rounded"
                   style={{ width: `${w}%`, background: COLOR.line }}

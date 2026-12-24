@@ -131,7 +131,7 @@ function Screen({
         )}
         {detail && (
           <p
-            className="pf-mono mt-6 pt-4 text-[10px] leading-relaxed break-all"
+            className="pf-mono mt-6 pt-4 text-xs leading-relaxed break-all"
             style={{ borderTop: `1px solid ${COLOR.line}`, color: COLOR.ink3 }}
           >
             {detail}

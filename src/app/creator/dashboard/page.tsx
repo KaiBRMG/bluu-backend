@@ -185,12 +185,18 @@ export default function CreatorTodayPage() {
           </p>
           <h1
             className="mt-1.5 text-2xl font-semibold tracking-tight text-balance sm:text-3xl"
-            style={{ color: verdict.tone === "late" ? verdictHex : COLOR.ink }}
+            style={{ color: !anyError && verdict.tone === "late" ? verdictHex : COLOR.ink }}
           >
-            {loading ? " " : verdict.headline}
+            {loading ? " " : anyError ? "Your schedule isn't showing." : verdict.headline}
           </h1>
           <p className="mt-2 max-w-[52ch] text-sm leading-relaxed" style={{ color: COLOR.ink2 }}>
-            {loading ? "Checking your schedule…" : verdict.sub}
+            {/* A failed load leaves the agenda empty, and the verdict on an empty
+                agenda is "all caught up". */}
+            {loading
+              ? "Checking your schedule…"
+              : anyError
+                ? "Something may still be due, so try again before you close the app."
+                : verdict.sub}
           </p>
         </section>
 
@@ -263,7 +269,7 @@ export default function CreatorTodayPage() {
               action={
                 <Link
                   href="/creator/dashboard/all-customs"
-                  className={`inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium transition-colors hover:bg-[#131d27] ${FOCUS_RING}`}
+                  className={`-my-3 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-medium transition-colors hover:bg-[#131d27] ${FOCUS_RING}`}
                   style={{ color: COLOR.azureText }}
                 >
                   View all <ChevronRight className="size-3.5" aria-hidden="true" />
@@ -334,7 +340,7 @@ export default function CreatorTodayPage() {
               </table>
             </div>
 
-            <p className="mt-2 px-1 text-[11px] leading-relaxed" style={{ color: COLOR.ink3 }}>
+            <p className="mt-2 px-1 text-xs leading-relaxed" style={{ color: COLOR.ink3 }}>
               Internal tracking figures for coordination.
             </p>
           </section>

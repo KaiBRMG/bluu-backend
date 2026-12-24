@@ -68,7 +68,7 @@ export function WorkRow({
 
   return (
     <li
-      className={`pf-arrive relative list-none ${sealing ? "pf-recede" : ""}`}
+      className={`relative list-none ${sealing ? "pf-recede" : "pf-arrive"}`}
       style={{ animationDelay: sealing ? undefined : `${Math.min(index, 8) * 35}ms` }}
     >
       <div className="flex items-start gap-2 pb-3">
@@ -98,49 +98,51 @@ export function WorkRow({
             )}
           </span>
 
-          <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
-            {item.code && (
-              <span className="pf-mono text-[11px] font-medium" style={{ color: COLOR.azure }}>
-                {item.code}
+          <span className="mt-1 flex items-center gap-1.5">
+            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
+              {item.code && (
+                <span className="pf-mono text-xs font-medium" style={{ color: COLOR.azure }}>
+                  {item.code}
+                </span>
+              )}
+              <span className="text-xs" style={{ color: COLOR.ink2 }}>
+                {item.typeLabel}
               </span>
-            )}
-            <span className="text-[11px]" style={{ color: COLOR.ink2 }}>
-              {item.typeLabel}
-            </span>
-            {item.platformLabel && (
-              <span className={`rounded px-1.5 py-px text-[10px] leading-4 ${PLATFORM_CHIP}`}>
-                {item.platformLabel}
+              {item.platformLabel && (
+                <span className={`rounded px-1.5 py-px text-xs leading-4 ${PLATFORM_CHIP}`}>
+                  {item.platformLabel}
+                </span>
+              )}
+              {item.contentTypeLabel && (
+                <span
+                  className={`rounded px-1.5 py-px text-xs leading-4 ${contentTypeBadge(item.contentTypeLabel)}`}
+                >
+                  {item.contentTypeLabel}
+                </span>
+              )}
+              <span aria-hidden="true" style={{ color: COLOR.ink3 }}>
+                ·
               </span>
-            )}
-            {item.contentTypeLabel && (
+              {/* The countdown is the accessible statement of what the runway
+                  shows, so it carries the urgency hue AND the word. */}
               <span
-                className={`rounded px-1.5 py-px text-[10px] leading-4 ${contentTypeBadge(item.contentTypeLabel)}`}
+                className={`pf-mono text-xs ${isLate ? "font-medium" : ""}`}
+                style={{ color: isLate ? hex : COLOR.ink2 }}
               >
-                {item.contentTypeLabel}
+                {countdown}
               </span>
-            )}
-            <span aria-hidden="true" style={{ color: COLOR.ink3 }}>
-              ·
+              {item.priority === "High" && (
+                <span
+                  className={`rounded px-1.5 py-px text-xs leading-4 ${PRIORITY_CHIP.High}`}
+                >
+                  High
+                </span>
+              )}
             </span>
-            {/* The countdown is the accessible statement of what the runway
-                shows, so it carries the urgency hue AND the word. */}
-            <span
-              className={`pf-mono text-[11px] ${isLate ? "font-medium" : ""}`}
-              style={{ color: isLate ? hex : COLOR.ink2 }}
-            >
-              {countdown}
-            </span>
-            {item.priority === "High" && (
-              <span
-                className={`rounded px-1.5 py-px text-[10px] leading-4 ${PRIORITY_CHIP.High}`}
-              >
-                High
-              </span>
-            )}
             {!onComplete && (
               <ChevronRight
                 aria-hidden="true"
-                className="ml-auto size-3.5 shrink-0"
+                className="size-3.5 shrink-0"
                 style={{ color: COLOR.ink3 }}
               />
             )}

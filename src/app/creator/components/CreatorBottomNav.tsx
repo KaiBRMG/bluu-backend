@@ -53,7 +53,7 @@ export function CreatorBottomNav() {
               style={{ background: active ? COLOR.azure : "transparent" }}
             />
             <Icon className="size-5 shrink-0" strokeWidth={active ? 2.25 : 1.75} aria-hidden="true" />
-            <span className={`text-[11px] leading-none ${active ? "font-semibold" : "font-medium"}`}>
+            <span className={`text-xs leading-none ${active ? "font-semibold" : "font-medium"}`}>
               {shortTitle}
             </span>
           </Link>

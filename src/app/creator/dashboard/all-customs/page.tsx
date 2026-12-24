@@ -55,11 +55,14 @@ export default function CustomRequestsPage() {
           <p className="mt-2 max-w-[56ch] text-sm leading-relaxed" style={{ color: COLOR.ink2 }}>
             {loading
               ? "Loading your custom requests…"
-              : customs.length === 0
-                ? "Everything your fans have ordered will show up here."
-                : `${customs.length} outstanding, worth ${formatAmount(total)} in total.`}
+              : customsError
+                ? "We can't show your requests right now."
+                : customs.length === 0
+                  ? "Everything your fans have ordered will show up here."
+                  : `${customs.length} outstanding, worth ${formatAmount(total)} in total.`}
           </p>
         </header>
+        <h2 className="sr-only">Requests by type</h2>
 
         {loading ? (
           <ul className="m-0 list-none p-0">

@@ -261,7 +261,7 @@ export const TYPE_META: Record<
 export const PRIORITY_CHIP: Record<CRPriority, string> = {
   High: "bg-[#293440] text-[#f4f7fa] border border-[#4a5764] font-semibold",
   Medium: "bg-[#1e2934] text-[#b1b8c0] border border-[#293440]",
-  Low: "bg-[#1e2934] text-[#80878e] border border-[#293440]",
+  Low: "bg-[#1e2934] text-[#b1b8c0] border border-[#293440]",
 };
 
 // ── Platform ─────────────────────────────────────────────────────────────────

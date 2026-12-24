@@ -48,7 +48,7 @@ export function ContentPlanDialog({
             Content Request
           </span>
           <span
-            className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] leading-4 font-medium ${contentTypeBadge(entry.contentType)}`}
+            className={`shrink-0 rounded px-1.5 py-0.5 text-xs leading-4 font-medium ${contentTypeBadge(entry.contentType)}`}
           >
             {entry.contentType}
           </span>
@@ -84,7 +84,7 @@ export function ContentPlanDialog({
                 {item.dueLabel}
               </span>
               <span
-                className="pf-mono shrink-0 text-[11px] font-medium"
+                className="pf-mono shrink-0 text-xs font-medium"
                 style={{ color: isLate ? urgencyHex : COLOR.ink2 }}
               >
                 {countdownLabel(item, todayKey)}
@@ -102,7 +102,7 @@ export function ContentPlanDialog({
                 <li key={i} className="flex items-baseline gap-2">
                   {r.qty && (
                     <span
-                      className="pf-mono shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium"
+                      className="pf-mono shrink-0 rounded px-1.5 py-0.5 text-xs font-medium"
                       style={{ background: COLOR.raised, color: COLOR.ink }}
                     >
                       {r.qty}

@@ -72,13 +72,13 @@ export function CustomRequestDialog({
             {meta?.label ?? TYPE_LABELS[entry.type]}
           </span>
           {platformLabel && (
-            <span className={`rounded px-1.5 py-0.5 text-[10px] leading-4 ${PLATFORM_CHIP}`}>
+            <span className={`rounded px-1.5 py-0.5 text-xs leading-4 ${PLATFORM_CHIP}`}>
               {platformLabel}
             </span>
           )}
           {entry.priority && (
             <span
-              className={`ml-auto rounded px-1.5 py-0.5 text-[10px] leading-4 ${PRIORITY_CHIP[entry.priority]}`}
+              className={`rounded px-1.5 py-0.5 text-xs leading-4 ${PRIORITY_CHIP[entry.priority]}`}
             >
               {entry.priority} priority
             </span>
@@ -129,7 +129,7 @@ export function CustomRequestDialog({
                 {item.dueLabel}
               </span>
               <span
-                className="pf-mono shrink-0 text-[11px] font-medium"
+                className="pf-mono shrink-0 text-xs font-medium"
                 style={{ color: isLate ? urgencyHex : COLOR.ink2 }}
               >
                 {countdownLabel(item, todayKey)}
@@ -139,13 +139,13 @@ export function CustomRequestDialog({
         )}
 
         <Field label="Fan">
-          <p className="font-medium">{entry.fanName}</p>
+          <p className="font-medium">{item.title}</p>
           {entry.profileLink && (
             <a
               href={entry.profileLink}
               target="_blank"
               rel="noreferrer"
-              className={`mt-1 inline-flex min-h-9 items-center gap-1 rounded text-xs transition-colors ${FOCUS_RING}`}
+              className={`-mb-2 inline-flex min-h-11 items-center gap-1 rounded text-xs transition-colors ${FOCUS_RING}`}
               style={{ color: COLOR.azureText }}
             >
               View profile <ExternalLink className="size-3" aria-hidden="true" />
@@ -192,7 +192,7 @@ export function CustomRequestDialog({
           </div>
         )}
 
-        <p className="text-[11px] leading-relaxed" style={{ color: COLOR.ink3 }}>
+        <p className="text-xs leading-relaxed" style={{ color: COLOR.ink3 }}>
           Amounts here are internal tracking figures for coordination.
         </p>
       </div>

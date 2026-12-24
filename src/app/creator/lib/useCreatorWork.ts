@@ -270,6 +270,8 @@ export function useCreatorWork(): CreatorWork {
         toast.success("Done", {
           description: "Your manager will check it over.",
           action: { label: "Undo", onClick: () => void undo(item) },
+          // Sonner draws this 24px tall; it is the only way back from a stray tap.
+          actionButtonStyle: { height: 44, paddingInline: 16, borderRadius: 12 },
         });
       } catch {
         window.clearTimeout(t);

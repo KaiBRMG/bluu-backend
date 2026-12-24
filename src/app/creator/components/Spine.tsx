@@ -176,18 +176,15 @@ export function SpineGroup({
         >
           <span className="truncate">{label}</span>
           {sub && (
-            <span className="pf-mono shrink-0 text-[11px] font-normal" style={{ color: COLOR.ink3 }}>
+            <span className="pf-mono shrink-0 text-xs font-normal" style={{ color: COLOR.ink3 }}>
               {sub}
             </span>
           )}
         </h3>
 
-        <span
-          className="pf-mono ml-auto shrink-0 text-[11px]"
-          style={{ color: COLOR.ink3 }}
-          aria-label={`${count} ${count === 1 ? "item" : "items"}`}
-        >
+        <span className="pf-mono ml-auto shrink-0 text-xs" style={{ color: COLOR.ink3 }}>
           {count}
+          <span className="sr-only">{count === 1 ? " item" : " items"}</span>
         </span>
       </div>
 

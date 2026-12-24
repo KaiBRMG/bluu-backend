@@ -1,8 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { X } from "lucide-react";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -10,7 +12,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { COLOR, SURFACE } from "../theme";
+import { portalMono } from "../fonts";
+import { COLOR, FOCUS_RING, SURFACE } from "../theme";
 
 /**
  * Themed shell around shadcn `Dialog` for the creator portal. Gives every detail
@@ -22,6 +25,9 @@ import { COLOR, SURFACE } from "../theme";
  * the end of a long record: on a phone, a custom with a long description used to
  * push its own completion button below the fold, so the primary action of the
  * screen required a scroll to find.
+ *
+ * The close button is drawn here, inside the sticky header: `DialogContent`'s own
+ * sits under that header, where a phone (no Esc key) can neither see nor tap it.
  */
 export function CreatorDialog({
   open,
@@ -53,7 +59,10 @@ export function CreatorDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        showCloseButton={false}
         className={cn(
+          // Portalled out of the layout's wrapper, so the mono face comes along.
+          portalMono.variable,
           SURFACE.overlay,
           "max-h-[88dvh] gap-0 overflow-y-auto rounded-2xl p-0 sm:max-w-md",
           className,
@@ -64,7 +73,7 @@ export function CreatorDialog({
           className="sticky top-0 z-10 space-y-0 border-b px-5 py-4"
           style={{ borderColor: COLOR.line, background: COLOR.surface }}
         >
-          <div className="flex flex-wrap items-center gap-2 pr-8">
+          <div className="flex flex-wrap items-center gap-2 pr-9 text-left">
             <DialogTitle className="text-base font-semibold" style={{ color: COLOR.ink }}>
               {title}
             </DialogTitle>
@@ -73,9 +82,15 @@ export function CreatorDialog({
           <DialogDescription className="sr-only">
             {description ?? "Details for this record."}
           </DialogDescription>
+          <DialogClose
+            aria-label="Close"
+            className={`absolute top-1.5 right-1.5 grid size-11 place-items-center rounded-xl text-[#b1b8c0] transition-colors hover:bg-[#1e2934] hover:text-[#f4f7fa] active:bg-[#293440] ${FOCUS_RING}`}
+          >
+            <X className="size-4" aria-hidden="true" />
+          </DialogClose>
         </DialogHeader>
 
-        <div className="px-5 py-5">{children}</div>
+        <div className="min-w-0 px-5 py-5 [overflow-wrap:anywhere]">{children}</div>
 
         {footer && (
           <DialogFooter
@@ -102,7 +117,7 @@ export function Field({
 }) {
   return (
     <div className={className}>
-      <p className="mb-1 text-[11px] font-medium" style={{ color: COLOR.ink2 }}>
+      <p className="mb-1 text-xs font-medium" style={{ color: COLOR.ink2 }}>
         {label}
       </p>
       <div className="text-sm" style={{ color: COLOR.ink }}>

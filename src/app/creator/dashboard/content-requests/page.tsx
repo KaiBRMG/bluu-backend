@@ -64,13 +64,16 @@ export default function ContentPlanPage() {
           <p className="mt-2 max-w-[56ch] text-sm leading-relaxed" style={{ color: COLOR.ink2 }}>
             {loading
               ? "Loading your content plan…"
-              : count === 0
-                ? "This is the content we need to keep your page running. Nothing is outstanding right now."
-                : lateCount > 0
-                  ? `${count} outstanding, ${lateCount} of them past due. Tap the tick to mark one done.`
-                  : `${count} outstanding. Tap the tick to mark one done.`}
+              : contentError
+                ? "We can't show your content plan right now."
+                : count === 0
+                  ? "This is the content we need to keep your page running. Nothing is outstanding right now."
+                  : lateCount > 0
+                    ? `${count} outstanding, ${lateCount} of them past due. Tap the tick to mark one done.`
+                    : `${count} outstanding. Tap the tick to mark one done.`}
           </p>
         </header>
+        <h2 className="sr-only">Schedule</h2>
 
         {loading ? (
           <ul className="m-0 list-none p-0">
