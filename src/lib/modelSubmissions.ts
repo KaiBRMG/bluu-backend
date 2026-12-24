@@ -68,25 +68,10 @@ export const SEXUALITY_OPTIONS = [
  * `-400` foreground / `/10` fill / `/30` border. Import these — never re-map a
  * status colour inline.
  */
-export const SUBMISSION_STATUS_META: Record<
-  SubmissionStatus,
-  { label: string; classes: string; dot: string }
-> = {
-  new: {
-    label: 'New',
-    classes: 'text-blue-400 bg-blue-500/10 border-blue-500/30',
-    dot: 'bg-blue-400',
-  },
-  approved: {
-    label: 'Approved',
-    classes: 'text-green-400 bg-green-500/10 border-green-500/30',
-    dot: 'bg-green-400',
-  },
-  rejected: {
-    label: 'Rejected',
-    classes: 'text-red-400 bg-red-500/10 border-red-500/30',
-    dot: 'bg-red-400',
-  },
+export const SUBMISSION_STATUS_META: Record<SubmissionStatus, { label: string; color: 'accent' | 'success' | 'danger' }> = {
+  new: { label: 'New', color: 'accent' },
+  approved: { label: 'Approved', color: 'success' },
+  rejected: { label: 'Rejected', color: 'danger' },
 };
 
 export const SUBMISSION_STATUSES: SubmissionStatus[] = ['new', 'approved', 'rejected'];

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@heroui/react';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
 import { getCache, setCache } from '@/lib/queryCache';
 import type {
@@ -49,7 +49,10 @@ export function useModelSubmissions() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   /** Bumping the key is what re-runs the fetch; the effect owns every setState. */
-  const reload = useCallback(() => setRefreshKey((k) => k + 1), []);
+  const reload = useCallback(() => {
+    setError(null);
+    setRefreshKey((k) => k + 1);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,8 +71,8 @@ export function useModelSubmissions() {
         // error surfaces only when there is nothing on screen to keep.
         setSubmissions((prev) => {
           if (prev === null) setError(message);
-          else toast.error(message);
-          return prev ?? [];
+          else toast.danger(message);
+          return prev;
         });
       });
     return () => {
@@ -112,7 +115,7 @@ export function useModelSubmissions() {
       } catch (e) {
         setSubmissions(previous);
         if (previous) setCache(LIST_CACHE_KEY, previous);
-        toast.error(e instanceof Error ? e.message : 'Could not update the submission');
+        toast.danger(e instanceof Error ? e.message : 'Could not update the submission');
       }
     },
     [authFetch, reload, submissions],
@@ -142,7 +145,7 @@ export function useModelSubmissions() {
         });
         return true;
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Could not send the email');
+        toast.danger(e instanceof Error ? e.message : 'Could not send the email');
         return false;
       }
     },
@@ -155,7 +158,7 @@ export function useModelSubmissions() {
 /**
  * Fetches one full record. Pass `null` to clear.
  *
- * `detail` and `loading` are **derived during render** from the cache, not
+ * `detail` and `error` are **derived during render** from the cache, not
  * pushed in from an effect. That's what makes reopening a record you've already
  * seen paint it in the same frame: an effect would necessarily render `null`
  * first, and the dialog would flash skeletons over photos the browser already
@@ -164,10 +167,15 @@ export function useModelSubmissions() {
 export function useSubmissionDetail(id: string | null) {
   const authFetch = useAuthFetch();
   const [loaded, setLoaded] = useState<ModelSubmissionDetail | null>(null);
-  const [failedId, setFailedId] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
+  const [key, setKey] = useState(0);
 
   const detail = id ? (detailCache.get(id) ?? (loaded?.id === id ? loaded : null)) : null;
-  const loading = id !== null && detail === null && failedId !== id;
+  const error = detail === null && failed?.id === id ? failed.message : null;
+  const retry = useCallback(() => {
+    setFailed(null);
+    setKey((k) => k + 1);
+  }, []);
 
   useEffect(() => {
     // A cached record needs no request at all — the render above already has it.
@@ -182,16 +190,14 @@ export function useSubmissionDetail(id: string | null) {
       })
       .catch((e: unknown) => {
         if (cancelled) return;
-        // Marks the attempt done so the dialog stops showing skeletons for a
-        // record that is never going to arrive.
-        setFailedId(id);
-        toast.error(e instanceof Error ? e.message : 'Could not load submission');
+        setFailed({ id, message: e instanceof Error ? e.message : 'Could not load this application' });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [id, authFetch]);
+  }, [id, authFetch, key]);
 
-  return { detail, loading };
+  /** Neither `detail` nor `error` means it is still loading. */
+  return { detail, error, retry };
 }
