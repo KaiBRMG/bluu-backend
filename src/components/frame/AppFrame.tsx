@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Toast } from '@heroui/react';
 import { useBootPhase } from '@/contexts/BootLoaderContext';
 import { useAuth } from '@/components/AuthProvider';
 import { useUserData } from '@/hooks/useUserData';
@@ -137,9 +136,6 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       </div>
       {/* From the shell's account menu; the page's own menu opens its own. */}
       {shell.updateOpen ? <CheckForUpdateDialog open={shell.updateOpen} onOpenChange={shell.setUpdateOpen} /> : null}
-      {/* HeroUI toasts — the frame's and every finished page's. A page not yet
-          redesigned raises Sonner's; both run until Phase 10 (REDESIGN.md §3.5). */}
-      <Toast.Provider />
     </PageTitleProvider>
   );
 }

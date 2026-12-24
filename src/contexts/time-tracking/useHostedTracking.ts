@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@heroui/react';
+import { closeKeyedToast, showKeyedToast } from '@/lib/keyedToast';
 import type { User } from 'firebase/auth';
 import type { ServicesAPI } from '@/types/electron';
 import { apiRequest } from '@/lib/clientApi';
@@ -97,7 +98,7 @@ export function useHostedTracking(
 
   const known = state !== null;
   const actions = useMemo(() => {
-    const run = (op: TrackingCommand) => async () => { if (!(await send(op))) toast.error('Time tracking did not respond. Please try again.'); };
+    const run = (op: TrackingCommand) => async () => { if (!(await send(op))) toast.danger('Time tracking did not respond. Please try again.'); };
     const all = Object.fromEntries(TRACKING_COMMANDS.map(op => [op, run(op)])) as Record<TrackingCommand, () => Promise<void>>;
     return {
       ...all,
@@ -136,21 +137,21 @@ export function useHostedTracking(
   const interrupted = status?.phase === 'starting' && published !== null;
   useEffect(() => {
     if (stopped) {
-      toast.error('Time tracking has stopped', {
-        id: TOAST_ID,
+      showKeyedToast(TOAST_ID, 'Time tracking has stopped', {
+        variant: 'danger',
         description: 'Your time is not being recorded.',
-        duration: Infinity,
-        action: { label: 'Retry', onClick: () => { void services?.retry(TRACKING_SERVICE); } },
+        timeout: 0,
+        actionProps: { children: 'Retry', onPress: () => { closeKeyedToast(TOAST_ID); void services?.retry(TRACKING_SERVICE); } },
       });
-      return () => { toast.dismiss(TOAST_ID); };
+      return () => closeKeyedToast(TOAST_ID);
     }
     if (!interrupted) return;
     const timer = setTimeout(() => {
-      toast.loading('Reconnecting time tracking…', { id: TOAST_ID, duration: Infinity });
+      showKeyedToast(TOAST_ID, 'Reconnecting time tracking…', { isLoading: true, timeout: 0 });
     }, RECONNECTING_AFTER_MS);
     return () => {
       clearTimeout(timer);
-      toast.dismiss(TOAST_ID);
+      closeKeyedToast(TOAST_ID);
     };
   }, [stopped, interrupted, services]);
 

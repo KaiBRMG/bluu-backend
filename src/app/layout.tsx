@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Google_Sans } from "next/font/google";
 import "./globals.css";
-import { ThemeProvider } from "next-themes";
-import { Toaster } from "@/components/ui/sonner";
+import { Suspense } from "react";
+import { AppToasts } from "@/components/AppToasts";
 import { HeroProviders } from "@/components/HeroProviders";
 
 // Google Sans (variable), self-hosted by next/font (no third-party request at
@@ -34,7 +34,7 @@ export default function RootLayout({
   return (
     // `dark` is static: the HeroUI theme's light values sit on :root, so any
     // moment without the class would paint light (final-redesign.md C6).
-    // next-themes stays until Phase 10 only because ui/sonner.tsx reads it.
+    // The start-up scripts (lib/v2Gate.ts, lib/pageLoad.ts) mark <html> before React.
     <html lang="en" className={`dark ${googleSans.variable}`} suppressHydrationWarning>
       <head>
         {/* Creator avatars normally render from an inlined `data:` thumbnail and
@@ -52,10 +52,11 @@ export default function RootLayout({
       <body
         className="font-sans antialiased bg-background text-foreground"
       >
-        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
-          <HeroProviders>{children}</HeroProviders>
-          <Toaster />
-        </ThemeProvider>
+        <HeroProviders>
+          {children}
+          {/* Reads the address, so it needs a boundary under Cache Components. */}
+          <Suspense fallback={null}><AppToasts /></Suspense>
+        </HeroProviders>
       </body>
     </html>
   );

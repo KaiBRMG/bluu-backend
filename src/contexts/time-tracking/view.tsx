@@ -8,7 +8,7 @@
  */
 
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@heroui/react';
 import { invalidateTimesheetCache } from '@/hooks/useTimesheetData';
 import { useAuth } from '@/components/AuthProvider';
 import { useTimeTrackingEngine } from './engine';
@@ -44,7 +44,7 @@ export function useTimerStatus(): TimerStatus {
 /** The window-local effects, applied in this window. Module-level, so stable. */
 const IN_PAGE_SINK: TimeTrackingSink = {
   notice: ({ kind, title, description }) =>
-    (kind === 'error' ? toast.error : toast.info)(title, description ? { description } : undefined),
+    (kind === 'error' ? toast.danger : toast.info)(title, description ? { description } : undefined),
   timesheetChanged: uid => invalidateTimesheetCache(uid),
   clockedOut: () => {
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('bluu:clocked-out'));

@@ -1,7 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, ArrowRight, Check, Loader2, Mail } from 'lucide-react';
+import { ArrowRight, Check, Mail } from 'lucide-react';
+import { Alert, Button, Spinner } from '@heroui/react';
+import { BlockingDialog } from '@/components/BlockingDialog';
 import { useAuth } from '@/components/AuthProvider';
 import { useUserData } from '@/hooks/useUserData';
 import { useTimeTrackingContext } from '@/contexts/TimeTrackingContext';
@@ -10,14 +12,6 @@ import {
   shouldPromptEmailReversal,
   shouldPromptEmailCorrection,
 } from '@/lib/emailMigrationConfig';
-import { Button } from '@/components/ui/button';
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-} from '@/components/ui/alert-dialog';
 
 /**
  * The one-time prompt moving a user off their `@bluurock.com` address onto their
@@ -164,113 +158,65 @@ export default function EmailMigrationDialog() {
 
   if (!armed) return null;
 
+  const done = phase === 'done';
+  const title = done ? 'You’re all set'
+    : direction === 'revert' ? 'Switch back to your company email'
+    : direction === 'correct' ? 'Switch to the right personal email'
+    : 'Switch to your personal email';
+  const company = <span className="whitespace-nowrap">@bluurock.com</span>;
+  const signedInAs = <strong>{userData?.workEmail}</strong>;
+
   return (
-    <AlertDialog open>
-      <AlertDialogContent
-        className="dark"
-        onEscapeKeyDown={(e) => e.preventDefault()}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle className="flex items-center gap-2">
-            {phase === 'done' ? (
-              <>
-                <Check className="size-5 text-green-400" />
-                You&apos;re all set
-              </>
-            ) : (
-              <>
-                <Mail className="size-5" />
-                {direction === 'revert'
-                  ? 'Switch back to your company email'
-                  : direction === 'correct'
-                    ? 'Switch to the right personal email'
-                    : 'Switch to your personal email'}
-              </>
-            )}
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {phase === 'done' ? (
-              <>
-                Bluu Backend now uses <strong className="text-foreground">{userData?.workEmail}</strong>.
-                Use that account the next time you sign in — your{' '}
-                {direction === 'revert' ? 'personal address'
-                  : direction === 'correct' ? 'previous address'
-                  : <span className="whitespace-nowrap">@bluurock.com</span>}{' '}
-                will no longer work.
-              </>
-            ) : direction === 'revert' ? (
-              <>
-                Your login was switched to a personal Google account by mistake. Sign in with
-                your <span className="whitespace-nowrap">@bluurock.com</span> account and
-                we&apos;ll switch it back.
-                <span className="mt-2 block">
-                  You&apos;ll stay signed in — nothing else about your account changes.
-                </span>
-              </>
-            ) : direction === 'correct' ? (
-              <>
-                Your login is set to{' '}
-                <strong className="text-foreground">{userData?.workEmail}</strong>, which
-                isn&apos;t the account you meant to use. Sign in with the correct personal
-                Google account and we&apos;ll switch it over.
-                <span className="mt-2 block">
-                  You&apos;ll stay signed in — nothing else about your account changes.
-                </span>
-              </>
-            ) : (
-              <>
-                We&apos;re moving everyone off company email addresses. Sign in with your own
-                Google account and we&apos;ll switch your Bluu Backend login over to it.
-                <span className="mt-2 block">
-                  You&apos;ll stay signed in — nothing else about your account changes.
-                </span>
-              </>
-            )}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-
-        {phase === 'waiting' && (
-          <p className="flex items-center gap-2 text-sm text-foreground-secondary">
-            <Loader2 className="size-4 shrink-0 animate-spin" />
-            Waiting for you to finish in your browser…
-          </p>
-        )}
-
-        {phase === 'saving' && (
-          <p className="flex items-center gap-2 text-sm text-foreground-secondary">
-            <Loader2 className="size-4 shrink-0 animate-spin" />
-            Updating your account…
-          </p>
-        )}
-
-        {phase === 'error' && error && (
-          <div
-            role="alert"
-            className="flex gap-3 rounded-lg border p-3"
-            style={{
-              borderColor: 'rgba(239,68,68,0.30)',
-              background: 'rgba(239,68,68,0.10)',
-            }}
-          >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" style={{ color: '#ef4444' }} />
-            <p className="text-sm text-foreground-secondary">{error}</p>
-          </div>
-        )}
-
-        <div className="flex justify-end gap-2">
-          {phase === 'done' ? (
-            // No action needed: the gate stops matching as soon as the snapshot
-            // lands, so the card closes itself. This button is just an
-            // acknowledgement for anyone who wants one.
-            <Button onClick={() => setArmed(false)}>Continue to Bluu Backend</Button>
-          ) : (
-            <Button onClick={startOAuth} disabled={phase === 'waiting' || phase === 'saving'}>
-              {phase === 'error' ? 'Try again' : 'Continue with Google'}
-              <ArrowRight className="size-4" />
-            </Button>
-          )}
-        </div>
-      </AlertDialogContent>
-    </AlertDialog>
+    <BlockingDialog
+      title={title}
+      icon={done ? Check : Mail}
+      status={done ? 'success' : 'accent'}
+      footer={done ? (
+        // The gate stops matching once the snapshot lands, so the dialog closes
+        // itself. This is for anyone who wants to acknowledge it.
+        <Button onPress={() => setArmed(false)}>Continue to Bluu Backend</Button>
+      ) : (
+        <Button isPending={phase === 'waiting' || phase === 'saving'} onPress={startOAuth}>
+          {phase === 'error' ? 'Try again' : 'Continue with Google'}
+          <ArrowRight />
+        </Button>
+      )}
+    >
+      {done ? (
+        <p>
+          Bluu Backend now uses {signedInAs}. Use that account the next time you sign in. Your{' '}
+          {direction === 'revert' ? 'personal address' : direction === 'correct' ? 'previous address' : <>{company} address</>}{' '}
+          will no longer work.
+        </p>
+      ) : direction === 'revert' ? (
+        <p>
+          Your login was switched to a personal Google account by mistake. Sign in with your {company}{' '}
+          account and we’ll switch it back.
+        </p>
+      ) : direction === 'correct' ? (
+        <p>
+          Your login is set to {signedInAs}, which isn’t the account you meant to use. Sign in with the
+          correct personal Google account and we’ll switch it over.
+        </p>
+      ) : (
+        <p>
+          We’re moving everyone off company email addresses. Sign in with your own Google account and
+          we’ll switch your Bluu Backend login over to it.
+        </p>
+      )}
+      {!done && <p className="text-muted">You’ll stay signed in. Nothing else about your account changes.</p>}
+      {(phase === 'waiting' || phase === 'saving') && (
+        <p role="status" className="flex items-center gap-2 text-muted">
+          <Spinner size="sm" color="current" />
+          {phase === 'waiting' ? 'Waiting for you to finish in your browser…' : 'Updating your account…'}
+        </p>
+      )}
+      {phase === 'error' && error && (
+        <Alert status="danger" role="alert">
+          <Alert.Indicator />
+          <Alert.Content><Alert.Description>{error}</Alert.Description></Alert.Content>
+        </Alert>
+      )}
+    </BlockingDialog>
   );
 }

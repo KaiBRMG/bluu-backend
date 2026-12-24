@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useContext, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import { arrivalQueue } from '@/components/AppToasts';
 import { useAuth } from '@/components/AuthProvider';
 import type { NotificationDocument } from '@/types/firestore';
 import { navigateToNotificationAction } from '@/lib/notificationNavigation';
@@ -26,7 +26,7 @@ const NotificationsContext = createContext<NotificationsContextType>({
 });
 
 const showArrived = ({ title, message }: { title: string; message: string }) => {
-  toast(title, { description: message, position: 'top-left' });
+  arrivalQueue.add({ title, description: message }, { timeout: 4000 });
 };
 
 /**

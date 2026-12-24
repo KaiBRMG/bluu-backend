@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { X, Loader2 } from 'lucide-react';
-import { IconBrandTelegram } from '@tabler/icons-react';
-import { toast } from 'sonner';
+import { Send } from 'lucide-react';
+import { Button, toast } from '@heroui/react';
+import { BlockingDialog } from '@/components/BlockingDialog';
+import { CornerCard } from '@/components/CornerCard';
 import { useAuth } from '@/components/AuthProvider';
 import { useUserData } from '@/hooks/useUserData';
 import { useV2Welcome } from '@/hooks/useV2Welcome';
@@ -15,15 +16,6 @@ import {
   type ClientAnnouncement,
 } from '@/lib/announcementConfig';
 import { useTabShared } from '@/lib/tabShared';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 
 const NONE_SNOOZED: string[] = [];
 
@@ -186,7 +178,7 @@ export default function AnnouncementCard() {
       window.open(url, '_blank', 'noopener,noreferrer');
     } catch (error: unknown) {
       console.error('[AnnouncementCard] telegram link failed:', error);
-      toast.error('Could not generate your Telegram link. Please try again.');
+      toast.danger('Could not generate your Telegram link. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -213,90 +205,40 @@ export default function AnnouncementCard() {
   if (!announcement || isOnboarding || welcomeDue) return null;
 
   const isTelegram = announcement.action.kind === 'telegram-link';
+  const icon = isTelegram ? Send : undefined;
+  const primary = (
+    <Button isPending={busy} onPress={() => void handlePrimary()}>{announcement.primaryLabel}</Button>
+  );
 
   if (announcement.presentation === 'modal') {
     return (
-      <Dialog open>
-        <DialogContent
-          showCloseButton={false}
-          onEscapeKeyDown={(e) => e.preventDefault()}
-          onInteractOutside={(e) => e.preventDefault()}
-          className="border-white/[0.07] bg-[#171717] sm:max-w-md"
-        >
-          <DialogHeader className="items-center gap-3 text-center sm:text-center">
-            {isTelegram && (
-              <span className="flex size-12 items-center justify-center rounded-xl bg-[#3b82f6]/10 text-[#60a5fa]">
-                <IconBrandTelegram size={26} stroke={1.75} />
-              </span>
-            )}
-            <DialogTitle className="leading-snug">{announcement.title}</DialogTitle>
-            <DialogDescription className="leading-relaxed text-zinc-400">
-              {announcement.body}
-            </DialogDescription>
-          </DialogHeader>
-
-          <Button className="w-full" onClick={handlePrimary} disabled={busy}>
-            {busy && <Loader2 className="size-4 animate-spin" />}
-            {announcement.primaryLabel}
-          </Button>
-          {isTelegram && (
-            <p className="text-center text-xs text-zinc-400">
-              Press Start in Telegram to finish. This message then closes on its own.
-            </p>
-          )}
-        </DialogContent>
-      </Dialog>
+      <BlockingDialog icon={icon} title={announcement.title} footer={primary}>
+        <p>{announcement.body}</p>
+        {isTelegram && (
+          <p className="text-xs text-muted">Press Start in Telegram to finish. This message then closes on its own.</p>
+        )}
+      </BlockingDialog>
     );
   }
 
   return (
-    <div
-      className="fixed right-6 top-[4.5rem] z-[var(--z-banner)] w-[22rem] max-w-[calc(100vw-3rem)]"
-      role="status"
-      aria-live="polite"
-    >
-      <Card className="gap-3 border-white/[0.07] bg-[#171717] py-4">
-        <CardHeader className="px-4">
-          <div className="flex items-start gap-3">
-            {isTelegram && (
-              <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#3b82f6]/10 text-[#60a5fa]">
-                <IconBrandTelegram size={18} stroke={1.75} />
-              </span>
-            )}
-            <CardTitle className="text-lg leading-snug">{announcement.title}</CardTitle>
-            {announcement.dismissible && (
-              <button
-                type="button"
-                onClick={handleDismiss}
-                aria-label="Dismiss this message"
-                className="-mr-1 -mt-1 ml-auto shrink-0 rounded-md p-1 text-zinc-500 transition-colors hover:text-zinc-300"
-              >
-                <X size={16} />
-              </button>
-            )}
-          </div>
-        </CardHeader>
-
-        <CardContent className="space-y-4 px-4">
-          <p className="text-sm leading-relaxed text-zinc-400">{announcement.body}</p>
-
-          <div className="flex items-center justify-end gap-2">
-            {announcement.secondaryLabel && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setSnoozed([...snoozed, announcement.id])}
-              >
-                {announcement.secondaryLabel}
-              </Button>
-            )}
-            <Button size="sm" onClick={handlePrimary} disabled={busy}>
-              {busy && <Loader2 className="size-4 animate-spin" />}
-              {announcement.primaryLabel}
+    <CornerCard
+      icon={icon}
+      title={announcement.title}
+      onDismiss={announcement.dismissible ? () => void handleDismiss() : undefined}
+      dismissLabel="Dismiss this message"
+      actions={
+        <>
+          {announcement.secondaryLabel && (
+            <Button variant="tertiary" onPress={() => setSnoozed([...snoozed, announcement.id])}>
+              {announcement.secondaryLabel}
             </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+          )}
+          {primary}
+        </>
+      }
+    >
+      <p>{announcement.body}</p>
+    </CornerCard>
   );
 }

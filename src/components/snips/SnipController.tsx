@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import { closeKeyedToast, showKeyedToast } from '@/lib/keyedToast';
 import { useAuth } from '@/components/AuthProvider';
 import { openPage } from '@/lib/openPage';
 import { useServiceOwner } from '@/lib/services/useServiceOwner';
@@ -11,17 +11,23 @@ import { SNIPS_SERVICE, type SnipNotice, type SnipSink, type SnipToast } from '.
 import { onRetryRequested } from './snipClient';
 import { useSnipEngine } from './useSnipEngine';
 
+const TOAST_VARIANT = { loading: 'default', success: 'success', info: 'accent', error: 'danger' } as const;
+
 function showToast(message: SnipToast) {
   if (message.kind === 'dismiss') {
-    toast.dismiss(message.id);
+    closeKeyedToast(message.id);
     return;
   }
   const openSettings = window.electronAPI?.permissions?.requestScreenAccess;
-  toast[message.kind](message.title, {
-    id: message.id,
+  const loading = message.kind === 'loading';
+  const name = message.id ?? 'snip';
+  showKeyedToast(name, message.title, {
     description: message.description,
-    action: message.kind !== 'loading' && message.action === 'screen-settings' && openSettings
-      ? { label: 'Open Settings', onClick: () => { void openSettings(); } }
+    variant: TOAST_VARIANT[message.kind],
+    isLoading: loading,
+    timeout: loading ? 0 : undefined,
+    actionProps: message.kind !== 'loading' && message.action === 'screen-settings' && openSettings
+      ? { children: 'Open Settings', onPress: () => { closeKeyedToast(name); void openSettings(); } }
       : undefined,
   });
 }

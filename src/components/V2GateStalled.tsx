@@ -2,15 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import { Button } from '@heroui/react';
+import { BlockingDialog } from '@/components/BlockingDialog';
 
 const STALLED_AFTER_MS = 15_000;
 
@@ -28,18 +21,12 @@ export default function V2GateStalled() {
 
   if (!stalled) return null;
   return (
-    <AlertDialog open>
-      <AlertDialogContent className="z-[100016]" onEscapeKeyDown={(e) => e.preventDefault()}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>This is taking longer than usual</AlertDialogTitle>
-          <AlertDialogDescription>Check your connection, then reload.</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogAction onClick={() => window.location.reload()}>
-            <RefreshCw className="size-4" />Reload
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <BlockingDialog
+      className="z-[100016]" // above the black window (V2ShellCover)
+      title="This is taking longer than usual"
+      footer={<Button onPress={() => window.location.reload()}><RefreshCw />Reload</Button>}
+    >
+      <p>Check your connection, then reload.</p>
+    </BlockingDialog>
   );
 }

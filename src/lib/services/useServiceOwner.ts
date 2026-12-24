@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { closeKeyedToast, showKeyedToast } from '@/lib/keyedToast';
 import type { ShellServiceName } from '@/lib/shellServicesConfig';
 import { hostPreferred } from './shellConfig';
 
@@ -86,12 +86,12 @@ export function useServiceOwner(
   useEffect(() => {
     if (owner !== 'stopped') return;
     const id = `service-${name}`;
-    toast.error(`${label} stopped working`, {
-      id,
-      duration: Infinity,
-      action: { label: 'Retry', onClick: () => { void services?.retry(name); } },
+    showKeyedToast(id, `${label} stopped working`, {
+      variant: 'danger',
+      timeout: 0,
+      actionProps: { children: 'Retry', onPress: () => { closeKeyedToast(id); void services?.retry(name); } },
     });
-    return () => { toast.dismiss(id); };
+    return () => closeKeyedToast(id);
   }, [owner, name, label, services]);
 
   return owner;

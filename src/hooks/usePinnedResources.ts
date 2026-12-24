@@ -1,8 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-// HeroUI's toast: the frame mounts its `Toast.Provider` around every page that
-// uses this hook (Home and Resources), so it matches the pages' own toasts.
 import { toast } from '@heroui/react';
 import { useAuth } from '@/components/AuthProvider';
 import { useUserData } from '@/hooks/useUserData';

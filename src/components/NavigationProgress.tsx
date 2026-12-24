@@ -3,8 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import { RotateCw, WifiOff } from 'lucide-react';
-import { Progress } from '@/components/ui/progress';
-import { Button } from '@/components/ui/button';
+import { Button, ProgressBar } from '@heroui/react';
 import { onPageHeaderEdge } from '@/hooks/usePageHeaderEdge';
 import {
   getNavigationState,
@@ -127,34 +126,30 @@ export default function NavigationProgress() {
 
   return (
     <div
+      // Above any open dialog, and still pressable: see CornerCard.
+      data-react-aria-top-layer="true"
       className="fixed z-[var(--z-banner)] flex flex-col items-center pointer-events-none"
       style={onPageHeaderEdge(BAR_PX)}
       aria-live="polite"
     >
       {showBar && (
-        <Progress
-          value={value}
-          aria-label="Loading page"
-          className="h-0.5 w-full rounded-none bg-transparent [&>[data-slot=progress-indicator]]:bg-accent"
-        />
+        <ProgressBar aria-label="Loading page" value={value}>
+          <ProgressBar.Track className="h-0.5 rounded-none bg-transparent">
+            <ProgressBar.Fill className="rounded-none" />
+          </ProgressBar.Track>
+        </ProgressBar>
       )}
 
       {message && (
         <div
           role="status"
-          className="mt-2 flex items-center gap-2 rounded-lg border border-white/[0.07] bg-[var(--content-background)] px-3 py-1.5 text-xs text-zinc-400 pointer-events-auto"
+          className="pointer-events-auto mt-2 flex items-center gap-2 rounded-full bg-overlay px-4 py-2 text-xs text-muted shadow-overlay"
         >
           {nav.phase === 'offline' && <WifiOff className="size-3.5 shrink-0" aria-hidden />}
           <span>{message}</span>
           {nav.phase === 'failed' && (
-            <Button
-              size="xs"
-              variant="outline"
-              className="ml-1 h-6 text-xs"
-              onClick={retryStuckNavigation}
-            >
-              <RotateCw className="size-3" aria-hidden />
-              Reload
+            <Button size="sm" variant="secondary" onPress={retryStuckNavigation}>
+              <RotateCw />Reload
             </Button>
           )}
         </div>

@@ -1,12 +1,10 @@
 import LockPageScroll from './_components/LockPageScroll';
-import OnboardingToasts from './_components/OnboardingToasts';
 
 export default function OnboardingLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
       {/* Holds html/body at overflow:hidden while onboarding is mounted. */}
       <LockPageScroll />
-      <OnboardingToasts />
 
       {/* The same flat Midnight ground as the signed-out screens.
 

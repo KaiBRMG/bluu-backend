@@ -1,4 +1,4 @@
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton } from "@heroui/react";
 
 /**
  * Content-only: it renders inside the frame, so it draws no sidebar and no
@@ -12,10 +12,10 @@ export default function AppLoading() {
       <Skeleton className="h-4 w-64" />
       <div className="mt-4 grid grid-cols-3 gap-4">
         {Array.from({ length: 3 }).map((_, i) => (
-          <Skeleton key={i} className="h-32 w-full rounded-lg" />
+          <Skeleton key={i} className="h-32 w-full rounded-3xl" />
         ))}
       </div>
-      <Skeleton className="mt-2 h-48 w-full rounded-lg" />
+      <Skeleton className="mt-2 h-48 w-full rounded-3xl" />
     </div>
   );
 }

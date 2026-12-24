@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Download, Loader2, RefreshCw, X } from 'lucide-react';
+import { Download, RefreshCw } from 'lucide-react';
 import { canAutoUpdate, getAppInfo } from '@/lib/appVersion';
 import { compareSemver } from '@/lib/semver';
 import { APP_UPDATE, fetchAppUpdateConfig, resolvePlatformUpdate } from '@/lib/appUpdateConfig';
@@ -11,20 +11,11 @@ import { isPreV2Shell, setBlackedOut } from '@/lib/v2Gate';
 import V2GateStalled from '@/components/V2GateStalled';
 import { useTimeTrackingContext } from '@/contexts/TimeTrackingContext';
 import { useAuth } from '@/components/AuthProvider';
-import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
 import { describeUpdateError } from '@/lib/updateErrors';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogFooter,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogAction,
-  AlertDialogCancel,
-} from '@/components/ui/alert-dialog';
+import { BlockingDialog } from '@/components/BlockingDialog';
+import { CornerCard } from '@/components/CornerCard';
+import { UpdateProgress } from '@/components/UpdateProgress';
+import { Button } from '@heroui/react';
 
 /**
  * Electron-only update prompt. Two independent axes:
@@ -117,10 +108,6 @@ import {
  * it's forced (when its platform is targeted at all) — this bootstraps the fleet
  * onto a readable version, then self-resolves. Only renders inside Electron.
  */
-
-function formatMB(bytes: number): string {
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
 
 type Mode = 'none' | 'optional' | 'blocking';
 /**
@@ -479,7 +466,7 @@ export default function UpdateAvailableBanner() {
   if (mode === 'none') return null;
 
   const versionLine = current
-    ? `You're on v${current}. v${target} is available.`
+    ? `You have v${current}. v${target} is available.`
     : `A newer version (v${target}) is available.`;
 
   // An in-flight auto update takes over the screen even when optional: the app
@@ -502,136 +489,82 @@ export default function UpdateAvailableBanner() {
       ? 'Bluu Backend hasn’t been able to reach the update server. Check your connection and press Check again.'
       : 'Bluu Backend is contacting the update server. This can take a moment on a slow connection.';
 
+  const checkAgain = (
+    <Button isPending={checking} onPress={() => void recheck()}>
+      <RefreshCw />{checking ? 'Checking…' : 'Check again'}
+    </Button>
+  );
+
   if (mode === 'blocking' || inProgress) {
     const busy = phase === 'downloading' || phase === 'installing';
-    const onAct = delivery === 'auto' ? startDownload : openDownload;
     // The shell's own window shows the progress (1.2.0+). This dialog stays
     // under it, so nobody clocks in while the app is about to restart.
     const showWindow = busy ? window.electronAPI?.updater?.showWindow : undefined;
     return (
-      <AlertDialog open>
-        <AlertDialogContent
-          className={black ? 'z-[100016]' : undefined} // above the black window (V2ShellCover)
-          onEscapeKeyDown={(e) => e.preventDefault()}
-        >
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {inProgress ? 'Updating Bluu Backend' : 'Update required'}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {showWindow
-                ? 'The update window shows the progress. Bluu Backend will restart by itself when it’s ready.'
-                : phase === 'installing'
-                ? 'Finishing up and restarting Bluu Backend. This only takes a moment — please don’t quit the app.'
-                : phase === 'downloading'
-                  ? 'Downloading the update. Bluu Backend will restart automatically when it’s ready.'
-                  : needsRestart
-                    ? `This update includes important security and app improvements. ${restartLine}`
-                    : 'This update includes important security and app improvements. You must update to continue using Bluu Backend.'}
-              {phase === 'prompt' && (
-                <span className="mt-2 block text-xs">
-                  {current ? `You're on v${current} — ` : 'Your app is out of date — '}
-                  v{target} is required.
-                </span>
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-
-          {phase === 'downloading' && !showWindow && (
-            <div className="space-y-2">
-              <Progress value={percent} />
-              <p className="text-xs text-muted">
-                {total > 0
-                  ? `${formatMB(transferred)} of ${formatMB(total)} (${Math.round(percent)}%)`
-                  : 'Starting download…'}
-              </p>
-            </div>
-          )}
-
-          {phase === 'error' && (
-            <p className="text-xs text-destructive">
-              {errorMsg ?? 'The update couldn’t be downloaded. Check your connection and try again.'}
-            </p>
-          )}
-
-          {/* The restart path gets a real action. It used to render no footer at
-              all, on the reasoning that every remedy lived outside the app —
-              but that left a compulsory dialog with no reachable way forward,
-              and the remedy it named (relaunch) does not install anything.
-              Re-reading the check is something the app can genuinely do. */}
-          {showWindow ? (
-            <AlertDialogFooter>
-              <AlertDialogAction onClick={(e) => { e.preventDefault(); showWindow(); }}>
-                Show update window
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          ) : needsRestart ? (
-            <AlertDialogFooter>
-              <AlertDialogAction
-                disabled={checking}
-                onClick={(e) => { e.preventDefault(); void recheck(); }}
-              >
-                {checking
-                  ? <><Loader2 className="size-4 animate-spin" />Checking…</>
-                  : <><RefreshCw className="size-4" />Check again</>}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          ) : (
-            <AlertDialogFooter>
-              {/* An optional update that failed to download must not trap the user
-                  in a modal — let them carry on and retry at the next start-up. */}
-              {mode === 'optional' && phase === 'error' && (
-                <AlertDialogCancel onClick={() => { setPhase('prompt'); setDismissed(true); }}>
-                  Later
-                </AlertDialogCancel>
-              )}
-              <AlertDialogAction disabled={busy} onClick={(e) => { e.preventDefault(); onAct(); }}>
-                {busy
-                  ? <><Loader2 className="size-4 animate-spin" />{phase === 'installing' ? 'Restarting…' : 'Downloading…'}</>
-                  : <><Download className="size-4" />{phase === 'error' ? 'Try again' : 'Download update'}</>}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          )}
-        </AlertDialogContent>
-      </AlertDialog>
+      <BlockingDialog
+        className={black ? 'z-[100016]' : undefined} // above the black window (V2ShellCover)
+        icon={Download}
+        title={inProgress ? 'Updating Bluu Backend' : 'Update required'}
+        footer={showWindow ? (
+          <Button onPress={() => showWindow()}>Show update window</Button>
+        ) : needsRestart ? checkAgain : (
+          <>
+            {/* An optional update that failed to download must not trap the user
+                in a modal: let them carry on and retry at the next clock-out. */}
+            {mode === 'optional' && phase === 'error' && (
+              <Button variant="tertiary" onPress={() => { setPhase('prompt'); setDismissed(true); }}>Later</Button>
+            )}
+            <Button isPending={busy} onPress={delivery === 'auto' ? startDownload : openDownload}>
+              <Download />
+              {phase === 'installing' ? 'Restarting…'
+                : phase === 'downloading' ? 'Downloading…'
+                : phase === 'error' ? 'Try again' : 'Download update'}
+            </Button>
+          </>
+        )}
+      >
+        <p>
+          {showWindow
+            ? 'The update window shows the progress. Bluu Backend will restart by itself when it’s ready.'
+            : phase === 'installing'
+            ? 'Finishing up and restarting Bluu Backend. This only takes a moment. Please don’t quit the app.'
+            : phase === 'downloading'
+              ? 'Downloading the update. Bluu Backend will restart by itself when it’s ready.'
+              : needsRestart
+                ? `This update includes important security and app improvements. ${restartLine}`
+                : 'This update includes important security and app improvements. You must update to continue using Bluu Backend.'}
+        </p>
+        {phase === 'prompt' && (
+          <p className="text-xs tabular-nums text-muted">
+            {current ? `You have v${current}. ` : 'Your app is out of date. '}v{target} is required.
+          </p>
+        )}
+        {phase === 'downloading' && !showWindow && (
+          <UpdateProgress percent={percent} transferred={transferred} total={total} />
+        )}
+        {phase === 'error' && (
+          <p role="alert" className="text-danger-soft-foreground">
+            {errorMsg ?? 'The update couldn’t be downloaded. Check your connection and try again.'}
+          </p>
+        )}
+      </BlockingDialog>
     );
   }
 
   if (dismissed) return null;
 
   return (
-    <Card className="fixed bottom-5 right-5 z-[var(--z-banner)] w-[22rem] max-w-[calc(100vw-2.5rem)]">
-      <CardHeader>
-        <CardTitle className="text-sm">Update available</CardTitle>
-        <CardDescription>{versionLine}</CardDescription>
-        <button
-          onClick={() => setDismissed(true)}
-          aria-label="Dismiss"
-          className="absolute right-4 top-4 text-muted hover:text-foreground"
-        >
-          <X className="size-4" />
-        </button>
-      </CardHeader>
-      <CardContent>
-        {needsRestart ? (
-          <div className="space-y-3">
-            <p className="flex items-start gap-2 text-xs text-muted">
-              <RefreshCw className="mt-0.5 size-4 shrink-0" />
-              {restartLine}
-            </p>
-            <Button size="sm" disabled={checking} onClick={() => void recheck()}>
-              {checking
-                ? <><Loader2 className="size-4 animate-spin" />Checking…</>
-                : <><RefreshCw className="size-4" />Check again</>}
-            </Button>
-          </div>
-        ) : (
-          <Button size="sm" onClick={delivery === 'auto' ? startDownload : openDownload}>
-            <Download className="size-4" />
-            Download update
-          </Button>
-        )}
-      </CardContent>
-    </Card>
+    <CornerCard
+      corner="bottom"
+      icon={Download}
+      title="Update available"
+      onDismiss={() => setDismissed(true)}
+      actions={needsRestart ? checkAgain : (
+        <Button onPress={delivery === 'auto' ? startDownload : openDownload}><Download />Download update</Button>
+      )}
+    >
+      <p className="tabular-nums">{versionLine}</p>
+      {needsRestart && <p className="mt-2">{restartLine}</p>}
+    </CornerCard>
   );
 }

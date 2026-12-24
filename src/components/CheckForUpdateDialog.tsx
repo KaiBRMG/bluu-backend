@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Download, Loader2, RefreshCw, TriangleAlert } from 'lucide-react';
+import { CircleCheck, Download, Globe, RefreshCw, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { canAutoUpdate, getAppInfo } from '@/lib/appVersion';
 import { compareSemver } from '@/lib/semver';
 import { fetchLatestRelease } from '@/lib/updateCheck';
@@ -9,17 +9,9 @@ import { APP_UPDATE, fetchAppUpdateConfig } from '@/lib/appUpdateConfig';
 import { setUpdateInFlight } from '@/lib/updateInFlight';
 import { useTimeTrackingContext } from '@/contexts/TimeTrackingContext';
 import { useAuth } from '@/components/AuthProvider';
-import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
 import { describeUpdateError } from '@/lib/updateErrors';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { UpdateProgress } from '@/components/UpdateProgress';
+import { AlertDialog, Button, Spinner } from '@heroui/react';
 
 /**
  * **The user-initiated update check** — the "Check for Update" item in the user
@@ -98,9 +90,12 @@ type Outcome =
 /** Sub-state of the in-app download. */
 type Phase = 'idle' | 'waiting' | 'ready' | 'downloading' | 'installing' | 'error';
 
-function formatMB(bytes: number): string {
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
+const HEADINGS: Record<Exclude<Outcome, 'checking'>, { title: string; icon: LucideIcon; status: 'success' | 'accent' | 'warning' }> = {
+  'up-to-date': { title: 'You’re up to date', icon: CircleCheck, status: 'success' },
+  available: { title: 'Update available', icon: Download, status: 'accent' },
+  unavailable: { title: 'Couldn’t check for updates', icon: TriangleAlert, status: 'warning' },
+  'not-desktop': { title: 'Desktop app only', icon: Globe, status: 'accent' },
+};
 
 export default function CheckForUpdateDialog({
   open,
@@ -293,135 +288,93 @@ export default function CheckForUpdateDialog({
   // The shell's own window shows the progress (1.2.0+).
   const showWindow = locked ? window.electronAPI?.updater?.showWindow : undefined;
 
+  const heading = outcome === 'checking' ? null : HEADINGS[outcome];
+  const updating = outcome === 'available' && inApp;
+
   return (
-    <Dialog open={open} onOpenChange={next => { if (!locked) onOpenChange(next); }}>
-      <DialogContent showCloseButton={!locked} className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            {outcome === 'checking' && <Loader2 className="size-4 animate-spin" />}
-            {outcome === 'up-to-date' && <CheckCircle2 className="size-4 text-emerald-400" />}
-            {outcome === 'available' && <Download className="size-4" />}
-            {outcome === 'unavailable' && <TriangleAlert className="size-4 text-amber-400" />}
-            {outcome === 'checking' && 'Checking for updates…'}
-            {outcome === 'up-to-date' && 'You’re up to date'}
-            {outcome === 'available' && 'Update available'}
-            {outcome === 'unavailable' && 'Couldn’t check for updates'}
-            {outcome === 'not-desktop' && 'Desktop app only'}
-          </DialogTitle>
-          <DialogDescription>
-            {outcome === 'checking' && 'Comparing your installed version with the latest release.'}
-            {outcome === 'up-to-date' &&
-              `Bluu Backend v${current} is the latest released version.`}
-            {outcome === 'available' &&
-              (current
-                ? `You’re on v${current}. v${latest} has been released.`
-                : `v${latest} has been released.`)}
-            {outcome === 'unavailable' &&
-              (current
-                ? `You’re on v${current}, but the release feed couldn’t be reached. Check your connection and try again.`
-                : 'The release feed couldn’t be reached, and this build can’t report its own version. Check your connection and try again.')}
-            {outcome === 'not-desktop' &&
-              'Updates apply to the Bluu Backend desktop app. There’s nothing to update in a browser.'}
-          </DialogDescription>
-        </DialogHeader>
-
-        {/* In-app, update found, waiting on the shell's own check. */}
-        {outcome === 'available' && inApp && phase === 'waiting' && (
-          <p className="text-sm text-muted">
-            {pollExhausted
-              ? 'The updater hasn’t been able to reach GitHub yet. Try again in a moment — your work is unaffected in the meantime.'
-              : 'Preparing the download…'}
-          </p>
-        )}
-
-        {/* In-app, ready to install. */}
-        {outcome === 'available' && inApp && phase === 'ready' && willEndShift && (
-          <p className="text-sm text-amber-400">
-            You’re currently clocked in. Installing will clock you out and restart the
-            app — your session is saved first.
-          </p>
-        )}
-
-        {outcome === 'available' && showWindow && (
-          <p className="text-sm text-muted">
-            The update window shows the progress. Bluu Backend will restart by itself when it’s ready.
-          </p>
-        )}
-
-        {outcome === 'available' && inApp && phase === 'downloading' && !showWindow && (
-          <div className="space-y-2">
-            <Progress value={percent} />
-            <p className="text-xs text-muted">
-              {total
-                ? `${formatMB(transferred)} of ${formatMB(total)} · ${Math.round(percent)}%`
-                : 'Starting download…'}
+    <AlertDialog.Backdrop
+      isOpen={open}
+      onOpenChange={next => { if (!next && !locked) onOpenChange(false); }}
+      isDismissable={!locked}
+      isKeyboardDismissDisabled={locked}
+    >
+      <AlertDialog.Container size="sm">
+        <AlertDialog.Dialog>
+          <AlertDialog.Header>
+            {heading
+              ? <AlertDialog.Icon status={heading.status}><heading.icon className="size-5" /></AlertDialog.Icon>
+              : <Spinner aria-label="Checking" />}
+            <AlertDialog.Heading>{heading?.title ?? 'Checking for updates…'}</AlertDialog.Heading>
+          </AlertDialog.Header>
+          <AlertDialog.Body className="flex flex-col gap-3" aria-live="polite">
+            <p>
+              {outcome === 'checking' && 'Comparing your version with the latest release.'}
+              {outcome === 'up-to-date' && `Bluu Backend v${current} is the latest version.`}
+              {outcome === 'available' &&
+                (current ? `You have v${current}. v${latest} has been released.` : `v${latest} has been released.`)}
+              {outcome === 'unavailable' &&
+                (current
+                  ? `You have v${current}, but the list of releases couldn’t be reached. Check your connection and try again.`
+                  : 'The list of releases couldn’t be reached, and this app can’t report its own version. Check your connection and try again.')}
+              {outcome === 'not-desktop' &&
+                'Updates are for the Bluu Backend desktop app. There’s nothing to update in a browser.'}
             </p>
-          </div>
-        )}
 
-        {outcome === 'available' && phase === 'installing' && !showWindow && (
-          <p className="text-sm text-muted">
-            Saving your session and restarting into the new version…
-          </p>
-        )}
-
-        {outcome === 'available' && phase === 'error' && (
-          <p className="text-sm text-destructive">
-            {errorMsg ?? 'The download failed. You can try again.'}
-          </p>
-        )}
-
-        {/* Windows shell older than 1.0.0, update found. It has no updater — a
-            hand reinstall is the only path, and the last one it will need. */}
-        {outcome === 'available' && !inApp && (
-          <p className="text-sm text-muted">
-            Download the installer and run it. You can keep working until you do —
-            quit the app before installing.
-          </p>
-        )}
-
-        <DialogFooter className="gap-2 sm:gap-2">
-          {(outcome === 'up-to-date' || outcome === 'unavailable') && (
-            <Button variant="outline" onClick={recheck}>
-              <RefreshCw className="size-4" />
-              Check again
-            </Button>
-          )}
-
-          {outcome === 'available' && inApp && phase === 'ready' && (
-            <Button onClick={startDownload}>
-              <Download className="size-4" />
-              Download and install
-            </Button>
-          )}
-          {outcome === 'available' && inApp && phase === 'error' && (
-            <Button onClick={startDownload}>
-              <RefreshCw className="size-4" />
-              Try again
-            </Button>
-          )}
-          {outcome === 'available' && inApp && phase === 'waiting' && pollExhausted && (
-            <Button variant="outline" onClick={recheck}>
-              <RefreshCw className="size-4" />
-              Check again
-            </Button>
-          )}
-          {outcome === 'available' && !inApp && (
-            <Button onClick={openDownload}>
-              <Download className="size-4" />
-              Download installer
-            </Button>
-          )}
-
-          {showWindow && <Button onClick={() => showWindow()}>Show update window</Button>}
-
-          {!locked && (
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>
-              Close
-            </Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+            {/* Waiting on the shell's own check. */}
+            {updating && phase === 'waiting' && (
+              <p className="text-muted">
+                {pollExhausted
+                  ? 'The updater hasn’t been able to reach the update server yet. Try again in a moment. Your work is not affected.'
+                  : 'Preparing the download…'}
+              </p>
+            )}
+            {updating && phase === 'ready' && willEndShift && (
+              <p className="text-warning-soft-foreground">
+                You’re clocked in. Installing will clock you out and restart the app. Your session is saved first.
+              </p>
+            )}
+            {outcome === 'available' && showWindow && (
+              <p className="text-muted">
+                The update window shows the progress. Bluu Backend will restart by itself when it’s ready.
+              </p>
+            )}
+            {updating && phase === 'downloading' && !showWindow && (
+              <UpdateProgress percent={percent} transferred={transferred} total={total} />
+            )}
+            {outcome === 'available' && phase === 'installing' && !showWindow && (
+              <p className="text-muted">Saving your session and restarting into the new version…</p>
+            )}
+            {outcome === 'available' && phase === 'error' && (
+              <p role="alert" className="text-danger-soft-foreground">
+                {errorMsg ?? 'The download failed. You can try again.'}
+              </p>
+            )}
+            {/* A Windows shell older than 1.0.0 has no updater. A hand reinstall
+                is the only path, and the last one it will need. */}
+            {outcome === 'available' && !inApp && (
+              <p className="text-muted">
+                Download the installer and run it. You can keep working until then. Quit the app before installing.
+              </p>
+            )}
+          </AlertDialog.Body>
+          <AlertDialog.Footer>
+            {!locked && <Button variant="tertiary" onPress={() => onOpenChange(false)}>Close</Button>}
+            {(outcome === 'up-to-date' || outcome === 'unavailable' || (updating && phase === 'waiting' && pollExhausted)) && (
+              <Button variant="secondary" onPress={recheck}><RefreshCw />Check again</Button>
+            )}
+            {updating && phase === 'ready' && (
+              <Button onPress={startDownload}><Download />Download and install</Button>
+            )}
+            {updating && phase === 'error' && (
+              <Button onPress={startDownload}><RefreshCw />Try again</Button>
+            )}
+            {outcome === 'available' && !inApp && (
+              <Button onPress={openDownload}><Download />Download installer</Button>
+            )}
+            {showWindow && <Button onPress={() => showWindow()}>Show update window</Button>}
+          </AlertDialog.Footer>
+        </AlertDialog.Dialog>
+      </AlertDialog.Container>
+    </AlertDialog.Backdrop>
   );
 }

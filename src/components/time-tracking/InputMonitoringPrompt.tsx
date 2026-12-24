@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { IconKeyboard, IconX } from '@tabler/icons-react';
-import { Loader2Icon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Keyboard } from 'lucide-react';
+import { Button } from '@heroui/react';
+import { CornerCard } from '@/components/CornerCard';
 import { useUserData } from '@/hooks/useUserData';
 import { useTimeTrackingContext } from '@/contexts/TimeTrackingContext';
 import type { InputPermission } from '@/lib/inputQuality';
@@ -109,41 +109,20 @@ export default function InputMonitoringPrompt() {
   const action = needsGrant ? (status.status === 'not-determined' ? 'Allow' : 'Open System Settings') : 'Restart Bluu';
 
   return (
-    <div
-      role="dialog"
-      aria-modal="false"
-      aria-labelledby="input-monitoring-title"
-      aria-describedby="input-monitoring-desc"
-      className="fixed top-[4.5rem] right-4 z-[var(--z-banner)] w-[min(24rem,calc(100vw-2rem))] animate-in fade-in slide-in-from-top-2 rounded-xl border border-[#2a2a2a] bg-[#171717] p-4 duration-[120ms]"
+    <CornerCard
+      icon={Keyboard}
+      title={title}
+      onDismiss={dismiss}
+      actions={
+        <>
+          <Button variant="tertiary" onPress={dismiss}>Not now</Button>
+          {(needsGrant || clockedOut) && (
+            <Button isPending={busy} onPress={() => void act()}>{action}</Button>
+          )}
+        </>
+      }
     >
-      <div className="flex items-start gap-3">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.06] text-zinc-300" aria-hidden>
-          <IconKeyboard className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 id="input-monitoring-title" className="text-sm font-semibold text-white">{title}</h2>
-          <p id="input-monitoring-desc" className="mt-1 text-xs leading-relaxed text-zinc-400">{description}</p>
-        </div>
-        <button
-          type="button"
-          onClick={dismiss}
-          aria-label="Dismiss"
-          className="-mt-1 -mr-1 grid size-7 shrink-0 place-items-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.055] hover:text-white focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
-        >
-          <IconX className="size-4" />
-        </button>
-      </div>
-      <div className="mt-4 flex justify-end gap-2">
-        <Button size="sm" variant="ghost" onClick={dismiss} className="text-zinc-400 hover:text-white">
-          Not now
-        </Button>
-        {(needsGrant || clockedOut) && (
-          <Button size="sm" disabled={busy} onClick={() => void act()}>
-            {busy && <Loader2Icon className="activity-spinner size-3.5 animate-spin" />}
-            {action}
-          </Button>
-        )}
-      </div>
-    </div>
+      <p>{description}</p>
+    </CornerCard>
   );
 }
