@@ -215,11 +215,11 @@ export const APP_UPDATE: AppUpdateConfig = {
   // set `allUsers: false` and list uids or group slugs instead — see
   // `UpdateCohort`. `allUsers: false` with both lists empty prompts nobody.
 
-  mac: { latestVersion: '2.0.0', compulsory: true, allUsers: false, uids: [], groups: ['admin'] },
+  mac: { latestVersion: '2.0.0', compulsory: true, allUsers: true, uids: [], groups: ['admin', 'OFAM'] },
   // mac: null,
 
-  win: null,
-  // win: { latestVersion: '1.0.2', compulsory: false, allUsers: true, uids: [], groups: [] },
+  // win: null,
+  win: { latestVersion: '2.0.0', compulsory: true, allUsers: true, uids: [], groups: ['admin', 'OFAM'] },
 
   // Only ever opened by a Windows shell too old to update itself (pre-1.0).
   // `/download` buttons go straight to the newest installer on GitHub, so the
