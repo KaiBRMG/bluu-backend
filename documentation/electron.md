@@ -529,6 +529,10 @@ The shell exposes its version so the fleet can be tracked and nudged:
 - `app.getVersion()` → attached to `active_sessions` (at clock-in, via `/api/time-tracking/start`). Gives a live view of who is on which build.
 - **Persisted per user** → `users/{uid}.appVersion` / `.appPlatform` / `.appVersionUpdatedAt`, so the build survives clock-out and is visible for users who never clock in. Written by [`AppVersionReporter`](../src/components/AppVersionReporter.tsx) (mounted in `(main)/layout.tsx`) via `POST /api/user/app-version`. **Write-on-change only:** the reporter compares `getAppInfo()` against the `useUserData()` snapshot it already has and posts nothing on a normal start-up — no extra read, and one write per update. Machine-reported, so the field is deliberately *not* on the `/api/user/update` whitelist. Surfaced in User Management → user detail, under the email.
 
+### Sign-out after a shell update
+
+[`ShellUpdateSignOut`](../src/components/ShellUpdateSignOut.tsx) signs the employee out on the first start after the shell's version changes, clocking out an open shift first. The last version is kept per machine in `localStorage` (`bluu:shell-version`); a machine on 2.0.0 or later with no record counts as just updated. Every release therefore costs everyone who installs it one sign-in.
+
 ### The v2.0 welcome window
 
 A centred window, "Welcome to Bluu Backend v2.0", shown once to each person who updates from 0.x or 1.x to a **2.x shell**. It introduces the new look and the embed bar.

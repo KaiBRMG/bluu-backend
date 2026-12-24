@@ -12,6 +12,7 @@ import WelcomeV2 from "@/components/welcome/WelcomeV2";
 import AnnouncementCard from "@/components/announcements/AnnouncementCard";
 import DeploymentRefresher from "@/components/DeploymentRefresher";
 import TermsUpdateSignOut from "@/components/TermsUpdateSignOut";
+import ShellUpdateSignOut from "@/components/ShellUpdateSignOut";
 import NavigationWatchdog from "@/components/NavigationWatchdog";
 import NavigationProgress from "@/components/NavigationProgress";
 import DeepLinkRouter from "@/components/DeepLinkRouter";
@@ -113,6 +114,9 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
                   updated since they last signed in. Main window only. */}
               <TermsUpdateSignOut />
               </V2ShellGate>
+              {/* Signs out on the first start after a desktop update. Inside
+                  LazyProviders because it clocks out an open shift first. */}
+              <ShellUpdateSignOut />
               {/* Outside the gate: it decides when the gate opens. */}
               <UpdateAvailableBanner />
               {/* Also inside LazyProviders, and for the same reason: it reads
