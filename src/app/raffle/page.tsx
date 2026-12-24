@@ -639,10 +639,10 @@ export default function RafflePage() {
         {participants.length === 0 && <p className="py-6 text-center text-sm text-muted">No participants yet. Add the first one below.</p>}
         {participants.map((p, i) => (
           <div key={p.id} className="flex items-center gap-2">
-            <TextField variant="secondary" aria-label={`Name of participant ${i + 1}`} value={p.name} onChange={(name) => updateParticipantName(p.id, name)} className="min-w-0 flex-1">
+            <TextField aria-label={`Name of participant ${i + 1}`} value={p.name} onChange={(name) => updateParticipantName(p.id, name)} className="min-w-0 flex-1">
               <Input placeholder="Name" />
             </TextField>
-            <NumberField variant="secondary" aria-label={`Tickets for ${p.name || `participant ${i + 1}`}`} minValue={1} value={p.tickets} onChange={(value) => updateParticipantTickets(p.id, value)} className="w-32 shrink-0">
+            <NumberField aria-label={`Tickets for ${p.name || `participant ${i + 1}`}`} minValue={1} value={p.tickets} onChange={(value) => updateParticipantTickets(p.id, value)} className="w-32 shrink-0">
               <NumberField.Group>
                 <NumberField.DecrementButton />
                 <NumberField.Input className="text-center" />
@@ -672,7 +672,7 @@ export default function RafflePage() {
         {prizes.map((prize, i) => (
           <div key={i} className="flex items-center gap-2">
             <Chip size="sm" className="shrink-0 tabular-nums">{i + 1}</Chip>
-            <TextField variant="secondary" aria-label={`Prize ${i + 1}`} value={prize} onChange={(value) => updatePrize(i, value)} className="min-w-0 flex-1">
+            <TextField aria-label={`Prize ${i + 1}`} value={prize} onChange={(value) => updatePrize(i, value)} className="min-w-0 flex-1">
               <Input placeholder={`Prize ${i + 1}`} />
             </TextField>
             <div className="flex flex-col">

@@ -193,7 +193,6 @@ export function LimitsDeck({ answers, onChange, position, onPosition }: LimitsDe
         {noteOpen || note ? (
           <TextField
             fullWidth
-            variant="secondary"
             autoFocus={noteOpen && !note}
             value={note}
             onChange={(v) => onChange(limitNoteKey(item.id), v)}

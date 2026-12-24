@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { BrandLogo } from '@/components/public/BrandLogo';
 import { PlainTable } from '@/components/tables/PlainTable';
 import { TERMS_EFFECTIVE_DATE, TERMS_VERSION } from '@/lib/terms';
 
@@ -178,7 +179,8 @@ export default function TermsPage() {
     <main className="min-h-dvh bg-background px-4 py-12 text-foreground sm:px-6 sm:py-16">
       <article className="mx-auto w-full max-w-[68ch]">
         <header className="border-b border-separator pb-8">
-          <h1 className="text-2xl font-semibold text-balance text-foreground">
+          <BrandLogo />
+          <h1 className="mt-6 text-2xl font-semibold text-balance text-foreground">
             Bluu Rock MGMT — Terms of Use &amp; Privacy Policy
           </h1>
           <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-1.5 text-xs text-muted">
@@ -213,22 +215,24 @@ export default function TermsPage() {
           &ldquo;we&rdquo;, &ldquo;us&rdquo;) and you, and it is also our privacy policy. It
           governs the surfaces below, and who each one is for:
         </p>
-        <List>
-          <Item>
-            <B>Bluu Backend</B> — the internal desktop application used by Bluu Rock employees,
-            contractors and freelancers.
-          </Item>
-          <Item>
-            <B>The Creator Portal</B> — the app that opens inside our Telegram bot, used by the
-            creators and clients whose accounts we manage.
-          </Item>
-          <Item>
-            <B>Our public pages</B> — the model application form, the personal onboarding form
-            we send to approved applicants, the training and trial-test pages for candidates, the
-            hello@bluurock.com enquiry address, and the links our team shares with people outside
-            the company. You do not need an account to use these.
-          </Item>
-        </List>
+        <div className="mt-3">
+          <List>
+            <Item>
+              <B>Bluu Backend</B> — the internal desktop application used by Bluu Rock employees,
+              contractors and freelancers.
+            </Item>
+            <Item>
+              <B>The Creator Portal</B> — the app that opens inside our Telegram bot, used by the
+              creators and clients whose accounts we manage.
+            </Item>
+            <Item>
+              <B>Our public pages</B> — the model application form, the personal onboarding form
+              we send to approved applicants, the training and trial-test pages for candidates, the
+              hello@bluurock.com enquiry address, and the links our team shares with people outside
+              the company. You do not need an account to use these.
+            </Item>
+          </List>
+        </div>
         <p className="mt-3 text-sm leading-relaxed text-pretty text-muted">
           Together these are the <B>&ldquo;Services&rdquo;</B>. Read the part that applies to you
           alongside <B>Part A</B> and <B>Part D</B>, which apply to everyone: staff read Part B,
@@ -247,16 +251,17 @@ export default function TermsPage() {
           <p className="text-xs font-semibold text-muted">
             Contents
           </p>
-          <ul className="mt-3 space-y-2">
+          <ul className="mt-2 divide-y divide-separator">
             {CONTENTS.map(({ id, label, note }) => (
-              <li key={id} className="flex flex-wrap items-baseline justify-between gap-x-4">
+              <li key={id}>
+                {/* The whole row is the link: on a phone it is all one target. */}
                 <a
                   href={`#${id}`}
-                  className="text-sm text-link underline underline-offset-4"
+                  className="group flex min-h-11 flex-col justify-center gap-0.5 rounded-sm py-2.5 outline-none focus-visible:status-focused"
                 >
-                  {label}
+                  <span className="text-sm text-link underline-offset-4 group-hover:underline">{label}</span>
+                  <span className="text-xs text-muted">{note}</span>
                 </a>
-                <span className="text-xs text-muted">{note}</span>
               </li>
             ))}
           </ul>

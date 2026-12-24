@@ -188,7 +188,7 @@ export default function DownloadPage() {
         )}
 
         <Card className="gap-6 p-5 sm:p-6">
-          <RadioGroup variant="secondary" value={choice} onChange={(value) => setPicked(value as InstallerPlatform)}>
+          <RadioGroup value={choice} onChange={(value) => setPicked(value as InstallerPlatform)}>
             <Label>Your computer</Label>
             <div className="mt-1 grid gap-3 md:grid-cols-3">
               {INSTALLER_PLATFORMS.map((id) => (
@@ -246,16 +246,16 @@ export default function DownloadPage() {
         </Card>
 
         {isMac && (
-          <Card>
+          <Card className="p-0">
             <Disclosure>
               <Disclosure.Heading>
-                <Disclosure.Trigger className="flex w-full items-center justify-between gap-4 text-left text-sm font-medium">
+                <Disclosure.Trigger className="flex min-h-13 w-full items-center justify-between gap-4 rounded-3xl px-5 sm:px-6 text-left text-sm font-medium">
                   Not sure which Mac you have?
                   <Disclosure.Indicator />
                 </Disclosure.Trigger>
               </Disclosure.Heading>
               <Disclosure.Content>
-                <Disclosure.Body className="flex flex-col gap-4 px-0 pt-3 text-sm text-muted">
+                <Disclosure.Body className="flex flex-col gap-4 px-3 pt-1 pb-4 text-sm text-muted sm:px-4">
                   <p>Open the Apple menu at the top left of the screen, then <Ui>About This Mac</Ui>.</p>
                   <dl className="grid gap-x-5 gap-y-2 sm:grid-cols-[auto_1fr] sm:items-baseline">
                     <dt>It says <Ui>Chip</Ui>: Apple M1 or newer</dt>

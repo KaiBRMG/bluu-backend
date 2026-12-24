@@ -30,6 +30,7 @@
 | `src/app/s/_components/SnipVideo.tsx` | The public **player** — own controls, because the file states no duration |
 | `src/app/s/[shareId]/` | The **public** page |
 | `src/app/s/not-found.tsx` | What a recipient sees when a link has expired, been deleted or never existed |
+| `src/app/s/error.tsx` | A failed read, which is not a dead link: offers Try again |
 | `src/app/api/snips/*` | Owner-facing routes (page permission + `ownerUid`) |
 | `src/app/api/public/snip/[shareId]/image` | Unauthenticated 302 to a signed Storage URL — the still (image, or a recording's poster) |
 | `src/app/api/public/snip/[shareId]/video` | The same, for a recording's WebM |

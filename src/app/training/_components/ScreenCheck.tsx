@@ -88,7 +88,7 @@ export function ScreenCheck({ share, onShare, check, onRetryCheck, confirmed, on
               </div>
             )}
           </div>
-          <Checkbox variant="secondary" isSelected={confirmed} onChange={onConfirmed}>
+          <Checkbox isSelected={confirmed} onChange={onConfirmed}>
             <Checkbox.Content className="items-start">
               <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
               The preview shows my whole screen, including windows from other apps, not just this browser window.

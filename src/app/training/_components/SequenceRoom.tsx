@@ -283,7 +283,6 @@ export function SequenceRoom({ initial, moduleId, test, now, onEnded, share, rec
                   </div>
                   <TextField
                     fullWidth
-                    variant="secondary"
                     value={answers[img.index] ?? ''}
                     isReadOnly={locked}
                     onChange={(text) => {

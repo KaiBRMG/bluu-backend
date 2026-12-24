@@ -9,7 +9,7 @@
 | `src/app/model-submissions/page.tsx` | The public 3–4 step form: state, session, draft, submit |
 | `src/app/model-submissions/_components/` | `InfoStep`, `AboutStep`, `PhotoUploader`, `SampleEarnings`, `ThankYou` |
 | `src/app/model-submissions/_lib/form.ts` | The form's state shape, and which error each control clears |
-| `src/components/public/` | Shared by the public pages: `FormFields` (text, choice, group), `ActionBar`, `NoticePage`, `BrandLogo`, `NoTranslate` |
+| `src/components/public/` | Shared by the public pages: `FormFields` (text, choice, group), `ActionBar`, `NoticePage`, `BrandLogo`, `NoTranslate`, `sendError`, `SharedLinkError` |
 | `src/app/model-submissions/_lib/guessCountry.ts` | Pre-selects the WhatsApp dial code from the browser's time zone |
 | `src/app/model-submissions/_lib/timezoneCountries.ts` | IANA zone → ISO country, the table that guess reads |
 | `src/lib/countryData.ts` | Countries + dial codes, shared with onboarding and settings |
@@ -153,6 +153,12 @@ Two things about that draft are load-bearing:
 
 - **It is in memory, never in storage.** This is the most sensitive data the project holds, and the rule that applicant details do not land on disk is the same one the review queue follows for opened records. Module scope recovers the case that actually hurt us (a render crash in a live tab) and nothing else — a reload or a closed tab starts clean, which for this data is the right trade, not a gap.
 - **It carries the `session`, and the session effect returns early when one is recovered.** Photos upload against a session id, and `resolvePhotos` only honours ids that session was issued — so re-opening a session after a crash would silently orphan every photo already uploaded and burn a per-IP session slot doing it. `startedAt` is preserved for the same reason in miniature: a restarted clock could push a genuine applicant under `MIN_FILL_SECONDS` and get them silently treated as a bot.
+
+### When the line drops or the server refuses
+
+- **A failed session can be retried.** The photo and OnlyFans steps need a session; if opening it failed they show the reason and **Try again**. A reload would empty the form. A retry keeps `startedAt`, for the same reason a crash does.
+- **An answer refused on submit takes the applicant to it.** `firstStepWithError` (`_lib/form.ts`) maps the refused fields to a step. **A new field outside the "about" step must be added to `STEP_KEYS` there.**
+- **A dropped connection is described in our words**, through `sendError` (`src/components/public/`), never the browser's "Failed to fetch".
 
 ### One schema, three places
 

@@ -102,7 +102,6 @@ export function ChoiceQuestion({ label, hint, optional, error, value, onChange, 
 }) {
   return (
     <RadioGroup
-      variant="secondary"
       value={value || null}
       onChange={onChange}
       isDisabled={isDisabled}
@@ -137,7 +136,7 @@ export function MultiChoiceQuestion({ label, hint, optional, error, value, onCha
   options: readonly { value: string; label: string }[];
 }) {
   return (
-    <CheckboxGroup variant="secondary" value={value} onChange={onChange} isInvalid={!!error} validationBehavior="aria" className="gap-1">
+    <CheckboxGroup value={value} onChange={onChange} isInvalid={!!error} validationBehavior="aria" className="gap-1">
       <Caption label={label} hint={hint} optional={optional} />
       <div className="mt-1 flex flex-wrap gap-2">
         {options.map((o) => (

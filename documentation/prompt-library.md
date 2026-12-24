@@ -21,6 +21,7 @@
 | `…/_components/SharePromptDialog.tsx` | The Share dialog (people/groups picker, role per grant, public-link switch) + `AccessCount`. Mounted only while open — it carries the staff directory |
 | `src/lib/promptShareUrl.ts` | `promptShareUrl` (public URL) and `promptDeepLink` (`bluu://prompt?id=`) |
 | `src/app/p/[shareId]/` | The **public, unauthenticated** read-only page + its `_components` |
+| `src/app/p/not-found.tsx`, `src/app/p/error.tsx` | A dead link (one message for every refusal) and a failed read |
 | `src/components/DeepLinkRouter.tsx` | Turns `bluu://prompt?id=…` into a navigation that opens the prompt drawer |
 | `src/app/api/prompt-library/taxonomy/route.ts` | POST coin labels **and models** · DELETE retire one |
 | `src/contexts/PromptLibraryContext.tsx` | One provider for the whole route subtree; sessionStorage cache, 5 min, key `bluu_prompt_library_v2` |

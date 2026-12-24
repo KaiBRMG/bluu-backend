@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Check, ImagePlus, RotateCw, X } from 'lucide-react';
 import { Button, ErrorMessage, Spinner } from '@heroui/react';
 import { Button as RowButton, DropZone, FileTrigger } from 'react-aria-components';
 import { UPLOAD_ACCEPT } from '@/lib/modelSubmissions';
+import { sendError } from '@/components/public/sendError';
 import { cn } from '@/lib/utils';
 import { prepareImage } from '../_lib/prepareImage';
 
@@ -60,6 +61,8 @@ export function PhotoUploader({
 }: PhotoUploaderProps) {
   // The latest slots, for an upload that finishes long after it was started.
   const slotsRef = useRef(slots);
+  /** Why some of the last files picked were left out. */
+  const [leftOut, setLeftOut] = useState('');
   useLayoutEffect(() => {
     slotsRef.current = slots;
   }, [slots]);
@@ -115,7 +118,7 @@ export function PhotoUploader({
         patch(slot.key, {
           status: 'error',
           id: null,
-          error: error instanceof Error ? error.message : 'Upload failed. Tap to retry.',
+          error: sendError(error, 'Upload failed. Tap to retry.'),
         });
       }
     },
@@ -126,9 +129,16 @@ export function PhotoUploader({
     (files: Iterable<File>) => {
       const room = max - slotsRef.current.length;
       if (room <= 0) return;
-      const accepted = Array.from(files)
-        .filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name))
-        .slice(0, room);
+      const picked = Array.from(files);
+      const images = picked.filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
+      const accepted = images.slice(0, room);
+      setLeftOut(
+        images.length > room
+          ? `You can add up to ${max}, so ${images.length - room} ${images.length - room === 1 ? 'was' : 'were'} left out.`
+          : images.length < picked.length
+            ? 'Only photos can go here, so the other files were left out.'
+            : '',
+      );
       if (accepted.length === 0) return;
 
       const created: PhotoSlot[] = accepted.map((file) => ({
@@ -153,6 +163,7 @@ export function PhotoUploader({
         // Already stored? Give the slot back so the replacement can go up.
         if (target.id) release(target.id);
       }
+      setLeftOut('');
       onChange((prev) => prev.filter((s) => s.key !== key));
     },
     [onChange, release],
@@ -264,6 +275,8 @@ export function PhotoUploader({
             ? `${done} of ${min} required · up to ${max}`
             : `${done} uploaded`}
       </p>
+
+      {leftOut && <p role="status" className="text-sm text-warning-soft-foreground">{leftOut}</p>}
 
       {/* Why an upload failed. Deduplicated: five photos rejected for the same
           reason is one problem, not five. */}

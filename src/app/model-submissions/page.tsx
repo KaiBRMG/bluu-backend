@@ -7,6 +7,7 @@ import { ActionBar } from '@/components/public/ActionBar';
 import { BrandLogo } from '@/components/public/BrandLogo';
 import { QuestionGroup, TextQuestion } from '@/components/public/FormFields';
 import { focusFirstError } from '@/components/public/focusFirstError';
+import { sendError } from '@/components/public/sendError';
 import {
   MAX_BODY_PHOTOS,
   MAX_EARNINGS_PHOTOS,
@@ -25,7 +26,7 @@ import { InfoStep } from './_components/InfoStep';
 import { PhotoUploader, type PhotoSlot } from './_components/PhotoUploader';
 import { SampleEarnings } from './_components/SampleEarnings';
 import { ThankYou } from './_components/ThankYou';
-import { CLEARS_ERRORS, EMPTY_FORM, dialCodeOf, type FormState } from './_lib/form';
+import { CLEARS_ERRORS, EMPTY_FORM, dialCodeOf, firstStepWithError, type FormState } from './_lib/form';
 import { guessCountryCode } from './_lib/guessCountry';
 
 // ─── Step definitions ────────────────────────────────────────────────────────
@@ -96,6 +97,7 @@ export default function ModelSubmissionsPage() {
     () => recovered?.session ?? null,
   );
   const [sessionError, setSessionError] = useState<string | null>(null);
+  const [sessionAttempt, setSessionAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submittedName, setSubmittedName] = useState<string | null>(null);
@@ -141,9 +143,9 @@ export default function ModelSubmissionsPage() {
     if (session) return;
 
     let cancelled = false;
-    // Keep the original stamp on recovery, so a crash can't restart the clock
+    // Keep the original stamp on recovery or a retry, so neither a crash nor a dropped line can restart the clock
     // and push a genuine applicant under MIN_FILL_SECONDS on resubmit.
-    startedAt.current = recovered?.startedAt || Date.now();
+    startedAt.current ||= recovered?.startedAt || Date.now();
     (async () => {
       try {
         const res = await fetch('/api/model-submissions/session', { method: 'POST' });
@@ -152,14 +154,21 @@ export default function ModelSubmissionsPage() {
         if (!cancelled) setSession({ sessionId: data.sessionId, token: data.token });
       } catch (error) {
         if (!cancelled) {
-          setSessionError(error instanceof Error ? error.message : 'Could not open the form.');
+          setSessionError(sendError(error, 'Could not open the form.'));
         }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [session, recovered]);
+  }, [session, recovered, sessionAttempt]);
+
+  // A failed session used to be final: the photo step never opened, and the only
+  // way on was a reload, which empties the form.
+  const retrySession = () => {
+    setSessionError(null);
+    setSessionAttempt((n) => n + 1);
+  };
 
   // Keep the recovery copy current. Dropped once the application is in — past
   // that point there is nothing to recover and no reason to still hold it.
@@ -235,6 +244,14 @@ export default function ModelSubmissionsPage() {
   const uploadsInFlight =
     [...selfies, ...bodyPhotos, ...earnings].some((s) => s.status === 'uploading');
 
+  /** Answers refused on submit can be steps back: go to the first one. */
+  const showRefused = (refused: Record<string, string>) => {
+    const at = firstStepWithError(steps, refused);
+    if (at >= 0) setStepIndex(at);
+    setErrors(refused);
+    focusFirstError();
+  };
+
   const handleNext = async () => {
     const result = stepSchemas[step].safeParse(payload);
     if (!result.success) {
@@ -266,8 +283,8 @@ export default function ModelSubmissionsPage() {
 
     const full = submissionSchema.safeParse(payload);
     if (!full.success) {
-      setErrors(fieldErrors(full.error));
-      setSubmitError('Something earlier needs fixing — check the previous steps.');
+      showRefused(fieldErrors(full.error));
+      setSubmitError('Something needs fixing before we can send this.');
       return;
     }
 
@@ -287,12 +304,12 @@ export default function ModelSubmissionsPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (data.fields) setErrors(data.fields);
+        if (data.fields) showRefused(data.fields);
         throw new Error(data.error || 'Submission failed. Please try again.');
       }
       setSubmittedName(form.name.trim());
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : 'Submission failed.');
+      setSubmitError(sendError(error, 'Submission failed. Please try again.'));
     } finally {
       setSubmitting(false);
     }
@@ -421,10 +438,17 @@ export default function ModelSubmissionsPage() {
           )}
 
           {(step === 'photos' || step === 'onlyfans') && !session && (
-            <Card role="status" className="flex-row items-center gap-3 text-sm text-muted">
-              {!sessionError && <Spinner size="sm" className="activity-spinner" />}
-              {sessionError ?? 'Connecting…'}
-            </Card>
+            sessionError ? (
+              <Card role="alert" className="items-start gap-3 text-sm">
+                <p>{sessionError} Your answers are still here.</p>
+                <Button variant="secondary" onPress={retrySession}>Try again</Button>
+              </Card>
+            ) : (
+              <Card role="status" className="flex-row items-center gap-3 text-sm text-muted">
+                <Spinner size="sm" className="activity-spinner" />
+                Connecting…
+              </Card>
+            )
           )}
         </div>
 

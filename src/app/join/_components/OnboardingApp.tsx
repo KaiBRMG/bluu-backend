@@ -7,6 +7,7 @@ import { Button as RowButton } from 'react-aria-components';
 import { ActionBar } from '@/components/public/ActionBar';
 import { BrandLogo } from '@/components/public/BrandLogo';
 import { focusFirstError } from '@/components/public/focusFirstError';
+import { sendError } from '@/components/public/sendError';
 import {
   CHAPTERS,
   LIMIT_ITEMS,
@@ -225,7 +226,7 @@ export function OnboardingApp({ token, initial }: { token: string; initial: Publ
       setPhase('done');
       focusTop();
     } catch (e) {
-      setSubmitError(e instanceof Error ? e.message : 'Could not submit. Please try again.');
+      setSubmitError(sendError(e, 'Could not submit. Please try again.'));
     } finally {
       setSubmitting(false);
     }
