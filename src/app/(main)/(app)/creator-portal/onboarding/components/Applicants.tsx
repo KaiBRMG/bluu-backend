@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { Check, Copy, MailPlus, MessageCircle, Send, SearchX, UserRoundCheck } from 'lucide-react';
 import { Button, Link, ProgressBar, SearchField, Skeleton, buttonVariants, toast } from '@heroui/react';
-import { Segmented } from '@/components/filters/Segmented';
+import { countedOptions, Segmented } from '@/components/filters/Segmented';
 import { LoadError } from '@/components/states/LoadError';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { PlainTable } from '@/components/tables/PlainTable';
@@ -12,7 +12,7 @@ import { useCopied } from '@/hooks/useCopied';
 import { useSlashFocus } from '@/hooks/useSlashFocus';
 import { onboardingStage, stripAt, telegramUrl, whatsappUrl, type OnboardingStage } from '@/lib/creatorOnboarding';
 import type { OnboardingSummary } from '@/types/creatorOnboarding';
-import { StageChip, countedOptions } from './onboardingUi';
+import { StageChip } from './onboardingUi';
 
 export type StageFilter = OnboardingStage | 'all';
 

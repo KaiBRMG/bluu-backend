@@ -4,11 +4,10 @@ import { useMemo, useState } from 'react';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { Inbox as InboxIcon, Reply } from 'lucide-react';
 import { Button, Card, Chip, Link, Skeleton } from '@heroui/react';
-import { Segmented } from '@/components/filters/Segmented';
+import { countedOptions, Segmented } from '@/components/filters/Segmented';
 import { LoadError } from '@/components/states/LoadError';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import type { InquiryOutcome, InquirySummary } from '@/types/creatorOnboarding';
-import { countedOptions } from './onboardingUi';
 
 /** What happened to each email: green is done, amber waits on a person, red failed, grey is inert. */
 const OUTCOME: Record<InquiryOutcome, { label: string; color: 'success' | 'warning' | 'danger' | 'default' }> = {
