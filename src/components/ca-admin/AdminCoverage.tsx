@@ -87,10 +87,8 @@ export default function AdminCoverage() {
   // ones somebody has claimed. An unclaimed past offer would otherwise pin the
   // count for the rest of the month.
   const toAssign = upcoming.length + late.filter(o => o.claimCount > 0).length;
-  const options = VIEWS.map(option => {
-    const count = option.value === 'leave' ? leave.rows.length : option.value === 'assign' ? toAssign : 0;
-    return count > 0 ? countedOptions([option], { [option.value]: count } as Record<View, number>)[0] : option;
-  });
+  // A tab with nothing waiting carries no number.
+  const options = countedOptions(VIEWS, { leave: leave.rows.length || undefined, assign: toAssign || undefined });
 
   // Only the first read blanks the list; a refresh after a decision keeps it.
   const boardState = board.error
