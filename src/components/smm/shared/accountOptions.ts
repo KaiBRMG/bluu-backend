@@ -1,10 +1,11 @@
-import type { SmmUser } from '@/hooks/useSmmUsers';
+import type { TokenOption } from '@/components/pickers/TokenPicker';
+import { SMM_ACCOUNT_TYPES } from '@/types/firestore';
 
-/** The select value standing for `assigned: null`. */
+/** The picker value standing for `assigned: null`. */
 export const UNASSIGNED = '__unassigned__';
+
+export const UNASSIGNED_OPTION: TokenOption[] = [{ id: UNASSIGNED, label: 'Unassigned' }];
 
 export const STATUS_OPTIONS = [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }];
 
-export function assigneeOptions(users: SmmUser[]) {
-  return [{ value: UNASSIGNED, label: 'Unassigned' }, ...users.map(u => ({ value: u.uid, label: u.displayName }))];
-}
+export const TYPE_OPTIONS: TokenOption[] = SMM_ACCOUNT_TYPES.map(type => ({ id: type, label: type }));

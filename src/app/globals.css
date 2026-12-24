@@ -822,6 +822,59 @@ input[type="date"].form-input {
   }
 }
 
+/* ─── The v2.0 welcome ────────────────────────────────
+   Plays once when the window opens, about 3.5s in all. A dot lands, its u is
+   drawn from it, the second dot drops off the end of that u, the second u
+   follows. Then the bar comes down and its three buttons light in turn. Every
+   base style is the FINAL state, as above. */
+[data-drawn] circle {
+  animation: mark-drop 420ms cubic-bezier(0.22, 1, 0.36, 1) 250ms both;
+}
+[data-drawn] circle:last-of-type { animation-delay: 1150ms; }
+[data-drawn] path {
+  animation: mark-draw 800ms cubic-bezier(0.65, 0, 0.35, 1) 450ms both;
+}
+[data-drawn] path:last-of-type { animation-delay: 1350ms; }
+
+/* In the mark's own units: from the end of a stroke to the dot under it. */
+@keyframes mark-drop {
+  from {
+    opacity: 0;
+    transform: translate(-34px, -117px);
+  }
+}
+
+@keyframes mark-draw {
+  /* Just past the start, or a hairline shows before the stroke begins. */
+  from {
+    stroke-dasharray: 1 2;
+    stroke-dashoffset: 1.01;
+  }
+  to {
+    stroke-dasharray: 1 2;
+    stroke-dashoffset: 0;
+  }
+}
+
+.welcome-bar {
+  animation: welcome-bar 520ms cubic-bezier(0.22, 1, 0.36, 1) 2100ms both;
+}
+
+@keyframes welcome-bar {
+  from { transform: translateY(-100%); }
+}
+
+.welcome-control { animation: welcome-control 480ms ease-out 2600ms; }
+.welcome-control:nth-child(2) { animation-delay: 2850ms; }
+.welcome-control:nth-child(3) { animation-delay: 3100ms; }
+
+@keyframes welcome-control {
+  30% {
+    background-color: var(--accent);
+    color: var(--accent-foreground);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   /* Collapse all non-essential motion to an instant transition. Every animated
      surface in this app (onboarding seal/rise/tick, sidebar width, notification

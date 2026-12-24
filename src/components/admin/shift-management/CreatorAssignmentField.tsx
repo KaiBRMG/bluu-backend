@@ -1,14 +1,17 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { Autocomplete, Button, EmptyState, Label, ListBox, SearchField, useFilter, type Key } from '@heroui/react';
+import { Button } from '@heroui/react';
 import { Segmented } from '@/components/filters/Segmented';
-import { CreatorChip } from '@/components/creators/CreatorChip';
+import { CreatorAvatar, CreatorChip } from '@/components/creators/CreatorChip';
+import { TokenPicker } from '@/components/pickers/TokenPicker';
 import { useAssignableAccounts, useCreatorMap } from '@/hooks/useCreators';
 import { hourlyRateFor } from '@/lib/salary/salaryEngine';
 import { formatUsd } from '@/lib/salary/salaryFormat';
 import { splitShiftAccounts } from '@/lib/salary/shiftAccounts';
 import { cn } from '@/lib/utils';
+
+const face = (id: string, name: string) => <CreatorAvatar creatorId={id} name={name} className="size-6 text-[10px]" />;
 
 const PAY_BASIS = [{ value: 'regular', label: 'Regular' }, { value: 'overtime', label: 'Overtime' }] as const;
 
@@ -80,7 +83,6 @@ export function CreatorAssignmentField({
   // Names for what is already assigned come from the full index: a shift worked
   // before its creator was archived still holds that account, and still pays on it.
   const byId = useCreatorMap();
-  const { contains } = useFilter({ sensitivity: 'base' });
 
   // The count that sets the rate. Normally the assignment minus the overtime
   // accounts — but a shift that is *entirely* overtime is an overtime shift and
@@ -99,64 +101,36 @@ export function CreatorAssignmentField({
     onOvertimeChange(overtimeValue.filter(id => next.includes(id)));
   };
 
-  const changeSelection = (keys: Key | Key[] | null) => {
-    const chosen = new Set((keys ?? []) as string[]);
-    const listed = new Set(accounts.map(a => a.creatorID));
-    // An assigned account that is no longer offered (archived) stays until it is
-    // removed by hand; the order already on the shift is kept.
-    const kept = value.filter(id => chosen.has(id) || !listed.has(id));
-    assign([...kept, ...[...chosen].filter(id => !value.includes(id))]);
-  };
-
   const overCap = value.length > maxAccounts;
 
   return (
     <div className="flex flex-col gap-2">
-      <Autocomplete
-        fullWidth
+      <TokenPicker
+        label="Creator accounts"
+        showLabel
         variant="secondary"
-        selectionMode="multiple"
+        searchPlaceholder="Search accounts…"
+        emptyText="No accounts found."
+        // The accounts are listed below with their pay basis, so the field only counts them.
+        summary={value.length === 0
+          ? <span className="text-muted">None assigned</span>
+          : `${value.length} account${value.length === 1 ? '' : 's'}`}
+        options={accounts.map(account => ({
+          id: account.creatorID,
+          label: account.stageName,
+          // The parent's name too, so "cole" finds Cole and Cole (Fansly).
+          keywords: account.parentStageName ?? undefined,
+          isIndented: account.isSubAccount,
+          icon: face(account.creatorID, account.stageName),
+        }))}
+        // An assigned account that is no longer offered (archived) stays until it is removed by hand.
+        resolve={id => {
+          const name = byId.get(id)?.stageName ?? id;
+          return { id, label: name, icon: face(id, name) };
+        }}
         value={value}
-        onChange={changeSelection}
-      >
-        <Label>Creator accounts</Label>
-        <Autocomplete.Trigger>
-          <span className={cn('min-w-0 flex-1 truncate text-left text-sm', value.length === 0 && 'text-muted')}>
-            {value.length === 0 ? 'None assigned' : `${value.length} account${value.length === 1 ? '' : 's'}`}
-          </span>
-          <Autocomplete.Indicator />
-        </Autocomplete.Trigger>
-        <Autocomplete.Popover>
-          <Autocomplete.Filter filter={contains}>
-            <SearchField autoFocus aria-label="Search accounts" name="search" variant="secondary">
-              <SearchField.Group>
-                <SearchField.SearchIcon />
-                <SearchField.Input placeholder="Search accounts…" />
-                <SearchField.ClearButton />
-              </SearchField.Group>
-            </SearchField>
-            <ListBox className="max-h-72 overflow-y-auto" renderEmptyState={() => <EmptyState>No accounts found.</EmptyState>}>
-              {accounts.map(account => (
-                <ListBox.Item
-                  key={account.creatorID}
-                  id={account.creatorID}
-                  // Both names, so "cole" finds Cole and Cole (Fansly).
-                  textValue={`${account.stageName} ${account.parentStageName ?? ''}`}
-                  className={cn(account.isSubAccount && 'pl-8')}
-                >
-                  <CreatorChip
-                    creatorId={account.creatorID}
-                    name={account.stageName}
-                    photoURL={account.photoThumb ?? account.photoURL}
-                    className="bg-transparent pr-0"
-                  />
-                  <ListBox.ItemIndicator />
-                </ListBox.Item>
-              ))}
-            </ListBox>
-          </Autocomplete.Filter>
-        </Autocomplete.Popover>
-      </Autocomplete>
+        onChange={assign}
+      />
 
       {value.length > 0 && (
         <ul className="flex flex-col gap-1">

@@ -17,7 +17,7 @@
  *   shortName  "Dashboard"            sidebar, header (the surroundings disambiguate)
  *   fullName   "CA Portal · Dashboard" Go to, collapsed tooltips — unique app-wide
  *   tabName    "CA · Dashboard"        embed-bar tabs
- * Apps and the org-wide pages have unique titles, so their three names match.
+ * Apps, Bluu Labs and the org-wide pages have unique titles, so their three names match.
  */
 
 import {
@@ -88,7 +88,7 @@ const TEAMSPACE_TAB_PREFIX: Record<string, string> = {
  * Teamspaces whose page titles are unique app-wide, so no portal prefix is
  * needed in the full name ("Time Tracking", not "Apps · Time Tracking").
  */
-const UNPREFIXED_TEAMSPACES = new Set(['apps']);
+const UNPREFIXED_TEAMSPACES = new Set(['apps', 'bluu-labs']);
 
 /** Page patterns from REDESIGN.md §4.4 "Which page uses which" (first-listed pattern for multi-tab pages). */
 const PATTERNS: Record<string, PagePattern> = {
@@ -113,6 +113,7 @@ const PATTERNS: Record<string, PagePattern> = {
   'creators-onboarding': 'index',
   resources: 'index',
   'apps-prompt-library': 'index',
+  'visual-caption-library': 'index',
   'apps-snipping-tool': 'index',
   tasks: 'index',
   'admin-notifications': 'index',
@@ -323,6 +324,12 @@ export function resolveRoute(pathname: string): RouteEntry | undefined {
 
 export function getRoute(id: string): RouteEntry | undefined {
   return ROUTES.find(e => e.id === id);
+}
+
+/** The teamspace a page sits in, as Quick Access marks it: "CA Portal" and its icon. */
+export function teamspaceMark(entry: RouteEntry): { name: string; icon: string } | undefined {
+  const ts = TEAMSPACES.find(t => t.id === entry.teamspaceId);
+  return ts && { name: ts.name, icon: ts.icon };
 }
 
 /** What `canOpenRoute` needs to know about the person. */

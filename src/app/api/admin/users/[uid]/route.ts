@@ -9,6 +9,7 @@ import { invalidateDisplayNamesCache } from '@/app/api/users/display-names/route
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { deleteAllSnipsForUser } from '@/lib/services/snipService';
+import { deleteFavouritesForUser } from '@/lib/services/promptLibraryService';
 import { clearManualMemberLinksForUser } from '@/lib/services/onlymonsterMappingService';
 import { personName, userOffboardedEmail } from '@/lib/email/templates';
 import { emailOrganizationManager } from '@/lib/email/accountEmails';
@@ -250,6 +251,8 @@ export const DELETE = withAuth(async (
       deleteQueryDocs(adminDb.collection('integrity-captures').where('uid', '==', targetUid)),
       deleteQueryDocs(adminDb.collection('integrity-days').where('uid', '==', targetUid)),
       adminDb.collection('integrity-state').doc(targetUid).delete(),
+      // Rule 6 — their starred prompts, one doc per library keyed by uid.
+      deleteFavouritesForUser(targetUid),
       // Rule 6 — a new per-user collection joins the cascade. Snips are also
       // live PUBLIC links, so leaving them behind would keep a departed
       // employee's screenshots served to anyone still holding a URL.

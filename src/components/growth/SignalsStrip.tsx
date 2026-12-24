@@ -1,7 +1,6 @@
 'use client';
 
 import { memo, useState } from 'react';
-import { CircleStop } from 'lucide-react';
 import { Button, Card, Label, Slider } from '@heroui/react';
 import { AccountAvatar } from './growthUi';
 import {
@@ -14,22 +13,19 @@ import type { GrowthAccount } from '@/types/firestore';
 const SHOWN = 12;
 
 /**
- * The accounts worth opening right now: growing past the threshold in the
- * period, or no longer being read. Measured across the whole roster, whatever
- * the filters below say, because its job is to point at something the reader was
- * not already looking at.
+ * The accounts growing past the threshold in the period. Measured across the
+ * whole roster, whatever the filters below say, because its job is to point at
+ * something the reader was not already looking at.
  *
  * The threshold sits on the band because the band is what it changes, and the
  * band stays when nothing clears it: a control that vanished while being dragged
  * would read as broken.
  */
 export const SignalsStrip = memo(function SignalsStrip({
-  growing, stopped, period, threshold, onThresholdChange, onOpen,
+  growing, period, threshold, onThresholdChange, onOpen,
 }: {
   /** Strongest first. */
   growing: { account: GrowthAccount; percent: number }[];
-  /** Accounts the schedule has given up on. */
-  stopped: GrowthAccount[];
   /** "over 30 days" */
   period: string;
   threshold: number;
@@ -69,17 +65,8 @@ export const SignalsStrip = memo(function SignalsStrip({
         </Slider>
       </div>
 
-      {(growing.length > 0 || stopped.length > 0) && (
+      {growing.length > 0 && (
         <ul className="flex flex-wrap items-center gap-2">
-          {stopped.map((account) => (
-            <li key={account.id}>
-              <Button size="sm" variant="secondary" onPress={() => onOpen(account)}>
-                <CircleStop className="size-3.5 text-danger-soft-foreground" aria-hidden />
-                @{account.handle}
-                <span className="font-normal text-muted">stopped being read</span>
-              </Button>
-            </li>
-          ))}
           {visible.map(({ account, percent }) => (
             <li key={account.id}>
               <Button size="sm" variant="secondary" onPress={() => onOpen(account)}>

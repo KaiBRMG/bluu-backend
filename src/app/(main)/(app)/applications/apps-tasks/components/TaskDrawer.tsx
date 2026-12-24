@@ -7,6 +7,7 @@ import {
   ListBox, Select, Switch, TextField, ToggleButton, ToggleButtonGroup, toast,
 } from '@heroui/react';
 import { RICH_TEXT_MARK_CLASSES, RichPromptEditor } from '@/components/rich-text/RichPromptEditor';
+import { PersonPicker } from '@/components/people/PersonPicker';
 import { UserAvatar } from '@/components/people/UserAvatar';
 import { promptBodyHtml } from '@/lib/promptHtml';
 import { canDeleteTask, canEditTask, formatDue, isClosed, defaultStatus, remapStatus, statusesFor, type TaskActor } from '@/lib/taskAccess';
@@ -405,34 +406,18 @@ export function TaskDrawer({
                   )}
 
                   {actor.isAdmin && !readOnly && (
-                    <Select
+                    <PersonPicker
                       id="task-assignee"
-                      fullWidth
+                      label="Assigned to"
+                      showLabel
                       isRequired
+                      selectionMode="single"
+                      isClearable={false}
                       value={assigneeUid || null}
-                      placeholder="Choose a person"
-                      isInvalid={assigneeError}
-                      validationBehavior="aria"
-                      onChange={v => { if (typeof v === 'string') { setAssigneeUid(v); setAssigneeError(false); } }}
-                    >
-                      <Label>Assigned to</Label>
-                      <Select.Trigger>
-                        <Select.Value />
-                        <Select.Indicator />
-                      </Select.Trigger>
-                      <FieldError>Choose who it is for.</FieldError>
-                      <Select.Popover>
-                        <ListBox className="max-h-72 overflow-y-auto">
-                          {assigneeOptions.map(o => (
-                            <ListBox.Item key={o.uid} id={o.uid} textValue={o.name}>
-                              <UserAvatar name={o.name} photoURL={o.photoURL} className="size-6 text-[10px]" />
-                              {o.name}
-                              <ListBox.ItemIndicator />
-                            </ListBox.Item>
-                          ))}
-                        </ListBox>
-                      </Select.Popover>
-                    </Select>
+                      people={assigneeOptions.map(o => ({ uid: o.uid, displayName: o.name, photoURL: o.photoURL }))}
+                      errorMessage={assigneeError ? 'Choose who it is for.' : undefined}
+                      onChange={uid => { if (uid) { setAssigneeUid(uid); setAssigneeError(false); } }}
+                    />
                   )}
                 </div>
 

@@ -2,24 +2,27 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Button, Dropdown, Header, Kbd, Label, SearchField, Separator, Skeleton, ToggleButton, ToggleButtonGroup } from '@heroui/react';
-import { Archive, ChevronDown, CircleAlert, Globe, Library, Plus, SearchX } from 'lucide-react';
+import { Button, Dropdown, Header, Kbd, Label, SearchField, Separator, Tabs, ToggleButton, ToggleButtonGroup } from '@heroui/react';
+import { Archive, ChevronDown, CircleAlert, Globe, Library, Plus, SearchX, Star } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { PageActions, usePageTitle } from '@/components/frame/PageTitleContext';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { usePromptLibrary } from '@/contexts/PromptLibraryContext';
-import type { LlmType } from '@/types/promptLibrary';
+import type { LlmType, PromptDocument } from '@/types/promptLibrary';
 import { LlmMark } from './LlmMark';
 import { AddModelDialog } from './AddModelDialog';
 import { NewPromptDialog } from './NewPromptDialog';
 import { PromptDrawer } from './PromptDrawer';
-import { PromptList } from './PromptList';
+import { PromptCards, PromptCardsSkeleton } from './PromptCards';
+import { QuickCopy } from './QuickCopy';
 import { SearchResults, usePromptSearch } from './PromptSearch';
-import { pluralise } from '../_lib/format';
 import { useSlashFocus } from '@/hooks/useSlashFocus';
 
 type Scope = 'all' | 'mine' | 'shared';
-const BASE = '/applications/apps-prompt-library';
+/** Tab ids. Prefixed, so a category that someone names "all" cannot collide. */
+const ALL = 'all';
+const tabId = (category: string) => `category:${category}`;
+const categoryOf = (p: PromptDocument) => p.category || 'Uncategorised';
 
 /**
  * Opens `?prompt=<id>`, then CONSUMES the parameter.
@@ -42,18 +45,22 @@ function DeepLink({ open }: { open: (id: string) => void }) {
 }
 
 /**
- * The whole library: a filter bar over one list grouped by category.
+ * The whole library: a filter bar, the categories as tabs, and the prompts as
+ * cards that can be copied without being opened.
  *
- * `/`, `/[llm]` and the old `/[llm]/[id]` links all render this; the route only
- * says which model is chosen and which prompt is open to begin with.
+ * Both libraries render this; `lib` says what their prompts carry. In the Prompt
+ * Library, `/`, `/[llm]` and the old `/[llm]/[id]` links all lead here: the route
+ * only says which model is chosen and which prompt is open to begin with.
  */
 export function LibraryView({ initialModel, initialPromptId }: { initialModel?: LlmType; initialPromptId?: string }) {
-  const { prompts, models, modelsById, loading, error, refresh } = usePromptLibrary();
+  const { lib, prompts, favourites, models, modelsById, loading, error, refresh, revalidate } = usePromptLibrary();
   const { user } = useAuth();
   const myUid = user?.uid ?? '';
 
   const [scope, setScope] = useState<Scope>('all');
   const [model, setModel] = useState<LlmType | null>(initialModel ?? null);
+  const [category, setCategory] = useState(ALL);
+  const [favouritesOnly, setFavouritesOnly] = useState(false);
   const [publicOnly, setPublicOnly] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [openPromptId, setOpenPromptId] = useState<string | null>(initialPromptId ?? null);
@@ -70,12 +77,31 @@ export function LibraryView({ initialModel, initialPromptId }: { initialModel?: 
   const unregistered = Boolean(model) && !loading && models.length > 0 && !llm;
 
   const chooseModel = (next: LlmType | null) => {
+    if (!lib.hasModels) return;
     setModel(next);
     // The URL follows without navigating, which would remount the view.
-    window.history.replaceState(window.history.state, '', next ? `${BASE}/${next}` : BASE);
+    window.history.replaceState(window.history.state, '', next ? `${lib.basePath}/${next}` : lib.basePath);
   };
 
   useSlashFocus(searchRef);
+
+  // Copy hands out the text held here, so it is checked whenever someone comes
+  // back to the page. Never under an open prompt or form: the drawer's draft is
+  // measured against the versions it opened with.
+  const settled = openPromptId === null && !creating;
+  useEffect(() => {
+    if (!settled) return;
+    const check = () => {
+      if (document.visibilityState === 'visible') void revalidate();
+    };
+    check();
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [settled, revalidate]);
 
   const inModel = useMemo(
     () => (model ? prompts.filter(p => p.llmTypes.includes(model)) : prompts),
@@ -100,25 +126,64 @@ export function LibraryView({ initialModel, initialPromptId }: { initialModel?: 
     return map;
   }, [prompts, scope, myUid]);
 
-  const visible = useMemo(
-    () =>
-      listed.filter(
-        p =>
-          (scope === 'all' || (scope === 'mine') === (p.createdBy === myUid)) &&
-          (!publicOnly || (p.shareId && !p.isArchived)),
-      ),
-    [listed, scope, myUid, publicOnly],
+  const starred = useMemo(() => new Set(favourites), [favourites]);
+  const favouriteCount = useMemo(
+    () => prompts.filter(p => starred.has(p.id) && !p.isArchived).length,
+    [prompts, starred],
   );
-  const categoryCount = useMemo(() => new Set(visible.map(p => p.category || 'Uncategorised')).size, [visible]);
 
-  const filtered = scope !== 'all' || model !== null || publicOnly || showArchived || search.query !== '';
+  // Newest first. Everything but the category, which counts what is left.
+  const matching = useMemo(
+    () =>
+      listed
+        .filter(
+          p =>
+            (scope === 'all' || (scope === 'mine') === (p.createdBy === myUid)) &&
+            (!favouritesOnly || starred.has(p.id)) &&
+            (!publicOnly || (p.shareId && !p.isArchived)),
+        )
+        .sort((a, b) => b.lastUpdatedTime.localeCompare(a.lastUpdatedTime)),
+    [listed, scope, myUid, favouritesOnly, starred, publicOnly],
+  );
+  // By name, so a category keeps its place however often its prompts are edited.
+  const tabs = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of matching) counts.set(categoryOf(p), (counts.get(categoryOf(p)) ?? 0) + 1);
+    const byName = [...counts].sort(([x], [y]) => x.localeCompare(y));
+    return [
+      { id: ALL, label: 'All', count: matching.length },
+      ...byName.map(([name, count]) => ({ id: tabId(name), label: name, count })),
+    ];
+  }, [matching]);
+  // Another filter can empty the chosen category; its tab is gone, so show all.
+  const tab = tabs.some(t => t.id === category) ? category : ALL;
+  const visible = tab === ALL ? matching : matching.filter(p => tabId(categoryOf(p)) === tab);
+
+  const filtered =
+    scope !== 'all' ||
+    model !== null ||
+    tab !== ALL ||
+    favouritesOnly ||
+    publicOnly ||
+    showArchived ||
+    search.query !== '';
   const clearFilters = () => {
     setScope('all');
+    setCategory(ALL);
+    setFavouritesOnly(false);
     setPublicOnly(false);
     setShowArchived(false);
     search.change('');
     chooseModel(null);
   };
+
+  const noFavourites = favouritesOnly && favouriteCount === 0;
+  let emptyTitle = model ? `No ${llm?.name ?? model} prompts yet` : 'No prompts here yet';
+  if (noFavourites) emptyTitle = 'No favourites yet';
+  else if (favouritesOnly) emptyTitle = 'No favourites match these filters';
+  else if (publicOnly) emptyTitle = 'No public links here';
+  else if (scope === 'mine') emptyTitle = 'You haven’t created any prompts here yet';
+  else if (scope === 'shared') emptyTitle = 'Nothing here has been shared with you';
 
   const newButton = (
     <Button variant="primary" size="sm" onPress={() => setCreating(true)} isDisabled={loading}>
@@ -133,7 +198,7 @@ export function LibraryView({ initialModel, initialPromptId }: { initialModel?: 
         <DeepLink open={open} />
       </Suspense>
 
-      <div className="flex w-full max-w-5xl flex-col gap-4">
+      <div className="flex w-full max-w-7xl flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <SearchField
             value={search.query}
@@ -177,41 +242,48 @@ export function LibraryView({ initialModel, initialPromptId }: { initialModel?: 
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Dropdown>
-            <Button variant={model ? 'secondary' : 'tertiary'} size="sm">
-              Model: {model ? (llm?.name ?? model) : 'All'}
-              <ChevronDown className="size-4" aria-hidden />
-            </Button>
-            <Dropdown.Popover placement="bottom start" className="min-w-60">
-              <Dropdown.Menu
-                onAction={key => {
-                  if (key === 'add-model') setAddingModel(true);
-                  else chooseModel(key === 'all-models' ? null : String(key));
-                }}
-              >
-                <Dropdown.Section selectionMode="single" selectedKeys={[model ?? 'all-models']}>
-                  <Header className="sr-only">Model</Header>
-                  <Dropdown.Item id="all-models" textValue="All models">
-                    <Label>All models</Label>
-                    <Dropdown.ItemIndicator />
-                  </Dropdown.Item>
-                  {models.map(m => (
-                    <Dropdown.Item key={m.id} id={m.id} textValue={m.name}>
-                      <LlmMark llm={m.id} size={18} />
-                      <Label>{m.name}</Label>
-                      <span className="ml-auto text-xs tabular-nums text-muted">{modelCounts[m.id] ?? 0}</span>
+          {lib.hasModels && (
+            <Dropdown>
+              <Button variant={model ? 'secondary' : 'tertiary'} size="sm">
+                Model: {model ? (llm?.name ?? model) : 'All'}
+                <ChevronDown className="size-4" aria-hidden />
+              </Button>
+              <Dropdown.Popover placement="bottom start" className="min-w-60">
+                <Dropdown.Menu
+                  onAction={key => {
+                    if (key === 'add-model') setAddingModel(true);
+                    else chooseModel(key === 'all-models' ? null : String(key));
+                  }}
+                >
+                  <Dropdown.Section selectionMode="single" selectedKeys={[model ?? 'all-models']}>
+                    <Header className="sr-only">Model</Header>
+                    <Dropdown.Item id="all-models" textValue="All models">
+                      <Label>All models</Label>
                       <Dropdown.ItemIndicator />
                     </Dropdown.Item>
-                  ))}
-                </Dropdown.Section>
-                <Separator />
-                <Dropdown.Item id="add-model" textValue="Add a model">
-                  <Plus className="size-4" aria-hidden />
-                  <Label>Add a model</Label>
-                </Dropdown.Item>
-              </Dropdown.Menu>
-            </Dropdown.Popover>
-          </Dropdown>
+                    {models.map(m => (
+                      <Dropdown.Item key={m.id} id={m.id} textValue={m.name}>
+                        <LlmMark llm={m.id} size={18} />
+                        <Label>{m.name}</Label>
+                        <span className="ml-auto text-xs tabular-nums text-muted">{modelCounts[m.id] ?? 0}</span>
+                        <Dropdown.ItemIndicator />
+                      </Dropdown.Item>
+                    ))}
+                  </Dropdown.Section>
+                  <Separator />
+                  <Dropdown.Item id="add-model" textValue="Add a model">
+                    <Plus className="size-4" aria-hidden />
+                    <Label>Add a model</Label>
+                  </Dropdown.Item>
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown>
+          )}
+
+          <ToggleButton size="sm" isSelected={favouritesOnly} onChange={setFavouritesOnly}>
+            <Star className="size-4" aria-hidden />
+            Favourites <span className="tabular-nums text-muted">{favouriteCount}</span>
+          </ToggleButton>
 
           <ToggleButton size="sm" isSelected={publicOnly} onChange={setPublicOnly}>
             <Globe className="size-4" aria-hidden />
@@ -234,7 +306,7 @@ export function LibraryView({ initialModel, initialPromptId }: { initialModel?: 
 
         <p id="prompt-search-hint" className="sr-only">
           Words are combined — every word must match somewhere. Wrap a phrase in quotes for an exact match. Use the up
-          and down arrows to move through results and Enter to open one.
+          and down arrows to move through results, Enter to open one, and Control or Command with Enter to copy it.
         </p>
         {/* Mounted for the page's whole life, so its first message is announced. */}
         <p aria-live="polite" className="sr-only">
@@ -250,11 +322,7 @@ export function LibraryView({ initialModel, initialPromptId }: { initialModel?: 
         )}
 
         {loading ? (
-          <div className="flex flex-col gap-2" aria-label="Loading prompts">
-            {[0, 1, 2, 3, 4].map(i => (
-              <Skeleton key={i} className="h-11 rounded-xl" />
-            ))}
-          </div>
+          <PromptCardsSkeleton />
         ) : error && prompts.length === 0 ? (
           <PageEmptyState
             tone="danger"
@@ -275,19 +343,24 @@ export function LibraryView({ initialModel, initialPromptId }: { initialModel?: 
               </p>
             )}
             {search.searching ? (
-              <SearchResults search={search} />
+              <SearchResults search={search} focusSearch={() => searchRef.current?.focus()} />
             ) : visible.length > 0 ? (
-              <>
-                <p className="px-3 text-xs tabular-nums text-muted">
-                  {pluralise(visible.length, 'prompt')} in {pluralise(categoryCount, 'category', 'categories')}
-                </p>
-                <PromptList
-                  prompts={visible}
-                  myUid={myUid}
-                  withCopyLink={publicOnly}
-                  onOpen={open}
-                />
-              </>
+              <Tabs selectedKey={tab} onSelectionChange={key => setCategory(String(key))} className="gap-4">
+                <Tabs.ListContainer className="w-fit max-w-full">
+                  <Tabs.List aria-label="Category">
+                    {tabs.map(({ id, label, count }) => (
+                      <Tabs.Tab key={id} id={id} className="w-auto gap-1.5 whitespace-nowrap">
+                        {label} <span className="tabular-nums text-muted">{count}</span>
+                        <Tabs.Indicator />
+                      </Tabs.Tab>
+                    ))}
+                  </Tabs.List>
+                </Tabs.ListContainer>
+                <Tabs.Panel id={tab} className="flex flex-col gap-6 p-0">
+                  {!filtered && <QuickCopy />}
+                  <PromptCards prompts={visible} myUid={myUid} withCopyLink={publicOnly} onOpen={open} />
+                </Tabs.Panel>
+              </Tabs>
             ) : prompts.length === 0 ? (
               <PageEmptyState
                 icon={Library}
@@ -297,18 +370,14 @@ export function LibraryView({ initialModel, initialPromptId }: { initialModel?: 
               />
             ) : (
               <PageEmptyState
-                icon={SearchX}
-                title={
-                  publicOnly
-                    ? 'No public links here'
-                    : scope === 'mine'
-                      ? 'You haven’t created any prompts here yet'
-                      : scope === 'shared'
-                        ? 'Nothing here has been shared with you'
-                        : `No ${llm?.name ?? model ?? ''} prompts yet`
-                }
+                icon={noFavourites ? Star : SearchX}
+                title={emptyTitle}
                 description={
-                  publicOnly ? 'Turn one on from a prompt’s Share button.' : 'Filters are hiding the rest.'
+                  noFavourites
+                    ? 'Press the star on a prompt to keep it one press away. Only you see your favourites.'
+                    : publicOnly && publicCount === 0
+                      ? 'Turn one on from a prompt’s Share button.'
+                      : 'Filters are hiding the rest.'
                 }
                 action={
                   <Button variant="secondary" onPress={clearFilters}>
@@ -322,7 +391,7 @@ export function LibraryView({ initialModel, initialPromptId }: { initialModel?: 
       </div>
 
       <NewPromptDialog open={creating} onOpenChange={setCreating} defaultLlm={model ?? undefined} onCreated={open} />
-      <AddModelDialog open={addingModel} onOpenChange={setAddingModel} />
+      {lib.hasModels && <AddModelDialog open={addingModel} onOpenChange={setAddingModel} />}
       <PromptDrawer promptId={openPromptId} onClose={() => setOpenPromptId(null)} />
     </>
   );

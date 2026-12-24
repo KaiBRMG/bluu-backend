@@ -1,6 +1,8 @@
 # Prompt Library (`prompt-library` collection)
 
 > `/applications/apps-prompt-library` — a store of LLM prompts **owned by the organisation and shared per person or group**, each targeting one or more models, each with its own version history. Two routes share one fetch; search runs entirely on the client; **a prompt opens in a drawer, not on a page**.
+>
+> It sits in the **Bluu Labs** teamspace (`bluu-labs`; moved from Apps on 2026-12-24). The page id and URL keep their `apps` names: the id is the permission key, and renaming it would revoke the page from everyone who holds it.
 
 ## Dependencies / Interacting Files
 
@@ -16,25 +18,55 @@
 | `src/app/api/prompt-library/[id]/versions/route.ts` | GET history · POST a new version · PATCH one in place |
 | `src/app/api/prompt-library/[id]/share/route.ts` | POST mint/return the public share link · DELETE revoke it (**edit** access) |
 | `src/app/api/prompt-library/[id]/access/route.ts` | PUT a delta to who a prompt is shared with (**edit** access) |
+| `src/app/api/prompt-library/[id]/favourite/route.ts` | PUT the caller's own star (**view** access) |
 | `src/app/api/prompt-library/_guard.ts` | **`withPromptAuth(label, 'view'|'edit', handler)`** — how every `[id]/*` route is built: sign-in → page permission → per-prompt role → error handling. A route that skips the check is one that doesn't use the wrapper (hard delete is the lone exception: admin **claim**) |
 | `src/lib/promptAccess.ts` | Pure role resolver (`resolveRole`, `visibleAccess`) — client-safe. `buildPromptViewer` **is** `buildResourceActor`: one admin test (claim OR `admin` group) |
-| `…/_components/SharePromptDialog.tsx` | The Share dialog (people/groups picker, role per grant, public-link switch) + `AccessCount`. Mounted only while open — it carries the staff directory |
+| `src/components/prompt-library/SharePromptDialog.tsx` | The Share dialog (people/groups picker, role per grant, public-link switch) + `AccessCount`. Mounted only while open — it carries the staff directory |
 | `src/lib/promptShareUrl.ts` | `promptShareUrl` (public URL) and `promptDeepLink` (`bluu://prompt?id=`) |
 | `src/app/p/[shareId]/` | The **public, unauthenticated** read-only page + its `_components` |
 | `src/app/p/not-found.tsx`, `src/app/p/error.tsx` | A dead link (one message for every refusal) and a failed read |
 | `src/components/DeepLinkRouter.tsx` | Turns `bluu://prompt?id=…` into a navigation that opens the prompt drawer |
 | `src/app/api/prompt-library/taxonomy/route.ts` | POST coin labels **and models** · DELETE retire one |
-| `src/contexts/PromptLibraryContext.tsx` | One provider for the whole route subtree; sessionStorage cache, 5 min, key `bluu_prompt_library_v2` |
-| `src/app/(main)/(app)/applications/apps-prompt-library/` | The surfaces + `_components` / `_lib` |
+| `src/contexts/PromptLibraryContext.tsx` | One provider for the whole route subtree; sessionStorage cache, 5 min, key `bluu_prompt_library_v4` |
+| `src/components/prompt-library/` | **Every surface of both libraries**: the view, cards, search, drawer, dialogs and their helpers |
+| `src/app/(main)/(app)/applications/{apps-prompt-library,visual-caption-library}/` | Only the routes: a layout that names the library, and pages that render `LibraryView` |
+| `src/lib/promptLibraries.ts` | **The definition of each library** — page id, path, collections, cache keys, `hasImages`, `hasModels`, seed tags |
+| `src/lib/services/libraryImageService.ts` | A prompt's image: signed upload, re-encode, signed reads, delete |
+| `src/app/api/prompt-library/image-upload/route.ts` | POST sign a slot for one image (captions only) |
 | `src/scripts/build-prompt-library-logos.js` | One-off asset normaliser (PNG → WebP marks) |
+
+## The Visual Caption Library
+
+`/applications/visual-caption-library` (page id `visual-caption-library`, Bluu Labs, 2026-12-24) is **this same code on its own data**. Everything in this document applies to both, except:
+
+| | Prompt Library | Visual Caption Library |
+|---|---|---|
+| Image | none | **exactly one per prompt**, required on create, replaced from *Edit details*; not versioned |
+| Card body | the opening five lines | the image's thumbnail, whole (never cropped); also on search results |
+| Models | one or more | **none**: no picker, filter, marks or `/[llm]` route; `llmTypes` is stored as `[]` |
+| Collections | `prompt-library`, `-meta`, `-favourites` | `caption-library`, `-meta`, `-favourites` |
+| Starting tags | none | 26, from the team's image folders (`CAPTION_SEED_TAGS`) |
+
+**How they are kept apart.** `PROMPT_LIBRARIES` in `src/lib/promptLibraries.ts` is the only place they differ. Requests carry `?library=captions`; **no parameter means the Prompt Library**, which is what an older renderer sends (rule 9c). `_guard.ts` resolves it and checks *that* library's page permission, and every service function takes the definition first. Because the collections are separate, an id from one is a 404 in the other. Categories and tags are separate for the same reason. In components, read `lib` from `usePromptLibrary()` and branch on `hasImages` / `hasModels`, never on the id.
+
+**Shared on purpose:** `prompt-shares`, so `/p/[token]` stays one lookup. Its entries carry `library` (absent = Prompt Library). The deep link is `bluu://prompt?id=…&library=captions`.
+
+**Seed tags** apply only while `caption-library-meta/taxonomy` does not exist. The first label anyone adds writes the document, seeds included, and from then on it is the list, so a removed tag stays removed.
+
+**The image.**
+1. The browser converts HEIC and shrinks large files (`src/lib/prepareImage.ts`), asks `image-upload` for a slot, and PUTs straight to Storage (rule 9i; needs the bucket's CORS policy).
+2. The create or edit names the `uploadId`. The server looks only under the caller's own uid, checks the size, re-encodes to WebP (2048px and a 640px thumbnail, metadata stripped) and deletes the original. An upload that is never claimed stays under `caption-library/uploads/`; nothing sweeps it.
+3. The head document stores `image: { id, width, height }`. Replacing the image or deleting the prompt deletes the old objects.
+4. URLs are **signed, never download tokens**, so losing access or withdrawing a public link also ends access to the image. `projectPrompt` is the one place they are added. Signed-in URLs are the same all UTC day (so the browser cache and `stamp` hold) and last two days; the public page's last ten minutes.
 
 ## Firestore
 
 - **`prompt-library/{promptId}`** — the head of a prompt. Carries the **current text** alongside its metadata, so the list, the search index and the drawer's default view are all served by one collection read.
 - **`prompt-library/{promptId}/versions/{n}`** (subcollection) — the full text of every version. Document id is the version number as a string. **Lazy** — only read when a prompt is opened.
 - **`prompt-library-meta/taxonomy`** — the managed `categories[]` / `tags[]` / **`models[]`** lists.
-- **`prompt-shares/{shareId}`** — the public share-token index, `{ promptId, createdBy }`. See *Sharing a prompt* below.
-- **Rules:** all four deny `read, write` (firestore.rules #23, #24). Every access is Admin-SDK-only through the API routes.
+- **`prompt-shares/{shareId}`** — the public share-token index for both libraries, `{ promptId, library, createdBy }`. See *Sharing a prompt* below.
+- **`prompt-library-favourites/{uid}`** — each person's starred prompt ids. See *Copying from the page*.
+- **Rules:** all five deny `read, write` (firestore.rules #23, #23b, #24). Every access is Admin-SDK-only through the API routes.
 - **No composite indexes.** The service does one unfiltered `.get()` and sorts in memory, exactly as `resourceService` does.
 
 ### Head document schema
@@ -52,6 +84,7 @@
 | `basedOn` | number \| null | Which version the current one was edited from |
 | `change` | `ChangeStat` \| null | `{added, removed, ratio, region, kind}` — still computed and stored, no longer displayed |
 | `editNote` | string | The author's note for the current version. `''` when none |
+| `image` | `{id, width, height}` \| null | Visual Caption Library only. Exempted from indexing |
 | `isArchived` | boolean | Hidden from lists and search; recoverable. Also **stops the public share page resolving** |
 | `share` | `{id, createdBy, createdTime}` \| absent | The public share token. Absent until someone turns the public link on; read back as `shareId` |
 | `access` | `{users: {uid: Grant}, groups: {groupId: Grant}}` \| absent | Who may open the prompt, `Grant = {role: 'view'\|'edit', grantedBy, grantedAt}`. **Absent = no grants = admins only.** Exempted from indexing |
@@ -193,17 +226,28 @@ Comparison is **case-sensitive** — in a prompt, `must` and `MUST` are differen
 
 ## One view, three routes
 
-`/`, `/[llm]` and the legacy `/[llm]/[id]` all render [`LibraryView`](../src/app/(main)/(app)/applications/apps-prompt-library/_components/LibraryView.tsx); the route only says which model is chosen and which prompt starts open. Choosing a model in the filter updates the URL with `history.replaceState`, never a navigation, which would remount the view and lose search and filters. The chosen model's name is the header title. Route params are still read on the server under Suspense (never `useParams`), and `LlmPromptsFallback` covers that moment.
+`/`, `/[llm]` and the legacy `/[llm]/[id]` all render [`LibraryView`](../src/components/prompt-library/LibraryView.tsx); the route only says which model is chosen and which prompt starts open. Choosing a model in the filter updates the URL with `history.replaceState`, never a navigation, which would remount the view and lose search and filters. The chosen model's name is the header title. Route params are still read on the server under Suspense (never `useParams`), and `LlmPromptsFallback` covers that moment.
 
-**The filter bar:** search (`/` focuses it), All · Created by me · Shared with me, Model (ends with *Add a model*), **Public links N** and **Archived N** (the latter only when there are some), and Clear filters.
+**The filter bar:** search (`/` focuses it), All · Created by me · Shared with me, Model (ends with *Add a model*), **Favourites N**, **Public links N** and **Archived N** (the latter only when there are some), and Clear filters.
 
-**The list** ([`PromptList`](../src/app/(main)/(app)/applications/apps-prompt-library/_components/PromptList.tsx)) is grouped by category: categories by their most recent update, prompts newest first inside. A row shows title, how it reached you (*can edit* / *view only* / *admin access* / *public*), model marks with a `+n` overflow, version and last update.
+**Category tabs:** All, then each category by name with its count, taken from what the other filters leave. If another filter empties the chosen category, the view falls back to All.
 
-**Public links** is a filter whose count is always shown, zero included: it answers "what have we put on the open internet?" across the whole library the caller can see. Archived prompts are left out even with a token (their links 404). While it is on, each row has **Copy link**, which builds the URL locally and makes no request.
+**Quick copy** ([`QuickCopy`](../src/components/prompt-library/QuickCopy.tsx)): the eight newest favourites, then the last five prompts copied on this computer, without repeats. One press copies. Shown only when nothing is searched or filtered.
+
+**The cards** ([`PromptCards`](../src/components/prompt-library/PromptCards.tsx), 2026-12-24; replaced the grouped list): newest first, one to three columns by the width available. A card shows the title, the prompt's opening five lines, its category, model marks, version and last update, and *View only* / *Admin access* / *Public* only when they apply. The title is the button that opens the drawer and its `::after` covers the card; **Copy and the star are siblings raised above it, never inside it**.
+
+**Public links** is a filter whose count is always shown, zero included: it answers "what have we put on the open internet?" across the whole library the caller can see. Archived prompts are left out even with a token (their links 404). While it is on, each card has **Copy link**, which builds the URL locally and makes no request.
+
+## Copying from the page, favourites and freshness
+
+- **Copy** on a card, a search result or in Quick copy takes the current plain `text` held in the client, with no request. All of them go through `useCopyPrompt.ts`.
+- **So the held copy must be kept fresh.** `revalidate()` runs when the window regains focus and the copy is over five minutes old. It sends the copy's `stamp`, and the server answers `{ unchanged: true }` when nothing moved, so the library is not sent again (rule 9i). It never runs while a prompt or the New prompt form is open, because a draft is measured against the versions it opened with. An answer that overlaps a local change is thrown away.
+- **Favourites** are private: `prompt-library-favourites/{uid}` holds `{ promptIds }`, oldest star first. `PUT …/[id]/favourite` needs only `view`. They are not on `users/{uid}`, which is streamed to every renderer. The GET leaves out ids the caller can no longer see. Part of the user delete cascade.
+- **Recently copied** is `localStorage` (`bluu_prompt_recent:{uid}`), ids only. The drawer's Copy counts only for the saved, latest version.
 
 ## The drawer
 
-[`PromptDrawer`](../src/app/(main)/(app)/applications/apps-prompt-library/_components/PromptDrawer.tsx) slides over the library (72rem at most).
+[`PromptDrawer`](../src/components/prompt-library/PromptDrawer.tsx) slides over the library (72rem at most).
 
 - **Every exit routes through one guard.** The draft lives in the drawer's body, so the body registers `registerGuard`; Escape, an outside press and the close button all reach the same "Close without saving?". The drawer is controlled, so refusing is just not changing the open id.
 - **No drag-to-dismiss.** HeroUI starts a drag anywhere outside `Drawer.Body`, and a refused dismiss leaves the drawer where it was dragged, so pointer-down is stopped at a wrapper (the Tasks drawer does the same).
@@ -223,21 +267,21 @@ Comparison is **case-sensitive** — in a prompt, `must` and `MUST` are differen
 - **All of a prompt's models are indexed**, by display name *and* id — a prompt on ChatGPT and Claude answers to either. Model names resolve asynchronously (they are managed data now), so `resolveModel` is part of the index cache stamp alongside `resolveName`.
 - `PromptSearchIndex` memoises tokenisation per prompt; keystrokes re-run scoring only.
 
-Search is always **library-wide**, and its results replace the list in place. A chosen model only changes presentation: hits from other models sort below, under *In other models*. Selecting a hit opens the drawer.
+Search is always **library-wide**, and its results replace the cards with one ranked column. Enter opens a result and Ctrl/⌘+Enter copies it; the Copy button beside each is for the pointer and returns focus to the search field. A chosen model only changes presentation: hits from other models sort below, under *In other models*. Selecting a hit opens the drawer.
 
 The input is a **combobox** (`role="combobox"` + `aria-activedescendant`) over a `role="listbox"` of result rows, so the arrow-key cursor is announced rather than being visual-only.
 
 ## Read/write budget
 
 - **One** provider (`PromptLibraryProvider`, mounted in the segment `layout.tsx`) serves the home screen, every model page and every open prompt — navigating between them refetches nothing, and opening a prompt is now not even a navigation.
-- Client cache: sessionStorage, 5-min TTL, key `bluu_prompt_library_v3`. **The key was bumped** because the shape gained `access`/`myRole`/`viaAdmin` *and the list is now per person* — a stale `_v2` entry would still hold prompts that are no longer theirs. (`_v2` itself replaced a `_v1` that predated `llmTypes`.) Server cache: 60s in-process, busted by every write.
+- Client cache: sessionStorage, 5-min TTL, key `bluu_prompt_library_v4` (v4 added `favourites`, `stamp` and `fetchedAt`). v3: **The key was bumped** because the shape gained `access`/`myRole`/`viaAdmin` *and the list is now per person* — a stale `_v2` entry would still hold prompts that are no longer theirs. (`_v2` itself replaced a `_v1` that predated `llmTypes`.) Server cache: 60s in-process, busted by every write.
 - Mutations **patch state and the cache in place**; no write is followed by a re-read.
 - Version histories are fetched per prompt on first open and memoised for the session.
 - Coining a label or a model writes; reusing one does not (`mergeTaxonomy` skips the write when nothing is new).
 
 ## Sharing a prompt
 
-> **Copy link** is now **Share**. The drawer's Share button (editors only) opens `SharePromptDialog`: one combobox over people **and** groups, a role (Can view / Can edit, default view), then Add. Every change saves at once with an Undo toast — there is no Save button. The first row, **Bluu Rock admins · Owner**, is locked: it is the organisation's ownership, not a grant. A deactivated grantee shows muted with only *Remove*. Dropping your own access asks first. The public link is a switch in the same dialog and works exactly as below. The library has an **All · Created by me · Shared with me** filter, and rows you did not write say how they reached you (a viewer is told their own role, never the grant behind it).
+> **Copy link** is now **Share**. The drawer's Share button (editors only) opens `SharePromptDialog`: one `TokenPicker` over people **and** groups, a role (Can view / Can edit, default view), then Add. Every change saves at once with an Undo toast — there is no Save button. The first row, **Bluu Rock admins · Owner**, is locked: it is the organisation's ownership, not a grant. A deactivated grantee shows muted with only *Remove*. Dropping your own access asks first. The public link is a switch in the same dialog and works exactly as below. The library has an **All · Created by me · Shared with me** filter, and rows you did not write say how they reached you (a viewer is told their own role, never the grant behind it).
 
 > A public link mints a URL; the recipient gets a read-only page in an ordinary browser, with a button that hands the prompt back to the desktop app.
 
@@ -286,7 +330,7 @@ Revealed on click rather than on a failure heuristic, deliberately. Detecting "n
 
 ## Taxonomy
 
-Categories, tags and models live in `prompt-library-meta/taxonomy` rather than being derived from prompts, so a label **persists while empty** — a category or a model can be created before anything uses it, and archiving the last prompt in a category does not delete the category. Retiring a label removes it from the pickers; prompts already carrying it keep it. Categories and tags create-or-choose in one control (`_components/LabelPicker.tsx`); models are a multi-select chip group (`_components/ModelPicker.tsx`).
+Categories, tags and models live in `prompt-library-meta/taxonomy` rather than being derived from prompts, so a label **persists while empty** — a category or a model can be created before anything uses it, and archiving the last prompt in a category does not delete the category. Retiring a label removes it from the pickers; prompts already carrying it keep it. Categories and tags create-or-choose in one control (`LabelPicker.tsx`); models are a multi-select chip group (`ModelPicker.tsx`).
 
 ## Logo assets
 

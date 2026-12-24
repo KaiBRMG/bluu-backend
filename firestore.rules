@@ -438,8 +438,31 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // 24. Share-token index for the Prompt Library: doc id = the 160-bit share
-    // token, body = { promptId }. Read only by the PUBLIC share page, through
+    // 23b. Each person's starred prompts, doc id = uid. Read and written only
+    // by /api/prompt-library, through the Admin SDK.
+    match /prompt-library-favourites/{uid} {
+      allow read, write: if false;
+    }
+
+    // 23c. Visual Caption Library: the Prompt Library's code on its own data,
+    // behind the 'visual-caption-library' page permission. Admin SDK only, for
+    // the reasons in 23 and 23b.
+    match /caption-library/{promptId} {
+      allow read, write: if false;
+
+      match /versions/{version} {
+        allow read, write: if false;
+      }
+    }
+    match /caption-library-meta/{docId} {
+      allow read, write: if false;
+    }
+    match /caption-library-favourites/{uid} {
+      allow read, write: if false;
+    }
+
+    // 24. Share-token index for both prompt libraries: doc id = the 160-bit share
+    // token, body = { promptId, library }. Read only by the PUBLIC share page, through
     // the Admin SDK, which projects a narrow read-only view of the prompt.
     // Client-readable would let anyone walk the token space; client-writable
     // would let anyone publish any prompt. Deny both.

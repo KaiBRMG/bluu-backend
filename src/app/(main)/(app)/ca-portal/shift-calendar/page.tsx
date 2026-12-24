@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { CalendarCheck, CalendarOff, RefreshCcw } from 'lucide-react';
+import { CalendarCheck, CalendarOff } from 'lucide-react';
 import { Button, Switch, toast } from '@heroui/react';
 import type { ShiftDraft } from '@/components/admin/shift-management/ShiftEditor';
 import { useAuth } from '@/components/AuthProvider';
@@ -42,7 +42,7 @@ export default function ShiftCalendarPage() {
   const [gapsOnly, setGapsOnly] = useState(false);
   const [draft, setDraft] = useState<ShiftDraft | null>(null);
 
-  const { loaded, canEdit, shifts, users, loading, error, refetch, createShift, updateShift, deleteShift } = useCaShiftCalendar(weekStart);
+  const { loaded, canEdit, shifts, users, error, refetch, createShift, updateShift, deleteShift } = useCaShiftCalendar(weekStart);
   const accounts = useAssignableAccounts();
   const accountIndex = useCreatorMap();
   const accountsStatus = useCreatorsStatus();
@@ -152,9 +152,6 @@ export default function ShiftCalendarPage() {
             Only accounts with gaps
           </Switch.Content>
         </Switch>
-        <Button isIconOnly variant="ghost" className="ml-auto" aria-label="Refresh the calendar" isPending={loading} onPress={() => void refetch()}>
-          <RefreshCcw className="size-4" />
-        </Button>
       </div>
 
       {error && <LoadError message={error} onRetry={refetch} />}

@@ -77,7 +77,7 @@ async function SharedPromptContent({ params }: { params: Promise<{ shareId: stri
             action is looked for, rather than trailing the prompt body. */}
         <div className="flex flex-col items-start gap-2 sm:items-end">
           <span className={chip.base()}><span className={chip.label()}>Shared prompt · read only</span></span>
-          <OpenInApp promptId={prompt.promptId} />
+          <OpenInApp promptId={prompt.promptId} library={prompt.library} />
         </div>
       </div>
 
@@ -119,6 +119,18 @@ async function SharedPromptContent({ params }: { params: Promise<{ shareId: stri
           </ul>
         )}
       </header>
+
+      {prompt.image && (
+        // The URL is signed for minutes, so nothing may cache or optimise it.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={prompt.image.url}
+          width={prompt.image.width}
+          height={prompt.image.height}
+          alt={`Image for ${prompt.title}`}
+          className="h-auto max-h-[70vh] w-full rounded-3xl bg-surface object-contain"
+        />
+      )}
 
       <SharedPromptBody html={promptBodyHtml(prompt.text, prompt.textHtml)} text={prompt.text} />
     </>

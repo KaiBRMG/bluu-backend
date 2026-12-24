@@ -3,7 +3,6 @@ import { withAuth } from '@/lib/middleware/withAuth';
 import { handleApiError } from '@/lib/middleware/apiHelpers';
 import {
   MANUAL_SYNC_COOLDOWN_MS,
-  MIN_BILLED_RESULTS,
   checkGrowthAccess,
   checkSpendCeiling,
   getGrowthPost,
@@ -12,9 +11,7 @@ import {
   recordSpend,
   runTweetLookup,
   spendCeilingResponse,
-  stalestPostsForPadding,
   stampManualSync,
-  type PostReading,
 } from '@/lib/services/growthPostsService';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
@@ -29,13 +26,6 @@ export const maxDuration = 60;
  * suggestion anyone can skip with a devtools console, and every skip spends
  * money. `lastManualSyncAt` lives on the document, is written by this route, and
  * is what a second request is refused against.
- *
- * ── The call carries nineteen other posts, deliberately ─────────────────────
- * The actor bills a floor of 20 results whatever the batch size, so syncing one
- * post and syncing twenty cost the same. The target therefore rides along with
- * the nineteen stalest tracked posts, which get a free reading. A single-id call
- * here would be the most expensive control in the whole feature — twenty times
- * the marginal cost for one twentieth of the data.
  */
 export const POST = withAuth(async (
   _request: NextRequest,
@@ -64,29 +54,23 @@ export const POST = withAuth(async (
     const { blocked, ledger } = await checkSpendCeiling();
     if (blocked) return spendCeilingResponse(ledger);
 
-    const padding = await stalestPostsForPadding(MIN_BILLED_RESULTS - 1, [tweetId]);
-    const call = await runTweetLookup([tweetId, ...padding.map((p) => p.id)]);
+    const call = await runTweetLookup([tweetId]);
     await recordSpend(call.billedResults);
 
-    const byId = new Map(call.results.map((p) => [p.tweetId, p]));
-    const readings: PostReading[] = [];
-    for (const candidate of [post, ...padding]) {
-      const scraped = byId.get(candidate.id);
-      if (scraped) readings.push({ post: scraped, existing: candidate });
-    }
-    await recordPostReadings(readings);
+    const scraped = call.results[0];
+    if (scraped) await recordPostReadings([{ post: scraped, existing: post }]);
 
-    // Stamped whether or not the target resolved: the call was billed either
-    // way, so a post that has been deleted must not become a free retry loop.
+    // Stamped whether or not the target resolved: every run costs platform
+    // usage, so a post that has been deleted must not become a free retry loop.
     // A miss extends the post's failure streak; this route is also how a
     // Stopped post is retried, so a hit (above) is what clears it.
     await recordPostFailures(
-      byId.has(tweetId) ? [] : [post],
+      scraped ? [] : [post],
       'The scraper returned nothing for this post. It may have been deleted, or the account may have been made private.',
     );
     await stampManualSync(tweetId);
 
-    if (!byId.has(tweetId)) {
+    if (!scraped) {
       return NextResponse.json({
         error: 'We could not read that post just now. It may have been deleted, or the account may be private — its existing readings have been kept.',
       }, { status: 404 });
@@ -95,7 +79,6 @@ export const POST = withAuth(async (
     return NextResponse.json({
       success: true,
       post: await getGrowthPost(tweetId),
-      refreshedAlongside: readings.length - 1,
       estimatedCostUsd: Number(call.costUsd.toFixed(4)),
     });
   } catch (error) {

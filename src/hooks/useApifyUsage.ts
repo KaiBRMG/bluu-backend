@@ -15,19 +15,16 @@ import type { ApifyUsageReport } from '@/types/firestore';
  *
  * No sessionStorage cache either: the server already caches the month for 15
  * minutes and this is the surface where a person specifically wants to know
- * whether the number moved. A second cache in front of it would mean pressing
- * Refresh and being shown the same stale figure.
+ * whether the number moved. `refresh` (the error state's Retry) skips the
+ * server's copy too.
  */
 export function useApifyUsage(month: string | null) {
   const authFetch = useAuthFetch();
 
   const [usage, setUsage] = useState<ApifyUsageReport | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (target: string, force: boolean) => {
-    if (force) setRefreshing(true); else setLoading(true);
     setError(null);
     try {
       const data = await authFetch(
@@ -36,9 +33,6 @@ export function useApifyUsage(month: string | null) {
       setUsage(data.usage);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load usage from Apify');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
     }
   }, [authFetch]);
 
@@ -58,5 +52,5 @@ export function useApifyUsage(month: string | null) {
     if (month) await load(month, true);
   }, [month, load]);
 
-  return { usage, loading, refreshing, error, refresh };
+  return { usage, error, refresh };
 }

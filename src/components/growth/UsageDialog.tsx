@@ -240,7 +240,7 @@ function SyncedAt({ syncedAt }: { syncedAt: string | null }) {
 /** Mounted only while open, so nothing is fetched until someone asks. */
 export function UsageDialog({ onClose }: { onClose: () => void }) {
   const [month, setMonth] = useState(monthKey);
-  const { usage, loading, refreshing, error, refresh } = useApifyUsage(month);
+  const { usage, error, refresh } = useApifyUsage(month);
 
   const current = monthKey();
   const previous = stepMonth(month, -1);
@@ -327,9 +327,6 @@ export function UsageDialog({ onClose }: { onClose: () => void }) {
 
           <Modal.Footer className="items-center">
             <SyncedAt syncedAt={usage?.syncedAt ?? null} />
-            <Button size="sm" variant="secondary" onPress={refresh} isPending={refreshing} isDisabled={loading}>
-              <RefreshCw className="size-4" aria-hidden /> Refresh
-            </Button>
           </Modal.Footer>
         </Modal.Dialog>
       </Modal.Container>

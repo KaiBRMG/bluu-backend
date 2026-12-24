@@ -41,7 +41,7 @@ export function TransferEntryDialog({ entry, onTransfer, onDone, onClose }: {
     }
   };
 
-  let body = <PersonPicker label="Transfer to" people={people} selectionMode="single" value={to} onChange={setTo} summary={chosen?.displayName ?? 'Choose a chat agent'} />;
+  let body = <PersonPicker label="Transfer to" people={people} selectionMode="single" value={to} onChange={setTo} placeholder="Choose a chat agent" />;
   if (error) body = <LoadError message="The list of chat agents could not be read." onRetry={refetch} />;
   else if (loading) body = <Skeleton className="h-9 w-full rounded-xl" aria-label="Loading chat agents" />;
 

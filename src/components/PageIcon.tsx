@@ -3,6 +3,7 @@
 import Image from "next/image";
 import {
   Astroid,
+  Captions,
   House,
   MessageSquareQuote,
   ShieldUser,
@@ -42,6 +43,7 @@ import {
   Megaphone,
   Clapperboard,
   LayoutGrid,
+  Dna,
   type LucideIcon,
 } from "lucide-react";
 
@@ -52,6 +54,7 @@ import {
  */
 export const ICON_MAP: Record<string, LucideIcon> = {
   Astroid,
+  Captions,
   House,
   MessageSquareQuote,
   ShieldUser,
@@ -91,6 +94,7 @@ export const ICON_MAP: Record<string, LucideIcon> = {
   Megaphone,
   Clapperboard,
   LayoutGrid,
+  Dna,
 };
 
 // Brand icons that have no lucide equivalent are served from /Icons as SVGs.

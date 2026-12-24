@@ -140,7 +140,7 @@ export function AccountsTab({
                 isDisabled={tracking.busyId === account.id || postsBusyId === account.id}
                 onPress={() => tracking.stop(account)}
               >
-                Stop tracking
+                Remove
               </Button>
             )))}
           </tbody>
@@ -174,7 +174,7 @@ export function AccountsTab({
       <ConfirmDialog
         open={deleting !== null}
         title="Delete this account?"
-        body={<>This removes @{deleting?.handle} and every follower reading recorded for it. Those readings cannot be collected again. Left here, it costs nothing.</>}
+        body={<>This deletes @{deleting?.handle} and every follower reading recorded for it. Those readings cannot be collected again. Left here, it costs nothing.</>}
         cancelLabel="Keep it"
         confirmLabel="Delete permanently"
         pending={deletePending}

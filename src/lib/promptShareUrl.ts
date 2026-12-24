@@ -1,4 +1,5 @@
 import { PUBLIC_APP_ORIGIN } from '@/lib/publicOrigin';
+import type { PromptLibraryId } from '@/lib/promptLibraries';
 
 /**
  * The public URL for a shared prompt.
@@ -15,6 +16,7 @@ export function promptShareUrl(shareId: string): string {
 }
 
 /** The deep link that hands a prompt back to the desktop app. */
-export function promptDeepLink(promptId: string): string {
-  return `bluu://prompt?id=${encodeURIComponent(promptId)}`;
+export function promptDeepLink(promptId: string, library: PromptLibraryId): string {
+  const link = `bluu://prompt?id=${encodeURIComponent(promptId)}`;
+  return library === 'prompts' ? link : `${link}&library=${library}`;
 }

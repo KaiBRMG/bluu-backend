@@ -7,6 +7,12 @@ function subscribe(channel, callback) {
   return () => ipcRenderer.removeListener(channel, listener);
 }
 
+// The page has drawn something: main takes its spinner off (mountPageSpinner).
+new PerformanceObserver((_list, observer) => {
+  observer.disconnect();
+  ipcRenderer.send('page:painted');
+}).observe({ type: 'paint', buffered: true });
+
 contextBridge.exposeInMainWorld('electronAPI', {
   // Check if running in Electron
   isElectron: true,
@@ -357,6 +363,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getVersion: () => ipcRenderer.invoke('app:getVersion'),
     getVersions: () => ipcRenderer.invoke('app:getVersions'),
     signalReady: () => ipcRenderer.send('app:ready'),
+    // The shell's start-up loader. `isSplashUp` is synchronous on purpose (asked
+    // before the first paint); `started` says this page is ready to be shown.
+    isSplashUp: () => ipcRenderer.sendSync('splash:is-up') === true,
+    started: () => ipcRenderer.send('app:started'),
     // Renderer calls this once it has finished flushing time-tracking data on
     // app close, so the main process can complete the quit.
     closingFlushed: () => ipcRenderer.send('app:closing-flushed'),

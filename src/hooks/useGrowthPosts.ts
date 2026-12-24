@@ -29,8 +29,6 @@ function writeThrough(next: GrowthPost[]): void {
 
 export interface SyncResult {
   post: GrowthPost;
-  /** How many other posts rode along on the same billed call — see the route. */
-  refreshedAlongside: number;
   estimatedCostUsd: number;
 }
 

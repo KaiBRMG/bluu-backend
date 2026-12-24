@@ -121,13 +121,7 @@ export default function EffectivePermissionsPreview({
             people={users}
             value={selectedUid}
             onChange={setSelectedUid}
-            summary={
-              selectedUser ? (
-                `${selectedUser.displayName} (${selectedUser.workEmail})`
-              ) : (
-                <span className="text-muted">Select a person…</span>
-              )
-            }
+            placeholder="Select a person…"
           />
           {selectedUser && (
             <p className="text-xs text-muted">

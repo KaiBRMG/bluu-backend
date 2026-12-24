@@ -36,7 +36,7 @@ export const MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
  *
  * Note that an iPhone's HEVC-coded HEIC never reaches this list: the prebuilt
  * libvips has no HEVC codec, so the browser transcodes HEIC to JPEG before
- * upload (see `_lib/prepareImage.ts`).
+ * upload (see `lib/prepareImage.ts`).
  */
 export const ALLOWED_IMAGE_FORMATS = ['jpeg', 'jpg', 'png', 'webp', 'heif', 'avif'] as const;
 

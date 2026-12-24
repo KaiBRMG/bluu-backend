@@ -3,12 +3,28 @@ interface CacheEntry<T> {
   cachedAt: number;
 }
 
+/**
+ * When this page load began, if it was a reload; otherwise 0.
+ *
+ * Reload in the desktop shell's bar is the app's only refresh control, but
+ * `sessionStorage` outlives a reload. So anything cached before one counts as
+ * expired, whatever its TTL; a page that navigates keeps its cache as before.
+ */
+let reloadedAt: number | null = null;
+function reloadStart(): number {
+  if (reloadedAt === null) {
+    const [nav] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+    reloadedAt = nav?.type === 'reload' ? performance.timeOrigin : 0;
+  }
+  return reloadedAt;
+}
+
 export function getCache<T>(key: string, ttlMs: number): T | null {
   try {
     const raw = sessionStorage.getItem(key);
     if (!raw) return null;
     const entry = JSON.parse(raw) as CacheEntry<T>;
-    if (Date.now() - entry.cachedAt > ttlMs) {
+    if (Date.now() - entry.cachedAt > ttlMs || entry.cachedAt < reloadStart()) {
       sessionStorage.removeItem(key);
       return null;
     }
@@ -31,7 +47,7 @@ export function getCacheEntry<T>(key: string, ttlMs: number): { data: T; ageMs: 
     if (!raw) return null;
     const entry = JSON.parse(raw) as CacheEntry<T>;
     const ageMs = Date.now() - entry.cachedAt;
-    if (ageMs > ttlMs) {
+    if (ageMs > ttlMs || entry.cachedAt < reloadStart()) {
       sessionStorage.removeItem(key);
       return null;
     }

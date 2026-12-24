@@ -34,12 +34,15 @@ const FINISHED = [
   // Phase 3: Time Tracking (Today).
   "app/(main)/(app)/applications/time-tracking/**",
   "app/(main)/(app)/applications/apps-prompt-library/**",
+  "app/(main)/(app)/applications/visual-caption-library/**",
+  "components/prompt-library/**",
   "app/(main)/onboarding/**",
   "app/(main)/(app)/admin-portal/sharing/**",
   "components/admin/sharing/**",
   "app/(main)/(app)/admin-portal/notifications/**", "components/admin/notifications/**",
   "app/(main)/(app)/admin-portal/training/**", "components/admin/training/**", "components/tables/**",
   'components/filters/**',
+  'components/pickers/**',
   'components/smm/**',
   'app/(main)/(app)/smm-portal/dashboard/**',
   'app/(main)/(app)/smm-portal/admin/**',
@@ -94,6 +97,7 @@ const FINISHED = [
   // Phase 7: the GoLogin window.
   "app/gologin/**",
   "components/brand/**",
+  "components/welcome/**",
   "hooks/useGoLogin{Pins,Sessions}.ts",
   // Phase 8: the public pages.
   "components/public/**",

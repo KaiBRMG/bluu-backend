@@ -7,13 +7,8 @@ import {
   currentDayKey,
   estimateCost,
   listGrowthAccounts,
-  recordScrapeFailures,
-  recordSnapshots,
-  runFacebookScrape,
-  runTwitterScrape,
-  type ScrapeResult,
+  readFollowers,
 } from '@/lib/services/growthTrackingService';
-import { growthAccountId } from '@/lib/growth/platform';
 import { isReadHalted } from '@/lib/growth/metrics';
 
 /**
@@ -39,8 +34,7 @@ export const maxDuration = 300;
  * grown to.
  *
  * ── Partial failure is the normal case ──────────────────────────────────────
- * `Promise.allSettled`, not `Promise.all`: a Facebook outage must not cost us
- * the X readings that were already paid for. An account the scrape did not
+ * `readFollowers` settles the two runs separately. An account the scrape did not
  * return is stamped `failed` and keeps its old `latest` — a night with no
  * reading is a gap in the chart, which is true, rather than a drop to zero,
  * which is not.
@@ -108,62 +102,8 @@ export async function GET() {
       return NextResponse.json({ recorded: 0, halted, note: 'no active accounts to read' });
     }
 
-    const [fbOutcome, twOutcome] = await Promise.allSettled([
-      runFacebookScrape(facebook.map((a) => ({
-        handleNormalized: a.handleNormalized,
-        profileUrl: a.profileUrl,
-      }))),
-      runTwitterScrape(twitter.map((a) => ({
-        handleNormalized: a.handleNormalized,
-        handle: a.handle,
-      }))),
-    ]);
-
     const dayKey = currentDayKey();
-    const recorded: Array<{ accountId: string; result: ScrapeResult }> = [];
-    // Two kinds of failure, kept apart because only one is evidence about the
-    // account (see `recordScrapeFailures`): a whole run falling over, and a run
-    // that succeeded but left an account out.
-    const runFailures: Array<{ accountIds: string[]; error: string }> = [];
-    const missing: string[] = [];
-
-    const collect = (
-      platform: 'facebook' | 'twitter',
-      expected: typeof accounts,
-      outcome: PromiseSettledResult<ScrapeResult[]>,
-    ) => {
-      if (outcome.status === 'rejected') {
-        // The whole run failed, so every account in it is unknown tonight.
-        const error = outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason);
-        console.error(`[cron/growth-tracking] ${platform} run failed:`, error);
-        runFailures.push({ accountIds: expected.map((a) => a.id), error });
-        return;
-      }
-      const returned = new Set(outcome.value.map((r) => r.handleNormalized));
-      for (const result of outcome.value) {
-        recorded.push({ accountId: growthAccountId(platform, result.handleNormalized), result });
-      }
-      // A run can succeed while omitting individual accounts — a page that was
-      // renamed, went private, or was deleted. Those are per-account failures,
-      // and the manage tab shows the reason so someone can act on it.
-      for (const a of expected) {
-        if (!returned.has(a.handleNormalized)) missing.push(a.id);
-      }
-    };
-
-    collect('facebook', facebook, fbOutcome);
-    collect('twitter', twitter, twOutcome);
-
-    await recordSnapshots(recorded, dayKey);
-    for (const { accountIds, error } of runFailures) {
-      await recordScrapeFailures(accountIds, error, false);
-    }
-    await recordScrapeFailures(
-      missing,
-      'The scraper returned no data for this account. It may have been renamed, made private, or removed.',
-      true,
-    );
-    const failed = missing.length + runFailures.reduce((n, f) => n + f.accountIds.length, 0);
+    const { recorded, failed } = await readFollowers(accounts);
 
     // Reconcile the month against what Apify actually billed. Free account
     // metadata, never an actor run (rule 9d), and non-fatal by construction:
@@ -175,13 +115,13 @@ export async function GET() {
 
     const cost = estimateCost({ facebook: facebook.length, twitter: twitter.length });
     console.log(
-      `[cron/growth-tracking] ${dayKey}: recorded ${recorded.length}, failed ${failed}, ` +
+      `[cron/growth-tracking] ${dayKey}: recorded ${recorded}, failed ${failed}, ` +
       `skipped ${halted} stopped after repeated failures, est. cost $${cost.toFixed(3)}`,
     );
 
     return NextResponse.json({
       date: dayKey,
-      recorded: recorded.length,
+      recorded,
       failed,
       halted,
       estimatedCostUsd: Number(cost.toFixed(3)),

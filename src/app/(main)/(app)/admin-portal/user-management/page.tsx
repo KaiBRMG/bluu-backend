@@ -334,7 +334,7 @@ export default function UserManagementPage() {
               label="Add to group"
               selectionMode="single"
               groups={groups}
-              summary="Add to group"
+              placeholder="Add to group"
               className="w-44"
               isDisabled={bulkBusy}
               onChange={(id) => void bulkAddToGroup(id)}

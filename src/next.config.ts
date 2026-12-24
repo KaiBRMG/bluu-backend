@@ -42,6 +42,17 @@ const nextConfig: NextConfig = {
     ];
   },
 
+  // The start-up loader. Without this every launch revalidates it with the CDN.
+  // Rename the file if the animation changes.
+  async headers() {
+    return [
+      {
+        source: '/loader.webm',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=2592000' }],
+      },
+    ];
+  },
+
   // Production optimizations
   compiler: {
     // Remove console logs in production (except errors and warnings)

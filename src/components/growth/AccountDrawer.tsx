@@ -117,7 +117,7 @@ function AccountContents({
             {account.isActive ? (
               <Button size="sm" variant="tertiary" isPending={changing} onPress={() => tracking.stop(account)}>
                 <CircleStop className="size-4" aria-hidden />
-                Stop tracking
+                Remove
               </Button>
             ) : (
               <Button size="sm" variant="secondary" isPending={changing} onPress={() => tracking.resume(account)}>
@@ -210,11 +210,7 @@ function RefreshLine({ account, trackedPosts, onRefresh }: {
           ?? `Nothing came back for @${account.handle}. Its existing history is unchanged.`);
       } else {
         toast.success(`Read @${account.handle}’s ${read.join(' and ')}.`, {
-          description: [
-            result.postsSkipped,
-            result.refreshedAlongside > 0
-              && `${result.refreshedAlongside} other post${result.refreshedAlongside === 1 ? '' : 's'} came with the same call at no extra cost.`,
-          ].filter(Boolean).join(' ') || undefined,
+          description: result.postsSkipped ?? undefined,
         });
       }
     } catch (err) {

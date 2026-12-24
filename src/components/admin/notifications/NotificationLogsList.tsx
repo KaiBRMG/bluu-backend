@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { formatDistanceToNow } from 'date-fns';
 import { Button, ListBox, SearchField, Select, Skeleton, Table, type SortDescriptor } from '@heroui/react';
-import { RotateCw, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { LoadError } from '@/components/states/LoadError';
 import { DeletedUser } from '@/components/DeletedUser';
 import {
@@ -322,17 +322,6 @@ export default function NotificationLogsList() {
           Clear filters
         </Button>
       )}
-
-      <Button
-        isIconOnly
-        variant="ghost"
-        size="sm"
-        onPress={refetch}
-        isPending={loading}
-        aria-label="Refresh the log"
-      >
-        <RotateCw className="size-4" />
-      </Button>
     </div>
   );
 

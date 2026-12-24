@@ -7,6 +7,7 @@ import { GROUP_DISPLAY_NAMES } from "@/types/firestore";
 import type { PageDef } from "@/lib/definitions";
 import { PageIcon } from "@/components/PageIcon";
 import { PersonPicker } from "@/components/people/PersonPicker";
+import { UserAvatarStack } from "@/components/people/UserAvatarStack";
 import { undoToast } from "@/lib/undoToast";
 import { PlainTable } from "@/components/tables/PlainTable";
 
@@ -20,6 +21,7 @@ interface AdminUser {
   uid: string;
   displayName: string;
   workEmail: string;
+  photoURL?: string | null;
   groups: string[];
 }
 
@@ -33,6 +35,8 @@ interface PermissionTableProps {
   users: AdminUser[];
   onUpdatePermission: (pageId: string, permissions: PermissionMap) => Promise<void>;
 }
+
+const NAMES = new Intl.ListFormat("en", { type: "conjunction" });
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
@@ -54,6 +58,8 @@ export default function PermissionTable({
   // Per-page in-flight set: two rows can save concurrently without one
   // clearing the other's disabled state.
   const [savingPages, setSavingPages] = useState<ReadonlySet<string>>(new Set());
+  // People just chosen, shown while they are being saved.
+  const [pendingUsers, setPendingUsers] = useState<ReadonlyMap<string, string[]>>(new Map());
 
   // Filter out 'unassigned' group, sort by level. `.filter()` copies, so the
   // sort never touches the prop array.
@@ -110,6 +116,8 @@ export default function PermissionTable({
     [pages]
   );
 
+  const usersByUid = useMemo(() => new Map(users.map((u) => [u.uid, u])), [users]);
+
   const permByPageId = useMemo(() => {
     const map = new Map<string, PagePermissionDoc>();
     for (const doc of pagePermissions) map.set(doc.pageId, doc);
@@ -158,8 +166,8 @@ export default function PermissionTable({
   );
 
   /**
-   * Single write path for both group and user toggles. A revocation carries an
-   * Undo that re-applies the exact permission map it replaced.
+   * A group toggle. A revocation carries an Undo that re-applies the exact
+   * permission map it replaced.
    */
   const applyPermissions = useCallback(
     (opts: {
@@ -205,31 +213,39 @@ export default function PermissionTable({
     [applyPermissions, currentPermissions, qualifiedTitle]
   );
 
-  const handleUserToggle = useCallback(
-    (page: PageDef, user: AdminUser, currentlyHasAccess: boolean) => {
-      const previous = currentPermissions(page.pageId);
-      const next = currentPermissions(page.pageId);
-      if (currentlyHasAccess) delete next.users[user.uid];
-      else next.users[user.uid] = true;
+  /** Everything changed while the picker was open is one write, with one Undo. */
+  const handleUsersChange = async (page: PageDef, uids: string[]) => {
+    const previous = currentPermissions(page.pageId);
+    const next = currentPermissions(page.pageId);
+    next.users = Object.fromEntries(uids.map((uid) => [uid, true as const]));
 
-      void applyPermissions({
-        pageId: page.pageId,
-        pageTitle: qualifiedTitle(page),
-        next,
-        previous,
-        granted: !currentlyHasAccess,
-        subject: user.displayName,
-      });
-    },
-    [applyPermissions, currentPermissions, qualifiedTitle]
-  );
+    const nameOf = (uid: string) => usersByUid.get(uid)?.displayName ?? "A deleted account";
+    const added = uids.filter((uid) => !previous.users[uid]).map(nameOf);
+    const removed = Object.keys(previous.users).filter((uid) => !next.users[uid]).map(nameOf);
+    const pageTitle = qualifiedTitle(page);
 
-  /** The picker hands back the whole selection; one person has changed. */
-  const handleUsers = (page: PageDef, grantedUids: string[], uids: string[]) => {
-    const added = uids.find((uid) => !grantedUids.includes(uid));
-    const changed = added ?? grantedUids.find((uid) => !uids.includes(uid));
-    const user = users.find((u) => u.uid === changed);
-    if (user) handleUserToggle(page, user, !added);
+    setPendingUsers((prev) => new Map(prev).set(page.pageId, uids));
+    await write(page.pageId, pageTitle, next, () => {
+      if (removed.length === 0) {
+        toast.success(`${NAMES.format(added)} can now access ${pageTitle}`);
+        return;
+      }
+      undoToast(
+        added.length === 0
+          ? `${NAMES.format(removed)} no longer ${removed.length === 1 ? "has" : "have"} access to ${pageTitle}`
+          : `Access to ${pageTitle} updated`,
+        () => void write(page.pageId, pageTitle, previous, () => toast.success("Change reverted")),
+        {
+          success: true,
+          description: added.length === 0 ? undefined : `Added ${NAMES.format(added)}. Removed ${NAMES.format(removed)}.`,
+        },
+      );
+    });
+    setPendingUsers((prev) => {
+      const rest = new Map(prev);
+      rest.delete(page.pageId);
+      return rest;
+    });
   };
 
   const headingId = `teamspace-${teamspaceName}`;
@@ -256,8 +272,8 @@ export default function PermissionTable({
             <tbody className="table__body">
               {sortedPages.map((page) => {
                 const permDoc = permByPageId.get(page.pageId);
-                const grantedUids = Object.keys(permDoc?.users || {});
-                const sharedCount = grantedUids.length;
+                const grantedUids = pendingUsers.get(page.pageId) ?? Object.keys(permDoc?.users || {});
+                const grantedPeople = grantedUids.flatMap((uid) => usersByUid.get(uid) ?? []);
                 // Not `isDisabled`: the control being used has focus, and
                 // disabling it would drop it. A second change is ignored instead.
                 const isSaving = savingPages.has(page.pageId);
@@ -304,20 +320,15 @@ export default function PermissionTable({
                     <td className="table__cell">
                       <PersonPicker
                         label={`Individuals with access to ${rowLabel}`}
-                        className="w-full max-w-60"
+                        appearance="bare"
+                        // Lines the first avatar up with the column heading.
+                        className="-ml-0.5 w-fit"
                         selectionMode="multiple"
                         people={users}
                         value={grantedUids}
-                        onChange={(uids) => {
-                          if (!isSaving) handleUsers(page, grantedUids, uids);
-                        }}
-                        summary={
-                          sharedCount > 0 ? (
-                            `${sharedCount} individual${sharedCount > 1 ? "s" : ""}`
-                          ) : (
-                            <span className="text-muted">No individuals</span>
-                          )
-                        }
+                        isReadOnly={isSaving}
+                        onChange={(uids) => void handleUsersChange(page, uids)}
+                        summary={<UserAvatarStack people={grantedPeople} total={grantedUids.length} canAdd />}
                       />
                     </td>
                   </tr>

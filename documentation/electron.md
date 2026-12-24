@@ -51,7 +51,8 @@ Rules:
 | `electron/shell-sidebar.*`, `shell-sidebar-preload.js` | The sidebar's own local page and bridge. |
 | `electron/shell-theme.css`, `heroui.min.css` | Theme and component styles for the shell's local pages, bundled so they work offline. |
 | `electron/host-preload.js` | `window.bluuHost`, for the hidden service host **only**. |
-| `electron/loading.html` | Local splash shown instantly on launch (logo inlined as data-URI), then the app navigates to Vercel. |
+| `electron/loading.html`, `loader.webm` | The start-up cover: a view over everything below the bar that plays the loader while the app loads underneath. See [boot-loading-screen.md](boot-loading-screen.md). |
+| `electron/page-spinner.{html,css}` | The spinner over a new tab or satellite until it first paints. A child of that page's own view. |
 | `electron/offline.html` | Local retry screen shown when the Vercel app can't load (bundled theme, logo and font + "Try again" button → `app:retry-load`, shown as "Connecting…" while the attempt runs). |
 | `electron/widget.html` | The **Windows** timer HUD page (see [Session timer widget](#session-timer-widget-tray-title--docked-hud)). Renders nothing on its own — main sends it a finished string each second. |
 | `electron/widget-preload.js` | Preload for `widget.html` **only** — exposes `onTick` plus the four drag channels (`setInteractive`/`dragStart`/`dragEnd`/`resetPosition`), and nothing else. Deliberately not the app preload; the drag channels carry no coordinates, and main accepts them only from the HUD window. |
@@ -243,20 +244,21 @@ One 44px row of the shell's own chrome at the top of the **main window** (build 
 - **One tab, until a page says otherwise.** `shellTabs.setMode({ maxTabs })` raises the limit, so allowing a second tab is a web change. Even then none opens unless the host runs time tracking, and a hosted service stays in the host while several tabs are open, because each page would otherwise run its own copy.
 - **Who may have tabs is `SHELL_TABS`** in [`shellServicesConfig.ts`](../src/lib/shellServicesConfig.ts), **off for everyone in production, on for everyone under `npm run dev`** (`/api/shell/config`). It turns on the shell's sidebar and every hosted service for that person too, so no tab runs its own copy. `AuthWrapper` reads it on every page load and sends `maxTabs`.
 - **Go anywhere in the app through [`openPage`](../src/lib/openPage.ts)** from the sidebar, *Go to*, a notification or a deep link: it switches to the page's tab, opens one, or navigates here when there are no tabs. `exact` also moves a tab that is already open to the address, for a notification about one request. A link inside a page stays a plain link and navigates its own tab.
+- **`Cmd/Ctrl`+click in the sidebar always opens a new tab**, in front, even when the page already has one. With a page open twice, a plain click stays on the one in front, or goes to the one used last. Both return at the next launch. While a second tab is not allowed it is a plain click.
 - **Sign-in shows no bar**, only the empty strip that moves the window; onboarding shows the controls and one tab that cannot be closed. `AuthWrapper` reports this. A web version that never reports gets the full bar.
-- **Reload on the splash, the offline screen or a crashed page loads the app** instead of reloading that page. Those local pages are removed from history once the app loads, so Back never reaches them. Signing in or out clears history.
-- **A new tab is a full page load, but not the app starting.** It shows the frame's skeleton, never the boot animation: [boot-loading-screen.md](boot-loading-screen.md#two-kinds-of-page-load).
+- **Reload on the offline screen or a crashed page loads the app** instead of reloading that page. The offline screen is removed from history once the app loads, so Back never reaches them. Signing in or out clears history.
+- **A new tab is a full page load, but not the app starting.** It shows a spinner drawn by the shell until the page first paints, then the frame's skeleton, never the boot animation: [boot-loading-screen.md](boot-loading-screen.md#two-kinds-of-page-load).
 - **A tab that is not showing runs at full speed.** It keeps `visibilityState` at `visible`, and `setBackgroundThrottling(true)` was measured to change nothing once the window has been shown. Count its polling before raising `maxTabs`.
 - **At most ten tabs** (`MAX_TABS` in `shellServicesConfig.ts`, so changing it is a web change). Opening another closes the tab longest out of use: the one that was in front longest ago, starting with restored tabs not opened since launch. Never the tab showing, and a tab with a dialog open only if every other one has one too.
 - **A single tab cannot be closed.** It has no close button, and `Cmd/Ctrl+W` does nothing in the main window then. (At sign-in it still closes the window.)
 - **The open tabs come back at the next launch**, once a page has allowed more than one (`maxTabs` ≥ 2). Until then the app opens on Home and saves nothing.
-  - Saved in `userData/open-tabs.json`: page id, title and app path, one second after any change and again when the window closes. Paths go through `normalizeAppPath` when read.
+  - Saved in `userData/open-tabs.json`: page id, title and app path of each, and the position of the one in front, one second after any change and again when the window closes. Paths go through `normalizeAppPath` when read.
   - The tab that was showing opens first. The others return when a second tab is allowed and the host runs time tracking, and each loads its page when it is first shown.
   - Signing out deletes the file, and so does a page sending `maxTabs: 1`.
   - A page that crashes twice in a row is left for Home, so it cannot return at every launch.
 - **Zoom applies to pages, never to the bar.** Window sizes are outer sizes, so a page is 44px shorter than its window.
 - **Keyboard focus returns to the page** after any click on the bar and whenever the window gains focus.
-- **Only the bar may have a drag area (`-webkit-app-region: drag`).** Chromium keeps a page's drag area after the view navigates away, so when `loading.html` and `offline.html` had one, the app that loaded after them received no clicks and macOS logged `Window move completed without beginning`. A test checks both files.
+- **Only the bar may have a drag area (`-webkit-app-region: drag`).** Chromium keeps a page's drag area after the view navigates away, so when the splash page and `offline.html` had one, the app that loaded after them received no clicks and macOS logged `Window move completed without beginning`. A test checks both files.
 - **macOS** puts the traffic lights in the bar (`titleBarStyle: 'hidden'`). **Windows** uses a custom frame with the caption buttons over the bar (`titleBarOverlay`) and shows no menu bar; the shortcuts still come from the application menu.
 
 **Shortcuts** (application menu, both platforms): `Cmd/Ctrl+[` and `]` back and forward, `R` reload, `T` *Go to*, `W` close the tab. In a satellite, `R` reloads it and `W` closes it.
@@ -276,13 +278,14 @@ The sidebar as a view of its own, left of the page and under the bar, so a page 
 **Rules.**
 
 - **The page decides what is listed and does the opening.** The shell draws the list and passes the row's id back, so a new page or a permission change needs no desktop release. The list is only what to show: the page guard and the server still decide access.
+- **Quick Access is the page's too.** [`recentPages.ts`](../src/components/frame/recentPages.ts) keeps the pages opened last in `localStorage`, per person, and the page sends the five to show as `list.quick`, each with its `teamspace` (name and icon, from `teamspaceMark` in `lib/routes.ts`). A tab records its page when it navigates and when it gets the focus, since switching tabs navigates nothing. One teamspace is open at a time, in both sidebars: opening one collapses the rest. All are collapsed at every app start-up (which one is open is never saved to disk), and `sidebar.js` collapses one when a page in it is opened.
 - **It appears with the page, never beside the start-up animation.** `BootLoaderProvider` calls `reveal()` when its cover lifts, and nothing shows before the first call after a launch. A later reload leaves it standing.
 - **The view is made once it is switched on**, before it shows, so it costs nothing while off and is drawn by the time it appears. The list travels on its own channel, only when it changes.
 - **Exactly one sidebar.** A page asks `isShown()` before its first paint. It is the one synchronous call in the preload, and main must always answer it. A page that reports itself without having asked is an older web version, which draws its own, so the shell turns its sidebar off.
 - **A click always arrives.** The page answers each one. If it is loading, offline or crashed, or has not answered in 4 seconds, main loads the address itself. An action with no address (sign out, GoLogin) waits up to 30 seconds for a page that can do it. **Sign-out is only ever done by a page**, because only a page clocks out first.
 - **A dialog in the page covers the sidebar**, so nobody leaves a half-filled form. Found by the dialog's backdrop (`BACKDROPS` in `useShellSidebar`): **a new kind of dialog must be added there**. It is cleared whenever the page is replaced, so it cannot stay locked.
 - **The account menu is drawn in this view**, a copy of [`UserMenu`](../src/components/frame/UserMenu.tsx): change both. A view cannot draw outside itself, so while the menu is open over a collapsed sidebar, main widens the view over the page with a see-through background; the page does not move.
-- **Signing out wipes the list.** `userData/shell-sidebar.json` holds only the switch, collapsed and the open groups. The page's saved layout is taken over once, on the first run.
+- **Signing out wipes the list.** `userData/shell-sidebar.json` holds only the switch and whether the sidebar is collapsed. The page's saved layout is taken over once, on the first run.
 - **The zoom is CSS, not Chromium's**, which is kept per origin and would change the bar with it.
 - **Tab crosses between the two views** through a hidden button at each edge (`ShellSidebarLink`, and `#end` in the sidebar). `Cmd/Ctrl+B` works in both.
 - **The page's viewport is 256px narrower** (56px collapsed), so `lg:` and `xl:` layouts start at a wider window than with the page's own sidebar.
@@ -463,13 +466,13 @@ All four new IPCs are **optional** in `electron.d.ts` and feature-detected. On a
 ## Window load flow, offline fallback
 
 - **Dev** (`ELECTRON_DEV=true`): loads `http://localhost:3000` directly.
-- **Prod**: `loadFile(loading.html)` → on `did-finish-load` → `loadAppUrl()` (Vercel). Satellites skip the splash and load their route directly.
+- **Prod**: every page calls `loadAppUrl()` (Vercel) as soon as it is made. At launch the start-up cover view (`loading.html`) sits over it until the page sends `app:started`, and at least 3s.
 - `did-fail-load` (main frame, non-abort) on the app URL → `showOfflineScreen(win)` (loads `offline.html`, schedules a capped exponential-backoff retry **to that window's own route**). Successful app load clears the backoff. The offline page's button and the `online` event call `app.retryLoad()`, which is sender-scoped.
   - **An untrusted certificate gets its own copy, not a different behaviour.** A main-frame failure with `ERR_CERT_AUTHORITY_INVALID` (`-202`) loads `offline.html?reason=network-intercepted`, which says the network is intercepting secure connections and to switch network/hotspot/VPN or ask the network's admin to allow `app.bluurock.com`. That is what a captive portal or a TLS-inspecting firewall (seen in the wild: a FortiGate re-signing `app.bluurock.com` while leaving `bluu-backend.vercel.app` alone) looks like — the offline screen used to say "you appear to be offline", which sent people debugging the wrong thing. Same backoff, same retry; the page is still refused. **Never add a `certificate-error` handler or `setCertificateVerifyProc` that accepts the certificate** — that would hand the session to whoever runs the network. The page honours only that exact `reason` value; anything else is the generic message. A fallback to the legacy host on this error was considered and deliberately not built: the origins' storage is separate (auth, `deviceId`, the time-tracking IndexedDB buffer), so a mid-shift reload would strand the running session's log on the other origin — see [Two domains](#two-domains-one-deployment).
   - **The retry chain must never depend on a load reporting back.** Every app load attempted while parked on the offline screen (`rec.offline`) arms a 20s **hang guard** timer; a real `did-fail-load` replaces it with the backoff step, and a successful load clears it. Before 0.17.x the chain relied on `did-fail-load` firing for every attempt, and `-3` (ERR_ABORTED) is ignored on purpose — so one attempt that hung on a socket killed by sleep, or ended aborted, left no timer and the window sat on "Cannot reach Bluu Backend" until someone clicked Try again.
   - **Backoff is real now** (2s → 30s cap): `loadAppUrl` cancels the timer but only a *successful* load resets the delay (it used to reset on every attempt, so it was a fixed 2s). The slower cap is safe only because of the next point.
   - **Coming back retries at once.** Window `focus` / `show` (covers `app.on('activate')` via `revealMainWindow`), `powerMonitor` `resume` (+2.5s, the network needs a moment) and `unlock-screen` (+1.5s) call `retryIfOffline`, throttled to one attempt per 3s. The offline page's own `online` listener only fires on a transition, which a wake often does not produce.
-- `will-navigate` / `setWindowOpenHandler`: same-origin app navigation stays in-window — **same origin by `isAppUrl()` (`new URL(url).origin === BASE_ORIGIN`), never a string prefix**, which also accepted `https://app.bluurock.com.evil.example` and `https://app.bluurock.com@evil.example` before 0.16.2; everything else is opened in the external browser via `openExternalSafe()` (**http/https/mailto only** — never `file:` or custom schemes). Renderer-initiated `file://` navigation is allowed **only** to `loading.html` / `offline.html` by exact URL — the previous blanket `file://` allowance was unnecessary and the OF window renders fan-supplied content. (`loadFile`/`loadURL` from main do not emit `will-navigate`, so this restricts pages, not us.)
+- `will-navigate` / `setWindowOpenHandler`: same-origin app navigation stays in-window — **same origin by `isAppUrl()` (`new URL(url).origin === BASE_ORIGIN`), never a string prefix**, which also accepted `https://app.bluurock.com.evil.example` and `https://app.bluurock.com@evil.example` before 0.16.2; everything else is opened in the external browser via `openExternalSafe()` (**http/https/mailto only** — never `file:` or custom schemes). Renderer-initiated `file://` navigation is allowed **only** to `offline.html` by exact URL — the previous blanket `file://` allowance was unnecessary and the OF window renders fan-supplied content. (`loadFile`/`loadURL` from main do not emit `will-navigate`, so this restricts pages, not us.)
 
 ## Deep-link OAuth (`bluu://`)
 
@@ -477,7 +480,7 @@ OAuth runs in the system browser (native `signInWithCustomToken` flow, not `sign
 
 **Three intakes, not two — and the third is easy to miss.** `second-instance` fires only when the app was **already running**. A link that *launches* a cold app on Windows/Linux puts the URL in the first process's `process.argv` and fires no event at all, so `deepLinkFromArgv(process.argv)` is read once at start-up into `deeplinkUrl` (v0.10.2+). Without it a cold launch opened the app on its last route and silently dropped the link. macOS never populates argv this way, so that read is inert there.
 
-The cold path then relies on `pendingDeepLinkRoute`, not on the IPC event: the replay happens at the **splash screen's** `did-finish-load`, long before the app renderer exists, so the send lands nowhere and the parked payload is what `DeepLinkRouter` collects on mount.
+The cold path then relies on `pendingDeepLinkRoute`, not on the IPC event: the replay happens at the first `did-finish-load`, which can be before React has mounted, so the send may land nowhere and the parked payload is what `DeepLinkRouter` collects on mount.
 
 **Any other `bluu://` URL is a routing request the shell deliberately does not interpret.** It is parsed into `{ url, host, pathname, params }` and handed to the main window on `deeplink:route`; the renderer owns routing policy and can, for example, turn `bluu://gologin/session/123` into `openSatellite(token, { path: '/gologin/session/123' })`. New deep-link routes therefore never need a native build. The payload is also cached and readable once via `app.getPendingDeepLink()` — same pattern as `updater:getPending`, because the URL can arrive before React mounts and the event alone would be missed.
 
@@ -485,7 +488,7 @@ The cold path then relies on `pendingDeepLinkRoute`, not on the IPC event: the r
 
 | Host | Routes to |
 |---|---|
-| `prompt` (`bluu://prompt?id=<promptId>`) | `/applications/apps-prompt-library?prompt=<id>` — opens the prompt's detail dialog. Fired by the public share page's "Open in Bluu Backend" ([prompt-library.md](prompt-library.md#back-into-the-app)) |
+| `prompt` (`bluu://prompt?id=<promptId>[&library=captions]`) | `/applications/apps-prompt-library?prompt=<id>`, or `/applications/visual-caption-library?prompt=<id>` — opens the prompt's detail dialog. Fired by the public share page's "Open in Bluu Backend" ([prompt-library.md](prompt-library.md#back-into-the-app)) |
 
 Two rules for adding a host:
 - **Arm the watchdog.** These navigations are imperative, and `NavigationWatchdog`'s own listener only sees anchor clicks — call `watchNavigation(to)` before `router.push`. Same category as notification `actionUrl`s ([notifications.md](notifications.md) RULE 3).
@@ -525,6 +528,27 @@ Main forwards `powerMonitor` `suspend`/`resume`/`lock-screen`/`unlock-screen` as
 The shell exposes its version so the fleet can be tracked and nudged:
 - `app.getVersion()` → attached to `active_sessions` (at clock-in, via `/api/time-tracking/start`). Gives a live view of who is on which build.
 - **Persisted per user** → `users/{uid}.appVersion` / `.appPlatform` / `.appVersionUpdatedAt`, so the build survives clock-out and is visible for users who never clock in. Written by [`AppVersionReporter`](../src/components/AppVersionReporter.tsx) (mounted in `(main)/layout.tsx`) via `POST /api/user/app-version`. **Write-on-change only:** the reporter compares `getAppInfo()` against the `useUserData()` snapshot it already has and posts nothing on a normal start-up — no extra read, and one write per update. Machine-reported, so the field is deliberately *not* on the `/api/user/update` whitelist. Surfaced in User Management → user detail, under the email.
+
+### The v2.0 welcome window
+
+A centred window, "Welcome to Bluu Backend v2.0", shown once to each person who updates from 0.x or 1.x to a **2.x shell**. It introduces the new look and the embed bar.
+
+- **The server decides who updated.** `POST /api/user/app-version` compares the build being reported with the stored one, which that same write replaces, and sets `users/{uid}.updatedToV2`. No stored build counts as an old shell, unless the person is still onboarding: then they are new and never see it.
+- **The page decides when.** [`useV2Welcome`](../src/hooks/useV2Welcome.ts) also requires this machine's shell to be 2.x. [`WelcomeV2`](../src/components/welcome/WelcomeV2.tsx) waits for the start-up cover to lift. The announcement card waits for the welcome to close.
+- **Closing it is permanent, on every machine:** `welcome-v2` in `dismissedAnnouncements`. *Get started* and Esc close it; a click outside does not.
+- It describes tabs only to someone allowed more than one (`shellTabLimit`).
+- To see it again, remove `welcome-v2` from your user doc, set `updatedToV2: true`, and run a shell whose `electron/package.json` version is 2.x.
+
+### The v2.0 blackout (TEMPORARY)
+
+Nobody sees the new design before their shell is 2.0. In an older shell the whole window is black, with only the usual update card on it.
+
+- **Black from the first paint.** [`V2ShellCover`](../src/components/V2ShellCover.tsx) is in the page's HTML. The version is only known later, so its inline script looks for `app.isSplashUp`, which no shell before 2.0 has.
+- **The app is not mounted underneath**, only hidden would not do: another blocking dialog (the chat agents' Telegram one) could open unseen and take the clicks. [`V2ShellGate`](../src/components/V2ShellGate.tsx) wraps everything except `UpdateAvailableBanner` and `DeploymentRefresher`.
+- **`UpdateAvailableBanner` decides.** It lifts the black for someone on a shift, and for someone no mandatory update is targeted at. Signed-out people are covered too. After 15s with no answer, a card offers Reload.
+- **So the update must be armed in the same deployment as the redesign**, `compulsory` and `allUsers` on both platforms. With the config off, the black lifts and old shells show the new design. The installers must therefore be built and checked **first**, from a tag on the release branch: this one release cannot follow rule 14's order, but still obeys its reason.
+- **Someone clocked in who reloads by hand, or whose page crashes, does see the new design** until they clock out. A shift is never blocked.
+- **To remove**, once nobody runs a shell before 2.0: delete `lib/v2Gate.ts` and the three `components/V2Shell*.tsx` / `V2GateStalled.tsx` files, their lines in `(main)/layout.tsx`, and the lines marked TEMPORARY in `UpdateAvailableBanner` (with `decided`, `preV2`, `black`). Keep its `authLoading` and `isHydratingRef` checks: they stop the prompt opening over a shift the app has not read yet.
 
 ### Two surfaces, and the difference is push vs pull
 

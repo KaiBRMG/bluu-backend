@@ -505,7 +505,7 @@ useActiveUsers (snapshot listener)         ← live: idle / break length / silen
 ```
 
 - **Reads:** two parallel rounds — shifts ×2, roster ×1, one `leave_requests` range; then ledger ×⌈N/30⌉ and `active_sessions where userClockOut == false` (billed per open session, not per roster member). Attendance and first clock-in come from one pass of `computeAttendanceDetail`; shift windows merge through the exported `mergeIntervals`. No new query shapes, so **no new indexes**. Tier: `shift-management` page permission, same as the week and analytics routes.
-- **Nothing polls.** The route is fetched on mount and on the refresh button; everything that ages by the minute is derived client-side from the live snapshot.
+- **Nothing polls.** The route is fetched on mount and on an error's Retry (a page Reload skips the cached copy); everything that ages by the minute is derived client-side from the live snapshot.
 - **Thresholds** live in `shiftOverview.ts`: late/not-in reuse `LATE_AFTER_MS` (30 min); idle ≥ 20 min; break ≥ 45 min (one shift's allowance); working with no check-in for 35 min (two missed 15-min heartbeats + slack) = "app has stopped reporting"; clocked in ≥ 30 min after the day's last shift ended = overrun.
 - **Time worked outside a shift is never flagged**, and the 7-day panel does not show it: many people track time without a schedule, so "not covered by a shift" is normal, not an exception. (Removed 2026-10-10.)
 - **No "worked without a break" flag** (removed 2026-12-12). The per-day `noBreakDay` rollup field and the Timesheets / Analytics no-break columns remain; only the queue item is gone.

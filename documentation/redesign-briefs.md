@@ -89,8 +89,8 @@ Management's Radix sheet, where a HeroUI modal could not take clicks.
   carrying what (admin). **Main action:** move a task's status; an admin's is
   Assign task. **Users:** every employee (universal page).
 - **Shape:** header actions (Refresh, New/Assign task) → filter bar (search,
-  person on narrow windows, Show completed) → Recurring, To do, In progress,
-  Blocked → Completed (on request). Admins: people list beside it. A task
+  person on narrow windows, Show completed) → Recurring cards → three columns of
+  cards (by status for an admin, by due date for an assignee) → Completed (on request). Admins: people list beside it. A task
   opens in a drawer.
 
 ### Inventory
@@ -101,9 +101,9 @@ Management's Radix sheet, where a HeroUI modal could not take clicks.
 | 2 | Admin list waits for the user directory; its failure is the list's | `page.tsx` |
 | 3 | Search title + details, deferred | `page.tsx`, now in the URL |
 | 4 | People list: open count, late count, counted against search, selection never vanishes, re-pick clears; pre-fills Assign task | `PeopleRail` (HeroUI ListBox), `defaultAssignee` |
-| 5 | Recurring first: today, no-day (admin), next occurrence, paused last; admin cap 6 never hiding today's; Show all | `TaskList` |
-| 6 | Status chip is a menu of the kind's statuses, acts in place | `TaskRow` `StatusMenu` |
-| 7 | Done / Ended: toast with Undo; focus returns to the moved row or the list; screen-reader announcement | `page.tsx` `changeStatus` / `moveRow` |
+| 5 | Recurring first: today, no-day (admin), next occurrence, paused last; admin cap 6 never hiding today's; Show all | `TaskBoard` |
+| 6 | Status chip is a menu of the kind's statuses, acts in place | `TaskCard` `StatusMenu` |
+| 7 | Done / Ended: toast with Undo; focus returns to the moved card or the board; screen-reader announcement | `page.tsx` `changeStatus` / `moveCard` |
 | 8 | Show completed, newest first, cap 24 with the "search to find older" note | `page.tsx`, now in the URL |
 | 9 | Refresh (and re-fetch the directory if it failed) with toasts | Header action |
 | 10 | Open read-only; Edit only where `canEditTask`; locked tasks say who assigned them; status live while reading | `TaskDrawer` |
@@ -116,10 +116,10 @@ Management's Radix sheet, where a HeroUI modal could not take clicks.
 
 ### Changed, by decision
 
-- An assignee's tasks were columns by *when* (Due now / Next 7 days /
-  Later); they are now grouped by status (REDESIGN.md §4.4, "Grouped by
-  status"), soonest due first inside each group.
-- Cards became rows; the task opens in a drawer instead of a dialog.
+- The first build turned the cards into rows grouped by status. Reversed on
+  2026-12-24: cards are back, with an assignee's columns by *when* (Due now /
+  Next 7 days / Later) and an admin's by status.
+- The task opens in a drawer instead of a dialog.
 - The rich-text editor's colour picker is an in-place panel, not a portalled
   popover (it must work inside React Aria modals).
 
@@ -258,6 +258,11 @@ Management's Radix sheet, where a HeroUI modal could not take clicks.
 ---
 
 ## Prompt Library — Index pattern (mockup APPROVED 2026-12-22)
+
+> **Changed 2026-12-24 (brief approved, BUILT; built page awaits approval):** the grouped list below became cards with
+> one-press Copy, categories became tabs, and Favourites and Quick copy were added.
+> Approved changes 1 and 5 and inventory rows 9 and 10 describe the old list; the
+> drawer and every other row still hold. Current behaviour: prompt-library.md.
 
 - **Spoke:** prompt-library.md. **Purpose:** find a prompt, read or copy it,
   and improve it without losing what it was. **Main action:** open a prompt;

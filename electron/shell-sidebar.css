@@ -59,7 +59,19 @@
   .side__toggle img { display: none; width: auto; height: 20px; }
   .side__toggle svg { width: 16px; height: 16px; }
 
-  .side__pages { flex: 1; min-height: 0; padding: 0 8px 8px; overflow-y: auto; }
+  .side__pages { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+  .side__pages > .rows { flex: none; padding: 0 8px; }
+  .side__groups {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    margin-top: 12px;
+    padding: 0 8px 8px;
+    overflow-y: auto;
+  }
+  /* At the bottom. Not `justify-content: end`, which would put the overflow out of reach. */
+  .group:first-child { margin-top: auto; }
 
   ::-webkit-scrollbar { width: 6px; height: 6px; }
   ::-webkit-scrollbar-track { background: transparent; }
@@ -94,17 +106,38 @@
   .row:hover { background: var(--fill-hover); }
   .row[aria-current] { background: var(--default); color: var(--default-foreground); font-weight: 500; }
   .icon { flex: none; width: 16px; height: 16px; }
+  .row__text { flex: 1; min-width: 0; text-align: left; }
   .row__name {
-    flex: 1;
-    min-width: 0;
+    display: block;
     overflow: hidden;
-    text-align: left;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* Quick Access: the teamspace on a line above, with a small arrow from it to the page's name. */
+  .row--marked { height: 40px; }
+  .row__teamspace { color: var(--muted); font-size: 12px; font-weight: 500; line-height: 16px; }
+  .row__line { display: flex; align-items: center; margin-top: -4px; }
+  .row__line .row__name { min-width: 0; }
+  .side .row__from { flex: none; width: 10px; height: 10px; margin-left: 1.5px; transform: translateY(-3px); color: var(--muted); stroke-width: 2.4; opacity: 0.7; }
+  .marked { position: relative; flex: none; width: 16px; height: 16px; }
+  .marked .icon { display: block; }
+  .side .marked__seal { display: none; }
   .row__out { flex: none; width: 14px; height: 14px; color: var(--muted); }
 
-  .group { margin-top: 12px; }
+  .quick { flex: none; padding: 0 8px; }
+  .quick__heading {
+    display: flex;
+    align-items: center;
+    height: 32px;
+    margin: 12px 0 0;
+    padding: 0 10px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+  }
+
+  .group { flex: none; }
   .group__heading { margin: 0; }
   .button.group__trigger {
     justify-content: space-between;
@@ -211,14 +244,29 @@
   .side[data-collapsed="true"] .side__head { justify-content: center; padding: 0; }
   .side[data-collapsed="true"] .side__logo,
   .side[data-collapsed="true"] .side__toggle svg,
-  .side[data-collapsed="true"] .row__name,
+  .side[data-collapsed="true"] .row__text,
   .side[data-collapsed="true"] .row__out,
   .side[data-collapsed="true"] .group__heading,
   .side[data-collapsed="true"] .account > .account__text,
   .side[data-collapsed="true"] .account > svg { display: none; }
   .side[data-collapsed="true"] .side__toggle img { display: block; }
-  .side[data-collapsed="true"] .row { justify-content: center; padding: 0; }
-  .side[data-collapsed="true"] .group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--separator); }
+  .side[data-collapsed="true"] .row { justify-content: center; height: 36px; padding: 0; }
+  /* The teamspace's icon in a notch in the page's. A mask, so it is clear on any row fill. */
+  .side[data-collapsed="true"] .marked { transform: translate(-3px, -2px); }
+  .side[data-collapsed="true"] .marked .icon:first-child { mask-image: radial-gradient(circle 7.5px at 18.5px 17.5px, transparent 97%, #000); }
+  .side[data-collapsed="true"] .marked__seal {
+    position: absolute;
+    top: 12px;
+    left: 13px;
+    display: block;
+    width: 11px;
+    height: 11px;
+    color: var(--muted);
+    stroke-width: 2.5;
+  }
+  .side[data-collapsed="true"] .quick__heading { height: 1px; margin: 8px 0; padding: 0; overflow: hidden; background: var(--separator); color: transparent; }
+  .side[data-collapsed="true"] .group { padding-top: 8px; border-top: 1px solid var(--separator); }
+  .side[data-collapsed="true"] .group + .group { margin-top: 8px; }
   .side[data-collapsed="true"] .group__body { transition: none; }
   .side[data-collapsed="true"] .group__inner { overflow: visible; }
   .side[data-collapsed="true"] .group__inner .rows { padding: 0; }

@@ -59,11 +59,18 @@ export interface AddGrowthAccountPayload {
 export interface RefreshAccountResult {
   success: boolean;
   followersRead: boolean;
-  /** Of this account's own posts — never counts the padding. */
   postsRead: number;
   trackedPosts: number;
-  /** Other accounts' posts that rode the same billed call for free. */
-  refreshedAlongside: number;
+  /** Why the post half did not run, when it did not. */
+  postsSkipped: string | null;
+}
+
+/** What Refresh all bought. The two halves succeed and fail independently, as above. */
+export interface RefreshAllResult {
+  accountsRead: number;
+  accountsFailed: number;
+  postsRead: number;
+  postsFailed: number;
   /** Why the post half did not run, when it did not. */
   postsSkipped: string | null;
 }
@@ -257,6 +264,15 @@ export function useGrowthTracking() {
     return result;
   }, [authFetch, refresh]);
 
+  /** Buy a reading for the whole roster. Refetches even on an error: some of it may have landed. */
+  const refreshAll = useCallback(async (): Promise<RefreshAllResult> => {
+    try {
+      return await authFetch('/api/smm/growth/refresh-all', { method: 'POST' }) as RefreshAllResult;
+    } finally {
+      await refresh();
+    }
+  }, [authFetch, refresh]);
+
   /** Account id → day map, the shape everything in `metrics.ts` takes. */
   const seriesById = useMemo(() => {
     const map = new Map<string, DayMap>();
@@ -278,8 +294,9 @@ export function useGrowthTracking() {
     createCategory,
     deleteAccount,
     refreshAccount,
+    refreshAll,
   }), [
     accounts, seriesById, categories, loading, error, refresh, addAccount, setTracking,
-    setTrackPosts, setCategory, createCategory, deleteAccount, refreshAccount,
+    setTrackPosts, setCategory, createCategory, deleteAccount, refreshAccount, refreshAll,
   ]);
 }

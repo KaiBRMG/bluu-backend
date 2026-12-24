@@ -1,8 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { RefreshCcw } from 'lucide-react';
-import { Button, Skeleton } from '@heroui/react';
+import { Skeleton } from '@heroui/react';
 import { LoadError } from '@/components/states/LoadError';
 import { useAnalyticsData } from '@/hooks/useAnalyticsData';
 import { useMinuteClock } from '@/hooks/useMinuteClock';
@@ -38,7 +37,7 @@ interface ShiftOverviewProps {
 
 export default function ShiftOverview({ activeSessions, liveLoading, onOpenPerson, onOpenAnalytics, onOpenPersonAnalytics }: ShiftOverviewProps) {
   const now = useMinuteClock();
-  const { data, loading, refreshing, error, refresh } = useShiftOverview();
+  const { data, loading, error, refresh } = useShiftOverview();
   const week = useAnalyticsData('company', null, WEEK_RANGE.start, WEEK_RANGE.end);
 
   const people = useMemo(
@@ -90,16 +89,11 @@ export default function ShiftOverview({ activeSessions, liveLoading, onOpenPerso
             </span>
           </>
         )}
-        <div className="ml-auto flex items-center gap-2">
-          {data && (
-            <span className="text-xs tabular-nums">
-              Shifts as of {formatClock(data.generatedAt, data.timezone)} · live states update on their own
-            </span>
-          )}
-          <Button variant="ghost" isIconOnly aria-label="Refresh shifts and records" onPress={refresh} isPending={refreshing}>
-            <RefreshCcw className={refreshing ? 'size-4 animate-spin' : 'size-4'} />
-          </Button>
-        </div>
+        {data && (
+          <span className="ml-auto text-xs tabular-nums">
+            Shifts as of {formatClock(data.generatedAt, data.timezone)} · live states update on their own
+          </span>
+        )}
       </div>
 
       {error && <LoadError message={`Today's shifts and records: ${error}`} onRetry={refresh} />}

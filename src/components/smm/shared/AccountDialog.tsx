@@ -7,13 +7,14 @@ import { PersonLabel } from '@/components/people/PersonLabel';
 import { useUserName } from '@/hooks/useUserName';
 import { AccountContentTable } from '@/components/smm/shared/AccountContentTable';
 import { LinkWithCopy } from '@/components/smm/shared/LinkWithCopy';
-import { MultiSelect } from '@/components/smm/shared/MultiSelect';
-import { STATUS_OPTIONS, UNASSIGNED, assigneeOptions } from '@/components/smm/shared/accountOptions';
+import { PersonPicker } from '@/components/people/PersonPicker';
+import { TokenPicker } from '@/components/pickers/TokenPicker';
+import { STATUS_OPTIONS, TYPE_OPTIONS, UNASSIGNED, UNASSIGNED_OPTION } from '@/components/smm/shared/accountOptions';
 import { OptionSelect } from '@/components/filters/OptionSelect';
 import { TierField, ViralAccountField, tierError } from '@/components/smm/shared/TierField';
 import { AccountStatusBadge, NetworkBadge, TierBadge, TypeBadges, accountDisplayName } from '@/components/smm/shared/badges';
 import { arrayEquals, buildDiff } from '@/lib/smm/diff';
-import { SMM_ACCOUNT_TYPES, SMM_NETWORKS } from '@/types/firestore';
+import { SMM_NETWORKS } from '@/types/firestore';
 import type { SmmAccount, SmmTier } from '@/types/firestore';
 import type { SmmAccountPayload } from '@/hooks/useSmmAccounts';
 import type { SmmUser } from '@/hooks/useSmmUsers';
@@ -135,9 +136,11 @@ export function AccountDialog({
                   {textField('Account name', 'accountName')}
                   {textField('Account link', 'accountLink')}
                   {textField('Drive link', 'driveLink')}
-                  <MultiSelect
+                  <TokenPicker
                     label="Type"
-                    options={SMM_ACCOUNT_TYPES}
+                    showLabel
+                    variant="secondary"
+                    options={TYPE_OPTIONS}
                     value={form.type}
                     onChange={type => patch({ type })}
                     placeholder="Select types"
@@ -148,10 +151,15 @@ export function AccountDialog({
                     tier={(form.tier ?? null) as SmmTier | null}
                     onChange={tier => patch({ tier })}
                   />
-                  <OptionSelect
+                  <PersonPicker
                     label="Assigned"
+                    showLabel
+                    selectionMode="single"
+                    variant="secondary"
+                    isClearable={false}
                     value={form.assigned ?? UNASSIGNED}
-                    options={assigneeOptions(users)}
+                    extras={UNASSIGNED_OPTION}
+                    people={users}
                     onChange={v => patch({ assigned: v === UNASSIGNED ? null : v })}
                   />
                   <OptionSelect label="Status" value={form.status ?? 'active'} options={STATUS_OPTIONS} onChange={status => patch({ status })} />

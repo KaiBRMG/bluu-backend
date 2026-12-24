@@ -13,9 +13,9 @@
 | `src/app/api/tasks/route.ts` | GET (own, or all for an admin) · POST |
 | `src/app/api/tasks/[id]/route.ts` | PUT · DELETE |
 | `src/app/api/tasks/blocking/route.ts` | GET — the caller's outstanding clock-out-blocking tasks |
-| `src/hooks/useTasks.ts` | Client state: sessionStorage cache (60 s, **keyed by uid**), a manual `refresh()`, optimistic status, patches state from each write's response |
+| `src/hooks/useTasks.ts` | Client state: sessionStorage cache (60 s, **keyed by uid**), a `refresh()` for the error state's Retry, optimistic status, patches state from each write's response |
 | `src/hooks/useClockOutGuard.tsx` | The clock-out prompt — see below |
-| `src/app/(main)/(app)/applications/apps-tasks/` | The page (HeroUI, v2.0 Phase 3): `TaskRow`, `TaskList`, `PeopleRail`, `TaskDrawer`, `RecurrenceFields` |
+| `src/app/(main)/(app)/applications/apps-tasks/` | The page (HeroUI, v2.0 Phase 3): `TaskCard`, `TaskBoard`, `PeopleRail`, `TaskDrawer`, `RecurrenceFields` |
 | `src/components/rich-text/RichPromptEditor.tsx` | The body editor, **shared with the Prompt Library** (moved here from its route folder). A registered custom component: its toolbar buttons are plain buttons and its colour picker is an in-place panel, so a press never takes focus (and the selection) from the editor, and nothing renders outside the dialog that holds it |
 
 ## Firestore
@@ -55,15 +55,17 @@ reassign / blocksClockOut yes          no                 —
 - **No Cache-Control caching on the list** (`no-store`): the page patches its own state after each write, and a browser-cached list would hand a refetch the pre-write copy.
 - The body is sanitised on write and again on read (`promptHtml.ts`). Highlights are the Prompt Library's palette (DESIGN §2).
 
-## The page: one list, grouped by status
+## The page: a board of cards
 
-The Index pattern (REDESIGN.md §4.4). A filter bar — search (`/` focuses it), the person filter on narrow windows, and *Show completed* — sits over the open tasks, and a task opens in a drawer. Search, person and *Show completed* are kept in the URL (`?q=`, `?person=`, `?completed=1`). **New task** / **Assign task** and Refresh are in the page header.
+The Index pattern (REDESIGN.md §4.4). A filter bar — search (`/` focuses it), the person filter on narrow windows, and *Show completed* — sits over the board, and a task opens in a drawer. Search, person and *Show completed* are kept in the URL (`?q=`, `?person=`, `?completed=1`). **New task** / **Assign task** is in the page header.
 
-- **Groups.** **Recurring** always comes first — due today, then (admins) no day set, then by next occurrence, paused last; a task that is on today is raised a step. Then **To do**, **In progress** and **Blocked**, each soonest due first (overdue leads, undated last). An empty group is left out. An admin's recurring group shows six (never hiding one due today), then *Show all*.
-- **A row** is the kind icon, the title, one date line (overdue in danger, no day set in warning), the clock-out marker, the assignee (admins, from `sm`), the creator's avatar (from `md`) and the **status chip, which is a menu** — the most frequent action, done in place without opening the task.
-- **People (admins).** A list of everyone with open work, their count and how many are late, beside the tasks on wide windows and behind a *Everyone* button on narrow ones. Picking a person narrows the list and pre-fills **Assign task**; picking them again goes back to everyone. Counted against the search.
+- **Recurring** always comes first, as a grid of cards — due today, then (admins) no day set, then by next occurrence, paused last; a task that is on today sits one surface step higher. Left out when there is none. An admin's shows six (never hiding one due today), then *Show all*.
+- **Once-off work is three columns**, each always drawn, with a line of text when empty. An **assignee's** are *when*: **Due now** (overdue leads), **Next 7 days**, **Later** (undated last), by date and then status. An **admin's** are *status*: **To do**, **In progress**, **Blocked**, soonest due first.
+- **Column counts follow the board's own width** (`@container`), not the window's: three, then two, then one.
+- **A card** is the kind, the **status chip, which is a menu** — the most frequent action, done in place without opening the task — the title (two lines), one date line (overdue in danger, no day set in warning), the clock-out marker, the assignee (admins) and the creator's avatar. Pressing it anywhere else opens the task.
+- **People (admins).** A list of everyone with open work, their count and how many are late, beside the tasks on wide windows and behind a *Everyone* button on narrow ones. Picking a person narrows the board and pre-fills **Assign task**; picking them again goes back to everyone. Counted against the search.
 - Done and Ended leave the list (toast with **Undo**) and sit under *Show completed*, capped at 24.
-- **Changed in v2.0:** an assignee's work used to be arranged by *when* (Due now / Next 7 days / Later); it is now grouped by status like an admin's, sorted by due date inside each group.
+- **History:** v2.0 first shipped this page as rows grouped by status for everyone; the cards and the assignee's *when* columns came back on 2026-12-24.
 
 ## Opening a task
 

@@ -17,7 +17,7 @@ import { trendClass } from './growthUi';
 import { AnimatedCount, PostScheduleLine, useCooldownMinutes } from './postUi';
 
 export interface PostHandlers {
-  onSync: (id: string) => Promise<{ refreshedAlongside: number }>;
+  onSync: (id: string) => Promise<unknown>;
   onSetTracking: (id: string, isActive: boolean) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 }
@@ -93,10 +93,8 @@ export function PostDetail({ post, handlers, onDeleted, chart }: {
   };
 
   const sync = () => run('sync', async () => {
-    const { refreshedAlongside: others } = await handlers.onSync(post.id);
-    return others > 0
-      ? `Refreshed this post, and ${others} other${others === 1 ? '' : 's'} on the same call.`
-      : 'Refreshed this post.';
+    await handlers.onSync(post.id);
+    return 'Refreshed this post.';
   }, 'Could not refresh that post.');
 
   const setTracking = (isActive: boolean) => run('tracking', async () => {

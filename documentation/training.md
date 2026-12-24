@@ -201,8 +201,6 @@ A candidate is never served from Drive: Open copies each file into Storage and a
 
 ### Live refresh
 
-Every admin view also has a **Refresh** button (`RefreshButton`): the module list, the module page, and the candidate sheet header. It forces the same read the beat would, spinning until it lands with the figures left in place; in the sheet it also re-reads the open work and remounts any recording player, even when nothing on the roster moved.
-
 An admin on the module page is usually watching a test as it happens, so it re-reads on its own. Every training collection is `if false`, so there is no snapshot listener: it is HTTP polling in `useTrainingAdmin.ts` (`useLiveRefresh`), and it runs only while something can change.
 
 | Beat | While |

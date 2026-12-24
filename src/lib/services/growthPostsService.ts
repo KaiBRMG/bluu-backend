@@ -1,52 +1,39 @@
 /**
  * Growth Tracking — post analytics. The only module that talks to the tweet
- * scraper (`kaitoeasyapi/twitter-x-data-tweet-scraper-pay-per-result-cheapest`).
+ * scraper (`xquik/x-tweet-scraper`, since 2026-12-24; its predecessor,
+ * `kaitoeasyapi/twitter-x-data-tweet-scraper-…`, was permanently discontinued).
  *
  * ═══ COST IS THE GOVERNING CONSTRAINT — read this before changing anything ═══
  *
- * This actor bills **per returned result** — $0.25 per 1,000, so $0.00025 each.
- * The request is not the billed unit: filling a call with 1,000 ids does not
- * amortise anything, it buys 1,000 readings and charges for 1,000 readings.
+ * This actor bills **per delivered row** — $0.15 per 1,000 — with no minimum, no
+ * start fee and no per-query fee. Apify platform usage is billed on top. A post
+ * it cannot find produces no row and costs nothing.
  *
- * Seven rules keep this feature at roughly $1–3/month. Every one of them is easy
- * to undo by accident, and each is written as an assertion in the code below
- * rather than left to a default.
- *
- *  1. **`maxItems` DOES NOT CAP THIS ACTOR'S BILL.** Its minimum is 20 and it
- *     "defines the minimum number of items to return, not a strict limit" —
- *     results may exceed it. This is the exact opposite of
- *     `apidojo/twitter-user-scraper` in growthTrackingService.ts, where
- *     `maxItems` IS the ceiling. Do not carry that assumption across. The bill
- *     here is capped by INPUT SIZE: `searchTerms.length` and `tweetIDs.length`.
- *  2. **Two call shapes, and the difference between them is the whole design.**
- *     Search (`from:handle`) DISCOVERS posts and pays a 20-result floor per
- *     term. Id lookup (`tweetIDs`) REFRESHES known posts and pays for what it
- *     asks. Never one call per post; never one call per account.
- *  3. **Never send a batch under `MIN_BILLED_RESULTS`.** The floor is billed
- *     either way, so a 6-id refresh is padded to 20 with the stalest tracked
- *     posts — turning wasted floor into free readings. Equally, never pad past
- *     what is due: every extra id is real money spent on a number nobody asked
- *     for.
+ *  1. **`maxItems` caps the whole run**, and `maxItemsPerTarget` caps each search
+ *     term. Both are always sent: left empty, the actor falls back to a default
+ *     of its own.
+ *  2. **Two call shapes, one run each.** Search (`from:handle`) DISCOVERS posts;
+ *     id lookup (`tweetIds`) REFRESHES known ones. Never one run per post or per
+ *     account: every run pays its own platform start cost.
+ *  3. **Ask only for what is due.** There is no floor to fill, so every extra id
+ *     is real money spent on a number nobody asked for.
  *  4. **A discovery result is also a reading.** The engagement numbers ride
- *     inside the same billed result as the post text, so a post inside an
- *     account's newest-20 window is refreshed by the nightly discovery pass for
- *     free and must not also be sent to the id batch. Recording any reading
- *     advances `nextRefreshAt`, which is what makes that automatic.
- *  5. **Zero-result responses are filled with MOCK DATA and still billed.** The
- *     vendor documents this. Every returned item is therefore reconciled against
- *     what was requested — by id for a lookup, by author handle for a discovery
- *     — and anything unmatched is dropped and logged, never stored. Without this
- *     the feature writes invented engagement numbers onto a page whose governing
- *     rule is that nothing may invent a value.
+ *     inside the same billed row as the post text, so a post inside an account's
+ *     newest-20 window must not also be sent to the id batch. Recording any
+ *     reading advances `nextRefreshAt`, which is what makes that automatic.
+ *  5. **An empty run is not evidence about the posts.** The actor can finish
+ *     "successfully" with no posts: on a free Apify plan it returns only a
+ *     notice. Read literally, that says every requested post was deleted, and
+ *     three such runs would mark the whole roster Stopped. `assertUsable` turns
+ *     it into a failed run instead. Every item is also reconciled against what
+ *     was requested, and anything unmatched is dropped, never stored.
  *  6. **Two circuit breakers, because one is not enough.** `MAX_TRACKED_POSTS`
  *     bounds the roster, and the `growth-spend` ledger bounds the money — post
  *     volume, not post count, drives this bill, and an account going viral is a
  *     cost event nobody authorised.
- *  7. **NEVER call this API by hand** (cross-cutting rule 9d). Doubly so here:
- *     an exploratory call that returns nothing still bills, and hands back mock
- *     data that could be mistaken for a real payload. Every field below is
- *     probed defensively across plausible spellings for exactly that reason —
- *     the payload shape has been read from documentation, not observed.
+ *  7. **NEVER call this API by hand** (cross-cutting rule 9d). Every field below
+ *     is probed across plausible spellings for exactly that reason — the payload
+ *     shape has been read from documentation, not observed.
  *
  * The existing follower scrape in `growthTrackingService.ts` is untouched by all
  * of this and keeps its own actors, its own cadence and its own cost line.
@@ -67,6 +54,7 @@ import { postUrlFor } from '@/lib/growth/postLink';
 import { refreshIntervalHours, snapshotKey } from '@/lib/growth/postMetrics';
 import { growthAccountId, seriesDocIdFor, utcDayKey } from '@/lib/growth/platform';
 import { MAX_CONSECUTIVE_FAILURES, isReadHalted } from '@/lib/growth/metrics';
+import { MAX_REFRESH_PER_RUN, UNIT_COST_PER_RESULT, postsToRefresh } from '@/lib/growth/refreshAll';
 import type {
   GrowthPost,
   GrowthPostMedia,
@@ -82,21 +70,14 @@ import type { DocumentSnapshot } from 'firebase-admin/firestore';
 export const GROWTH_POSTS = 'growth-posts';
 export const GROWTH_SPEND = 'growth-spend';
 
-const TWEET_ACTOR = 'kaitoeasyapi~twitter-x-data-tweet-scraper-pay-per-result-cheapest';
+const TWEET_ACTOR = 'xquik~x-tweet-scraper';
 
 // ─── Cost constants ──────────────────────────────────────────────────
 
-/** $0.25 per 1,000 results. The store page advertises $0.18; plan on the worse. */
-export const UNIT_COST_PER_RESULT = 0.00025;
+/** Pure, so the Refresh all dialog can quote a price; re-exported for the routes. */
+export { MAX_REFRESH_PER_RUN, UNIT_COST_PER_RESULT };
 
-/**
- * The actor's `maxItems` minimum, and therefore the floor a call is billed at
- * whatever it actually returns. Batches are padded up to this and never sent
- * below it — see rule 3.
- */
-export const MIN_BILLED_RESULTS = 20;
-
-/** Results requested per search term during discovery. The floor; cannot go lower. */
+/** Newest posts requested per account during discovery. */
 export const DISCOVERY_MAX_ITEMS = 20;
 
 /**
@@ -104,12 +85,6 @@ export const DISCOVERY_MAX_ITEMS = 20;
  * add route refuses with an explanation rather than quietly widening the bill.
  */
 export const MAX_TRACKED_POSTS = 300;
-
-/**
- * Circuit breaker on a single refresh cycle. Bounds the worst case at
- * 200 × $0.00025 = $0.05 per run, whatever the roster has grown to.
- */
-export const MAX_REFRESH_PER_RUN = 200;
 
 /**
  * Circuit breaker on the money. The rolling monthly ledger is the only one of
@@ -146,7 +121,7 @@ const FROZEN_REFRESH_AT = new Date('9999-01-01T00:00:00Z');
  * Sanity band for a post-derived follower count, as a multiple of the account's
  * last known value.
  *
- * Deliberately loose. Its job is to catch a parse error or a mock-data row that
+ * Deliberately loose. Its job is to catch a parse error or a stray row that
  * slipped the handle reconciliation — **not** to second-guess real growth. An
  * account genuinely doubling overnight passes; one reporting ten times or a
  * tenth of yesterday did not grow, it broke. A rejected value is logged and
@@ -239,8 +214,8 @@ export function parseScrapedPost(item: Record<string, unknown>): ScrapedPost | n
     lang: pickStr(item, ['lang', 'language']),
     postedAt,
     isReply: item.isReply === true || pickStr(item, ['inReplyToId', 'in_reply_to_status_id_str']) !== null,
-    isQuote: item.isQuote === true,
-    isRetweet: item.isRetweet === true,
+    isQuote: item.isQuote === true || item.isQuoteStatus === true,
+    isRetweet: item.isRetweet === true || Boolean(item.retweeted_tweet),
     conversationId: pickStr(item, ['conversationId', 'conversation_id_str', 'conversation_id']),
     media: parseMedia(item),
     authorHandle,
@@ -267,7 +242,8 @@ function parseMedia(item: Record<string, unknown>): GrowthPostMedia[] {
     const media = container
       .map((raw) => {
         const m = raw as Record<string, unknown>;
-        const url = apifyStr(m.media_url_https) ?? apifyStr(m.media_url) ?? apifyStr(m.url);
+        const url = apifyStr(m.media_url_https) ?? apifyStr(m.media_url)
+          ?? apifyStr(m.mediaUrl) ?? apifyStr(m.url);
         return url ? { type: apifyStr(m.type) ?? 'photo', url } : null;
       })
       .filter((m): m is GrowthPostMedia => m !== null);
@@ -281,31 +257,47 @@ function parseMedia(item: Record<string, unknown>): GrowthPostMedia[] {
 /** What a call cost, so the ledger and the logs agree on one number. */
 export interface BilledCall<T> {
   results: T;
-  /** Results we are billed for — never fewer than the actor's floor. */
+  /** Rows the run delivered, which is what we are billed for. */
   billedResults: number;
   costUsd: number;
 }
 
-function billed<T>(results: T, requested: number): BilledCall<T> {
-  const billedResults = Math.max(MIN_BILLED_RESULTS, requested);
-  return { results, billedResults, costUsd: billedResults * UNIT_COST_PER_RESULT };
+function billed<T>(results: T, delivered: number): BilledCall<T> {
+  return { results, billedResults: delivered, costUsd: delivered * UNIT_COST_PER_RESULT };
 }
 
 /**
- * Refresh known posts by id — the cheap call shape.
+ * RULE 5: refuse a run that delivered no usable post.
  *
- * `tweetIDs` overrides every other filter, so nothing else is sent: an extra
- * parameter here is at best ignored and at worst changes what is billed.
+ * One requested post missing is a deleted post. Rows that are not posts, or
+ * nothing at all for several requests, is the scraper refusing or failing, and
+ * the caller must treat it as a failed run rather than blame each post.
+ */
+function assertUsable(usable: number, requested: number, items: Record<string, unknown>[]): void {
+  if (usable > 0 || (requested === 1 && items.length === 0)) return;
+  const notice = items.map((i) => pickStr(i, ['message', 'notice', 'error', 'text'])).find(Boolean);
+  throw new Error(
+    `The tweet scraper returned no usable posts for ${requested} request(s) ` +
+    `(${items.length} other row(s)). ${notice ? notice.slice(0, 200) : 'It needs a paid Apify plan; check the run log in Apify.'}`,
+  );
+}
+
+/**
+ * Refresh known posts by id.
  *
- * RULE 5: the returned items are reconciled against `tweetIds` and anything
- * unmatched is discarded. A zero-result response comes back as mock data, so an
- * unreconciled parse would write fabricated engagement onto real posts.
+ * Returned items are reconciled against `tweetIds` and anything unmatched is
+ * discarded, so a stray row can never be written onto a real post.
  */
 export async function runTweetLookup(tweetIds: string[]): Promise<BilledCall<ScrapedPost[]>> {
   if (tweetIds.length === 0) return billed([], 0);
 
   const items = await runApifyActor<Record<string, unknown>>(TWEET_ACTOR, {
-    tweetIDs: tweetIds,
+    tweetIds,
+    // A lookup yields one row per id, so the input is the real cap. The headroom
+    // is because the docs disagree on whether status rows count toward this, and
+    // a real post squeezed out would be recorded as missing.
+    maxItems: tweetIds.length * 2,
+    outputVariant: 'legacy',
   });
 
   const requested = new Set(tweetIds);
@@ -323,23 +315,23 @@ export async function runTweetLookup(tweetIds: string[]): Promise<BilledCall<Scr
     posts.push(post);
   }
 
+  assertUsable(posts.length, tweetIds.length, items);
   if (rejected > 0) {
     console.warn(
       `[growth-posts] Discarded ${rejected} lookup result(s) that did not match the ` +
-      `${tweetIds.length} requested ids. Unmatched items are the actor's documented ` +
-      `mock-data fill for a zero-result run and must never be stored.`,
+      `${tweetIds.length} requested ids.`,
     );
   }
 
-  return billed(posts, tweetIds.length);
+  return billed(posts, items.length);
 }
 
 /**
- * Discover an account's newest posts — the call shape that pays the floor.
+ * Discover accounts' newest posts.
  *
  * One run for every handle: `searchTerms` takes one `from:` term each and
- * `maxItems` applies per term, so this is `handles.length × 20` results in a
- * single run rather than a run per account.
+ * `maxItemsPerTarget` applies per term, so this is at most `handles.length × 20`
+ * results in a single run rather than a run per account.
  *
  * The engagement numbers in these results are a full reading (rule 4), so the
  * caller records them rather than discovering the post and then paying again to
@@ -354,28 +346,23 @@ export async function runPostDiscovery(
   const items = await runApifyActor<Record<string, unknown>>(TWEET_ACTOR, {
     searchTerms: handles.map((h) => `from:${h}`),
     queryType: 'Latest',
-    maxItems: DISCOVERY_MAX_ITEMS,
-    // Retweets are excluded by default; both flags are pinned as assertions so
-    // nobody "tidies them away" and doubles what a discovery run returns.
-    'include:nativeretweets': false,
-    'filter:nativeretweets': false,
+    maxItems: handles.length * DISCOVERY_MAX_ITEMS,
+    maxItemsPerTarget: DISCOVERY_MAX_ITEMS,
+    // Excluded rows are never delivered, so they are never billed.
+    tweetTypes: { excludeReplies: true, excludeRetweets: true },
+    outputVariant: 'legacy',
   });
 
   const requested = new Set(handles.map((h) => h.toLowerCase()));
-  let rejected = 0;
+  let matched = 0;
 
   for (const item of items) {
     const post = parseScrapedPost(item);
-    // RULE 5 again, by author this time: an item whose author is not one of the
-    // handles we asked about is mock fill or search bleed, not a result.
-    if (!post || !post.authorHandleNormalized || !requested.has(post.authorHandleNormalized)) {
-      rejected++;
-      continue;
-    }
-    // Replies and retweets are paid for either way, but tracking them would bury
-    // the account's own posts under conversation noise. Dropped after the fact
-    // rather than filtered in the query, because an unsupported search operator
-    // that returns nothing still bills — and returns mock data.
+    // An author we did not ask about is search bleed, not a result.
+    if (!post || !post.authorHandleNormalized || !requested.has(post.authorHandleNormalized)) continue;
+    matched++;
+    // Asked for above, checked again here: tracking replies and reposts would
+    // bury the account's own posts under conversation noise.
     if (post.isReply || post.isRetweet) continue;
 
     const list = byHandle.get(post.authorHandleNormalized) ?? [];
@@ -383,14 +370,15 @@ export async function runPostDiscovery(
     byHandle.set(post.authorHandleNormalized, list);
   }
 
-  if (rejected > 0) {
+  assertUsable(matched, handles.length, items);
+  if (matched < items.length) {
     console.warn(
-      `[growth-posts] Discarded ${rejected} discovery result(s) whose author was not among ` +
+      `[growth-posts] Discarded ${items.length - matched} discovery result(s) whose author was not among ` +
       `the ${handles.length} handles requested.`,
     );
   }
 
-  return billed(byHandle, handles.length * DISCOVERY_MAX_ITEMS);
+  return billed(byHandle, items.length);
 }
 
 // ─── Spend ledger ────────────────────────────────────────────────────
@@ -529,8 +517,9 @@ export async function recordPostReadings(
       media: post.media,
       authorHandle: post.authorHandle,
       authorHandleNormalized: post.authorHandleNormalized,
-      authorName: post.authorName,
-      authorProfilePictureUrl: post.authorProfilePictureUrl,
+      // Kept when the scraper leaves them out: missing is not the same as removed.
+      ...(post.authorName ? { authorName: post.authorName } : {}),
+      ...(post.authorProfilePictureUrl ? { authorProfilePictureUrl: post.authorProfilePictureUrl } : {}),
       authorIsVerified: post.authorIsVerified,
     };
 
@@ -736,11 +725,6 @@ export async function stampManualSync(tweetId: string): Promise<void> {
 /**
  * Start the manual cooldown on several posts at once — the account refresh,
  * which asks for every post it owns in one call.
- *
- * Only the posts that were **requested** are stamped, never the padding that
- * rode along free. A padded post got a fresh reading it did not ask for; locking
- * its own button for fifteen minutes because of that would charge a user for
- * someone else's call.
  */
 export async function stampManualSyncMany(tweetIds: string[]): Promise<void> {
   if (tweetIds.length === 0) return;
@@ -904,68 +888,32 @@ export async function countGrowthPosts(): Promise<number> {
   return (await adminDb.collection(GROWTH_POSTS).count().get()).data().count;
 }
 
-/**
- * The refresh queue: which posts to read next, and which of those were actually
- * due.
- *
- * ONE query, ordered by `nextRefreshAt`, partitioned in memory — the due posts
- * are the prefix. That is deliberate: a second query for padding candidates
- * would need its own index and would return the same documents.
- *
- * `pad` is rule 3 in one line. The floor is billed whatever the batch size, so
- * a batch short of it is topped up with the next-stalest posts. Those readings
- * are free; declining to take them is not a saving.
- */
-export async function selectPostsForRefresh(limit = MAX_REFRESH_PER_RUN, now: Date = new Date()): Promise<{
-  batch: GrowthPost[];
-  due: GrowthPost[];
-  padded: GrowthPost[];
-}> {
+/** The refresh queue: the posts whose next reading is due, stalest first. */
+export async function selectPostsForRefresh(limit = MAX_REFRESH_PER_RUN, now: Date = new Date()): Promise<GrowthPost[]> {
   const snap = await adminDb.collection(GROWTH_POSTS)
     .where('isActive', '==', true)
+    .where('nextRefreshAt', '<=', Timestamp.fromDate(now))
     .orderBy('nextRefreshAt', 'asc')
     .limit(limit)
     .get();
 
-  // A Stopped post's `nextRefreshAt` is the frozen sentinel, so it sorts to the
-  // tail and is never due — filtered here anyway so it cannot be picked up as
-  // padding either. Stopped means *not read*, even for free.
-  const ordered = snap.docs.map((doc) => serializeGrowthPost(doc)).filter((p) => !isReadHalted(p));
-  const isDue = (p: GrowthPost) => p.nextRefreshAt !== null && Date.parse(p.nextRefreshAt) <= now.getTime();
-
-  const due = ordered.filter(isDue);
-  if (due.length === 0) return { batch: [], due: [], padded: [] };
-
-  const padded = due.length >= MIN_BILLED_RESULTS
-    ? []
-    : ordered.filter((p) => !isDue(p)).slice(0, MIN_BILLED_RESULTS - due.length);
-
-  return { batch: [...due, ...padded], due, padded };
+  // A Stopped post is parked on the frozen sentinel, so it is never due;
+  // filtered here anyway because Stopped means *not read*.
+  return snap.docs.map((doc) => serializeGrowthPost(doc)).filter((p) => !isReadHalted(p));
 }
 
 /**
- * Padding candidates for a one-off call (an add, or a manual sync) that would
- * otherwise send a single id and be billed for twenty.
- *
- * Excludes `exclude` so the target is not requested twice, and takes the
- * stalest first so the free readings go where they are worth most.
+ * Every tracked post Refresh all may read, due or not, up to one run's cap.
+ * Same query and index as `selectPostsForRefresh`. Whatever is left out
+ * was read by hand minutes ago or is Stopped.
  */
-export async function stalestPostsForPadding(
-  count: number,
-  exclude: string[] = [],
-): Promise<GrowthPost[]> {
-  if (count <= 0) return [];
+export async function selectPostsForRefreshAll(): Promise<GrowthPost[]> {
   const snap = await adminDb.collection(GROWTH_POSTS)
     .where('isActive', '==', true)
     .orderBy('nextRefreshAt', 'asc')
-    .limit(count + exclude.length)
+    .limit(MAX_TRACKED_POSTS)
     .get();
-
-  const excluded = new Set(exclude);
-  return snap.docs
-    .map((doc) => serializeGrowthPost(doc))
-    .filter((p) => !excluded.has(p.id) && !isReadHalted(p))
-    .slice(0, count);
+  return postsToRefresh(snap.docs.map((doc) => serializeGrowthPost(doc)), Date.now());
 }
 
 /** Index a batch of already-loaded posts for `recordPostReadings`. */
@@ -1081,12 +1029,12 @@ export interface DiscoveryOutcome {
  * everything returned.
  *
  * ONE search run covers every account passed — `searchTerms` takes a `from:`
- * term each and `maxItems` applies per term, so this is `accounts.length × 20`
- * results in a single run rather than a run per account. The caller decides
+ * term each and `maxItemsPerTarget` applies per term, so this is at most
+ * `accounts.length × 20` results in a single run rather than a run per account. The caller decides
  * *who* is due; this decides nothing about scheduling.
  *
  * Shared by the nightly cron and by the Track-posts toggle, deliberately: the
- * mock-data reconciliation, the roster breaker and the saturation check are all
+ * result reconciliation, the roster breaker and the saturation check are all
  * things a second copy would drift on, and each of them is load-bearing.
  *
  * Failure is contained rather than thrown. Every account is stamped either way,

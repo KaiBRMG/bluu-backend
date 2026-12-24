@@ -9,8 +9,8 @@ import type { GrowthAccount } from '@/types/firestore';
  * Opting an account into post discovery, with the copy that has to go with it.
  *
  * Post tracking is a **second, separate cost per account**: the nightly
- * discovery search pays the tweet scraper's 20-result floor for every opted-in
- * handle (RULE 1 in documentation/growth-tracking.md). The toast therefore says
+ * discovery search reads up to 20 posts for every opted-in handle
+ * (RULE 1 in documentation/growth-tracking.md). The toast therefore says
  * what was armed rather than confirming silently — the discipline this feature
  * runs on is that the person switching it on sees what they switched on.
  *

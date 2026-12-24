@@ -11,8 +11,13 @@ import {
 } from "react";
 import { usePathname } from "next/navigation";
 import * as Sentry from "@sentry/nextjs";
-import LoadingScreen from "@/components/LoadingScreen";
-import { hidePageSkeleton, isAppStart, markAppStarted } from "@/lib/pageLoad";
+import {
+  hidePageSkeleton,
+  isAppStart,
+  isShellSplashUp,
+  markAppStarted,
+  startLoaderShownAt,
+} from "@/lib/pageLoad";
 
 // Minimum time the boot loader stays up so its animation plays at least one full
 // cycle, even if everything is ready sooner. Aesthetic floor, not a fixed
@@ -36,18 +41,18 @@ interface BootLoaderApi {
   /** Add/remove a keyed loading phase. While any phase is pending (or the
    *  minimum display time hasn't elapsed), the boot loader stays up. */
   setPhase: (key: string, loading: boolean) => void;
+  /** The start-up cover has lifted. */
+  booted: boolean;
 }
 
 const BootLoaderContext = createContext<BootLoaderApi | null>(null);
 
 /**
- * Renders a single, persistent boot LoadingScreen above the entire app so the
- * loader's <video> element stays mounted for the whole boot — no remount, no
- * animation restart, no flicker. The loader covers the app until every
- * registered phase (auth, user data, page permissions, home widgets) has
- * cleared and the minimum display time has elapsed. Once that first boot
- * completes, the loader never reappears (in-app navigation uses each view's own
- * skeletons) until the app is started again.
+ * Decides when the start-up cover lifts. The cover itself is not drawn here: it
+ * is the shell's loader, or `StartLoader` in the page's HTML, both of which are
+ * on screen before any of this has downloaded. It stays until every registered
+ * phase (auth, user data, page permissions, home widgets) has cleared and the
+ * loader has had its minimum time; after that it never comes back.
  *
  * A new tab and a reload are full page loads too, but not the app starting: there
  * the frame's skeleton covers the window instead (lib/pageLoad.ts), only until
@@ -55,7 +60,9 @@ const BootLoaderContext = createContext<BootLoaderApi | null>(null);
  */
 export function BootLoaderProvider({ children }: { children: React.ReactNode }) {
   // Client only (LazyProviders is ssr: false), so the cookie is there to read.
-  const [appStart] = useState(isAppStart);
+  // A shell drawing its own loader is always a start, even if the window was
+  // reopened and the cookie is still there.
+  const [appStart] = useState(() => isShellSplashUp() || isAppStart());
   const phases = useRef<Set<string>>(new Set());
   // Start pending: the app always boots in a loading state, before any phase
   // has had a chance to register.
@@ -93,9 +100,13 @@ export function BootLoaderProvider({ children }: { children: React.ReactNode }) 
     setHasPending(phases.current.size > 0);
   }, []);
 
-  // Minimum-display timer, anchored to app start (when the loader first appears).
+  // Minimum-display timer, counted from when the loader appeared, which is
+  // before this mounted. Under the shell's loader that is taken as the start of
+  // the page load, so it adds nothing to the shell's own minimum. It also bridges
+  // any gap between boot phases.
   useEffect(() => {
-    const id = setTimeout(() => setMinElapsed(true), MIN_LOADER_MS);
+    const shownFor = performance.now() - (startLoaderShownAt() ?? 0);
+    const id = setTimeout(() => setMinElapsed(true), Math.max(0, MIN_LOADER_MS - shownFor));
     return () => clearTimeout(id);
   }, []);
 
@@ -139,20 +150,20 @@ export function BootLoaderProvider({ children }: { children: React.ReactNode }) 
     hidePageSkeleton();
     // The shell keeps its sidebar back until now, so it appears with the page.
     window.electronAPI?.shellSidebar?.reveal();
+    window.electronAPI?.app.started?.();
     if (!isAuthRoute) markAppStarted();
   }, [show, isAuthRoute]);
 
   return (
-    <BootLoaderContext.Provider value={{ setPhase }}>
+    <BootLoaderContext.Provider value={{ setPhase, booted }}>
       {children}
-      {show && appStart && <LoadingScreen />}
     </BootLoaderContext.Provider>
   );
 }
 
 /**
  * Registers a boot loading phase. While `loading` is true during the initial
- * boot, the persistent LoadingScreen stays up. Cleared automatically on unmount.
+ * boot, the start-up cover stays up. Cleared automatically on unmount.
  * After boot completes this is a no-op as far as the loader is concerned.
  */
 export function useBootPhase(key: string, loading: boolean) {
@@ -162,6 +173,11 @@ export function useBootPhase(key: string, loading: boolean) {
     ctx.setPhase(key, loading);
     return () => ctx.setPhase(key, false);
   }, [ctx, key, loading]);
+}
+
+/** True once the start-up cover has lifted, for something that must not play behind it. */
+export function useBooted(): boolean {
+  return useContext(BootLoaderContext)?.booted ?? false;
 }
 
 /** Holds a phase for as long as it is mounted, for a Suspense fallback. */

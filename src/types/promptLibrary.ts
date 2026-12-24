@@ -3,6 +3,8 @@
  * server service alike, so nothing here may touch firebase-admin.
  */
 
+import type { PromptLibraryId } from '@/lib/promptLibraries';
+
 /**
  * The five models the library shipped with. They stay in code rather than in
  * Firestore so the library still renders if the meta document is missing, and
@@ -154,6 +156,19 @@ export interface PromptViewerInfo {
 
 export const EMPTY_VIEWER: PromptViewerInfo = { isAdmin: false, groups: [] };
 
+/** The image of a Visual Caption Library prompt, as stored on its head document. */
+export interface StoredPromptImage {
+  id: string;
+  width: number;
+  height: number;
+}
+
+/** The same image as a client receives it. The URLs are signed and expire. */
+export interface PromptImage extends StoredPromptImage {
+  url: string;
+  thumbUrl: string;
+}
+
 /**
  * The head of a prompt. Carries the CURRENT text so the list, the search index
  * and the detail card's default view all come from one collection read — the
@@ -187,6 +202,8 @@ export interface PromptDocument {
   change: ChangeStat | null;
   /** The author's note explaining the current version. '' when none was given. */
   editNote: string;
+  /** The prompt's one image, not versioned. Always `null` in the Prompt Library. */
+  image: PromptImage | null;
   isArchived: boolean;
   /**
    * The public share token, or `null` while the prompt has never been shared.
@@ -235,6 +252,9 @@ export interface SharedPrompt {
   models: PromptModel[];
   text: string;
   textHtml: string | null;
+  image: { url: string; width: number; height: number } | null;
+  /** Which library the prompt is in, for the same deep link. */
+  library: PromptLibraryId;
   version: number;
   lastUpdatedTime: string;
 }
@@ -274,6 +294,8 @@ export interface PromptCreateInput {
   tags: string[];
   text: string;
   textHtml?: string | null;
+  /** From `POST /api/prompt-library/image-upload`. Required where prompts carry an image. */
+  imageUploadId?: string;
 }
 
 /** Metadata a client may change without cutting a new version. */
@@ -283,6 +305,8 @@ export interface PromptMetaInput {
   title?: string;
   tags?: string[];
   isArchived?: boolean;
+  /** A new upload that replaces the prompt's image. */
+  imageUploadId?: string;
 }
 
 export const MAX_EDIT_NOTE_LENGTH = 2000;

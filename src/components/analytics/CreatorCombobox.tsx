@@ -1,36 +1,44 @@
 'use client';
 
 import { useMemo } from 'react';
-import { Autocomplete, EmptyState, ListBox, SearchField, useFilter } from '@heroui/react';
-import { CreatorChip } from '@/components/creators/CreatorChip';
+import { CreatorAvatar } from '@/components/creators/CreatorChip';
+import { TokenPicker, type TokenPickerProps } from '@/components/pickers/TokenPicker';
 import { useCreatorMap, useCreators } from '@/hooks/useCreators';
 import { cn } from '@/lib/utils';
 
 const ALL = '__all__';
 
+const face = (id: string, name: string) => <CreatorAvatar creatorId={id} name={name} className="size-6 text-[10px]" />;
+
+type Field = Pick<TokenPickerProps, 'showLabel' | 'isRequired' | 'isInvalid' | 'isDisabled' | 'variant'>;
+
 /**
  * Pick one creator (or sub-account) from the shared roster, by name.
  * `allowedIds` narrows the list (OnlyFans-mapped creators
  * for the dispute dialog, the agent's roster for Fan Analytics); `null` means
- * the whole roster. `allLabel` adds a "none selected" first item.
+ * the whole roster, and `creators` replaces it with the page's own list.
+ * `allLabel` makes "no creator" a choice.
  */
 export function CreatorCombobox({
   value,
   onChange,
+  creators: ownCreators,
   allowedIds = null,
   allLabel,
   placeholder = 'Pick a creator',
   className,
-  ariaLabel = 'Creator',
+  label = 'Creator',
   includeArchivedIds,
-}: {
+  ...field
+}: Field & {
   value: string | null;
   onChange: (creatorId: string | null) => void;
+  creators?: { creatorID: string; stageName: string }[];
   allowedIds?: string[] | null;
   allLabel?: string;
   placeholder?: string;
   className?: string;
-  ariaLabel?: string;
+  label?: string;
   /**
    * Archived creators to offer anyway — the sale pickers keep an archived
    * creator until its archive month is finalised, so its sales stay
@@ -40,8 +48,8 @@ export function CreatorCombobox({
 }) {
   const creators = useCreators();
   const creatorMap = useCreatorMap();
-  const { contains } = useFilter({ sensitivity: 'base' });
   const options = useMemo(() => {
+    if (ownCreators) return ownCreators;
     const allowed = allowedIds ? new Set(allowedIds) : null;
     const archived = (includeArchivedIds ?? [])
       .map(id => creatorMap.get(id))
@@ -49,44 +57,29 @@ export function CreatorCombobox({
     return [...creators.filter(c => !c.isArchived), ...archived]
       .filter(c => !allowed || allowed.has(c.creatorID))
       .sort((a, b) => a.stageName.localeCompare(b.stageName));
-  }, [creators, creatorMap, allowedIds, includeArchivedIds]);
+  }, [ownCreators, creators, creatorMap, allowedIds, includeArchivedIds]);
 
   return (
-    <Autocomplete
-      aria-label={ariaLabel}
+    <TokenPicker
+      searchPlaceholder="Search creators…"
+      emptyText="No creators found."
+      {...field}
+      label={label}
+      mode="one"
+      placeholder={allLabel ?? placeholder}
+      // With `allLabel`, taking the creator away means all of them.
+      isClearable={!!allLabel}
       className={cn('w-52', className)}
-      selectionMode="single"
-      value={value ?? (allLabel ? ALL : null)}
-      onChange={next => { if (next !== null) onChange(next === ALL ? null : String(next)); }}
-    >
-      <Autocomplete.Trigger>
-        <span className="min-w-0 flex-1 truncate text-left text-sm">
-          {value ? <CreatorChip creatorId={value} size="xs" /> : <span className="text-muted">{allLabel ?? placeholder}</span>}
-        </span>
-        <Autocomplete.Indicator />
-      </Autocomplete.Trigger>
-      <Autocomplete.Popover className="min-w-60">
-        <Autocomplete.Filter filter={contains}>
-          <SearchField autoFocus aria-label="Search creators" name="search" variant="secondary">
-            <SearchField.Group>
-              <SearchField.SearchIcon />
-              <SearchField.Input placeholder="Search creators…" />
-              <SearchField.ClearButton />
-            </SearchField.Group>
-          </SearchField>
-          <ListBox className="max-h-72 overflow-y-auto" renderEmptyState={() => <EmptyState>No creators found.</EmptyState>}>
-            {[
-              ...(allLabel ? [<ListBox.Item key={ALL} id={ALL} textValue={allLabel}>{allLabel}<ListBox.ItemIndicator /></ListBox.Item>] : []),
-              ...options.map(c => (
-                <ListBox.Item key={c.creatorID} id={c.creatorID} textValue={c.stageName}>
-                  <CreatorChip creatorId={c.creatorID} size="xs" />
-                  <ListBox.ItemIndicator />
-                </ListBox.Item>
-              )),
-            ]}
-          </ListBox>
-        </Autocomplete.Filter>
-      </Autocomplete.Popover>
-    </Autocomplete>
+      options={[
+        ...(allLabel && value ? [{ id: ALL, label: allLabel }] : []),
+        ...options.map(c => ({ id: c.creatorID, label: c.stageName, icon: face(c.creatorID, c.stageName) })),
+      ]}
+      resolve={id => {
+        const name = creatorMap.get(id)?.stageName ?? id;
+        return { id, label: name, icon: face(id, name) };
+      }}
+      value={value ? [value] : []}
+      onChange={([next]) => onChange(!next || next === ALL ? null : next)}
+    />
   );
 }

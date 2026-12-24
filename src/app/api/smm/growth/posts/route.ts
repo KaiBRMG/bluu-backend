@@ -3,7 +3,6 @@ import { withAuth } from '@/lib/middleware/withAuth';
 import { handleApiError } from '@/lib/middleware/apiHelpers';
 import {
   MAX_TRACKED_POSTS,
-  MIN_BILLED_RESULTS,
   checkGrowthAccess,
   checkSpendCeiling,
   countGrowthPosts,
@@ -14,8 +13,6 @@ import {
   recordSpend,
   runTweetLookup,
   spendCeilingResponse,
-  stalestPostsForPadding,
-  type PostReading,
 } from '@/lib/services/growthPostsService';
 import { parsePostLink } from '@/lib/growth/postLink';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -58,12 +55,6 @@ export const GET = withAuth(async (_request: NextRequest, token: DecodedIdToken)
  * document that bills on every refresh cycle forever while showing an empty
  * chart. That call doubles as reading zero, so a newly tracked post has numbers
  * straight away instead of waiting for the next cron.
- *
- * ── Why the call carries nineteen other posts ───────────────────────────────
- * The actor's floor is 20 results, billed whether or not the batch fills it. A
- * one-id call therefore costs exactly what a twenty-id call costs, so the target
- * rides along with the nineteen stalest tracked posts and those readings are
- * free. Declining to take them would not save a cent (RULE 3 in the service).
  */
 export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken) => {
   try {
@@ -103,39 +94,25 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
     const { blocked, ledger } = await checkSpendCeiling();
     if (blocked) return spendCeilingResponse(ledger);
 
-    const padding = await stalestPostsForPadding(MIN_BILLED_RESULTS - 1, [parsed.tweetId]);
-    const call = await runTweetLookup([parsed.tweetId, ...padding.map((p) => p.id)]);
+    const call = await runTweetLookup([parsed.tweetId]);
     await recordSpend(call.billedResults);
 
-    const byId = new Map(call.results.map((p) => [p.tweetId, p]));
-    const target = byId.get(parsed.tweetId);
-
-    // The free readings were paid for whether or not the target resolved, so
-    // they are recorded either way — including on the failure path below.
-    const paddingReadings: PostReading[] = padding
-      .filter((p) => byId.has(p.id))
-      .map((p) => ({ post: byId.get(p.id)!, existing: p }));
-
+    const target = call.results[0];
     if (!target) {
-      if (paddingReadings.length > 0) await recordPostReadings(paddingReadings);
       return NextResponse.json({
         error: 'We could not find that post. Check the link opens the post you expect — it may have been deleted, or the account may be private. Nothing has been saved.',
       }, { status: 400 });
     }
 
-    await recordPostReadings([
-      {
-        post: target,
-        existing: null,
-        create: { source: 'manual', accountId: null, addedBy: token.uid },
-      },
-      ...paddingReadings,
-    ]);
+    await recordPostReadings([{
+      post: target,
+      existing: null,
+      create: { source: 'manual', accountId: null, addedBy: token.uid },
+    }]);
 
     return NextResponse.json({
       success: true,
       id: parsed.tweetId,
-      refreshedAlongside: paddingReadings.length,
       estimatedCostUsd: Number(call.costUsd.toFixed(4)),
     });
   } catch (error) {

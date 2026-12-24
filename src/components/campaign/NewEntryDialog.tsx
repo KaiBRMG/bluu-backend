@@ -6,6 +6,7 @@ import { AccountField, FanField } from '@/components/fans/FanField';
 import { EMPTY_FAN_PICK, isFanPickComplete, type FanPickValue } from '@/components/fans/fanPick';
 import { accountSummary, showAccountSummary, useWizardAccount } from '@/components/fans/wizardAccount';
 import { parseMoney } from '@/components/filters/MoneyField';
+import { CreatorCombobox } from '@/components/analytics/CreatorCombobox';
 import { OptionSelect } from '@/components/filters/OptionSelect';
 import type { EntryWrites } from '@/hooks/useCampaignEntries';
 import { formatAmount, type Creator, type CRType } from '@/lib/campaignTracking';
@@ -118,9 +119,9 @@ export function NewEntryDialog({ title, types, creators, creatorId, note, onCrea
                       label="Type" isRequired placeholder="Choose a type" value={type ?? ''} onChange={next => setType(next as CRType)}
                       options={types.map(value => ({ value, label: typeLabel(value) }))} isInvalid={tried && !type}
                     />
-                    <OptionSelect
-                      label="Creator" isRequired placeholder="Choose a creator" value={creatorID} onChange={chooseCreator}
-                      options={creators.map(c => ({ value: c.creatorID, label: c.stageName }))} isInvalid={tried && !creatorID}
+                    <CreatorCombobox
+                      showLabel isRequired variant="secondary" className="w-full" placeholder="Choose a creator"
+                      value={creatorID} onChange={next => { if (next) chooseCreator(next); }} creators={creators} isInvalid={tried && !creatorID}
                     />
                   </div>
                   <AccountField wizard={wizard} value={accountId} onChange={setAccountId} isInvalid={tried && !accountId} />

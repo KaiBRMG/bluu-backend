@@ -49,7 +49,7 @@ export function AnalyticsFilterBar({ scope, onScopeChange, userId, onUserChange,
           selectionMode="single"
           value={userId}
           onChange={onUserChange}
-          summary={people.find(u => u.uid === userId)?.displayName ?? (loading ? 'Loading…' : 'Choose an employee')}
+          placeholder={loading ? 'Loading…' : 'Choose an employee'}
         />
       )}
       {scope === 'group' && (

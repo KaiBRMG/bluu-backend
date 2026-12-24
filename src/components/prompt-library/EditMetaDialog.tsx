@@ -5,8 +5,9 @@ import { Button, Input, Label, FieldError, Modal, TextField, toast } from '@hero
 import { usePromptLibrary } from '@/contexts/PromptLibraryContext';
 import { type LlmType, type PromptDocument } from '@/types/promptLibrary';
 import { CategoryPicker, TagPicker } from './LabelPicker';
+import { ImageField } from './ImageField';
 import { ModelPicker } from './ModelPicker';
-import { focusField } from '../_lib/focusField';
+import { focusField } from './focusField';
 
 /**
  * Edits everything ABOUT a prompt — never its text. Text changes go through the
@@ -46,21 +47,22 @@ function EditMetaForm({
   prompt: PromptDocument;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { taxonomy, updateMeta, addLabels } = usePromptLibrary();
+  const { lib, taxonomy, updateMeta, addLabels } = usePromptLibrary();
 
   const [llmTypes, setLlmTypes] = useState<LlmType[]>(prompt.llmTypes);
   const [title, setTitle] = useState(prompt.title);
   const [category, setCategory] = useState(prompt.category);
   const [tags, setTags] = useState<string[]>(prompt.tags);
+  const [image, setImage] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
-  const [errors, setErrors] = useState<{ models?: string; title?: string; category?: string }>({});
+  const [errors, setErrors] = useState<{ image?: string; models?: string; title?: string; category?: string }>({});
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
 
     const found: typeof errors = {};
-    if (llmTypes.length === 0) found.models = 'Pick at least one model.';
+    if (lib.hasModels && llmTypes.length === 0) found.models = 'Pick at least one model.';
     if (!title.trim()) found.title = 'Give the prompt a title.';
     if (!category.trim()) found.category = 'Choose or create a category.';
     setErrors(found);
@@ -73,7 +75,7 @@ function EditMetaForm({
 
     setSaving(true);
     try {
-      await updateMeta(prompt.id, { llmTypes, title, category, tags });
+      await updateMeta(prompt.id, { llmTypes: lib.hasModels ? llmTypes : undefined, title, category, tags }, image ?? undefined);
       toast.success('Prompt updated');
       onOpenChange(false);
     } catch (err) {
@@ -85,20 +87,36 @@ function EditMetaForm({
   return (
     <form onSubmit={submit} noValidate className="contents">
       <Modal.Body className="flex flex-col gap-4 p-1">
-        <div id="edit-models" className="flex flex-col gap-1.5">
-          <p className="text-sm font-medium">
-            Models <span className="font-normal text-muted">(pick one or more)</span>
-          </p>
-          <ModelPicker
-            value={llmTypes}
+        {lib.hasImages && (
+          <ImageField
+            id="edit-image"
+            current={prompt.image}
+            value={image}
             onChange={next => {
-              setLlmTypes(next);
-              if (errors.models) setErrors(prev => ({ ...prev, models: undefined }));
+              setImage(next);
+              setErrors(prev => ({ ...prev, image: undefined }));
             }}
-            describedBy={errors.models ? 'edit-models-error' : undefined}
+            error={errors.image}
+            onError={message => setErrors(prev => ({ ...prev, image: message }))}
           />
-          {errors.models && <p id="edit-models-error" role="alert" className="text-xs text-danger-soft-foreground">{errors.models}</p>}
-        </div>
+        )}
+
+        {lib.hasModels && (
+          <div id="edit-models" className="flex flex-col gap-1.5">
+            <p className="text-sm font-medium">
+              Models <span className="font-normal text-muted">(pick one or more)</span>
+            </p>
+            <ModelPicker
+              value={llmTypes}
+              onChange={next => {
+                setLlmTypes(next);
+                if (errors.models) setErrors(prev => ({ ...prev, models: undefined }));
+              }}
+              describedBy={errors.models ? 'edit-models-error' : undefined}
+            />
+            {errors.models && <p id="edit-models-error" role="alert" className="text-xs text-danger-soft-foreground">{errors.models}</p>}
+          </div>
+        )}
 
         <TextField
           id="edit-title"

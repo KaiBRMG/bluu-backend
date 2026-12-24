@@ -12,7 +12,7 @@ export default function FrameSkeleton() {
   return (
     <div
       aria-hidden
-      className="fixed inset-0 z-[100] hidden overflow-hidden bg-background [html[data-page-load]_&]:flex"
+      className="fixed inset-0 z-[100] hidden overflow-hidden bg-background [html[data-page-load]:not([data-page-load=start])_&]:flex"
     >
       <div className="flex w-64 shrink-0 flex-col border-e border-separator [html[data-page-load=none]_&]:hidden [html[data-page-load=rail]_&]:w-14">
         <div className="flex h-12 items-center px-4">

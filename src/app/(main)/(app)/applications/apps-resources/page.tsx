@@ -14,7 +14,8 @@ import { GROUP_DISPLAY_NAMES } from '@/types/firestore';
 import { ResourceFilterBar, type Facet, type StatusFilter } from './components/ResourceFilterBar';
 import { ResourceIndex } from './components/ResourceIndex';
 import { ResourceFormDialog } from './components/ResourceFormDialog';
-import type { MultiOption } from './components/OptionMultiSelect';
+import type { PickerPerson } from '@/components/people/PersonPicker';
+import type { TokenOption } from '@/components/pickers/TokenPicker';
 import type { ResourceDocument } from '@/types/resource';
 
 const nameOf = (u: BasicUser) =>
@@ -141,22 +142,22 @@ export default function ResourcesPage() {
   }, [groups]);
 
   /** Only the groups the viewer may tag a resource with. */
-  const groupOptions: MultiOption[] = useMemo(
-    () => writableGroups.map(g => ({ value: g, label: groupLabel(g) })),
+  const groupOptions: TokenOption[] = useMemo(
+    () => writableGroups.map(g => ({ id: g, label: groupLabel(g) })),
     [writableGroups, groupLabel]
   );
 
-  const typeOptions: MultiOption[] = useMemo(
-    () => (types ?? []).map(t => ({ value: t, label: t })),
+  const typeOptions: TokenOption[] = useMemo(
+    () => (types ?? []).map(t => ({ id: t, label: t })),
     [types]
   );
 
   // Archived people are never offered as a new grant (rule 6)…
-  const userOptions: MultiOption[] = useMemo(
+  const userOptions: PickerPerson[] = useMemo(
     () => users
       .filter(u => !u.isArchived)
-      .map(u => ({ value: u.uid, label: nameOf(u) }))
-      .sort((a, b) => a.label.localeCompare(b.label)),
+      .map(u => ({ uid: u.uid, displayName: nameOf(u), workEmail: u.workEmail, photoURL: u.photoURL }))
+      .sort((a, b) => a.displayName.localeCompare(b.displayName)),
     [users]
   );
   // …but a grant someone already holds still shows their name, not a uid.

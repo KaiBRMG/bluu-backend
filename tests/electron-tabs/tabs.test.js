@@ -42,7 +42,7 @@ test('with one tab allowed, a sidebar click is left to the page', () => {
 });
 
 test('an exact address moves the tab that is already open', () => {
-  const { tabs, log, first } = setup({ saved: { tabs: [{ pageId: 'home', title: 'Home', path: '/' }, { pageId: 'tasks', title: 'Tasks', path: '/tasks' }], active: 'home' } });
+  const { tabs, log, first } = setup({ saved: { tabs: [{ pageId: 'home', title: 'Home', path: '/' }, { pageId: 'tasks', title: 'Tasks', path: '/tasks' }], active: 0 } });
   tabs.setMode(first.id, { ...signedIn, maxTabs: 5 });
   // Not shown yet, so it has no page to move: it opens there instead.
   tabs.open({ pageId: 'tasks', path: '/tasks?id=1', exact: true });
@@ -97,6 +97,40 @@ test('several tabs: open, switch to one already open, close to the neighbour', (
   assert.deepEqual(log.destroyed, [second.id, third.id]);
 });
 
+test('Cmd/Ctrl+click opens a page again, and a plain click then stays or goes to the last used', () => {
+  const { tabs, first } = setup();
+  tabs.setMode(first.id, { ...signedIn, maxTabs: 4 });
+  tabs.report(first.id, { pageId: 'home', title: 'Home' });
+  tabs.open({ pageId: 'tasks', path: '/t' });
+  const a = tabs.active();
+  assert.deepEqual(tabs.open({ pageId: 'tasks', path: '/t', newTab: true }), { handled: true });
+  const b = tabs.active();
+  assert.notEqual(a, b);
+  assert.deepEqual(pageIds(tabs), ['home', 'tasks', 'tasks']);
+  tabs.open({ pageId: 'tasks', path: '/t' });
+  assert.equal(tabs.active(), b);
+  tabs.activate(a.id);
+  tabs.open({ pageId: 'tasks', path: '/t' });
+  assert.equal(tabs.active(), a);
+  tabs.activate(b.id);
+  tabs.activate(first.id);
+  tabs.open({ pageId: 'tasks', path: '/t' });
+  assert.equal(tabs.active(), b);
+  assert.equal(tabs.count(), 3);
+});
+
+test('the same page open twice returns twice, on the one that was in front', () => {
+  const twice = { active: 2, tabs: [{ pageId: 'home', title: 'Home', path: '/' }, { pageId: 'tasks', title: 'Tasks', path: '/t' }, { pageId: 'tasks', title: 'Tasks', path: '/t?view=mine' }] };
+  const { tabs, log, first } = setup({ saved: twice });
+  assert.deepEqual(log.created, [[first.id, '/t?view=mine']]);
+  tabs.setMode(first.id, { ...signedIn, maxTabs: 5 });
+  assert.deepEqual(pageIds(tabs), ['home', 'tasks', 'tasks']);
+  assert.deepEqual(tabs.snapshot(), twice);
+  // An entry that can no longer be opened does not shift which one is in front.
+  const damaged = setup({ saved: { ...twice, tabs: [{ pageId: 'home' }, ...twice.tabs.slice(1)] } });
+  assert.deepEqual(damaged.log.created.map(([, p]) => p), ['/t?view=mine']);
+});
+
 test('no second tab while it would run a second tracker', () => {
   const { tabs, first } = setup({ canAddTab: false });
   tabs.setMode(first.id, { ...signedIn, maxTabs: 3 });
@@ -132,7 +166,7 @@ test('what a page sends is bounded', () => {
 });
 
 const saved = {
-  active: 'tasks',
+  active: 1,
   tabs: [
     { pageId: 'home', title: 'Home', path: '/' },
     { pageId: 'tasks', title: 'Tasks', path: '/t?view=mine' },
@@ -215,7 +249,7 @@ test("the shell's theme is the web app's dark theme, exactly", () => {
 // Chromium keeps a page's drag area after the view moves on to the app, so every
 // click there would try to move the window instead. Only the bar moves it.
 test('a screen shown in a tab has no window drag area', () => {
-  for (const file of ['electron/loading.html', 'electron/offline.html']) {
+  for (const file of ['electron/loading.html', 'electron/page-spinner.html', 'electron/offline.html']) {
     assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../..', file), 'utf8'), /app-region/, file);
   }
 });

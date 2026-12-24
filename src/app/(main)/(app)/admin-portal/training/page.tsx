@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { Card, Chip, Skeleton } from '@heroui/react';
 import { GraduationCap } from 'lucide-react';
-import RefreshButton from '@/components/admin/training/RefreshButton';
 import { LoadError } from '@/components/states/LoadError';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { useTrainingModules } from '@/hooks/useTrainingAdmin';
@@ -17,14 +16,11 @@ import { getTest } from '@/lib/training/modules';
  * candidate side lives at /training (documentation/training.md).
  */
 export default function AdminTrainingPage() {
-  const { modules, error, refreshing, refetch, refresh } = useTrainingModules();
+  const { modules, error, refetch } = useTrainingModules();
 
   return (
     <div className="max-w-6xl">
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <p className="text-sm text-muted">Switch a module on, open its tests one at a time, and watch how each person is getting on.</p>
-        <RefreshButton onClick={refresh} refreshing={refreshing} className="shrink-0" />
-      </div>
+      <p className="mb-6 text-sm text-muted">Switch a module on, open its tests one at a time, and watch how each person is getting on.</p>
 
       {error ? (
         <LoadError message={error} onRetry={refetch} />

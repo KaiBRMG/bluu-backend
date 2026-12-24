@@ -41,6 +41,7 @@ import {
   type GrowthPlatform,
 } from '@/lib/growth/platform';
 import { cleanCategoryName } from '@/lib/growth/category';
+import { PROFILE_UNIT_COST_USD, accountsToRefresh } from '@/lib/growth/refreshAll';
 import type { GrowthAccount, GrowthSeries, GrowthSnapshot } from '@/types/firestore';
 import type { DocumentSnapshot } from 'firebase-admin/firestore';
 
@@ -66,9 +67,6 @@ export const MAX_TRACKED_ACCOUNTS = 100;
 
 const FACEBOOK_ACTOR = 'apify~facebook-pages-scraper';
 const TWITTER_ACTOR = 'apidojo~twitter-user-scraper';
-
-/** Unit price per result, for the cost line in the cron's log output. */
-const UNIT_COST: Record<GrowthPlatform, number> = { facebook: 0.01, twitter: 0.004 };
 
 // ─── Access gate ─────────────────────────────────────────────────────
 
@@ -289,7 +287,7 @@ export async function runTwitterScrape(
 
 /** Projected spend for a batch, so the cron can log what it just cost. */
 export function estimateCost(counts: Record<GrowthPlatform, number>): number {
-  return counts.facebook * UNIT_COST.facebook + counts.twitter * UNIT_COST.twitter;
+  return counts.facebook * PROFILE_UNIT_COST_USD.facebook + counts.twitter * PROFILE_UNIT_COST_USD.twitter;
 }
 
 // ─── Writes ──────────────────────────────────────────────────────────
@@ -382,6 +380,72 @@ export async function recordScrapeFailures(
   await batch.commit();
 }
 
+/**
+ * Read followers for many accounts and record what came back: one run per
+ * platform, side by side. Shared by the nightly cron and Refresh all.
+ *
+ * `Promise.allSettled`, not `Promise.all`: a Facebook outage must not cost us
+ * the X readings that were already paid for.
+ */
+export async function readFollowers(accounts: GrowthAccount[]): Promise<{ recorded: number; failed: number }> {
+  const facebook = accounts.filter((a) => a.platform === 'facebook');
+  const twitter = accounts.filter((a) => a.platform === 'twitter');
+
+  const [fbOutcome, twOutcome] = await Promise.allSettled([
+    runFacebookScrape(facebook),
+    runTwitterScrape(twitter),
+  ]);
+
+  const recorded: Array<{ accountId: string; result: ScrapeResult }> = [];
+  // Two kinds of failure, kept apart because only one is evidence about the
+  // account (see `recordScrapeFailures`): a whole run falling over, and a run
+  // that succeeded but left an account out.
+  const runFailures: Array<{ accountIds: string[]; error: string }> = [];
+  const missing: string[] = [];
+
+  const collect = (
+    platform: GrowthPlatform,
+    expected: GrowthAccount[],
+    outcome: PromiseSettledResult<ScrapeResult[]>,
+  ) => {
+    if (outcome.status === 'rejected') {
+      // The whole run failed, so every account in it is unknown this time.
+      const error = outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason);
+      console.error(`[growth-tracking] ${platform} run failed:`, error);
+      runFailures.push({ accountIds: expected.map((a) => a.id), error });
+      return;
+    }
+    const returned = new Set(outcome.value.map((r) => r.handleNormalized));
+    for (const result of outcome.value) {
+      recorded.push({ accountId: growthAccountId(platform, result.handleNormalized), result });
+    }
+    // A run can succeed while omitting individual accounts — a page that was
+    // renamed, went private, or was deleted. Those are per-account failures,
+    // and the manage tab shows the reason so someone can act on it.
+    for (const a of expected) {
+      if (!returned.has(a.handleNormalized)) missing.push(a.id);
+    }
+  };
+
+  collect('facebook', facebook, fbOutcome);
+  collect('twitter', twitter, twOutcome);
+
+  await recordSnapshots(recorded, currentDayKey());
+  for (const { accountIds, error } of runFailures) {
+    await recordScrapeFailures(accountIds, error, false);
+  }
+  await recordScrapeFailures(
+    missing,
+    'The scraper returned no data for this account. It may have been renamed, made private, or removed.',
+    true,
+  );
+
+  return {
+    recorded: recorded.length,
+    failed: missing.length + runFailures.reduce((n, f) => n + f.accountIds.length, 0),
+  };
+}
+
 // ─── Reads / serialization ───────────────────────────────────────────
 
 export function serializeGrowthAccount(doc: DocumentSnapshot): GrowthAccount {
@@ -444,6 +508,33 @@ export async function stampManualRefresh(id: string): Promise<void> {
     { lastManualRefreshAt: FieldValue.serverTimestamp() },
     { merge: true },
   );
+}
+
+/**
+ * Claim every account Refresh all may read, starting each one's cooldown.
+ *
+ * Choosing and stamping happen in one transaction, *before* anything is bought:
+ * two people pressing at the same moment must not both pay for the roster, and
+ * the loser of the race finds nothing left to claim. As with a single refresh,
+ * the stamp stands whatever the scrape then returns.
+ */
+export async function claimAccountsForRefresh(): Promise<{ active: number; claimed: GrowthAccount[] }> {
+  return adminDb.runTransaction(async (tx) => {
+    const snap = await tx.get(adminDb.collection(GROWTH_ACCOUNTS));
+    const accounts = snap.docs.map(serializeGrowthAccount);
+    const active = accounts.filter((a) => a.isActive).length;
+    if (active > MAX_TRACKED_ACCOUNTS) return { active, claimed: [] };
+
+    const claimed = accountsToRefresh(accounts, Date.now());
+    for (const { id } of claimed) {
+      tx.set(
+        adminDb.collection(GROWTH_ACCOUNTS).doc(id),
+        { lastManualRefreshAt: FieldValue.serverTimestamp() },
+        { merge: true },
+      );
+    }
+    return { active, claimed };
+  });
 }
 
 /** Every tracked account, active and stopped alike, name-sorted. */

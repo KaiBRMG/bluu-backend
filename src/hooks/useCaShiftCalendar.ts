@@ -77,14 +77,12 @@ export function useCaShiftCalendar(weekStart: string) {
   // week's header, and nothing has to be reset in an effect.
   const [fetched, setFetched] = useState<{ key: string; data: CalendarData } | null>(null);
   const [failed, setFailed] = useState<{ key: string; message: string } | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const latest = useRef(0);
 
   // Read per key, not per response: once `fetched` matches the key it supersedes this.
   const cached = useMemo(() => (key ? getCache<CalendarData>(key, TTL_MS) : null), [key]);
   const data = fetched?.key === key ? fetched.data : cached;
   const error = failed?.key === key ? failed.message : null;
-  const loading = refreshing || (data === null && !error && !!key);
 
   const fetchWeek = useCallback(async (force = false) => {
     if (!user || !key) return;
@@ -95,8 +93,9 @@ export function useCaShiftCalendar(weekStart: string) {
       const token = await user.getIdToken();
       const res = await fetch(`/api/ca-shift-calendar?weekStart=${weekStart}`, {
         headers: { Authorization: `Bearer ${token}` },
-        // A forced refresh must skip the browser's `max-age` copy too.
-        cache: force ? 'no-store' : 'default',
+        // The minute of caching is the session cache's: a second copy in the
+        // browser's would answer a page reload with the week it replaced.
+        cache: 'no-store',
       });
       if (!res.ok) throw new Error(await readError(res, 'Could not load the shift calendar'));
       const body = (await res.json()) as CalendarData;
@@ -111,16 +110,7 @@ export function useCaShiftCalendar(weekStart: string) {
     }
   }, [user, key, weekStart]);
 
-  // The spinner belongs to the refresh button, set from its handler — not from
-  // `fetchWeek`, which an effect calls (a setState there cascades a render).
-  const refetch = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await fetchWeek(true);
-    } finally {
-      setRefreshing(false);
-    }
-  }, [fetchWeek]);
+  const refetch = useCallback(() => fetchWeek(true), [fetchWeek]);
 
   useEffect(() => {
     // Every setState inside `fetchWeek` runs after an `await` (a network
@@ -175,11 +165,10 @@ export function useCaShiftCalendar(weekStart: string) {
     canEdit: data?.canEdit ?? false,
     shifts: data?.shifts ?? EMPTY_SHIFTS,
     users: data?.users ?? EMPTY_USERS,
-    loading,
     error,
     refetch,
     createShift,
     updateShift,
     deleteShift,
-  }), [data, loading, error, refetch, createShift, updateShift, deleteShift]);
+  }), [data, error, refetch, createShift, updateShift, deleteShift]);
 }

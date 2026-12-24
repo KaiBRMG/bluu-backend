@@ -16,7 +16,6 @@ import type { AdminParticipant } from '@/lib/training/types';
 import AddPeopleDialog from './AddPeopleDialog';
 import CandidateSheet from './CandidateSheet';
 import ModuleSkeleton from './ModuleSkeleton';
-import RefreshButton from './RefreshButton';
 import RemovedList from './RemovedList';
 import Roster from './Roster';
 import TestsStrip from './TestsStrip';
@@ -33,7 +32,7 @@ export default function ModuleAdmin({ moduleId }: { moduleId: TrainingModuleId }
   const mod = TRAINING_MODULES[moduleId];
   // The module's name is the page title (the frame's header).
   usePageTitle({ record: mod.title });
-  const { detail, skewMs, error, preparing, openingAll, refreshing, refetch, refresh, setOn, setAllTestsOpen, check, openTest, closeTest, reopen, endAttempt, addPeople, revoke, retryMirror, loadSubmission } =
+  const { detail, skewMs, error, preparing, openingAll, refetch, setOn, setAllTestsOpen, check, openTest, closeTest, reopen, endAttempt, addPeople, revoke, retryMirror, loadSubmission } =
     useTrainingModule(moduleId);
 
   const [copied, copy] = useCopied();
@@ -130,7 +129,6 @@ export default function ModuleAdmin({ moduleId }: { moduleId: TrainingModuleId }
             {allTestsOpen ? ' · all tests are open' : detail.module.openTestId ? ` · ${detail.module.openTestId} is open` : ''}
           </p>
           <div className="flex shrink-0 flex-wrap items-center gap-4">
-            <RefreshButton onClick={refresh} refreshing={refreshing} />
             <Button
               variant="secondary"
               size="sm"
@@ -282,8 +280,6 @@ export default function ModuleAdmin({ moduleId }: { moduleId: TrainingModuleId }
         timezone={timezone}
         load={loadSubmission}
         onRetry={retryMirror}
-        refreshing={refreshing}
-        onRefresh={refresh}
         onClose={() => setViewing(null)}
       />
 

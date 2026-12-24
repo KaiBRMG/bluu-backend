@@ -403,7 +403,7 @@ if (!gotTheLock) {
   // Stored rather than handled: there is no window yet. `did-finish-load`
   // replays it, and `handleDeepLink` also parks the parsed route in
   // `pendingDeepLinkRoute` for the renderer to collect once React mounts —
-  // which is what covers the first load being the local splash screen.
+  // which may be after that load has finished.
   //
   // macOS never populates argv this way (it uses `open-url`), so this is inert
   // there. In dev, argv also carries the script path, hence the protocol test
@@ -4242,14 +4242,15 @@ function openExternalSafe(url) {
   console.warn('[main] Blocked openExternal for unsafe/invalid URL:', url);
 }
 
-// The only two local pages a renderer is allowed to navigate to. `will-navigate`
+// The only local page a renderer is allowed to navigate to. `will-navigate`
 // fires for renderer-initiated navigation only (loadFile/loadURL from main do not
 // emit it), so this is a whitelist of what a *page* may navigate to — previously a
 // blanket `file://` allowance, which the OF window does not need and which renders
 // fan-supplied content.
 const LOADING_PAGE = path.join(__dirname, 'loading.html');
+const SPINNER_PAGE = path.join(__dirname, 'page-spinner.html');
 const OFFLINE_PAGE = path.join(__dirname, 'offline.html');
-const LOCAL_PAGE_URLS = new Set([pathToFileURL(LOADING_PAGE).href, pathToFileURL(OFFLINE_PAGE).href]);
+const LOCAL_PAGE_URLS = new Set([pathToFileURL(OFFLINE_PAGE).href]);
 
 // ─── App load + offline fallback (per page) ────────────────────────
 // The renderer IS the product (hosted on Vercel). If it fails to load we
@@ -4313,6 +4314,7 @@ const ERR_CERT_AUTHORITY_INVALID = -202;
 
 function showOfflineScreen(rec, reason) {
   rec.offline = true;
+  if (rec.isMain) removeSplash();
   // Replaces any pending timer — including the hang guard from loadAppUrl — so
   // a real failure retries on the backoff, not at the end of the hang timeout.
   // `reason` only picks the copy on offline.html; no value is trusted from it.
@@ -4499,7 +4501,7 @@ function attachWindow(win, { minWidth, minHeight, satelliteKey = null }) {
 }
 
 /**
- * Drop the splash and the offline screen from a page's history once the app has
+ * Drop the offline screen from a page's history once the app has
  * loaded, or Back would step onto them. A page left and re-entered through the
  * offline screen is then in there several times running; one is kept.
  */
@@ -4781,7 +4783,8 @@ async function openSatelliteWindow(options = {}) {
 
   satelliteWindows.set(key, win);
   attachWindow(win, { minWidth, minHeight, satelliteKey: key });
-  attachView(win, win.webContents, { isMain: false, appUrl: `${BASE_URL}${target.relative}`, label: key });
+  const rec = attachView(win, win.webContents, { isMain: false, appUrl: `${BASE_URL}${target.relative}`, label: key });
+  mountPageSpinner(rec, win.contentView);
 
   // A GoLogin window must not be closed while a profile is still committing its
   // session back to the provider — see guardGoLoginWindowClose.
@@ -5558,16 +5561,82 @@ async function stopAllGoLoginSessions() {
 // documentation/electron.md "The embed bar".
 const SHELL_BAR_HEIGHT = 44; // real pixels: the 90% zoom applies to pages only
 const SHELL_BAR_PAGE = path.join(__dirname, 'shell-bar.html');
-const SHELL_BACKGROUND = '#002333'; // loading.html's own
 // `--background` and `--foreground` of shell-theme.css. Native options take no oklch().
+// loading.html repeats the background, so the launch is one colour from the first frame.
 const BAR_BACKGROUND = '#03060a';
 const BAR_FOREGROUND = '#f5feff';
 
 let shellBar = null;
 
+// ─── The start-up cover ──────────────────────────────────────────────
+// At launch one local view plays the loader over everything below the bar (the
+// bar draws only its drag strip meanwhile), while the page, the bar and the
+// sidebar load underneath. It goes once the page in front says it is ready, and
+// not before SPLASH_MIN_MS. See documentation/boot-loading-screen.md.
+const SPLASH_MIN_MS = 3000;
+const SPLASH_MAX_MS = 20000; // a page that never reports must not trap anyone
+const SPLASH_FADE_MS = 180; // loading.html's own transition
+
+let splashView = null;
+let splashShownAt = 0;
+let splashTimer = null;
+let splashLifting = false;
+
+function mountSplash(win) {
+  splashView = mountShellView(win.contentView, { page: LOADING_PAGE, label: 'splash' });
+  splashShownAt = Date.now();
+  splashLifting = false;
+  splashTimer = setTimeout(liftSplash, SPLASH_MAX_MS);
+  layoutViews(win);
+}
+
+/** Views added later land on top of it, so it is raised again after each one. */
+function raiseSplash() {
+  if (splashView) mainWindow.contentView.addChildView(splashView);
+}
+
+/** The page is ready: lift, once the loader has had its minimum. */
+function splashPageReady() {
+  if (!splashView || splashLifting) return;
+  clearTimeout(splashTimer);
+  splashTimer = setTimeout(liftSplash, Math.max(0, splashShownAt + SPLASH_MIN_MS - Date.now()));
+}
+
+function liftSplash() {
+  if (!splashView || splashLifting) return;
+  splashLifting = true;
+  clearTimeout(splashTimer);
+  const { webContents: wc } = splashView;
+  splashView.setBackgroundColor('#00000000'); // or the fade reveals this, not the app
+  wc.executeJavaScript("document.body.classList.add('out')").catch(() => {});
+  splashTimer = setTimeout(removeSplash, SPLASH_FADE_MS);
+}
+
+function removeSplash() {
+  clearTimeout(splashTimer);
+  splashTimer = null;
+  const view = splashView;
+  if (!view) return;
+  splashView = null;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.contentView.removeChildView(view);
+    drawShellBar();
+    contentsOf(mainWindow)?.focus();
+  }
+  if (!view.webContents.isDestroyed()) view.webContents.close();
+}
+
+// Asked by a page before its first paint: is the loader already being drawn?
+ipcMain.on('splash:is-up', (event) => { event.returnValue = !!splashView; });
+ipcMain.on('app:started', (event) => {
+  const tab = senderView(event)?.tab;
+  if (tab && tab === tabs?.active()) splashPageReady();
+});
+
 function layoutViews(win) {
   const { width, height } = win.contentView.getBounds();
   const below = Math.max(0, height - SHELL_BAR_HEIGHT);
+  splashView?.setBounds({ x: 0, y: SHELL_BAR_HEIGHT, width, height: below });
   const left = sidebarWidth();
   shellBar?.setBounds({ x: 0, y: 0, width, height: SHELL_BAR_HEIGHT });
   if (left && sidebarView) {
@@ -5586,18 +5655,18 @@ function layoutViews(win) {
   });
 }
 
-/** One of the shell's own pages: a local file, its own small preload, no way out. */
-function mountShellView(win, { page, preload, label }) {
+/** One of the shell's own pages: a local file, at most its own small preload, no way out. */
+function mountShellView(parent, { page, preload, label }) {
   const view = new WebContentsView({
     webPreferences: {
-      preload: path.join(__dirname, preload),
+      ...(preload && { preload: path.join(__dirname, preload) }),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
     },
   });
   view.setBackgroundColor(BAR_BACKGROUND);
-  win.contentView.addChildView(view);
+  parent.addChildView(view);
 
   const wc = view.webContents;
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -5612,9 +5681,40 @@ function mountShellView(win, { page, preload, label }) {
   return view;
 }
 
+/**
+ * A spinner over a new page until it first paints. Until its HTML arrives there is
+ * nothing of the web app to draw one, only the view's background. It is a child of
+ * the page's own view, so it hides, moves and closes with it.
+ */
+function mountPageSpinner(rec, view) {
+  const spinner = mountShellView(view, { page: SPINNER_PAGE, label: 'spinner' });
+  const fit = () => {
+    const { width, height } = view.getBounds();
+    spinner.setBounds({ x: 0, y: 0, width, height });
+  };
+  fit();
+  view.on('bounds-changed', fit);
+
+  rec.painted = () => {
+    rec.painted = null;
+    view.off('bounds-changed', fit);
+    const { webContents: wc } = spinner;
+    if (!rec.wc.isDestroyed()) {
+      const focused = !wc.isDestroyed() && wc.isFocused();
+      view.removeChildView(spinner);
+      if (focused) rec.wc.focus();
+    }
+    if (!wc.isDestroyed()) wc.close();
+  };
+  // Also when the page never reports a paint, and when it goes away first.
+  for (const event of ['did-finish-load', 'destroyed']) rec.wc.once(event, () => rec.painted?.());
+}
+
+ipcMain.on('page:painted', (event) => senderView(event)?.painted?.());
+
 function mountShellBar(win) {
   shellBarDrawn = '';
-  shellBar = mountShellView(win, { page: SHELL_BAR_PAGE, preload: 'shell-bar-preload.js', label: 'bar' });
+  shellBar = mountShellView(win.contentView, { page: SHELL_BAR_PAGE, preload: 'shell-bar-preload.js', label: 'bar' });
 
   win.contentView.on('bounds-changed', () => layoutViews(win));
   win.on('enter-full-screen', drawShellBar);
@@ -5645,7 +5745,7 @@ function sendShellBarState() {
     version: app.getVersion(),
     // No bar at sign-in, only the strip that moves the window — unless the page
     // could not load, when Reload is the control that is needed.
-    blank: tabs.mode() === 'login' && !active?.page?.offline,
+    blank: !!splashView || (tabs.mode() === 'login' && !active?.page?.offline),
     canGoBack: !!history?.canGoBack(),
     canGoForward: !!history?.canGoForward(),
     canAdd: tabs.canAdd(),
@@ -5741,7 +5841,7 @@ const tabPage = (tabId) => tabs?.list().find(tab => tab.id === tabId)?.page;
 const sidebarEffects = {
   cleanPath: (raw) => normalizeAppPath(raw)?.relative ?? null,
   activeTab: () => tabs?.active()?.id ?? null,
-  openTab: ({ id, path: target }) => tabs.open({ pageId: id, path: target }).handled,
+  openTab: ({ id, path: target }, newTab) => tabs.open({ pageId: id, path: target, newTab }).handled,
   send: (tabId, message) => sendToPage(tabPage(tabId)?.wc, 'shell-sidebar:open', message),
   load: (tabId, target) => {
     const rec = tabPage(tabId);
@@ -5758,9 +5858,10 @@ const sidebarEffects = {
 
 /** Made once it is switched on, so it is drawn by the time the app has started. */
 function mountSidebar(win) {
-  sidebarView = mountShellView(win, {
+  sidebarView = mountShellView(win.contentView, {
     page: path.join(__dirname, 'shell-sidebar.html'), preload: 'shell-sidebar-preload.js', label: 'sidebar',
   });
+  raiseSplash();
 }
 
 let sidebarDraw = null;
@@ -5834,7 +5935,7 @@ ipcMain.on('shell-sidebar:action', (event, action, value) => {
   if (action === 'toggle') { sidebarMenuOpen = false; sidebar.toggle(); }
   else if (action === 'group') sidebar.setGroup(value?.id, value?.open);
   else {
-    if (action === 'open') sidebar.open(value);
+    if (action === 'open') sidebar.open(value?.id, value?.newTab);
     else if (action === 'command') sidebar.command(value);
     contentsOf(mainWindow)?.focus(); // `page`, the end of its tab order, does only this
   }
@@ -5875,12 +5976,11 @@ const tabEffects = {
     const { pathname, search } = new URL(page.wc.getURL());
     return normalizeAppPath(`${pathname}${search}`)?.relative ?? null;
   },
-  create: (tab, target, { splash }) => {
+  create: (tab, target) => {
     const view = new WebContentsView({
       webPreferences: { ...APP_PAGE_PREFERENCES, v8CacheOptions: 'code' }, // V8 code caching, for a faster start-up
     });
-    // Behind the page until it paints: the splash's colour at launch, the app's own in a new tab.
-    view.setBackgroundColor(splash ? SHELL_BACKGROUND : BAR_BACKGROUND);
+    view.setBackgroundColor(BAR_BACKGROUND); // behind the page until it paints
     const rec = attachView(mainWindow, view.webContents, {
       isMain: true, appUrl: `${BASE_URL}${target || ''}`, label: `tab ${tab.id}`,
     });
@@ -5897,14 +5997,9 @@ const tabEffects = {
       rec.wc.on(event, () => sidebar?.gone(tab.id));
     }
     mainWindow.contentView.addChildView(view);
-
-    if (!splash || isDev) {
-      loadAppUrl(rec);
-    } else {
-      // Show local loading screen instantly, then navigate to the hosted app once it's ready
-      rec.wc.once('did-finish-load', () => loadAppUrl(rec));
-      rec.wc.loadFile(LOADING_PAGE).catch(() => {});
-    }
+    raiseSplash();
+    mountPageSpinner(rec, view);
+    loadAppUrl(rec);
     return rec;
   },
   show: (tab, previous) => {
@@ -5935,7 +6030,7 @@ const viewActions = {
 };
 
 function reloadPage(rec, { ignoreCache = false } = {}) {
-  // A splash, offline or crashed page has nothing of its own to reload.
+  // An offline or crashed page has nothing of its own to reload.
   if (rec.offline || rec.wc.isCrashed() || !isAppUrl(rec.wc.getURL())) loadAppUrl(rec);
   else if (ignoreCache) rec.wc.reloadIgnoringCache();
   else rec.wc.reload();
@@ -6081,7 +6176,7 @@ function createWindow() {
     minHeight: Math.min(WINDOW_MIN_H, workArea.height),
     resizable: false,  // Start with window locked (login page)
     show: true,
-    backgroundColor: SHELL_BACKGROUND,
+    backgroundColor: BAR_BACKGROUND,
     icon: iconPath,  // App icon for window
     title: `Bluu Backend (${app.getVersion()})`,
     // The bar is the title bar: the window's own buttons sit inside it.
@@ -6096,6 +6191,7 @@ function createWindow() {
   sidebar = createSidebar({ saved: readSavedSidebar(), effects: sidebarEffects });
   tabs = createTabs({ effects: tabEffects });
   tabs.start(readSavedTabs());
+  mountSplash(mainWindow);
 
   // ─── Flush time-tracking before the window closes ──────────────────
   // The window `close` event is the single choke-point that fires for BOTH the
@@ -6155,9 +6251,10 @@ function createWindow() {
   mainWindow.on('closed', () => {
     saveTabs();
     // A BaseWindow does not take its views' pages down with it.
-    for (const wc of [shellBar?.webContents, sidebarView?.webContents, ...tabs.list().map(tab => tab.page?.wc)]) {
+    for (const wc of [splashView?.webContents, shellBar?.webContents, sidebarView?.webContents, ...tabs.list().map(tab => tab.page?.wc)]) {
       if (wc && !wc.isDestroyed()) wc.close();
     }
+    removeSplash();
     shellBar = null;
     sidebarView = null;
     sidebarMenuOpen = false;

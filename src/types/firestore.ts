@@ -270,6 +270,10 @@ export interface UserDocument {
   appPlatform?: string | null; // darwin / win32
   appVersionUpdatedAt?: Timestamp;
 
+  // Set when this user's shell moves from 0.x/1.x to 2.x; owes them the one-time
+  // v2.0 welcome window (useV2Welcome). Written only by /api/user/app-version.
+  updatedToV2?: boolean;
+
   // Release note (APP_UPDATE.releaseNote) this user has already been sent, so a
   // "what's new" notification reaches each user once per release and never again.
   // Absent = never notified. Written only by /api/user/app-version.

@@ -5,7 +5,7 @@ import { Button, Label, Modal, TextArea, TextField, toast } from '@heroui/react'
 import { AttrChip, BasisTag, FanLabel } from '@/components/analytics/analyticsUi';
 import { CreatorChip } from '@/components/creators/CreatorChip';
 import { holderName, SaleHolderNote } from '@/components/salary/SaleHolderNote';
-import { OptionSelect } from '@/components/filters/OptionSelect';
+import { PersonPicker } from '@/components/people/PersonPicker';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
 import { activeChatAgents, useBasicUsers } from '@/hooks/useBasicUsers';
 import { reassignRefusal } from '@/lib/disputes/disputeRules';
@@ -79,13 +79,13 @@ export function ReassignSaleDialog({ sale, open, names, schedule, timezone, onCl
         `Both agents’ ${formatMonthLabel(sale.month)} figures recompute.`,
       ].filter(Boolean).join(' ');
 
-  const optionLabel = (uid: string) => {
+  const reasonFor = (uid: string) => {
     const tags = [
-      onShift.includes(uid) && 'on shift',
-      uid === sale.buddyxUserId && `matches ${source}`,
-      uid === sale.sourceUserId && sale.attributedBy === 'schedule' && 'assigned by shift',
+      onShift.includes(uid) && 'On shift',
+      uid === sale.buddyxUserId && `Matches ${source}`,
+      uid === sale.sourceUserId && sale.attributedBy === 'schedule' && 'Assigned by shift',
     ].filter(Boolean);
-    return tags.length ? `${nameOf(uid)} (${tags.join(', ')})` : nameOf(uid);
+    return tags.join(' · ') || undefined;
   };
 
   const submit = async () => {
@@ -145,17 +145,26 @@ export function ReassignSaleDialog({ sale, open, names, schedule, timezone, onCl
             </dl>
 
             <div className="flex flex-col gap-1.5">
-              <OptionSelect
+              <PersonPicker
                 label="Move to"
+                showLabel
+                selectionMode="single"
+                variant="secondary"
+                isClearable={false}
                 placeholder="Pick an agent"
                 value={target}
                 isDisabled={busy}
-                options={[
-                  ...[...pinned].map(uid => ({ value: uid, label: optionLabel(uid) })),
-                  ...agents.filter(u => !pinned.has(u.uid)).map(u => ({ value: u.uid, label: u.displayName })),
-                  { value: NOBODY, label: `Nobody (unassigned${sale.sourceUserId === null && sale.attributedBy !== 'departed' ? `, matches ${source}` : ''})` },
+                // Whoever the sale most likely belongs to comes first, and says why.
+                people={[
+                  ...agents.filter(u => pinned.has(u.uid)).map(u => ({ ...u, detail: reasonFor(u.uid) })),
+                  ...agents.filter(u => !pinned.has(u.uid)),
+                ]}
+                nameOf={nameOf}
+                extras={[
+                  { id: NOBODY, label: `Nobody (unassigned${sale.sourceUserId === null && sale.attributedBy !== 'departed' ? `, matches ${source}` : ''})` },
                 ]}
                 onChange={value => {
+                  if (!value) return;
                   setTarget(value);
                   setError(null);
                   if (onShift.includes(value) && !reason.trim()) setReason(SCHEDULE_REASON);

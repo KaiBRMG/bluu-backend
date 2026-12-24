@@ -3,6 +3,7 @@ import { withAuth } from '@/lib/middleware/withAuth';
 import { handleApiError } from '@/lib/middleware/apiHelpers';
 import { deletePrompt, projectPrompt, updatePromptMeta } from '@/lib/services/promptLibraryService';
 import { isValidModelId, MAX_MODELS_PER_PROMPT, type PromptMetaInput } from '@/types/promptLibrary';
+import { promptLibraryFrom } from '@/lib/promptLibraries';
 import { withPromptAuth } from '../_guard';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
@@ -11,10 +12,11 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
  * Title / category / tags / LLM / archive state. Editors and admins only. Does not cut a new version —
  * version history tracks the prompt TEXT, which moves through the versions route.
  */
-export const PATCH = withPromptAuth('prompt-library PATCH', 'edit', async (req, { id, token, viewer }) => {
+export const PATCH = withPromptAuth('prompt-library PATCH', 'edit', async (req, { lib, id, token, viewer }) => {
   const body = await req.json();
 
   if (
+    lib.hasModels &&
     body?.llmTypes !== undefined &&
     (!Array.isArray(body.llmTypes) ||
       body.llmTypes.length === 0 ||
@@ -36,11 +38,12 @@ export const PATCH = withPromptAuth('prompt-library PATCH', 'edit', async (req, 
     title: body?.title,
     tags: Array.isArray(body?.tags) ? body.tags : undefined,
     isArchived: typeof body?.isArchived === 'boolean' ? body.isArchived : undefined,
+    imageUploadId: body?.imageUploadId,
   };
 
-  const prompt = await updatePromptMeta(id, input, token.uid);
+  const prompt = await updatePromptMeta(lib, id, input, token.uid);
   if (!prompt) return NextResponse.json({ error: 'Prompt not found' }, { status: 404 });
-  return NextResponse.json({ prompt: projectPrompt(prompt, viewer) });
+  return NextResponse.json({ prompt: await projectPrompt(prompt, viewer) });
 });
 
 /**
@@ -51,7 +54,7 @@ export const PATCH = withPromptAuth('prompt-library PATCH', 'edit', async (req, 
  * page can take, and destroying an audit trail is a different kind of act.
  */
 export const DELETE = withAuth(async (
-  _req: NextRequest,
+  req: NextRequest,
   token: DecodedIdToken,
   params: Promise<{ id: string }>
 ) => {
@@ -59,8 +62,10 @@ export const DELETE = withAuth(async (
     if (token.admin !== true) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 });
     }
+    const lib = promptLibraryFrom(req.nextUrl.searchParams.get('library'));
+    if (!lib) return NextResponse.json({ error: 'Unknown library' }, { status: 400 });
     const { id } = await params;
-    const ok = await deletePrompt(id);
+    const ok = await deletePrompt(lib, id);
     if (!ok) return NextResponse.json({ error: 'Prompt not found' }, { status: 404 });
     return NextResponse.json({ success: true });
   } catch (err) {

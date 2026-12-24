@@ -8,6 +8,7 @@ import { meetsMinVersion } from '@/lib/appVersion';
 import { readAppVersion } from '@/hooks/useAppVersion';
 import { openPage } from '@/lib/openPage';
 import type { RouteEntry } from '@/lib/routes';
+import { recordRecentPage } from './recentPages';
 
 /**
  * The one way to "go to" a route-list entry, shared by the sidebar and *Go to*.
@@ -64,6 +65,8 @@ export function useOpenRoute() {
             else push(entry.match);
             return;
           }
+          // Its page loads outside the frame, which records every other page.
+          if (result?.success) recordRecentPage(auth.currentUser?.uid, entry.id);
           // 'already-opening' is a double-click while the access check is in
           // flight — the window is on its way.
           if (!result?.success && result?.error !== 'already-opening') {

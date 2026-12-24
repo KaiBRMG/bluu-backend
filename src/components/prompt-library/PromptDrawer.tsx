@@ -31,11 +31,13 @@ import {
   toast,
 } from '@heroui/react';
 import { usePromptLibrary } from '@/contexts/PromptLibraryContext';
+import { useAuth } from '@/components/AuthProvider';
 import { useUserData } from '@/hooks/useUserData';
 import { useUserName } from '@/hooks/useUserName';
 import { resolveUserName } from '@/components/DeletedUser';
 import { hasRichFormatting, htmlToPlainText, promptBodyHtml } from '@/lib/promptHtml';
 import { MAX_EDIT_NOTE_LENGTH, type PromptVersion } from '@/types/promptLibrary';
+import { LibraryImage } from './LibraryImage';
 import { LlmMarks } from './LlmMark';
 import { DiffLegend, DiffView } from './DiffView';
 import { EditMetaDialog } from './EditMetaDialog';
@@ -43,9 +45,10 @@ import { AccessCount, SharePromptDialog } from './SharePromptDialog';
 import { useCopied } from '@/hooks/useCopied';
 import { promptShareUrl } from '@/lib/promptShareUrl';
 import { RichPromptEditor, type RichPromptEditorHandle } from '@/components/rich-text/RichPromptEditor';
-import { absoluteDateTime, relativeTime, wordCount } from '../_lib/format';
+import { absoluteDateTime, relativeTime, wordCount } from './format';
 import { ConfirmDialog } from '@/components/states/ConfirmDialog';
 import { NO_DRAG } from '@/lib/drawerDrag';
+import { useRecentCopies } from './useRecentCopies';
 
 /**
  * One prompt, in a wide drawer over the library it was opened from.
@@ -98,6 +101,7 @@ function PromptBody({
   registerGuard: (fn: (() => boolean) | null) => void;
 }) {
   const {
+    lib,
     prompts,
     loading,
     refresh,
@@ -109,6 +113,8 @@ function PromptBody({
   } = usePromptLibrary();
   const { names } = useUserName();
   const { userData } = useUserData();
+  const { user } = useAuth();
+  const { remember } = useRecentCopies(user?.uid ?? '');
 
   const prompt = useMemo(() => prompts.find(p => p.id === promptId) ?? null, [prompts, promptId]);
 
@@ -365,7 +371,12 @@ function PromptBody({
   }, [unsaved, registerGuard]);
 
   const copy = async () => {
-    if (!(await copyBody(draftText))) toast.danger('Could not copy to the clipboard');
+    if (!(await copyBody(draftText))) {
+      toast.danger('Could not copy to the clipboard');
+      return;
+    }
+    // Quick copy repeats the saved, current text, so only that counts as copied.
+    if (isLatest && !dirty) remember(promptId);
   };
 
   /**
@@ -631,52 +642,64 @@ function PromptBody({
       </div>
 
       {/* ── Body ───────────────────────────────────────────────────────── */}
-      <Drawer.Body className="m-0 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
-        {/* The version's own note, above the text it explains. */}
-        {noteOnScreen && !showDiff && (
-          <section
-            aria-label={`Edit note for version ${current?.version}`}
-            className="flex shrink-0 gap-2.5 rounded-xl bg-default px-3.5 py-3"
-          >
-            <NotebookPen className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
-            <div className="flex min-w-0 flex-col gap-1">
-              <p className="text-xs font-medium text-muted">Edit note · v{current?.version}</p>
-              <p className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-relaxed">
-                {noteOnScreen}
-              </p>
-            </div>
-          </section>
+      <Drawer.Body className="m-0 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5 lg:flex-row lg:items-start">
+        {/* Beside the text on a wide drawer, and still there as a long prompt scrolls. */}
+        {lib.hasImages && (
+          <LibraryImage
+            src={prompt.image?.url}
+            width={prompt.image?.width}
+            height={prompt.image?.height}
+            alt={`Image for ${prompt.title}`}
+            className="max-h-[50vh] min-h-40 w-full shrink-0 rounded-2xl lg:sticky lg:top-0 lg:max-h-[60vh] lg:w-96"
+          />
         )}
+        <div className="flex w-full min-w-0 flex-1 flex-col gap-4">
+          {/* The version's own note, above the text it explains. */}
+          {noteOnScreen && !showDiff && (
+            <section
+              aria-label={`Edit note for version ${current?.version}`}
+              className="flex shrink-0 gap-2.5 rounded-xl bg-default px-3.5 py-3"
+            >
+              <NotebookPen className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+              <div className="flex min-w-0 flex-col gap-1">
+                <p className="text-xs font-medium text-muted">Edit note · v{current?.version}</p>
+                <p className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-relaxed">
+                  {noteOnScreen}
+                </p>
+              </div>
+            </section>
+          )}
 
-        {versions === null ? (
-          <Skeleton className="h-96 rounded-xl" />
-        ) : showDiff && basis && current ? (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs text-muted">
-                Comparing <span className="tabular-nums text-foreground">v{basis.version}</span> →{' '}
-                <span className="tabular-nums text-foreground">v{current.version}</span>
-              </p>
-              <DiffLegend />
+          {versions === null ? (
+            <Skeleton className="h-96 rounded-xl" />
+          ) : showDiff && basis && current ? (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs text-muted">
+                  Comparing <span className="tabular-nums text-foreground">v{basis.version}</span> →{' '}
+                  <span className="tabular-nums text-foreground">v{current.version}</span>
+                </p>
+                <DiffLegend />
+              </div>
+              <div className="rounded-xl border border-separator">
+                <DiffView before={basis.text} after={current.text} />
+              </div>
             </div>
-            <div className="rounded-xl border border-separator">
-              <DiffView before={basis.text} after={current.text} />
-            </div>
-          </div>
-        ) : (
-          current && (
-            <RichPromptEditor
-              id="prompt-body"
-              ref={editorRef}
-              ariaLabel={`Prompt text, version ${current.version}`}
-              initialHtml={promptBodyHtml(current.text, current.textHtml)}
-              onChange={handleEditorChange}
-              toolbarHost={toolbarHost}
-              readOnly={!canEdit}
-              bodyClassName="min-h-[45vh]"
-            />
-          )
-        )}
+          ) : (
+            current && (
+              <RichPromptEditor
+                id="prompt-body"
+                ref={editorRef}
+                ariaLabel={`Prompt text, version ${current.version}`}
+                initialHtml={promptBodyHtml(current.text, current.textHtml)}
+                onChange={handleEditorChange}
+                toolbarHost={toolbarHost}
+                readOnly={!canEdit}
+                bodyClassName="min-h-[45vh]"
+              />
+            )
+          )}
+        </div>
       </Drawer.Body>
 
       {/* The save bar mounts silently and shifts the editor, so the fact that

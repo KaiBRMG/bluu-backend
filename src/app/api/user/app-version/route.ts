@@ -5,6 +5,7 @@ import { invalidateUserCache } from '@/lib/services/userService';
 import { invalidateAdminUsersCache } from '@/app/api/admin/users/route';
 import { FieldValue } from 'firebase-admin/firestore';
 import { addNotificationToBatch } from '@/lib/middleware/apiHelpers';
+import { parseVersion } from '@/lib/appVersion';
 import { notifications } from '@/lib/notificationContent';
 import {
   APP_UPDATE,
@@ -55,15 +56,27 @@ export const POST = withAuth(async (request: NextRequest, token: DecodedIdToken)
     // ─── Release note ────────────────────────────────────────────────────────
     // Only for a build that actually qualifies, and only once per user per
     // release. The read is one doc on a route that fires at most a couple of
-    // times per user per release, and it is skipped entirely between releases
-    // (releaseNote: null) — so this adds no I/O to the steady state (rule 9).
+    // times per user per release, and between releases (releaseNote: null) only a
+    // 2.x build still needs it, for the welcome window below — so this adds no I/O to the steady state (rule 9).
     const note = APP_UPDATE.releaseNote;
     const batch = adminDb.batch();
     let sendingNote = false;
+    const noteQualifies = releaseNoteVersionQualifies(rawVersion);
+    const onV2 = parseVersion(rawVersion)[0] === 2;
+    const snap = noteQualifies || onV2 ? await userRef.get() : null;
+    const data = snap?.data();
 
-    if (note && releaseNoteVersionQualifies(rawVersion)) {
-      const snap = await userRef.get();
-      const data = snap.data();
+    // ─── The v2.0 welcome window ─────────────────────────────────────────────
+    // Decided here because the build being replaced is known only until this
+    // write. No stored build means a shell too old to report one, unless they
+    // are still onboarding: then they are new, and there is no "before".
+    if (onV2 && data) {
+      const previous = data.appVersion;
+      const updated = previous ? parseVersion(previous)[0] < 2 : data.hasCompletedOnboarding === true;
+      if (updated) update.updatedToV2 = true;
+    }
+
+    if (note && snap && noteQualifies) {
       // The cohort half of the gate, checked against the SERVER's copy of the
       // user's groups — the client never gets a say in which release note it is
       // eligible for. Read off the snapshot this branch already fetched, so

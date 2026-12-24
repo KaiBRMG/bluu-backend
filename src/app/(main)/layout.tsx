@@ -8,6 +8,7 @@ import MachineReporters from "@/lib/presence/MachineReporters";
 import UpdateAvailableBanner from "@/components/UpdateAvailableBanner";
 import EmailMigrationDialog from "@/components/migration/EmailMigrationDialog";
 import InputMonitoringPrompt from "@/components/time-tracking/InputMonitoringPrompt";
+import WelcomeV2 from "@/components/welcome/WelcomeV2";
 import AnnouncementCard from "@/components/announcements/AnnouncementCard";
 import DeploymentRefresher from "@/components/DeploymentRefresher";
 import TermsUpdateSignOut from "@/components/TermsUpdateSignOut";
@@ -18,6 +19,9 @@ import CreatorRosterPrefetch from "@/components/CreatorRosterPrefetch";
 import SnipController from "@/components/snips/SnipController";
 import LazyProviders from "@/components/LazyProviders";
 import FrameSkeleton from "@/components/frame/FrameSkeleton";
+import StartLoader from "@/components/StartLoader";
+import V2ShellCover from "@/components/V2ShellCover";
+import V2ShellGate from "@/components/V2ShellGate";
 import { PAGE_LOAD_SCRIPT } from "@/lib/pageLoad";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
@@ -25,10 +29,13 @@ import { Analytics } from "@vercel/analytics/next";
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
+      {/* TEMPORARY (lib/v2Gate.ts): a black window in any shell before 2.0. */}
+      <V2ShellCover />
       {/* First, and outside every provider: this is what a new tab or a reload
           paints while the bundles load (lib/pageLoad.ts). */}
       <script dangerouslySetInnerHTML={{ __html: PAGE_LOAD_SCRIPT }} />
       <FrameSkeleton />
+      <StartLoader />
       <AuthProvider>
         <NetworkStatusProvider>
           <UserDataProvider>
@@ -76,12 +83,15 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
                 renders nothing. */}
             <SnipController />
             <LazyProviders>
+              <V2ShellGate>
               <BootLoaderProvider>
                 <AuthWrapper>
                   {children}
                 </AuthWrapper>
+                {/* Inside BootLoaderProvider because it waits for the start-up cover
+                    to lift. Shown once, to people who updated to a 2.x shell. */}
+                <WelcomeV2 />
               </BootLoaderProvider>
-              <UpdateAvailableBanner />
               {/* Inside LazyProviders because it reads clock state — the card must
                   never interrupt a shift. Renders nothing unless the user's cohort
                   is armed in emailMigrationConfig.ts. */}
@@ -97,16 +107,19 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
                   being torn down with the page. Renders nothing unless an entry
                   in announcementConfig.ts is armed for this user. */}
               <AnnouncementCard />
-              {/* Also inside LazyProviders, and for the same reason: it reads
-                  clock state to make sure a forced reload never lands mid-shift.
-                  Main window only — a satellite must not reload under an
-                  operator. */}
-              <DeploymentRefresher />
               {/* Inside LazyProviders because it reads clock state — it only ever
                   signs out a CLOCKED-OUT user, and only after a period of
                   inactivity in this window, when the Terms of Use have been
                   updated since they last signed in. Main window only. */}
               <TermsUpdateSignOut />
+              </V2ShellGate>
+              {/* Outside the gate: it decides when the gate opens. */}
+              <UpdateAvailableBanner />
+              {/* Also inside LazyProviders, and for the same reason: it reads
+                  clock state to make sure a forced reload never lands mid-shift.
+                  Main window only — a satellite must not reload under an
+                  operator. */}
+              <DeploymentRefresher />
               <SpeedInsights />
               <Analytics />
             </LazyProviders>

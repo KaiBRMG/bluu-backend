@@ -35,8 +35,8 @@ export function useStopTracking(
       toast.success(isActive
         ? `Tracking @${account.handle} again`
         : stopped > 0
-          ? `Stopped tracking @${account.handle} and ${stopped} of its post${stopped === 1 ? '' : 's'}. All history is kept.`
-          : `Stopped tracking @${account.handle}. Its history is kept.`);
+          ? `Removed @${account.handle} and ${stopped} of its post${stopped === 1 ? '' : 's'}. All history is kept.`
+          : `Removed @${account.handle}. Its history is kept.`);
     } catch (err) {
       toast.danger(err instanceof Error ? err.message : 'Could not update that account.');
     } finally {
@@ -59,12 +59,12 @@ export function useStopTracking(
         open={asking !== null}
         status="warning"
         confirmVariant="primary"
-        title={`Stop tracking @${subject?.handle}?`}
+        title={`Remove @${subject?.handle}?`}
         body={`Nothing more is read or billed for this account${active > 0
           ? `, and ${active} tracked post${active === 1 ? '' : 's'} stop${active === 1 ? 's' : ''} refreshing`
           : ''}. All history is kept, and you can resume it from the Accounts tab.`}
         cancelLabel="Keep tracking"
-        confirmLabel="Stop tracking"
+        confirmLabel="Remove"
         pending={busyId !== null}
         onCancel={() => setAsking(null)}
         onConfirm={() => { if (asking) void run(asking, false); }}

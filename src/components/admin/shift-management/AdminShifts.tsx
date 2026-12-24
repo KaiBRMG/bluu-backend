@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useMemo, useState } from 'react';
-import { CalendarOff, Plus, RefreshCcw } from 'lucide-react';
+import { CalendarOff, Plus } from 'lucide-react';
 import { Button, Skeleton, Switch } from '@heroui/react';
 import { PageActions } from '@/components/frame/PageTitleContext';
 import { WeekNav } from '@/components/filters/WeekNav';
@@ -209,9 +209,6 @@ export default memo(function AdminShifts({ onOpenPerson }: { onOpenPerson: (uid:
             Show unscheduled
           </Switch.Content>
         </Switch>
-        <Button isIconOnly variant="ghost" className="ml-auto" aria-label="Refresh the schedule" isPending={loading} onPress={refetch}>
-          <RefreshCcw className="size-4" />
-        </Button>
       </div>
 
       {body}

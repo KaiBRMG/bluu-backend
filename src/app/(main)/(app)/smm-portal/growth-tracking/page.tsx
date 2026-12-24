@@ -12,6 +12,7 @@ import { AddAccountDialog } from '@/components/growth/AddAccountDialog';
 import { GrowthCategoriesProvider } from '@/components/growth/GrowthCategoriesProvider';
 import { ALL, Overview } from '@/components/growth/Overview';
 import { PostsTab } from '@/components/growth/PostsTab';
+import { RefreshAllButton } from '@/components/growth/RefreshAllButton';
 import { postsOf, useStopTracking } from '@/components/growth/useStopTracking';
 import { useGrowthPosts } from '@/hooks/useGrowthPosts';
 import { useGrowthTracking } from '@/hooks/useGrowthTracking';
@@ -61,7 +62,7 @@ function parseUrl() {
 export default function GrowthTrackingPage() {
   const {
     accounts, seriesById, categories, loading, error, refresh,
-    addAccount, setTracking, setTrackPosts, setCategory, createCategory, deleteAccount, refreshAccount,
+    addAccount, setTracking, setTrackPosts, setCategory, createCategory, deleteAccount, refreshAccount, refreshAll,
   } = useGrowthTracking();
   const {
     posts, spend, loading: postsLoading, error: postsError, refresh: refreshPosts,
@@ -93,9 +94,17 @@ export default function GrowthTrackingPage() {
 
   const handleRefreshAccount = useCallback(async (id: string) => {
     const result = await refreshAccount(id);
-    if (result.postsRead > 0 || result.refreshedAlongside > 0) await refreshPosts();
+    if (result.postsRead > 0) await refreshPosts();
     return result;
   }, [refreshAccount, refreshPosts]);
+
+  const handleRefreshAll = useCallback(async () => {
+    try {
+      return await refreshAll();
+    } finally {
+      await refreshPosts();
+    }
+  }, [refreshAll, refreshPosts]);
 
   // Stopping an account stops its posts too, on the server.
   const handleSetTracking = useCallback(async (id: string, isActive: boolean) => {
@@ -212,7 +221,8 @@ export default function GrowthTrackingPage() {
   return (
     <GrowthCategoriesProvider categories={categories} createCategory={createCategory}>
       <PageActions>
-        <Button size="sm" variant="tertiary" className="ml-auto" onPress={() => setUsageOpen(true)}>
+        <RefreshAllButton className="ml-auto" accounts={accounts} posts={posts} isDisabled={loading || postsLoading} onRefreshAll={handleRefreshAll} />
+        <Button size="sm" variant="tertiary" onPress={() => setUsageOpen(true)}>
           <ReceiptText className="size-4" aria-hidden /> Usage
         </Button>
         <Button size="sm" onPress={() => setAddOpen(true)}>

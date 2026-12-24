@@ -2,31 +2,26 @@
 
 import { useMemo, useState } from 'react';
 import {
-  Autocomplete,
   Button,
   Checkbox,
   Description,
-  EmptyState,
   FieldError,
-  Header,
   InputGroup,
   Label,
   ListBox,
   Modal,
   Radio,
   RadioGroup,
-  SearchField,
   Select,
-  Tag,
-  TagGroup,
   TextArea,
   TextField,
   Input,
   toast,
-  useFilter,
-  type Key,
 } from '@heroui/react';
-import { ExternalLink, Layers, Plus, SendHorizontal, Users } from 'lucide-react';
+import { ExternalLink, Plus, Users } from 'lucide-react';
+import { CreatorAvatar } from '@/components/creators/CreatorChip';
+import { UserAvatar } from '@/components/people/UserAvatar';
+import { TokenPicker, type TokenOption } from '@/components/pickers/TokenPicker';
 import { PAGES } from '@/lib/definitions';
 import type { BasicUser } from '@/hooks/useBasicUsers';
 import type { AdminGroup } from '@/hooks/useAdminUsers';
@@ -72,7 +67,13 @@ const ACTION_MODES: { value: ActionUrlMode; label: string }[] = [
 
 const recipientKey = (r: { type: RecipientType; id: string }) => `${r.type}:${r.id}`;
 
-const RECIPIENT_ICONS = { user: Users, group: Layers, creator: SendHorizontal, allCreators: Layers };
+type RecipientChoice = Recipient & Pick<TokenOption, 'section' | 'detail' | 'icon'>;
+
+const GROUP_ICON = (
+  <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-full bg-default">
+    <Users className="size-3.5" />
+  </span>
+);
 
 export default function CreateNotificationDialog({
   users,
@@ -125,49 +126,47 @@ export default function CreateNotificationDialog({
     return null;
   }
 
-  const { contains } = useFilter({ sensitivity: 'base' });
+  const choices = useMemo<RecipientChoice[]>(() => [
+    ...groups.map(group => ({
+      id: group.id,
+      type: 'group' as const,
+      label: group.name,
+      section: 'Groups',
+      detail: `${group.members.length} member${group.members.length !== 1 ? 's' : ''}`,
+      icon: GROUP_ICON,
+    })),
+    ...(creators.length > 0
+      ? [{
+          id: ALL_CREATORS_ID,
+          type: 'allCreators' as const,
+          label: 'All Creators',
+          section: 'Groups',
+          detail: `${creators.length} creator${creators.length !== 1 ? 's' : ''} · Telegram only`,
+          icon: GROUP_ICON,
+        }]
+      : []),
+    ...users.filter(user => !user.isArchived).map(user => ({
+      id: user.uid,
+      type: 'user' as const,
+      label: user.displayName,
+      section: 'Users',
+      detail: user.workEmail,
+      icon: <UserAvatar name={user.displayName} photoURL={user.photoURL} className="size-6 shrink-0 text-[10px]" />,
+    })),
+    ...creators.map(creator => ({
+      id: creator.uid,
+      type: 'creator' as const,
+      label: creator.stageName,
+      section: 'Creators (Telegram only)',
+      icon: <CreatorAvatar creatorId={creator.uid} name={creator.stageName} className="size-6 text-[10px]" />,
+    })),
+  ], [users, groups, creators]);
+  // An id is only unique within its type, so the picker is keyed on both.
+  const options = useMemo(() => choices.map(({ type, ...choice }) => ({ ...choice, id: recipientKey({ type, id: choice.id }) })), [choices]);
 
-  const sections = useMemo(() => ([
-    {
-      title: 'Groups',
-      options: [
-        ...groups.map(group => ({
-          id: group.id,
-          type: 'group' as const,
-          label: group.name,
-          detail: `${group.members.length} member${group.members.length !== 1 ? 's' : ''}`,
-        })),
-        ...(creators.length > 0
-          ? [{
-              id: ALL_CREATORS_ID,
-              type: 'allCreators' as const,
-              label: 'All Creators',
-              detail: `${creators.length} creator${creators.length !== 1 ? 's' : ''} · Telegram only`,
-            }]
-          : []),
-      ],
-    },
-    {
-      title: 'Users',
-      options: users
-        .filter(user => !user.isArchived)
-        .map(user => ({ id: user.uid, type: 'user' as const, label: user.displayName, detail: user.workEmail })),
-    },
-    {
-      title: 'Creators (Telegram only)',
-      options: creators.map(creator => ({ id: creator.uid, type: 'creator' as const, label: creator.stageName })),
-    },
-  ] as { title: string; options: (Recipient & { detail?: string })[] }[])
-    .filter(section => section.options.length > 0), [users, groups, creators]);
-
-  /** Keeps the order they were picked in, which is the order the tags read in. */
   function selectRecipients(keys: string[]) {
-    const byKey = new Map(sections.flatMap(s => s.options).map(o => [recipientKey(o), o]));
-    setRecipients(prev => {
-      const held = prev.filter(r => keys.includes(recipientKey(r)));
-      const heldKeys = new Set(held.map(recipientKey));
-      return [...held, ...keys.filter(k => !heldKeys.has(k)).flatMap(k => byKey.get(k) ?? [])];
-    });
+    const byKey = new Map(choices.map(choice => [recipientKey(choice), choice]));
+    setRecipients(keys.flatMap(k => byKey.get(k) ?? []));
   }
 
   async function handleSubmit() {
@@ -251,79 +250,16 @@ export default function CreateNotificationDialog({
               </Modal.Header>
 
               <Modal.Body className="flex flex-col gap-4">
-                <div className="flex flex-col gap-2">
-                  <Autocomplete
-                    fullWidth
-                    selectionMode="multiple"
-                    value={recipients.map(recipientKey)}
-                    onChange={(value: Key | Key[] | null) => selectRecipients((value ?? []) as string[])}
-                  >
-                    <Label>Recipients</Label>
-                    <Autocomplete.Trigger>
-                      <span className="min-w-0 flex-1 truncate text-left text-sm">
-                        {recipients.length === 0 ? 'Select recipients…' : `${recipients.length} selected`}
-                      </span>
-                      <Autocomplete.Indicator />
-                    </Autocomplete.Trigger>
-                    <Autocomplete.Popover>
-                      <Autocomplete.Filter filter={contains}>
-                        <SearchField autoFocus aria-label="Search recipients" name="search" variant="secondary">
-                          <SearchField.Group>
-                            <SearchField.SearchIcon />
-                            <SearchField.Input placeholder="Search users, creators or groups…" />
-                            <SearchField.ClearButton />
-                          </SearchField.Group>
-                        </SearchField>
-                        <ListBox
-                          className="max-h-72 overflow-y-auto"
-                          renderEmptyState={() => <EmptyState>No results found.</EmptyState>}
-                        >
-                          {sections.map(section => (
-                            <ListBox.Section key={section.title}>
-                              <Header>{section.title}</Header>
-                              {section.options.map(option => (
-                                <ListBox.Item
-                                  key={recipientKey(option)}
-                                  id={recipientKey(option)}
-                                  textValue={`${option.label} ${option.detail ?? ''}`}
-                                >
-                                  <span className="flex min-w-0 flex-col">
-                                    <span className="truncate">{option.label}</span>
-                                    {option.detail && (
-                                      <span className="truncate text-xs text-muted">{option.detail}</span>
-                                    )}
-                                  </span>
-                                  <ListBox.ItemIndicator />
-                                </ListBox.Item>
-                              ))}
-                            </ListBox.Section>
-                          ))}
-                        </ListBox>
-                      </Autocomplete.Filter>
-                    </Autocomplete.Popover>
-                  </Autocomplete>
-
-                  {recipients.length > 0 && (
-                    <TagGroup
-                      aria-label="Selected recipients"
-                      size="sm"
-                      onRemove={keys => selectRecipients(recipients.map(recipientKey).filter(k => !keys.has(k)))}
-                    >
-                      <TagGroup.List className="flex flex-wrap gap-1.5">
-                        {recipients.map(r => {
-                          const Icon = RECIPIENT_ICONS[r.type];
-                          return (
-                            <Tag key={recipientKey(r)} id={recipientKey(r)} textValue={r.label}>
-                              <Icon className="size-3" aria-hidden />
-                              {r.label}
-                              <Tag.RemoveButton />
-                            </Tag>
-                          );
-                        })}
-                      </TagGroup.List>
-                    </TagGroup>
-                  )}
-                </div>
+                <TokenPicker
+                  label="Recipients"
+                  showLabel
+                  placeholder="Select recipients…"
+                  searchPlaceholder="Search users, creators or groups…"
+                  emptyText="No results found."
+                  options={options}
+                  value={recipients.map(recipientKey)}
+                  onChange={selectRecipients}
+                />
 
                 <TextField fullWidth value={title} onChange={setTitle}>
                   <Label>Title</Label>

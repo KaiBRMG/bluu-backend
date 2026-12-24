@@ -21,7 +21,7 @@ function setup({ saved, tabs = false } = {}) {
     effects: {
       cleanPath,
       activeTab: () => shell.active,
-      openTab: (r) => { if (tabs) log.opened.push(r.id); return tabs; },
+      openTab: (r, newTab) => { if (tabs) log.opened.push(r.id); log.newTab = newTab; return tabs; },
       send: (tab, msg) => log.sent.push([tab, msg.id]),
       load: (tab, path) => log.loaded.push([tab, path]),
       reload: (tab) => log.reloaded.push(tab),
@@ -73,7 +73,54 @@ test("a person's own layout is taken over once, then the shell's is kept", () =>
   assert.deepEqual(sidebar.layout(), { collapsed: false, open: { apps: false } });
   const next = setup({ saved: JSON.parse(JSON.stringify(sidebar.saved())) });
   assert.equal(next.sidebar.hello(1), true);
-  assert.deepEqual(next.sidebar.layout(), { collapsed: false, open: { apps: false } });
+  assert.deepEqual(next.sidebar.layout(), { collapsed: false, open: {} });
+});
+
+test('every start-up begins with the teamspaces collapsed', () => {
+  const { sidebar } = running();
+  sidebar.setGroup('apps', true);
+  assert.deepEqual(sidebar.saved().layout, { collapsed: true });
+  // A file from before they stopped being saved.
+  const older = setup({ saved: { on: true, layout: { collapsed: false, open: { apps: true } } } });
+  assert.deepEqual(older.sidebar.layout(), { collapsed: false, open: {} });
+});
+
+test('opening a teamspace closes the one that was open', () => {
+  const { sidebar } = setup();
+  const group = (id) => ({ id, name: id, icon: [], rows: [] });
+  sidebar.update(1, { enabled: true, list: { ...list, groups: [group('a'), group('b')] } });
+  sidebar.setGroup('a', true);
+  sidebar.setGroup('b', true);
+  assert.deepEqual(sidebar.layout().open, { b: true });
+  sidebar.setGroup('b', false);
+  assert.deepEqual(sidebar.layout().open, { b: false });
+});
+
+test('opening a page closes its teamspace, also from Quick Access', () => {
+  const { sidebar, log } = setup();
+  sidebar.hello(1);
+  sidebar.update(1, { enabled: true, list: { ...list, quick: [row('tasks')] } });
+  assert.deepEqual(sidebar.list().quick.map(r => r.id), ['tasks']);
+  sidebar.setGroup('apps', true);
+  sidebar.open('home');
+  assert.deepEqual(sidebar.layout().open, { apps: true });
+  sidebar.open('tasks');
+  assert.deepEqual(sidebar.layout().open, { apps: false });
+  assert.equal(log.sent.at(-1)[1], 'tasks');
+});
+
+test('a Quick Access row keeps its teamspace, cleaned, and other rows have none', () => {
+  const icon = { shapes: [['path', { d: 'M1 1' }]] };
+  const { top, quick } = cleanList({
+    ...list,
+    quick: [
+      row('a', { teamspace: { name: 'CA Portal', icon, extra: 1 } }),
+      row('b', { teamspace: { name: 'SMM', icon: { shapes: [['script', {}]] } } }),
+      row('c', { teamspace: { icon } }),
+    ],
+  }, cleanPath);
+  assert.deepEqual(quick.map(r => r.teamspace), [{ name: 'CA Portal', icon }, { name: 'SMM', icon: null }, undefined]);
+  assert.equal('teamspace' in top[0], false);
 });
 
 test('the list survives a reload', () => {
@@ -216,6 +263,15 @@ test('a dialog blocks clicks, and a reload frees them', () => {
   assert.equal(sidebar.isCovered(), false);
 });
 
+test('Cmd/Ctrl+click asks for a new tab', () => {
+  const { sidebar, log } = running({ tabs: true });
+  sidebar.open('tasks');
+  assert.equal(log.newTab, false);
+  sidebar.open('tasks', true);
+  assert.equal(log.newTab, true);
+  assert.deepEqual(log.opened, ['tasks', 'tasks']);
+});
+
 test('nothing unknown can be opened', () => {
   const { sidebar, log } = running();
   sidebar.open('elsewhere');
@@ -266,9 +322,9 @@ test('everything the shell pages load is packaged', () => {
   const { build } = JSON.parse(fs.readFileSync(path.join(electron, 'package.json'), 'utf8'));
   const packaged = (file) => build.files.some(entry => entry === file
     || (entry.includes('*') && new RegExp(`^${entry.replace(/[.]/g, '\\.').replace(/\*/g, '[^/]*')}$`).test(file)));
-  for (const page of ['shell-bar', 'shell-sidebar', 'update-window']) {
+  for (const page of ['shell-bar', 'shell-sidebar', 'update-window', 'page-spinner']) {
     const read = (file) => fs.readFileSync(path.join(electron, file), 'utf8');
-    const files = [`${page}.html`, `${page}-preload.js`,
+    const files = [`${page}.html`, ...(page === 'page-spinner' ? [] : [`${page}-preload.js`]),
       ...[...read(`${page}.html`).matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]),
       ...[...read(`${page}.css`).matchAll(/url\("([^"]+)"\)/g)].map(m => m[1])];
     for (const file of files) {

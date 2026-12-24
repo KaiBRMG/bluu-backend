@@ -53,14 +53,14 @@ function parseChange(body: unknown): PromptAccessChange | null {
  * Responds with what the caller now holds, so the client patches state instead
  * of re-reading the library. Never cached: it is a write.
  */
-export const PUT = withPromptAuth('prompt-library access PUT', 'edit', async (req, { id, token, viewer }) => {
+export const PUT = withPromptAuth('prompt-library access PUT', 'edit', async (req, { lib, id, token, viewer }) => {
   const read = await readJsonBody(req, MAX_BODY_BYTES);
   if (!read.ok) return read.response;
 
   const change = parseChange(read.body);
   if (!change) return NextResponse.json({ error: 'Malformed access change' }, { status: 400 });
 
-  const result = await updatePromptAccess(id, change, token.uid);
+  const result = await updatePromptAccess(lib, id, change, token.uid);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
 
   // Removing your own last grant leaves a non-admin with nothing, and dropping

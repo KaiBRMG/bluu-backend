@@ -19,6 +19,7 @@ import { PageTitleProvider } from './PageTitleContext';
 import { ShellIconReader } from './shellIcons';
 import { ShellSidebarLink } from './ShellSidebarLink';
 import { useShellSidebar } from './useShellSidebar';
+import { useRecentPages } from './recentPages';
 
 // Routes that are always accessible (no permission check needed). The universal
 // pages carry no page permission either, so the guard below adds them per person.
@@ -79,7 +80,8 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   const photoURL = firestoreUserData?.photoURL || null;
   const userForMenu = useMemo(() => ({ name, groupName, photoURL }), [name, groupName, photoURL]);
 
-  const shell = useShellSidebar({ uid: user?.uid, access, user: userForMenu, ready: !isDataLoading });
+  const recentIds = useRecentPages(user?.uid, pathname);
+  const shell = useShellSidebar({ uid: user?.uid, access, recentIds, user: userForMenu, ready: !isDataLoading });
 
   // Route protection: redirect if the user navigates to an inaccessible page.
   // Only after we have data (from cache or API).
@@ -120,7 +122,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
           <main>'s overflow clip and stretches the DOCUMENT — so the window itself
           scrolls and drags the whole h-screen frame up past the viewport. */}
       <div className="relative flex h-screen w-full overflow-hidden bg-background text-foreground">
-        {shell.shown ? <ShellSidebarLink /> : <AppSidebar access={access} user={userForMenu} />}
+        {shell.shown ? <ShellSidebarLink /> : <AppSidebar access={access} recentIds={recentIds} user={userForMenu} />}
         {shell.readsIcons ? <ShellIconReader onRead={shell.setIcons} /> : null}
         <div className="flex min-w-0 flex-1 flex-col">
           <PageHeader access={access} />

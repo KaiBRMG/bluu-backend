@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePromptLibrary } from '@/contexts/PromptLibraryContext';
+import { toast } from '@heroui/react';
 import { useUserName } from '@/hooks/useUserName';
 import {
   MATCH_FIELD_LABEL,
@@ -11,9 +12,12 @@ import {
   type PromptSearchHit,
 } from '@/lib/promptSearch';
 import { type LlmType } from '@/types/promptLibrary';
+import { LibraryImage } from './LibraryImage';
 import { LlmMarks } from './LlmMark';
+import { CopyPromptButton } from './CopyPromptButton';
 import { Highlight } from './Highlight';
-import { relativeTime } from '../_lib/format';
+import { relativeTime } from './format';
+import { useCopyPrompt } from './useCopyPrompt';
 
 const MAX_RESULTS = 40;
 export const SEARCH_LIST_ID = 'prompt-search-results';
@@ -31,6 +35,7 @@ function optionId(hit: PromptSearchHit): string {
 export function usePromptSearch(scope: LlmType | null, onOpen: (id: string) => void) {
   const { prompts, modelsById } = usePromptLibrary();
   const { names } = useUserName();
+  const [, copyPrompt] = useCopyPrompt();
 
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -81,7 +86,12 @@ export function usePromptSearch(scope: LlmType | null, onOpen: (id: string) => v
       setActive((activeIndex - 1 + ordered.length) % ordered.length);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      onOpen(ordered[activeIndex].prompt.id);
+      const { prompt } = ordered[activeIndex];
+      if (e.metaKey || e.ctrlKey) {
+        void copyPrompt(prompt).then(ok => ok && toast.success(`Copied “${prompt.title}”`));
+      } else {
+        onOpen(prompt.id);
+      }
     }
   };
 
@@ -107,7 +117,14 @@ export function usePromptSearch(scope: LlmType | null, onOpen: (id: string) => v
   };
 }
 
-export function SearchResults({ search }: { search: ReturnType<typeof usePromptSearch> }) {
+export function SearchResults({
+  search,
+  focusSearch,
+}: {
+  search: ReturnType<typeof usePromptSearch>;
+  focusSearch: () => void;
+}) {
+  const { lib } = usePromptLibrary();
   const { ordered, terms, activeIndex, setActive, open, scope } = search;
   const listRef = useRef<HTMLUListElement>(null);
 
@@ -123,7 +140,7 @@ export function SearchResults({ search }: { search: ReturnType<typeof usePromptS
         <span className="tabular-nums">{ordered.length}</span>
         {ordered.length === 1 ? ' prompt matches' : ' prompts match'}
         {ordered.length === MAX_RESULTS ? ' (showing the strongest matches)' : ''}
-        {ordered.length > 0 ? ' · Enter to open' : ''}
+        {ordered.length > 0 ? ' · Enter to open, Ctrl/⌘ + Enter to copy' : ''}
       </p>
 
       {ordered.length === 0 ? (
@@ -131,45 +148,54 @@ export function SearchResults({ search }: { search: ReturnType<typeof usePromptS
       ) : (
         <ul ref={listRef} id={SEARCH_LIST_ID} role="listbox" aria-label="Search results" className="flex flex-col">
           {ordered.map((hit, i) => (
-            // The option role sits on the <li>: a listbox owns its options
-            // directly, and the whole row is the target.
-            <li
-              key={hit.prompt.id}
-              id={optionId(hit)}
-              role="option"
-              aria-selected={i === activeIndex}
-              data-active={i === activeIndex}
-              onMouseEnter={() => setActive(i)}
-              onClick={() => open(hit.prompt.id)}
-              className="flex cursor-pointer flex-col rounded-xl px-3 py-2.5 data-[active=true]:bg-default"
-            >
+            // The <li> is only layout, so the listbox still owns its options. Copy
+            // sits beside the option, never inside it, and is for the pointer: the
+            // keyboard stays in the search field and copies with Ctrl/⌘ + Enter.
+            <li key={hit.prompt.id} role="none" onMouseEnter={() => setActive(i)}>
               {i === firstElsewhere && (
-                <span className="mb-2 border-b border-separator pb-1 text-xs font-semibold text-muted">
+                <p className="mx-3 mb-2 mt-4 border-b border-separator pb-1 text-xs font-semibold text-muted">
                   In other models
-                </span>
+                </p>
               )}
-              <span className="flex min-w-0 items-start gap-3">
-                <span className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                    <span className="text-sm font-medium">
-                      <Highlight text={hit.prompt.title} terms={terms} />
-                    </span>
-                    <span className="text-xs text-muted">
-                      <Highlight text={hit.prompt.category} terms={terms} />
-                    </span>
-                  </span>
-                  {hit.snippet && (
-                    <span className="line-clamp-2 text-xs leading-relaxed text-muted">
-                      <Highlight text={hit.snippet} terms={terms} />
-                    </span>
+              <div
+                data-active={i === activeIndex}
+                className="flex items-center gap-3 rounded-xl pe-3 data-[active=true]:bg-surface"
+              >
+                <div
+                  id={optionId(hit)}
+                  role="option"
+                  aria-selected={i === activeIndex}
+                  onClick={() => open(hit.prompt.id)}
+                  className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 py-2.5 ps-3"
+                >
+                  {lib.hasImages && (
+                    <LibraryImage src={hit.prompt.image?.thumbUrl} alt="" loading="lazy" className="size-14 shrink-0 rounded-lg" />
                   )}
-                  <span className="text-xs text-muted">
-                    v{hit.prompt.version} · {relativeTime(hit.prompt.lastUpdatedTime)} · matched in{' '}
-                    {hit.fields.map(f => MATCH_FIELD_LABEL[f]).join(', ')}
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                      <span className="text-sm font-medium">
+                        <Highlight text={hit.prompt.title} terms={terms} />
+                      </span>
+                      <span className="text-xs text-muted">
+                        <Highlight text={hit.prompt.category} terms={terms} />
+                      </span>
+                    </span>
+                    {hit.snippet && (
+                      <span className="line-clamp-2 text-xs leading-relaxed text-muted">
+                        <Highlight text={hit.snippet} terms={terms} />
+                      </span>
+                    )}
+                    <span className="text-xs text-muted">
+                      v{hit.prompt.version} · {relativeTime(hit.prompt.lastUpdatedTime)} · matched in{' '}
+                      {hit.fields.map(f => MATCH_FIELD_LABEL[f]).join(', ')}
+                    </span>
                   </span>
+                  <LlmMarks llms={hit.prompt.llmTypes} size={16} max={4} className="mt-0.5" />
+                </div>
+                <span aria-hidden className="shrink-0">
+                  <CopyPromptButton prompt={hit.prompt} returnFocus={focusSearch} />
                 </span>
-                <LlmMarks llms={hit.prompt.llmTypes} size={16} max={4} className="mt-0.5" />
-              </span>
+              </div>
             </li>
           ))}
         </ul>

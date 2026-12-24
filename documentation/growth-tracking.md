@@ -12,7 +12,7 @@ Not a shared id, not a join, not a lookup, not a shared normalizer. The accounts
 |---|---|---|---|
 | `apify/facebook-pages-scraper` | $0.010 / page | 12 pages | $0.120 |
 | `apidojo/twitter-user-scraper` | $0.004 / profile URL | 60 profiles | $0.240 |
-| `kaitoeasyapi/twitter-x-data-tweet-scraper-…-cheapest` | **$0.00025 / result** | see [post analytics](#post-analytics) | ~$0.03–0.10 |
+| `xquik/x-tweet-scraper` | **$0.00015 / delivered row** | see [post analytics](#post-analytics) | ~$0.02–0.06 |
 
 **Those unit prices are planning figures, not the invoice** — what Apify actually charged is read from its own billing records and shown in **Usage**, in the page header; see [usage & real cost](#usage--real-cost--what-apify-actually-billed). Check the measured number before trusting the table above.
 
@@ -38,13 +38,13 @@ Both actors return extra fields **inside the same billed result**, so these cost
 | Client hook | `src/hooks/useApifyUsage.ts` (fetches only while the Usage dialog is open) |
 | Cron | `src/app/api/cron/growth-tracking/route.ts` + the entry in `src/vercel.json` |
 | Cron | `src/app/api/cron/growth-posts/route.ts` — the post refresh cycle, `0 */6 * * *` |
-| API routes | `src/app/api/smm/growth/{accounts,accounts/[id],accounts/[id]/refresh,series}` |
+| API routes | `src/app/api/smm/growth/{accounts,accounts/[id],accounts/[id]/refresh,refresh-all,series}` |
 | API routes | `src/app/api/smm/growth/posts`, `posts/[tweetId]`, `posts/[tweetId]/sync` |
 | API routes | `src/app/api/smm/growth/usage` — the measured-cost report behind the **Usage** dialog |
 | Service | `src/lib/services/growthTrackingService.ts` (follower scrape; owns the two profile actors) |
 | Service | `src/lib/services/growthPostsService.ts` (**the only module that calls the tweet actor**) |
 | Service | `src/lib/services/apifyUsageService.ts` (**measured** cost — reads Apify's own billing records; never runs an actor) |
-| Pure logic | `src/lib/growth/{platform,metrics,signals,postLink,postMetrics,category}.ts` |
+| Pure logic | `src/lib/growth/{platform,metrics,signals,postLink,postMetrics,category,refreshAll}.ts` |
 | Client hook | `src/hooks/useGrowthTracking.ts` (roster, series **and the category registry**) |
 | Client hook | `src/hooks/usePinnedGrowthAccounts.ts` — the home-widget pins, on `users/{uid}.pinnedGrowthAccounts` |
 | Home widget | `src/components/growth/GrowthHomeWidget.tsx`, mounted in `src/app/(main)/(app)/page.tsx` |
@@ -122,13 +122,13 @@ The cost of that choice is paid in `firestore.indexes.json`: **`series.days` is 
 
 ### Refreshing one account by hand
 
-`POST /api/smm/growth/accounts/[id]/refresh` — **the only control in the subsystem that spends on two bills in one click.** One profile-actor run for followers (~$0.004 X / ~$0.010 Facebook) *and* one tweet-actor run for that account's tracked posts (a floor of 20 billed results, ~$0.005). Roughly 1.5¢ a click against a subsystem that runs at ~$11/month. Five things hold that line:
+`POST /api/smm/growth/accounts/[id]/refresh` — **spends on two bills in one click.** One profile-actor run for followers (~$0.004 X / ~$0.010 Facebook) *and* one tweet-actor run for that account's tracked posts ($0.00015 a post). About a cent a click against a subsystem that runs at ~$11/month. Five things hold that line:
 
 1. **The cooldown is server-side.** `lastManualRefreshAt` on the account document, 15 minutes, the same window as a post's `MANUAL_SYNC_COOLDOWN_MS` so nobody has to learn two waits. The constant lives in [`metrics.ts`](../src/lib/growth/metrics.ts) (pure, so the button can render its own disabled state without importing `firebase-admin`) and the service re-exports it — exactly the arrangement `MANUAL_SYNC_COOLDOWN_MS` already uses. A timer in the renderer is a suggestion anyone can skip from a console, and every skip is two actor runs.
 2. **The stamp lands whether or not anything resolved.** The actors ran; the call was billed. A failure that left the cooldown unset would be a free retry loop over a paid API.
 3. **A stopped account is refused, 409.** Stopping *is* the instruction to stop spending — the whole difference between stopping and deleting — so a button that spent anyway would quietly undo the one thing the user asked for. Disabled in the UI **and** refused by the route; a disabled button is an affordance, not a rule (rule 10).
-4. **The post call is padded to the floor, never sent under it.** An account with three posts asks for those three plus the seventeen stalest on the roster, which get a free reading. `MAX_REFRESH_PER_RUN` caps the other end so an account with hundreds of tracked posts cannot turn one click into a hundred-result bill.
-5. **Only the requested posts are stamped**, never the padding. A padded post got a reading it did not ask for; locking its own button for fifteen minutes because of that would charge it for someone else's call.
+4. **The post call asks only for this account's posts**, and `MAX_REFRESH_PER_RUN` caps it so an account with hundreds of tracked posts cannot turn one click into a hundred-result bill.
+5. **The posts it read are stamped too**, so none of their own Refresh now buttons can buy the same reading again.
 
 **The two calls run concurrently and settle independently.** Different actors, different collections, nothing shared — so `Promise.allSettled` keeps the wall clock at the slower of the two rather than their sum (hence `maxDuration = 120`, headroom for one call and not for two in series). It also makes partial success first-class: followers can land while the post read fails, or the reverse, and the response says which. A single try/catch would have discarded the half that worked.
 
@@ -136,16 +136,27 @@ The cost of that choice is paid in `firestore.indexes.json`: **`series.days` is 
 
 **An account's posts are found by `accountId` OR author handle**, the same union the panel filters on, via two equality queries on the automatic single-field indexes ([`listPostsForAccount`](../src/lib/services/growthPostsService.ts)). `listGrowthPosts` would have read every post on the roster to find a dozen (rule 9).
 
+### Refreshing everything by hand
+
+**Refresh all**, in the page header, is `POST /api/smm/growth/refresh-all`: followers for the roster and every tracked post, in **one run per platform plus one tweet run**, never one per account. It costs about what a night does (~$0.36 at 72 accounts, plus at most $0.05 for posts), so the button always confirms first and states the counts and the estimate.
+
+- **The choice and the price are one pure module**, [`refreshAll.ts`](../src/lib/growth/refreshAll.ts), used by the dialog and the server alike. The route takes no input and re-derives the list.
+- **The roster is claimed in a transaction before anything is bought** (`claimAccountsForRefresh`), which stamps each account's `lastManualRefreshAt`. Two people pressing together cannot both pay: the second gets a 429. Posts are stamped before their run too.
+- **It skips** accounts that are not tracked, accounts and posts read by hand in the last 15 minutes, and anything **Stopped**. Restarting a Stopped item is a decision about that item, made on its own Refresh now.
+- **It does not search for new posts.** Discovery reads up to 20 posts per account and stays with the cron.
+- `MAX_TRACKED_ACCOUNTS`, `MAX_REFRESH_PER_RUN` and the monthly post ceiling all apply; past the ceiling only followers are read, and the toast says so.
+- The follower half is `readFollowers`, shared with the nightly cron.
+
 ### Stopped after repeated failures
 
-**A failed read is still a billed read.** The X profile actor charges per handle requested, the tweet actor bills its 20-result floor whatever comes back, and every run carries Apify platform usage on top — so an account that was renamed or deleted used to cost money every night, forever, to report the same failure. (That is the subsystem's own cost model; it was not re-verified against the API, per rule 9d. The Usage dialog's run log shows what each run actually billed.)
+**A failed read still costs.** The X profile actor charges per handle requested, and every run carries Apify platform usage on top — so an account that was renamed or deleted used to cost money every night, forever, to report the same failure. (That is the subsystem's own cost model; it was not re-verified against the API, per rule 9d. The Usage dialog's run log shows what each run actually billed.)
 
 So after `MAX_CONSECUTIVE_FAILURES` (**3**, in [`metrics.ts`](../src/lib/growth/metrics.ts)) failed reads in a row, an account or a post is **Stopped**: the schedulers skip it, and every surface marks it with a red **Stopped** badge (a stop glyph, deliberately a different shape from "Read failed"'s alert — both are red, so hue cannot separate them).
 
 - **The streak** is `consecutiveFailures` on `growth-accounts` and `growth-posts`, reset to 0 by any successful read.
 - **Only the item's own failures count.** A run that succeeded but left this account/post out increments it; a whole run that fell over (an Apify outage, exhausted credit) does not — counting it would stop the entire roster after three bad nights. The cron keeps the two kinds as separate lists and passes `recordScrapeFailures` an explicit boolean for each.
 - **Accounts:** the follower cron and post discovery skip them (`isReadHalted`). They stay on the overview (they are still tracked) and are collected by a **Stopped** filter, which only renders when something is Stopped.
-- **Posts:** `nextRefreshFor(postedAt, readAt, streak)` — the one function that sets `nextRefreshAt` — parks a Stopped post on the frozen sentinel, so the refresh queue (ordered by that field) stops reaching it with no new index. `selectPostsForRefresh` and the padding query also filter them in memory, so a Stopped post is not even read as free padding.
+- **Posts:** `nextRefreshFor(postedAt, readAt, streak)` — the one function that sets `nextRefreshAt` — parks a Stopped post on the frozen sentinel, so the refresh queue (ordered by that field) stops reaching it with no new index. `selectPostsForRefresh` also filters them in memory.
 - **The way back is always a person.** *Refresh now* (account) or *Refresh now* on a post card is not refused for a Stopped item — clicking it is exactly the decision to spend one more read; a success clears the streak and the item rejoins the schedule, a failure extends it. Stopping and resuming tracking also resets the streak (the PATCH routes, on a real `isActive` flip; a resumed Stopped post is made due immediately). The cooldowns still apply, so "retry until it works" stays bounded.
 - **One derivation, one set of words.** `readProblemOf(item)` in `metrics.ts` returns `'stopped' | 'failed' | null` (nothing for an untracked item, Stopped outranks failed), `ReadProblemBadge` renders it, and `STOPPED_SUMMARY` / `STOPPED_HINT` are the only copy. Every card, row, panel header and the home widget goes through them.
 - **"Stopped" is reserved for this state.** A post switched off by a person reads **Not refreshing**; an account, **Not tracked** — two different states must not share a word.
@@ -193,14 +204,14 @@ Focus stays on the chosen tab, which is the tab pattern's own behaviour; the pan
 - **It follows the page's period**, as in the approved design. (It was fixed at seven days until 2026-12-23, when the period moved to the top of the page and began to drive everything under it.) The band says which period it means.
 - **The threshold is a slider on the band, 12% by default.** There is no correct value: 12% is ordinary for a repost farm and extraordinary for a page with 684k followers. It is view state; nothing is written. The band never disappears, because a control whose surface vanishes as you drag it reads as broken.
 - **It ignores the filter**: its job is to show something the reader was not already looking at.
-- **Only growth counts.** Accounts that are Stopped are listed in the band too, as their own kind of entry.
+- **Only growth counts.** Stopped accounts are not signals. They have their own section under the band, **Cannot be read** ([`UnreadableAccounts`](../src/components/growth/UnreadableAccounts.tsx)), collapsed on every visit and absent when there are none. Each one opens its drawer, where it can be tried again or stopped.
 - A card's badge uses the **same** threshold, over the same period, so the two always agree. The cards take it through `useDeferredValue`, or each step of a drag would redraw every sparkline.
 
 ### The account drawer
 
 [`AccountDrawer`](../src/components/growth/AccountDrawer.tsx). It is a drawer and not a page so the roster stays behind it.
 
-- **The header holds what is true of the account**: category, **Pin to home**, **Stop / Resume tracking**. The star is repeated here because the overview lists only tracked accounts, so a pinned one that was stopped could not otherwise be unpinned.
+- **The header holds what is true of the account**: category, **Pin to home**, **Remove / Resume tracking**. The star is repeated here because the overview lists only tracked accounts, so a pinned one that was stopped could not otherwise be unpinned.
 - **The refresh line** says when followers were read, when the next read is, what **Refresh now** will read and that it is billed. The price is in the text, not a tooltip, which reaches neither a keyboard nor a glance. It counts the posts still being refreshed, the only ones the server reads.
 - **The followers chart has its own window**, `1d · 3d · 7d · 30d · 90d · All`, starting from the page's period and never writing back to it.
 - **Posts ignore that window** and always cover the time they have been tracked. A post does almost all of its moving in its first day or two, so follower-sized steps either clipped its rise or drew nothing.
@@ -213,7 +224,7 @@ Focus stays on the chosen tab, which is the tab pattern's own behaviour; the pan
 
 ### Accounts
 
-[`AccountsTab`](../src/components/growth/AccountsTab.tsx) lists every account: category, followers, last read, the Track posts switch, and **Stop tracking**. Facebook rows show a dash instead of a switch, because the platform has no such reader; a disabled switch would suggest it could be turned on. `postsWindowSaturated` is a warning beside the switch. Accounts not being tracked are in a second table, with **Resume** and **Delete**.
+[`AccountsTab`](../src/components/growth/AccountsTab.tsx) lists every account: category, followers, last read, the Track posts switch, and **Remove** (which stops tracking and keeps the history; **Delete** is the permanent one). Facebook rows show a dash instead of a switch, because the platform has no such reader; a disabled switch would suggest it could be turned on. `postsWindowSaturated` is a warning beside the switch. Accounts not being tracked are in a second table, with **Resume** and **Delete**.
 
 **Stopping confirms, here and in the drawer, through one dialog** ([`useStopTracking`](../src/components/growth/useStopTracking.tsx)). It says how many posts stop with the account and that the history is kept, and it is not styled as destructive, because nothing is destroyed. Resume needs no confirmation: it costs one nightly read.
 
@@ -295,58 +306,61 @@ spot. Three things about that path:
   an already-opted-in account, or switching off, searches nothing.
 
 `discoverPostsForAccounts` is shared between the cron and this route
-deliberately: the mock-data reconciliation, the roster breaker and the saturation
+deliberately: the result reconciliation, the roster breaker and the saturation
 check are each load-bearing, and a second copy would drift on all three. The
 caller decides *who* is due; the function decides nothing about scheduling.
 
-### RULE 1 — `maxItems` does NOT cap this actor's bill
+### RULE 1 — the tweet actor bills per delivered row
 
-`kaitoeasyapi/twitter-x-data-tweet-scraper-pay-per-result-cheapest` bills **per
-returned result** ($0.25/1,000 — the store page advertises $0.18; plan on the
-worse). Its `maxItems` has a **minimum of 20** and "defines the minimum number of
-items to return, not a strict limit" — results may exceed it.
+`xquik/x-tweet-scraper`: **$0.15 per 1,000 delivered rows**, no minimum, no start
+or query fee, plus Apify platform usage. A post it cannot find is no row and no
+charge. `maxItems` caps the **whole run** and `maxItemsPerTarget` caps each search
+term; both are always sent, because leaving them empty hands the cap to a default
+of the actor's own.
 
-**This is the exact opposite of `apidojo/twitter-user-scraper`**, where RULE 1.2
-above leans on `maxItems` as the hard billing ceiling. Do not carry that
-assumption across; it is the single most likely way this feature overspends. The
-bill here is capped by **input size** — `searchTerms.length` and
-`tweetIDs.length` — and by the three breakers below.
+**It needs a paid Apify plan.** On the free plan a run finishes "successfully"
+with only a notice and no posts (see RULE 4).
+
+**Why this actor.** It replaced `kaitoeasyapi/twitter-x-data-tweet-scraper-…` on
+2026-12-24, which its vendor permanently discontinued (410 Gone, around 19 Dec).
+Chosen from the store listings because it is the only candidate with both bulk id
+lookup and per-row pricing: `apidojo/tweet-scraper` does not allow single-tweet
+lookup, `apidojo/twitter-scraper-lite` charges $0.05 per tweet URL, and
+`altimis/scweet` costs about twice as much, plus a start fee. The input and output fields were read
+from its documentation, never observed (rule 9d), so the parser probes several
+spellings of each.
 
 ### RULE 2 — two call shapes, and the difference between them is the design
 
 | Shape | Input | Bills | Job |
 |---|---|---|---|
-| **Search** | `searchTerms: ["from:handle", …]`, `queryType: "Latest"` | 20 per term | **Discovery** — finding posts that exist |
-| **Id lookup** | `tweetIDs: [...]` | one per id, floor 20 | **Refresh** — re-reading known posts |
+| **Search** | `searchTerms: ["from:handle", …]`, `queryType: "Latest"`, replies and reposts excluded | up to 20 per term | **Discovery** — finding posts that exist |
+| **Id lookup** | `tweetIds: [...]` | one per post found | **Refresh** — re-reading known posts |
 
 The load-bearing consequence: **a discovery result is also a full reading.** The
-engagement numbers ride inside the same billed result as the post text, so a post
-inside an account's newest-20 window is refreshed by the discovery pass **for
-free** and must never also be sent to the id batch. Recording any reading
-advances `nextRefreshAt`, which is what makes that automatic — and the cron
-excludes ids discovery just touched.
+engagement numbers ride inside the same billed row as the post text, so a post
+inside an account's newest-20 window must never also be sent to the id batch.
+Recording any reading advances `nextRefreshAt`, which is what makes that
+automatic — and the cron excludes ids discovery just touched.
 
-### RULE 3 — never send a batch under 20, never pad past what is due
+### RULE 3 — ask only for what is due, in one run
 
-The 20-result floor is billed whatever the batch size, so a 6-id refresh costs
-exactly what a 20-id refresh costs. Every short batch is therefore **padded with
-the stalest tracked posts** — the extra readings are free, and declining them
-saves nothing. `stalestPostsForPadding` is that rule; it is why adding a post or
-hitting Sync also refreshes nineteen others.
+There is no floor to fill, so every extra id is real money spent on a number
+nobody asked for. (The old actor billed at least 20 results, so short batches were
+padded with other posts. That padding is gone; do not bring it back.) Still never
+one run per post: each run pays its own platform start cost.
 
-The converse is equally binding: never pad *past* what is due. Every id beyond
-the floor is real money spent on a number nobody asked for.
+### RULE 4 — an empty run is a failed run, not twenty deleted posts
 
-### RULE 4 — zero-result runs return MOCK DATA and are still billed
+The actor can finish successfully with nothing in it. Read literally, that says
+every requested post was deleted, and `MAX_CONSECUTIVE_FAILURES` such runs would
+mark the whole roster Stopped. `assertUsable` throws instead, so no post's failure
+streak moves and the queue retries next cycle. A single missing post in a run that
+returned others is still that post's own failure.
 
-The vendor documents this: a run that finds nothing is filled with plausible
-placeholder rows to cover their infrastructure floor. **Every returned item is
-reconciled against what was requested** — by id for a lookup, by author handle
-for a discovery — and anything unmatched is dropped and logged, never stored.
-
-Without that reconciliation this feature writes invented engagement numbers into
-Firestore, on a page whose governing rule is that nothing may invent a value. It
-is a data-integrity hazard before it is a cost one.
+**Every returned item is also reconciled against what was requested** — by id for a
+lookup, by author handle for a discovery — and anything unmatched is dropped and
+logged, never stored. Nothing on this page may invent a value.
 
 ### RULE 5 — the manual sync cooldown is server-side
 
@@ -388,7 +402,7 @@ reading, so halving an interval doubles the spend for that band.
 | < 30d | 7d | `weekly` |
 | ≥ 30d | never | `frozen` |
 
-About **15 readings ≈ $0.004 over a post's whole life.** A frozen post's
+About **15 readings ≈ $0.002 over a post's whole life.** A frozen post's
 `nextRefreshAt` is a year-9999 sentinel, **not `null`** — a null sorts before
 every timestamp in Firestore, so it would make frozen posts the first thing every
 "what is due?" query returned.
@@ -422,7 +436,7 @@ Three guards, because this writes into the subsystem’s primary dataset:
 1. **Only tracked X accounts.** A handle with no `growth-accounts` document is
    skipped — an ad-hoc pasted post from a stranger’s account never creates one.
 2. **`FOLLOWER_SANITY_MULTIPLE` (10×).** Deliberately loose: it catches a bad
-   parse or a mock-data row that slipped the handle reconciliation, not real
+   parse or a stray row that slipped the handle reconciliation, not real
    growth. An account doubling overnight passes; one reporting ten times or a
    tenth of yesterday did not grow, it broke. A rejected value is logged and
    skipped, and the profile scrape still supplies that day’s number — so the
@@ -442,7 +456,7 @@ of the 500-write ceiling however large a refresh cycle grows.
 
 ### High-volume accounts
 
-A search returns ~20 posts and the vendor documents pagination as unreliable, so
+A discovery asks for the newest 20 posts per account, so
 an account posting more than ~20/day cannot be fully seen by one daily discovery
 — and *silently* missing posts is the problem, not missing them. The cron detects
 it (`isWindowSaturated`: a full window whose oldest post is under a day old) and
@@ -521,7 +535,7 @@ them fixable by correcting the arithmetic:
 1. **It only counted the tweet actor.** The nightly Facebook and X profile
    scrapes — the larger half of the bill — were never recorded at all, so the
    figure on Tracked posts was a fraction of a fraction.
-2. **The unit price was a guess.** $0.00025 was read off a store page. The store
+2. **The unit price was a guess.** It was read off a store page. The store
    page and the invoice do not have to agree, and nothing inside our own code
    could tell.
 3. **Apify does not only bill per result.** Platform usage rides on the same run
@@ -557,8 +571,8 @@ this module calls is metadata and is free and unmetered. Two consequences:
 
 - **Never add a call to this module that starts a run.** It is the one module in
   the subsystem that talks to Apify without spending anything, and that property
-  is why it is allowed to be called from a cron and from a dialog's Refresh
-  button without a cooldown.
+  is why it is allowed to be called from a cron and from a dialog's Retry
+  without a cooldown.
 - **It is still not a licence to `curl` `api.apify.com` yourself.** Use the
   actor pages and the API reference, or ask the user.
 
@@ -615,7 +629,8 @@ ceiling would trip a breaker over spending it does not control.
   **non-fatal by construction**: the money is already spent by that point, so a
   failed reconciliation must not turn a successful cycle into a 500 the cron
   retries.
-- The route serves a stored snapshot for 15 minutes; Refresh forces a live read.
+- The route serves a stored snapshot for 15 minutes; `refresh=1` (the dialog's Retry
+  after a failed load) forces a live read.
 - A live read that fails falls back to the stored snapshot **with the reason
   shown on screen**. A cost dialog that cannot open because Apify blinked is
   worse than a figure labelled with when it was taken.

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Button, Input, TextField } from '@heroui/react';
 import { holderName } from '@/components/salary/SaleHolderNote';
-import { OptionSelect } from '@/components/filters/OptionSelect';
+import { PersonPicker } from '@/components/people/PersonPicker';
 import { activeChatAgents, useBasicUsers } from '@/hooks/useBasicUsers';
 import { round2 } from '@/lib/salary/salaryEngine';
 import { formatUsd, pluralise } from '@/lib/salary/salaryFormat';
@@ -69,22 +69,22 @@ export function BulkBar({ selected, schedule, names, onClear, onMove }: {
         </p>
         <Button size="sm" variant="ghost" onPress={onClear} isDisabled={busy}>Clear</Button>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <OptionSelect
-            aria-label="Move the selected sales to"
-            variant="primary"
+          <PersonPicker
+            label="Move the selected sales to"
+            selectionMode="single"
             className="w-72"
             placeholder="Move to…"
             value={target}
             isDisabled={busy}
-            options={[
+            extras={[
               ...(onShift.length > 0
-                ? [{ value: ON_SHIFT, label: `Each to the agent on shift (${staying === 0 ? 'all' : `${onShift.length} of ${selected.length}`})` }]
+                ? [{ id: ON_SHIFT, label: `Each to the agent on shift (${staying === 0 ? 'all' : `${onShift.length} of ${selected.length}`})` }]
                 : []),
-              ...agents.map(u => ({ value: u.uid, label: u.displayName })),
-              { value: NOBODY, label: 'Nobody (unassigned)' },
+              { id: NOBODY, label: 'Nobody (unassigned)' },
             ]}
+            people={agents}
             onChange={value => {
-              setPicked(value);
+              setPicked(value ?? '');
               if (value === ON_SHIFT && !reason.trim()) setReason(SCHEDULE_REASON);
             }}
           />

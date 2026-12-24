@@ -3,6 +3,7 @@
 import { useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { openPage } from '@/lib/openPage';
+import { promptLibraryFrom } from '@/lib/promptLibraries';
 
 /** Mirrors `DeepLinkRoute` in types/electron.d.ts — declared locally because
  *  that file is an ambient declaration nothing else imports from. */
@@ -42,14 +43,16 @@ export default function DeepLinkRouter() {
     (route: DeepLinkRoute | null) => {
       if (!route) return;
 
-      // `bluu://prompt?id=<promptId>` — a shared prompt, opened from the public
+      // `bluu://prompt?id=<promptId>[&library=captions]` — a shared prompt, opened from the public
       // page's "Open in Bluu Backend". The library page reads `?prompt=` and
       // opens the drawer over whichever surface it lands on, which is
       // what a click from anywhere inside the app already produces.
       if (route.host === 'prompt') {
         const id = route.params.id ?? route.pathname.replace(/^\//, '');
         if (!id) return;
-        const to = `/applications/apps-prompt-library?prompt=${encodeURIComponent(id)}`;
+        const lib = promptLibraryFrom(route.params.library);
+        if (!lib) return;
+        const to = `${lib.basePath}?prompt=${encodeURIComponent(id)}`;
         openPage(router, to, { source: 'notification-action', exact: true });
         return;
       }

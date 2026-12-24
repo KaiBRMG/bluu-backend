@@ -1,8 +1,8 @@
 'use client';
 
 import { ChevronDown, ListTodo, LogOut, Repeat } from 'lucide-react';
-import { Dropdown, Label } from '@heroui/react';
-import { Button as RowButton } from 'react-aria-components';
+import { Card, Dropdown, Label } from '@heroui/react';
+import { Button as PlainButton } from 'react-aria-components';
 import { UserAvatar } from '@/components/people/UserAvatar';
 import { asksAtClockOut, formatDue, isClosed, isOnToday, statusesFor } from '@/lib/taskAccess';
 import { describeRecurrence, nextOccurrence, WEEKDAYS } from '@/lib/taskRecurrence';
@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { addCalendarDays } from '@/lib/utils/timezone';
 import { KIND_LABEL, type TaskDocument, type TaskStatus } from '@/types/task';
 
-/** A person as a row draws them. An empty name is someone who no longer exists. */
+/** A person as a card draws them. An empty name is someone who no longer exists. */
 export interface TaskPerson {
   name: string;
   photoURL: string | null;
@@ -28,21 +28,21 @@ const CHIP_CLASS: Record<string, string> = {
 /**
  * The status as a chip that is also the control: one press, a menu of the
  * statuses this KIND of task has. It is the most frequent action on the page,
- * so it acts on the row without opening the task.
+ * so it acts on the card without opening the task.
  */
 function StatusMenu({ task, onSetStatus }: { task: TaskDocument; onSetStatus: (status: TaskStatus) => void }) {
   return (
     <Dropdown>
-      <RowButton
+      <PlainButton
         aria-label={`Status of ${task.title || 'task'}: ${task.status}. Change status`}
         className={cn(
           CHIP_CLASS[TASK_STATUS_TONE[task.status]],
-          'relative shrink-0 cursor-pointer gap-1 outline-none focus-visible:ring-2 focus-visible:ring-focus',
+          'pointer-events-auto relative shrink-0 cursor-pointer gap-1 outline-none focus-visible:ring-2 focus-visible:ring-focus',
         )}
       >
         {task.status}
         <ChevronDown className="size-3 opacity-70" aria-hidden />
-      </RowButton>
+      </PlainButton>
       <Dropdown.Popover placement="bottom end" className="min-w-40">
         <Dropdown.Menu
           aria-label="Status"
@@ -70,7 +70,7 @@ function dayName(date: string, today: string): string {
   return `${weekday} ${formatDue(date)}`;
 }
 
-/** The row's one date line, and the token that colours it. */
+/** The card's one date line, and the token that colours it. */
 function when(task: TaskDocument, today: string): { text: string; tone?: string } {
   if (task.kind === 'role') {
     if (!task.recurrence) return { text: 'No day set', tone: 'text-warning' };
@@ -89,12 +89,12 @@ function when(task: TaskDocument, today: string): { text: string; tone?: string 
 }
 
 /**
- * One task in the list — the same row for an assignee and an admin; an admin's
- * also says who holds it (`assignee`). Pressing the row opens the task; the
- * status menu acts in place (REDESIGN.md §4.7). A recurring task that is on
- * today is raised a step.
+ * One task on the board — the same card for an assignee and an admin; an
+ * admin's also says who holds it (`assignee`). Pressing the card opens the task;
+ * the status menu acts in place (REDESIGN.md §4.7). A recurring task that is on
+ * today sits one surface step higher than the rest.
  */
-export function TaskRow({
+export function TaskCard({
   task,
   today,
   creator,
@@ -119,51 +119,64 @@ export function TaskRow({
   const assigneeName = assignee ? assignee.name || 'Deleted user' : null;
 
   return (
-    <li
-      className={cn(
-        'relative flex min-w-0 items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-fill-hover',
-        recurring && isOnToday(task, today) && 'bg-fill',
-      )}
-    >
-      {/* The whole row opens the task; only the status menu sits above it. */}
-      <RowButton
-        onPress={onOpen}
-        aria-label={`Open ${task.title || 'untitled task'}`}
-        data-task-id={task.id}
-        className="absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
-      />
+    <li className="min-w-0">
+      <Card
+        className={cn(
+          'h-full transition-colors',
+          recurring && isOnToday(task, today)
+            ? 'bg-surface-secondary hover:bg-surface-tertiary'
+            : 'hover:bg-surface-secondary',
+        )}
+      >
+        {/* The whole card opens the task; only the status menu sits above it. */}
+        <PlainButton
+          onPress={onOpen}
+          aria-label={`Open ${task.title || 'untitled task'}`}
+          data-task-id={task.id}
+          className="absolute inset-0 cursor-pointer rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+        />
 
-      <KindIcon className="size-4 shrink-0 text-muted" aria-label={KIND_LABEL[task.kind]} />
+        <div className="pointer-events-none flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+            <KindIcon className="size-3.5 shrink-0" aria-hidden /> {KIND_LABEL[task.kind]}
+          </span>
+          <StatusMenu task={task} onSetStatus={onSetStatus} />
+        </div>
 
-      <div className="pointer-events-none flex min-w-0 flex-1 flex-col gap-0.5">
-        <p className={cn('truncate text-sm font-medium', closed ? 'text-muted line-through' : 'text-foreground')}>
-          {task.title || 'Untitled'}
-        </p>
-        <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted">
-          <span className={cn('tabular-nums', tone && cn('font-medium', tone))}>{text}</span>
+        <div className="pointer-events-none flex flex-col gap-1">
+          <p
+            className={cn(
+              'line-clamp-2 text-sm font-medium leading-snug wrap-anywhere',
+              closed ? 'text-muted line-through' : 'text-foreground',
+            )}
+          >
+            {task.title || 'Untitled'}
+          </p>
+          <p className={cn('text-xs tabular-nums', tone ?? 'text-muted')}>{text}</p>
           {task.blocksClockOut && !closed && (
-            <span className={cn('inline-flex items-center gap-1', asksAtClockOut(task, today) && 'text-warning')}>
-              <LogOut className="size-3 shrink-0" aria-hidden />
+            <p className={cn('flex items-start gap-1 text-xs', asksAtClockOut(task, today) ? 'text-warning' : 'text-muted')}>
+              <LogOut className="mt-0.5 size-3 shrink-0" aria-hidden />
               {!recurring ? 'Asked at clock-out' : task.recurrence ? 'Asked at clock-out on the day' : 'Asked at clock-out once it has a day'}
+            </p>
+          )}
+        </div>
+
+        <div className="pointer-events-none mt-auto flex items-center justify-between gap-3 text-xs">
+          {assigneeName !== null && (
+            <span className="flex min-w-0 items-center gap-2">
+              <UserAvatar name={assigneeName} photoURL={assignee?.photoURL} className="size-6 text-[10px]" />
+              <span className="truncate">{assigneeName}</span>
             </span>
           )}
-          <span className="sr-only">Created by {creatorName}</span>
-        </p>
-      </div>
-
-      {assigneeName !== null && (
-        <span className="pointer-events-none hidden min-w-0 max-w-40 items-center gap-2 text-sm sm:flex">
-          <UserAvatar name={assigneeName} photoURL={assignee?.photoURL} className="size-6 text-[10px]" />
-          <span className="truncate">{assigneeName}</span>
-        </span>
-      )}
-
-      <span className="pointer-events-none hidden shrink-0 items-center gap-1.5 text-xs text-muted md:flex" aria-hidden>
-        by
-        <UserAvatar name={creatorName} photoURL={creator.photoURL} className="size-5 text-[9px]" />
-      </span>
-
-      <StatusMenu task={task} onSetStatus={onSetStatus} />
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-muted">
+            <span className="sr-only">Created by {creatorName}</span>
+            <span aria-hidden>by</span>
+            <span aria-hidden className="flex">
+              <UserAvatar name={creatorName} photoURL={creator.photoURL} className="size-5 text-[9px]" />
+            </span>
+          </span>
+        </div>
+      </Card>
     </li>
   );
 }

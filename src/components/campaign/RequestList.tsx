@@ -6,7 +6,8 @@ import { Button, Card, Link, Skeleton, Switch } from '@heroui/react';
 import { codeOf, paidOf, typeLabel, unpaidOf } from './entryModel';
 import { EntryMenu, StatusChip, type EntryAction } from './entryUi';
 import { FilterBar } from '@/components/filters/FilterBar';
-import { OptionSelect, type Option } from '@/components/filters/OptionSelect';
+import { CreatorCombobox } from '@/components/analytics/CreatorCombobox';
+import { PersonPicker, type PickerPerson } from '@/components/people/PersonPicker';
 import { LoadError } from '@/components/states/LoadError';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { Pages } from '@/components/tables/Pages';
@@ -26,7 +27,7 @@ export const CUSTOM_TYPES: CRType[] = ['CR', 'Call', 'Item'];
 export function RequestList({ creators, agents, manager = false, filters, onFiltersChange, people, personOf, isLate, onAction }: {
   creators: Creator[];
   /** Offers a chat agent as the other way in. */
-  agents?: Option[];
+  agents?: PickerPerson[];
   /** Shows the priority and the manager's actions. */
   manager?: boolean;
   filters: RequestFilters;
@@ -144,14 +145,14 @@ export function RequestList({ creators, agents, manager = false, filters, onFilt
     <section aria-labelledby="all-requests" className="flex flex-col gap-3">
       <h2 id="all-requests" className="text-base font-medium">{agents ? 'All requests' : 'All requests by creator'}</h2>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <OptionSelect
-          aria-label="Creator" placeholder="Choose a creator" variant="primary" className="w-56" value={filters.creator ?? ''}
-          options={creators.map(c => ({ value: c.creatorID, label: c.stageName }))} onChange={creator => change({ creator, agent: null })}
+        <CreatorCombobox
+          placeholder="Choose a creator" className="w-56" value={filters.creator}
+          creators={creators} onChange={creator => change({ creator, agent: null })}
         />
         {agents && (
-          <OptionSelect
-            aria-label="Chat agent" placeholder="or a chat agent" variant="primary" className="w-56" value={filters.agent ?? ''}
-            options={agents} onChange={agent => change({ agent, creator: null })}
+          <PersonPicker
+            label="Chat agent" placeholder="or a chat agent" className="w-56" selectionMode="single" isClearable={false}
+            value={filters.agent} people={agents} onChange={agent => change({ agent, creator: null })}
           />
         )}
         <Switch className="sm:ml-auto" isSelected={filters.completed} isDisabled={filters.archived} onChange={completed => change({ completed })}>

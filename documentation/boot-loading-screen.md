@@ -1,6 +1,6 @@
 # Boot Loading Screen
 
-> The boot animation covers the app **once per launch**, until a flicker-free first paint is ready. Every later page load — a new desktop tab, a reload — is covered by the frame's skeleton instead, and only until the frame is ready.
+> The loader covers the app **once per launch**, until a flicker-free first paint is ready. Every later page load — a new desktop tab, a reload — is covered by the frame's skeleton instead, and only until the frame is ready.
 
 ## Two kinds of page load
 
@@ -8,10 +8,13 @@ A desktop tab is its own page, so opening one loads the whole app again. It must
 
 | | App start | New tab or reload |
 |---|---|---|
-| Covered by | the animation (`LoadingScreen`) | [`FrameSkeleton`](../src/components/frame/FrameSkeleton.tsx) |
+| Covered by | the loader, on a plain screen | in a new tab, the shell's spinner until the page first paints; then [`FrameSkeleton`](../src/components/frame/FrameSkeleton.tsx) |
 | Waits for | every phase, and at least 3s | `auth`, `route` and `app-data` only |
 | The page itself | complete when the cover lifts | loads behind its own skeletons |
 
+- **Who draws the loader.** Shell 1.2.0+ draws it itself: a local view (`electron/loading.html` + `loader.webm`) from the first frame, over the page and the sidebar, with the embed bar blank above it. The page, bar and sidebar load underneath; it lifts on the page's `app:started`, at least 3s after it appeared, at once if the offline screen is needed, and after 20s whatever happens. Older shells get [`StartLoader`](../src/components/StartLoader.tsx), which is in the page's HTML and so paints before any bundle. Never both: the page asks `isSplashUp()` before its first paint.
+- **The spinner before the skeleton is the shell's** (`mountPageSpinner` in `main.js`, `electron/page-spinner.html`). Until a new tab's HTML arrives nothing of the web app exists to draw one. It covers a new tab and a satellite window (GoLogin), and goes at the page's first paint, which `preload.js` reports as `page:painted`, or when the load finishes. Needs shell 2.0.0+.
+- **`public/loader.webm` is cached for a week** (`next.config.ts`): a new animation needs a new file name. The shell carries its own copy, `electron/loader.webm`.
 - **Which one it is** comes from the `bluu_started` cookie, set when the first cover lifts ([`pageLoad.ts`](../src/lib/pageLoad.ts)). It has no expiry, so all tabs share it and Electron drops it when the app quits.
 - **The skeleton is in the page's HTML**, hidden until a small inline script sets `data-page-load` on `<html>`. That happens before any bundle has run. There is none at sign-in or under `/auth` and `/onboarding`.
 - **`FrameSkeleton` copies `AppFrame`'s measurements** (sidebar widths, 48px header, page padding). Change both. It leaves the sidebar out when the shell draws it.
@@ -22,9 +25,11 @@ A desktop tab is its own page, so opening one loads the whole app again. It must
 
 | File | Role |
 |---|---|
-| `src/components/LoadingScreen.tsx` | The loader UI (plays `src/public/loader.webm`) |
+| `src/components/StartLoader.tsx` | The loader in the page's HTML (plays `src/public/loader.webm`) |
+| `electron/main.js` ("The start-up cover") | The shell's own loader view |
+| `electron/page-spinner.{html,css}` | The spinner over a new tab or satellite until its first paint |
 | `src/contexts/BootLoaderContext.tsx` | `BootLoaderProvider`, `useBootPhase`, `BootPhase`, `MIN_LOADER_MS`, `booted` latch |
-| `src/lib/pageLoad.ts` | App start or not, and the skeleton's on/off switch |
+| `src/lib/pageLoad.ts` | App start or not, and the loader's and skeleton's switch |
 | `src/components/frame/FrameSkeleton.tsx` | What a new tab or a reload shows first |
 | `src/app/(main)/loading.tsx` | Reports phase `'route'` |
 | `src/app/(main)/layout.tsx` | Mounts `BootLoaderProvider` **above** `AuthWrapper` |
@@ -36,10 +41,10 @@ A desktop tab is its own page, so opening one loads the whole app again. It must
 
 ## Rules
 
-### 1. Single persistent loader
-Rendered in **exactly one place** — `BootLoaderProvider`, mounted in `src/app/(main)/layout.tsx` **above** `AuthWrapper`. It stays mounted for the whole boot so the `<video>` element **never remounts** (a remount restarts the animation → flicker).
+### 1. One loader, drawn before React
+Either the shell's view or `StartLoader` in `(main)/layout.tsx`, never a component mounted by React state: it must be on screen before the bundles are, and its `<video>` must never remount (a restart reads as flicker). `BootLoaderProvider` only decides when to lift it.
 
-**ANTI-PATTERN:** Do **not** render `LoadingScreen` anywhere else. [`DeploymentRefresher`](../src/components/DeploymentRefresher.tsx) covers the page before a stale-session reload with the frame's skeleton, which the incoming page paints too. See [electron.md](electron.md#deploymentrefreshers-rules).
+[`DeploymentRefresher`](../src/components/DeploymentRefresher.tsx) covers the page before a stale-session reload with the frame's skeleton, which the incoming page paints too. See [electron.md](electron.md#deploymentrefreshers-rules).
 
 ### 2. Phase gating (report, don't control)
 Components don't show/hide the loader directly — they **report** their loading state via `useBootPhase(key, loading)`. The loader stays up while **any** phase is pending.
@@ -59,7 +64,7 @@ Components don't show/hide the loader directly — they **report** their loading
 
 ### 3. Lift timing
 At app start the loader lifts at `max(all phases cleared, MIN_LOADER_MS)`.
-- `MIN_LOADER_MS` = **3s** (in `BootLoaderContext.tsx`) — an aesthetic floor so the animation plays ≥1 full cycle; also bridges brief gaps between phases. It's a **minimum, not a fixed delay** — slower loads stay up longer.
+- **3s minimum** (`MIN_LOADER_MS` in `BootLoaderContext.tsx`, `SPLASH_MIN_MS` in `main.js`; change both), counted from when the loader appeared, not from when React mounted. It's a **minimum, not a fixed delay** — slower loads stay up longer. The page's one also bridges brief gaps between phases.
 - After first boot, a `booted` latch prevents the loader from ever reappearing for the session; in-app navigation relies on each view's own skeletons.
 - A **reload** resets the latch, but is not an app start: it gets the skeleton. This includes `DeploymentRefresher`'s automatic reloads.
 

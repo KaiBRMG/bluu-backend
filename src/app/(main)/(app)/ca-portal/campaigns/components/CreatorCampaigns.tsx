@@ -6,7 +6,7 @@ import { Button, Card, Chip, Link, Skeleton, Switch } from '@heroui/react';
 import { isEntryArchived, paidOf, typeLabel, unpaidOf } from '@/components/campaign/entryModel';
 import { EntryMenu, type EntryAction } from '@/components/campaign/entryUi';
 import { FilterBar } from '@/components/filters/FilterBar';
-import { OptionSelect } from '@/components/filters/OptionSelect';
+import { CreatorCombobox } from '@/components/analytics/CreatorCombobox';
 import { LoadError } from '@/components/states/LoadError';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { Pages } from '@/components/tables/Pages';
@@ -126,9 +126,9 @@ export function CreatorCampaigns({ creators, filters, onFiltersChange, people, p
     <section aria-labelledby="by-creator" className="flex flex-col gap-3">
       <h2 id="by-creator" className="text-base font-medium">All campaigns by creator</h2>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <OptionSelect
-          aria-label="Creator" placeholder="Choose a creator" variant="primary" className="w-64" value={filters.creator ?? ''}
-          options={creators.map(c => ({ value: c.creatorID, label: c.stageName }))} onChange={creator => change({ creator })}
+        <CreatorCombobox
+          placeholder="Choose a creator" className="w-64" value={filters.creator}
+          creators={creators} onChange={creator => change({ creator })}
         />
         <Switch isSelected={filters.archived} onChange={archived => change({ archived })}>
           <Switch.Content>

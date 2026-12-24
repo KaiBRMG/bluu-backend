@@ -7,6 +7,7 @@ import { IconBrandTelegram } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/components/AuthProvider';
 import { useUserData } from '@/hooks/useUserData';
+import { useV2Welcome } from '@/hooks/useV2Welcome';
 import { useTimeTrackingContext } from '@/contexts/TimeTrackingContext';
 import {
   announcementConditionMet,
@@ -81,6 +82,8 @@ export default function AnnouncementCard() {
   const { user } = useAuth();
   const { userData } = useUserData();
   const { displayState } = useTimeTrackingContext();
+  // The v2.0 welcome window goes first: two dialogs would fight over focus.
+  const { due: welcomeDue } = useV2Welcome();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -207,7 +210,7 @@ export default function AnnouncementCard() {
     }
   }, [announcement, user, snoozed, setSnoozed]);
 
-  if (!announcement || isOnboarding) return null;
+  if (!announcement || isOnboarding || welcomeDue) return null;
 
   const isTelegram = announcement.action.kind === 'telegram-link';
 

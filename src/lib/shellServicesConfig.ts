@@ -14,9 +14,9 @@ import { matchesUpdateCohort, type UpdateAudience, type UpdateCohort } from '@/l
  */
 export const SHELL_SERVICES = {
   tracking: { allUsers: false, uids: [], groups: ['admin'] },
-  notifications: { allUsers: false, uids: [], groups: [] },
-  snips: { allUsers: false, uids: [], groups: [] },
-  presence: { allUsers: false, uids: [], groups: [] },
+  notifications: { allUsers: false, uids: [], groups: ['admin'] },  
+  snips: { allUsers: false, uids: [], groups: ['admin'] },
+  presence: { allUsers: false, uids: [], groups: ['admin'] },
 } satisfies Record<string, UpdateCohort>;
 
 /**
@@ -31,7 +31,7 @@ export const SHELL_SIDEBAR: UpdateCohort = { allUsers: false, uids: [], groups: 
  * shell's sidebar for them too, whatever the lists above say: each tab would
  * otherwise run its own copy.
  */
-export const SHELL_TABS: UpdateCohort = { allUsers: false, uids: [], groups: [] };
+export const SHELL_TABS: UpdateCohort = { allUsers: false, uids: [], groups: ['admin'] };
 /** Opening one more replaces the tab longest out of use (electron/tabs.js). */
 const MAX_TABS = 10;
 

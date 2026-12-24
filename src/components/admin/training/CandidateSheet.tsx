@@ -11,7 +11,6 @@ import type { AdminAttemptCell, AdminParticipant, AdminSubmissionView } from '@/
 import { cn } from '@/lib/utils';
 import { AdminStateBadge } from './AdminStateBadge';
 import RecordingPlayer from './RecordingPlayer';
-import RefreshButton from './RefreshButton';
 import SubmissionSlots from './SubmissionSlots';
 import { TimeLeft } from './TimeLeft';
 import { formatDuration, formatWhen } from './zonedTime';
@@ -23,9 +22,6 @@ interface CandidateSheetProps {
   timezone: string;
   load: (emailHash: string, testId: string) => Promise<AdminSubmissionView>;
   onRetry: (emailHash: string, testId: string) => Promise<number>;
-  /** Re-reads the roster; the sheet re-reads the open work and recording with it. */
-  onRefresh: () => void;
-  refreshing: boolean;
   onClose: () => void;
 }
 
@@ -44,9 +40,7 @@ function attemptFacts(c: AdminAttemptCell, timezone: string): string {
  * is read only when it is opened, and re-read while it is live, so a running
  * test shows its uploads and state as they land.
  */
-export default function CandidateSheet({ moduleId, person, skewMs, timezone, load, onRetry, onRefresh, refreshing, onClose }: CandidateSheetProps) {
-  // Bumped by Refresh: the open work and any recording player read again, even when nothing on the roster moved.
-  const [nonce, setNonce] = useState(0);
+export default function CandidateSheet({ moduleId, person, skewMs, timezone, load, onRetry, onClose }: CandidateSheetProps) {
   const display = person ? (person.name ?? person.email) : '';
   return (
     <Drawer>
@@ -63,20 +57,10 @@ export default function CandidateSheet({ moduleId, person, skewMs, timezone, loa
                   {person && !person.name ? 'Has not signed in yet' : TRAINING_MODULES[moduleId].title}
                 </p>
               </div>
-              {person && (
-                <RefreshButton
-                  className="shrink-0"
-                  refreshing={refreshing}
-                  onClick={() => {
-                    setNonce((n) => n + 1);
-                    onRefresh();
-                  }}
-                />
-              )}
             </Drawer.Header>
             <Drawer.Body>
               {person && (
-                <Body key={person.emailHash} moduleId={moduleId} person={person} skewMs={skewMs} timezone={timezone} load={load} onRetry={onRetry} nonce={nonce} />
+                <Body key={person.emailHash} moduleId={moduleId} person={person} skewMs={skewMs} timezone={timezone} load={load} onRetry={onRetry} />
               )}
             </Drawer.Body>
           </Drawer.Dialog>
@@ -93,8 +77,7 @@ function Body({
   timezone,
   load,
   onRetry,
-  nonce,
-}: Pick<CandidateSheetProps, 'moduleId' | 'skewMs' | 'timezone' | 'load' | 'onRetry'> & { person: AdminParticipant; nonce: number }) {
+}: Pick<CandidateSheetProps, 'moduleId' | 'skewMs' | 'timezone' | 'load' | 'onRetry'> & { person: AdminParticipant }) {
   // One player at a time: each one polls while live, and a panel of them would all load video at once.
   const [watching, setWatching] = useState<string | null>(null);
   const tests = TRAINING_MODULES[moduleId].tests.filter((t) => person.tests[t.id]?.startedAtMs != null);
@@ -115,7 +98,6 @@ function Body({
           timezone={timezone}
           load={load}
           onRetry={onRetry}
-          nonce={nonce}
           watching={watching === t.id}
           onWatch={() => setWatching((w) => (w === t.id ? null : t.id))}
         />
@@ -133,7 +115,6 @@ function TestWork({
   timezone,
   load,
   onRetry,
-  nonce,
   watching,
   onWatch,
 }: {
@@ -145,7 +126,6 @@ function TestWork({
   timezone: string;
   load: CandidateSheetProps['load'];
   onRetry: CandidateSheetProps['onRetry'];
-  nonce: number;
   watching: boolean;
   onWatch: () => void;
 }) {
@@ -173,7 +153,7 @@ function TestWork({
     return () => {
       cancelled = true;
     };
-  }, [open, stamp, nonce, load, person.emailHash, test.id]);
+  }, [open, stamp, load, person.emailHash, test.id]);
 
   return (
     <section className="rounded-2xl bg-surface-secondary p-4" aria-labelledby={`tw-${test.id}`}>
@@ -252,7 +232,7 @@ function TestWork({
 
       {watching && (
         <div className="mt-3">
-          <RecordingPlayer key={nonce} moduleId={moduleId} emailHash={person.emailHash} testId={test.id} timezone={timezone} testTitle={test.title} />
+          <RecordingPlayer moduleId={moduleId} emailHash={person.emailHash} testId={test.id} timezone={timezone} testTitle={test.title} />
         </div>
       )}
 

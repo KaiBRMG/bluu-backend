@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import { Button, Description, Input, Label, Modal, TextArea, TextField, toast } from '@heroui/react';
-import { MultiSelect } from '@/components/smm/shared/MultiSelect';
-import { UNASSIGNED, assigneeOptions } from '@/components/smm/shared/accountOptions';
+import { PersonPicker } from '@/components/people/PersonPicker';
+import { TokenPicker } from '@/components/pickers/TokenPicker';
+import { TYPE_OPTIONS, UNASSIGNED, UNASSIGNED_OPTION } from '@/components/smm/shared/accountOptions';
 import { OptionSelect } from '@/components/filters/OptionSelect';
 import { extractAccountHandle } from '@/lib/smm/linkUtils';
 import { TierField, ViralAccountField, tierError } from '@/components/smm/shared/TierField';
-import { SMM_ACCOUNT_TYPES, SMM_NETWORKS } from '@/types/firestore';
+import { SMM_NETWORKS } from '@/types/firestore';
 import type { SmmTier } from '@/types/firestore';
 import type { SmmAccountPayload } from '@/hooks/useSmmAccounts';
 import type { SmmUser } from '@/hooks/useSmmUsers';
@@ -117,16 +118,21 @@ export function AddAccountDialog({
                 <Description>Taken from the link — change it if it’s wrong.</Description>
               </TextField>
             </div>
-            <MultiSelect label="Type" options={SMM_ACCOUNT_TYPES} value={type} onChange={setType} placeholder="Select types" />
+            <TokenPicker label="Type" showLabel variant="secondary" options={TYPE_OPTIONS} value={type} onChange={setType} placeholder="Select types" />
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <OptionSelect label="Network" value={network} options={SMM_NETWORKS.map(n => ({ value: n, label: n }))} onChange={setNetwork} />
               <TierField type={type} tier={tier} onChange={setTier} />
             </div>
-            <OptionSelect
+            <PersonPicker
               label="Assigned"
+              showLabel
+              selectionMode="single"
+              variant="secondary"
+              isClearable={false}
               value={assigned}
-              options={assigneeOptions(users)}
-              onChange={setAssigned}
+              extras={UNASSIGNED_OPTION}
+              people={users}
+              onChange={uid => setAssigned(uid ?? UNASSIGNED)}
             />
             <TextField fullWidth variant="secondary" value={driveLink} onChange={setDriveLink}>
               <Label>Drive link</Label>

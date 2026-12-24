@@ -219,7 +219,7 @@ What is taken from the reference: **everything that makes up its look and behavi
 **Tabs**
 
 - Each tab is a **page** (a route), titled with the page's full name (§4.3) and carrying Bluu's app icon, as the reference does.
-- **A sidebar click opens or switches (decided in iteration 14).** If the page is already open in a tab, that tab is activated, keeping its own URL, filters and scroll. Otherwise a new tab opens on that page and becomes active. "Already open" is matched on the route-list entry (§4.3), not the full URL, so `/ca-portal/fan-analytics/abc` counts as Fan Analytics being open. Links inside a page navigate their own tab.
+- **A sidebar click opens or switches (decided in iteration 14).** If the page is already open in a tab, that tab is activated, keeping its own URL, filters and scroll. Otherwise a new tab opens on that page and becomes active. "Already open" is matched on the route-list entry (§4.3), not the full URL, so `/ca-portal/fan-analytics/abc` counts as Fan Analytics being open. **`Cmd/Ctrl`+click always opens a new tab** (2026-12-24), even if the page already has one. Links inside a page navigate their own tab.
 - **Until a second tab is allowed (§0.3 step 9)** there is only one tab, and a sidebar click navigates it, as it does today. On a shell without the bar, the sidebar works exactly as it does today.
 - The sidebar lives inside each tab's renderer, so a click is sent to the shell (a new `shellTabs.open(pageId)`, feature-detected). The shell accepts only a page id that resolves to an app path on the app's own origin.
 - Hovering a tab shows its close button. Closing follows D6 (§0.4).
@@ -311,7 +311,7 @@ Questions 3 to 6, 8 and 9 have proposed defaults in §0.4 (D2 and D4 to D8).
 - On a shell older than the bar, the app loads and behaves exactly as before.
 - The version shown equals `app.getVersion()` of the running shell.
 - Side by side with the reference screenshot, the bar matches it in layout, proportions, tab shape and states. Only the branding and the theme colours differ (§1.6). A person checks this from screenshots.
-- Once a second tab is allowed, a sidebar click opens a page in a new tab, or switches to its tab if it is already open. No page is ever open in two tabs from the sidebar.
+- Once a second tab is allowed, a sidebar click opens a page in a new tab, or switches to its tab if it is already open. `Cmd/Ctrl`+click always opens a new tab, even if the page already has one.
 - With several tabs open, each notification produces one OS toast, and presence, global shortcuts and deep links act once (§1.4).
 
 ---
@@ -757,7 +757,7 @@ shadcn and HeroUI use **the same variable names for different things**, so they 
 | Dialog / AlertDialog | Modal / AlertDialog | |
 | Sheet, Drawer | Drawer; Sheet for swipeable mobile panels | |
 | DropdownMenu | Dropdown | |
-| Command + Popover pickers | ComboBox or Autocomplete | Replaces most hand-built pickers, including people, creators and fans |
+| Command + Popover pickers | The shared `TokenPicker` (`DESIGN.md`, Token Picker) for people, creators, groups and labels; ComboBox for free typing with suggestions, such as fans | Replaces the hand-built pickers |
 | Input, Textarea, Label, Form | TextField, TextArea, NumberField, SearchField, InputGroup, Fieldset, Form, FieldError | Validation messages come from the field, not custom text |
 | Select, Checkbox, RadioGroup, Switch, Slider | Same names | |
 | Calendar | Calendar, DatePicker, DateRangePicker, TimeField | See the timezone rule in §3.7 |
@@ -966,7 +966,7 @@ On an old shell the embed bar is absent and nothing else moves. **The header nev
 **Page header**
 
 - **One row, 48px, always visible.** It replaces today's 56px top bar *and* the title and description block under it.
-- **Left: the page title**, as the page's `<h1>`. A record page shows Breadcrumbs, for example *Fan Analytics / fan name*. The title comes from the route list (§4.3), so it appears the moment navigation starts and stays through loading and errors.
+- **Left: the page title**, as the page's `<h1>`, at the end of a breadcrumb trail: *CA Portal / Dashboard*, or *CA Portal / Fan Analytics / fan name* on a record page. The portal name is text, not a link. Pages outside a portal show the title alone. The title comes from the route list (§4.3), so it appears the moment navigation starts and stays through loading and errors.
 - **Middle: page actions.** One `primary` at most, then `secondary`. The rest go in a Dropdown.
 - **Right: Go to, timer, notifications**, in that order on every page.
 - **The page description goes.** If a page needs explaining, the explanation goes in its empty state, or beside the control it is about.
@@ -983,7 +983,7 @@ It lists the pages this person can open, by full name ("CA Portal · Dashboard")
 
 **Sidebar**
 
-- The same places in the same order as today: Home, Resources and Tasks, then the portals as collapsible groups.
+- Home, Resources and Tasks, then **Quick Access** (the five portal pages opened last, latest first), then the portals as collapsible groups at the bottom. Groups start collapsed, and opening a page collapses its group (decided 2026-12-24). A Quick Access row names its portal in full on a small line above the page, with an arrow from it down to the page; on the icon rail the portal's icon sits in the corner of the page's.
 - An admin has about 30 destinations, so the list scrolls and portal groups stay collapsible.
 - **Every portal gets its own icon.** Admin and Creator Portal share one today, and so do CA and SMM Portal.
 - **When collapsed, tooltips show the full name.** "Admin", "Dashboard" and "Custom Requests" each exist in two portals with the same icon, so the icon rail cannot tell them apart.
@@ -1043,7 +1043,7 @@ Each pattern has a fixed order of regions, so someone who knows one page knows t
 | Model Submissions | Queue, then Index | Undecided first, decided below |
 | Onboarding | Index | Applicants and Inbox stay as tabs |
 | Resources, Prompt Library, Snipping Tool | Index | Snipping Tool keeps its image grid |
-| Tasks | Index | Grouped by status, with the people list kept |
+| Tasks | Index | A board of cards (decided 2026-12-24): recurring work first, then columns by status for an admin and by due date for an assignee, with the people list kept |
 | Notifications, Training | Index | The live training player keeps its own view |
 | Shift Management, Shift Calendar | Schedule | Shift Management's settings are a Form |
 | SMM Admin | Index, Schedule and Form tabs | One per tab |

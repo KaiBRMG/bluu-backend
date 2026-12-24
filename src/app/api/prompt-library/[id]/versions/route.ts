@@ -14,8 +14,8 @@ import { withPromptAuth } from '../../_guard';
  * Full history, newest first. Only called when a prompt is opened. `view`
  * access is enough: reading history is reading the prompt.
  */
-export const GET = withPromptAuth('prompt-library versions GET', 'view', async (_req, { id }) => {
-  return NextResponse.json({ versions: await getPromptVersions(id) });
+export const GET = withPromptAuth('prompt-library versions GET', 'view', async (_req, { lib, id }) => {
+  return NextResponse.json({ versions: await getPromptVersions(lib, id) });
 });
 
 /**
@@ -53,7 +53,7 @@ function validateBody(body: unknown): NextResponse | null {
  * whose lineage reads "Edited from v2", and the diff is measured against v2.
  * Edit access required.
  */
-export const POST = withPromptAuth('prompt-library versions POST', 'edit', async (req, { id, token, viewer }) => {
+export const POST = withPromptAuth('prompt-library versions POST', 'edit', async (req, { lib, id, token, viewer }) => {
   const body = await req.json();
 
   const invalid = validateBody(body);
@@ -63,6 +63,7 @@ export const POST = withPromptAuth('prompt-library versions POST', 'edit', async
   }
 
   const result = await addPromptVersion(
+    lib,
     id,
     body.text,
     body.textHtml,
@@ -77,7 +78,7 @@ export const POST = withPromptAuth('prompt-library versions POST', 'edit', async
     return NextResponse.json({ error: 'Nothing changed since that version' }, { status: 409 });
   }
   return NextResponse.json(
-    { ...result, prompt: projectPrompt(result.prompt, viewer) },
+    { ...result, prompt: await projectPrompt(result.prompt, viewer) },
     { status: 201 }
   );
 });
@@ -91,7 +92,7 @@ export const POST = withPromptAuth('prompt-library versions POST', 'edit', async
  * that version IS the head. Same access as POST: overwriting a version is not a
  * more privileged act than appending one.
  */
-export const PATCH = withPromptAuth('prompt-library versions PATCH', 'edit', async (req, { id, token, viewer }) => {
+export const PATCH = withPromptAuth('prompt-library versions PATCH', 'edit', async (req, { lib, id, token, viewer }) => {
   const body = await req.json();
 
   const invalid = validateBody(body);
@@ -101,6 +102,7 @@ export const PATCH = withPromptAuth('prompt-library versions PATCH', 'edit', asy
   }
 
   const result = await updatePromptVersion(
+    lib,
     id,
     body.version,
     body.text,
@@ -114,5 +116,5 @@ export const PATCH = withPromptAuth('prompt-library versions PATCH', 'edit', asy
   if (result === 'unchanged') {
     return NextResponse.json({ error: 'Nothing changed in that version' }, { status: 409 });
   }
-  return NextResponse.json({ ...result, prompt: projectPrompt(result.prompt, viewer) });
+  return NextResponse.json({ ...result, prompt: await projectPrompt(result.prompt, viewer) });
 });

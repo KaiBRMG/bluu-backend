@@ -29,7 +29,7 @@ import { useAdminUsers } from '@/hooks/useAdminUsers';
 import { LeaveHistory } from './LeaveHistory';
 import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
 import { addMonths, currentMonthKey, formatDayLabelWithWeekday } from '@/lib/salary/salaryDate';
-import { formatRelative, formatShiftWindow, pluralise } from '@/lib/salary/salaryFormat';
+import { formatRelative, formatShiftWindow, localDayKey, pluralise } from '@/lib/salary/salaryFormat';
 
 /**
  * Coverage — the admin half of the absence pipeline.
@@ -85,10 +85,15 @@ export default function AdminCoverage() {
   // hours are whatever was tracked. It sits in its own group below, claimed
   // first, because it is less urgent than tomorrow's gap. Offers from a month
   // payroll has closed on never arrive — the offers route excludes them.
+  //
+  // Both lists are grouped by shift window: soonest first for upcoming; claimed
+  // windows first, then newest, for late.
   const upcoming = offers.filter(o => o.status === 'available' && o.windowEnd > now);
-  const late = offers
-    .filter(o => o.status === 'available' && o.windowEnd <= now)
-    .sort((a, b) => Number(b.claimCount > 0) - Number(a.claimCount > 0) || b.windowStart - a.windowStart);
+  const late = offers.filter(o => o.status === 'available' && o.windowEnd <= now);
+  const upcomingGroups = groupByWindow(upcoming).sort((a, b) => a.start - b.start || a.end - b.end);
+  const lateGroups = groupByWindow(late).sort(
+    (a, b) => Number(b.claimed) - Number(a.claimed) || b.start - a.start || b.end - a.end,
+  );
   // The badge counts decisions someone is waiting on: every upcoming gap, but
   // only the past ones somebody has claimed — an unclaimed past offer would
   // otherwise pin the badge for the rest of the month.
@@ -142,11 +147,7 @@ export default function AdminCoverage() {
             </p>
           )}
           {!loading && !error && upcoming.length > 0 && (
-            <ul className="divide-y divide-white/[0.07] rounded-lg border border-white/[0.07]">
-              {upcoming.map(offer => (
-                <OfferRow key={offer.offerId} offer={offer} onChanged={refetch} />
-              ))}
-            </ul>
+            <OfferGroups groups={upcomingGroups} onChanged={refetch} />
           )}
           {!loading && !error && late.length > 0 && (
             <section className={cn(upcoming.length > 0 && 'mt-6')} aria-labelledby="coverage-late-heading">
@@ -158,11 +159,7 @@ export default function AdminCoverage() {
                 sync, and the hours count if they were clocked in. Withdraw anything nobody actually covered. Offers
                 drop off this list once their month&apos;s payroll is finalised.
               </p>
-              <ul className="divide-y divide-white/[0.07] rounded-lg border border-white/[0.07]">
-                {late.map(offer => (
-                  <OfferRow key={offer.offerId} offer={offer} onChanged={refetch} />
-                ))}
-              </ul>
+              <OfferGroups groups={lateGroups} onChanged={refetch} />
             </section>
           )}
         </TabsContent>
@@ -358,9 +355,95 @@ function LeaveQueue({
   );
 }
 
+// ─── Offers grouped by shift window ──────────────────────────────────
+
+interface OfferGroup {
+  key: string;
+  start: number;
+  end: number;
+  /** The company (salary) day the window belongs to. */
+  day: string;
+  /** Whether anyone has claimed at least one account in the window. */
+  claimed: boolean;
+  offers: CoverageOfferRow[];
+}
+
+/** One group per exact start and end. Inside it: claimed accounts first, then by name. */
+function groupByWindow(offers: CoverageOfferRow[]): OfferGroup[] {
+  const groups = new Map<string, OfferGroup>();
+  for (const offer of offers) {
+    const key = `${offer.windowStart}-${offer.windowEnd}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, start: offer.windowStart, end: offer.windowEnd, day: offer.day, claimed: false, offers: [] };
+      groups.set(key, group);
+    }
+    group.offers.push(offer);
+    if (offer.claimCount > 0) group.claimed = true;
+  }
+  for (const group of groups.values()) {
+    group.offers.sort(
+      (a, b) =>
+        Number(b.claimCount > 0) - Number(a.claimCount > 0) || a.creatorName.localeCompare(b.creatorName),
+    );
+  }
+  return [...groups.values()];
+}
+
+/**
+ * The date and time are both on the viewer's clock, so the pair names one real
+ * moment. Where that date is not the company day the cover is filed under, the
+ * heading says so, because the claimant cards count by company day.
+ */
+function OfferGroups({ groups, onChanged }: { groups: OfferGroup[]; onChanged: () => void }) {
+  const { timezone } = useViewerTimezone();
+
+  return (
+    <div className="space-y-4">
+      {groups.map(group => {
+        const localDay = localDayKey(group.start, timezone);
+        const headingId = `coverage-window-${group.key}`;
+        return (
+          <section
+            key={group.key}
+            aria-labelledby={headingId}
+            className="overflow-hidden rounded-lg border border-white/[0.07]"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-white/[0.07] bg-white/[0.025] px-3 py-2">
+              <h4 id={headingId} className="flex flex-wrap items-center gap-x-1.5 text-sm font-medium tabular-nums">
+                <Clock className="size-3.5 text-zinc-400" aria-hidden />
+                {formatDayLabelWithWeekday(localDay)}
+                <span className="font-normal text-zinc-400">
+                  · {formatShiftWindow(group.start, (group.end - group.start) / 3_600_000, timezone)}
+                  {localDay !== group.day && ` · counts as ${formatDayLabelWithWeekday(group.day)}`}
+                </span>
+              </h4>
+              <span className="text-xs tabular-nums text-zinc-400">{pluralise(group.offers.length, 'account')}</span>
+            </div>
+            <ul className="divide-y divide-white/[0.07]">
+              {group.offers.map(offer => (
+                <OfferRow key={offer.offerId} offer={offer} onChanged={onChanged} hideDay />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 // ─── Offer row ───────────────────────────────────────────────────────
 
-function OfferRow({ offer, onChanged }: { offer: CoverageOfferRow; onChanged: () => void }) {
+function OfferRow({
+  offer,
+  onChanged,
+  hideDay = false,
+}: {
+  offer: CoverageOfferRow;
+  onChanged: () => void;
+  /** The group heading above already gives the date. */
+  hideDay?: boolean;
+}) {
   const { user } = useAuth();
   const { users } = useAdminUsers();
   const [busy, setBusy] = useState(false);
@@ -458,11 +541,17 @@ function OfferRow({ offer, onChanged }: { offer: CoverageOfferRow; onChanged: ()
     <li className="flex flex-wrap items-start justify-between gap-3 px-3 py-3">
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">{offer.creatorName}</p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-zinc-400">
-          <Clock className="size-3" aria-hidden />
-          {formatDayLabelWithWeekday(offer.day)}
-          {offer.originalUserName && <>· released by {offer.originalUserName}</>}
-        </p>
+        {hideDay ? (
+          offer.originalUserName && (
+            <p className="mt-0.5 text-xs text-zinc-400">Released by {offer.originalUserName}</p>
+          )
+        ) : (
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-zinc-400">
+            <Clock className="size-3" aria-hidden />
+            {formatDayLabelWithWeekday(offer.day)}
+            {offer.originalUserName && <>· released by {offer.originalUserName}</>}
+          </p>
+        )}
 
         {isAssigned ? (
           <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">

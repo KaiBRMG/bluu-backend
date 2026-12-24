@@ -96,7 +96,7 @@ A user's timezone drives every time the product renders: shift times, salary day
 | Page shell, filtering, faceted counts, URL state | [`page.tsx`](../src/app/(main)/(app)/admin-portal/user-management/page.tsx) | Filters live in the query string (`stage`, `account`, `group`, `type`, `q`) via [`urlParams.ts`](../src/lib/urlParams.ts) |
 | Filter bar (search, Status / Account / Group / Employment) | `UserFilterBar.tsx` + `components/filters/FacetMenu.tsx` | Counts are computed with that one facet cleared, so a count is what clicking will produce. `/` focuses search |
 | Sectioned two-line index + bulk selection | `EmployeeIndex.tsx` | Sections are the `userStage` vocabulary |
-| Group picker (record field + bulk add) | `GroupSelect.tsx` | HeroUI `Autocomplete` |
+| Group picker (record field + bulk add) | `GroupSelect.tsx` | The shared `TokenPicker` |
 | Registration dialog | `NewUserDialog.tsx` | The page's primary action, in the header (`PageActions`) |
 | Freelancer controls | `FreelancerFields.tsx`, `FreelancerDialogs.tsx` | End date (presets: No end date, 1 week, 1 month, 3 months, or a calendar) and the page list (an accordion per teamspace with "N of M" counts), shared by both dialogs and the record; end-date and convert dialogs |
 | Access history | `AccessHistory.tsx` | Rendered, and so fetched, only while its section is open |
@@ -119,6 +119,9 @@ The Time Tracking switch writes the whole `time-tracking` permission map back, s
 | `src/hooks/useDisputesData.ts` | `/api/disputes/users` — filters archived server-side |
 | `src/components/DeletedUser.tsx` | Renders italic *Deleted User* + `resolveUserName(uid, names)` |
 | `src/components/people/UserAvatar.tsx` | The avatar renderer for finished pages (rule 7) |
+| `src/components/pickers/TokenPicker.tsx` | The one picker for people, creators, groups and labels (`DESIGN.md`, Token Picker). Hands its choice over once, on close |
+| `src/components/people/PersonPicker.tsx` | `TokenPicker` with faces; searches name and email |
+| `src/components/people/UserAvatarStack.tsx` | Several people as overlapping avatars with a `+N` (Sharing → Individuals) |
 | `src/components/PresenceReporter.tsx` | Stamps `lastActiveAt` — the real "last seen". Mounted in all three authenticated layouts |
 | API: `/api/user/presence/route.ts` | The read-free write half of presence |
 | `src/components/TimezoneReporter.tsx` | Triggers IP timezone detection. `(main)` layout only |
@@ -214,7 +217,7 @@ Record → Actions → **Convert to Employee** asks for first name, last name an
 
 ### Removed by the handler
 - **Their GoLogin seat**, first, while the user doc still exists (`releaseGoLoginSeat`): the provider seat, `gologin-accounts/{uid}` (with its encrypted token) and their direct GoLogin page grants. Best-effort — a failure returns `gologinSeat: 'failed'` and is toasted, never stops the cascade. **Revoking access (`isActive: false`) and archiving release it too**, via the PUT handler; restoring does not re-grant it. See [gologin.md](gologin.md#members).
-- `users/{uid}`, group membership (`groups/*.members`), page-permission entries (`page-permissions/*.users.{uid}`), `active_sessions/{uid}`.
+- `users/{uid}`, group membership (`groups/*.members`), page-permission entries (`page-permissions/*.users.{uid}`), `active_sessions/{uid}`, `prompt-library-favourites/{uid}`, `caption-library-favourites/{uid}`.
 - **The login allowlist entry** `auth-emails/{normalisedEmail}` (`releaseEmailClaim`). The email is read off the doc *before* it is deleted. Leaving the claim behind would keep the address pointing at a dead uid: re-registering that person would fail with "email already taken", and a login attempt would resolve to a doc that no longer exists.
 - Every doc **owned** by the user (`userId`/`uid` field) in: `time_entries`, legacy `time-entries`, `screenshots`, `shifts`, `leave_requests`, `leave-ledger`, `user-access-log` (by `uid`), `notifications`, `bugs` (legacy — the bug reporter and `/api/bugs` were removed 2026-10-19; the cascade still clears old reports).
 - Storage: `screenshots/{uid}/` prefix (full-size + thumbnails) and `profile-photos/{uid}/`.

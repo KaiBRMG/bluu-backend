@@ -66,6 +66,7 @@ function cleanList(raw, cleanPath) {
     const name = text(row?.name);
     if (!id || !name || room < 1) return [];
     room -= 1;
+    const teamspace = text(row.teamspace?.name, 24);
     return [{
       id,
       name,
@@ -74,10 +75,12 @@ function cleanList(raw, cleanPath) {
       // No path = only the page can open it (GoLogin's own window).
       path: row.ownWindow === true ? null : cleanPath(row.path) || null,
       ownWindow: row.ownWindow === true,
+      ...(teamspace && { teamspace: { name: teamspace, icon: cleanIcon(row.teamspace.icon) } }),
     }];
   });
   return {
     top: rows(raw.top),
+    quick: rows(raw.quick), // Quick Access: also in a group, so an id can be listed twice
     groups: raw.groups.slice(0, 20).flatMap((group) => {
       const id = text(group?.id, 64);
       return id ? [{ id, name: text(group.name), icon: cleanIcon(group.icon), rows: rows(group.rows) }] : [];
@@ -111,7 +114,7 @@ function cleanLayout(raw) {
  * @param saved                     an earlier `saved()`, or null on the first run
  * @param effects.cleanPath(raw)    a path inside the app, or null
  * @param effects.activeTab()       the id of the tab in front, or null
- * @param effects.openTab(row)      true when a tab took it (more than one tab allowed)
+ * @param effects.openTab(row, newTab) true when a tab took it (more than one tab allowed)
  * @param effects.send(tabId, msg)  give the page `{ id }` to open or do, or a `{ path }` to go to
  * @param effects.load(tabId, path) load an address into a tab without asking its page
  * @param effects.reload(tabId)
@@ -120,7 +123,8 @@ function cleanLayout(raw) {
  */
 function createSidebar({ saved = null, effects }) {
   let on = saved?.on === true;
-  let layout = saved?.layout ? cleanLayout(saved.layout) : null; // null until a page has passed its own on
+  // Null until a page has passed its own on. The open teamspaces are never saved: each start-up begins with all collapsed.
+  let layout = saved?.layout ? cleanLayout({ collapsed: saved.layout.collapsed }) : null;
   let revealed = false; // nothing shows beside the start-up animation
   let list = null;
   const known = new Set(); // tabs whose page draws no sidebar while this one shows
@@ -176,10 +180,21 @@ function createSidebar({ saved = null, effects }) {
 
   const rowOf = (id) => list && [...list.top, ...list.groups.flatMap(group => group.rows)].find(row => row.id === id);
 
-  function choose(item) {
+  /** One teamspace is open at a time: opening one closes the rest. */
+  function setGroup(id, isOpen) {
+    if (!list?.groups.some(group => group.id === id)) return;
+    const open = isOpen === true ? { [id]: true } : { ...currentLayout().open, [id]: false };
+    layout = { ...currentLayout(), open };
+    effects.changed();
+  }
+
+  function choose(item, newTab = false) {
     const tabId = effects.activeTab();
     if (!item || tabId === null || covered.has(tabId)) return;
-    if (item.path && effects.openTab(item)) return;
+    // Opening a page closes its teamspace: the page is in Quick Access from then on.
+    const group = list.groups.find(({ rows }) => rows.some(row => row.id === item.id));
+    if (group && currentLayout().open[group.id]) setGroup(group.id, false);
+    if (item.path && effects.openTab(item, newTab)) return;
     give(tabId, { id: item.id, path: item.path });
   }
 
@@ -193,7 +208,7 @@ function createSidebar({ saved = null, effects }) {
     hasDialog: (tabId) => covered.has(tabId),
     canAsk: () => listens(effects.activeTab()),
     list: () => list, // the same object until it changes
-    saved: () => ({ on, layout }),
+    saved: () => ({ on, layout: layout && { collapsed: layout.collapsed } }),
 
     /** A page asked whether to draw its own sidebar. It asks before its first paint. */
     hello(tabId) {
@@ -271,14 +286,10 @@ function createSidebar({ saved = null, effects }) {
       effects.changed();
     },
 
-    setGroup(id, isOpen) {
-      if (!list?.groups.some(group => group.id === id)) return;
-      layout = { ...currentLayout(), open: { ...currentLayout().open, [id]: isOpen === true } };
-      effects.changed();
-    },
+    setGroup,
 
-    /** A row was clicked. */
-    open: (id) => choose(rowOf(id)),
+    /** A row was clicked. `newTab`: with Cmd/Ctrl, so in a new tab even if the page has one. */
+    open: (id, newTab) => choose(rowOf(id), newTab === true),
 
     /** An item of the account menu was chosen. */
     command: (id) => choose(list?.menu.find(item => item.id === id)),

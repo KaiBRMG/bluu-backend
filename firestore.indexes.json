@@ -1725,6 +1725,36 @@
       ]
     },
     {
+      "collectionGroup": "caption-library",
+      "fieldPath": "access",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "caption-library",
+      "fieldPath": "image",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "caption-library",
+      "fieldPath": "share",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "caption-library",
+      "fieldPath": "text",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "caption-library",
+      "fieldPath": "textHtml",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "caption-library-favourites",
+      "fieldPath": "promptIds",
+      "indexes": []
+    },
+    {
       "collectionGroup": "prompt-library",
       "fieldPath": "access",
       "indexes": []
@@ -1745,8 +1775,18 @@
       "indexes": []
     },
     {
+      "collectionGroup": "prompt-library-favourites",
+      "fieldPath": "promptIds",
+      "indexes": []
+    },
+    {
       "collectionGroup": "prompt-shares",
       "fieldPath": "createdBy",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "prompt-shares",
+      "fieldPath": "library",
       "indexes": []
     },
     {

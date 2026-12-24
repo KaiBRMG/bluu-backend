@@ -18,8 +18,8 @@ function cleanText(value, max) {
 }
 
 /**
- * @param effects.create(tab, path, { splash }) make its page, load `path` (null = Home), behind the
- *                                  splash if asked, and return what `tab.page` should hold
+ * @param effects.create(tab, path) make its page, load `path` (null = Home), and
+ *                                  return what `tab.page` should hold
  * @param effects.show(tab, previous) put its page in front of the one showing before, if any
  * @param effects.go(tab, path)     move a tab's page to `path`, in place
  * @param effects.destroy(tab)
@@ -52,18 +52,22 @@ function createTabs({ effects }) {
     { id: nextId++, pageId, parentId: null, title, path, page: null, used: 0 }
   );
 
-  function add(entry, options) {
+  /** The tab showing page `id`. It can be open twice: the one in front, else the last used. */
+  const showing = (id) => tabs.filter(tab => tab.pageId === id)
+    .reduce((best, tab) => (!best || tab.id === activeId || (best.id !== activeId && tab.used > best.used) ? tab : best), null);
+
+  function add(entry) {
     const tab = makeTab(entry);
     tabs.push(tab);
-    activate(tab.id, options);
+    activate(tab.id);
     return tab;
   }
 
   /** A tab's page is made when it is first shown, so restored tabs cost nothing until then. */
-  function activate(id, { splash = false } = {}) {
+  function activate(id) {
     const tab = find(id);
     if (!tab) return false;
-    tab.page ??= effects.create(tab, tab.path, { splash });
+    tab.page ??= effects.create(tab, tab.path);
     const previous = active();
     if (previous) previous.used = ++uses; // it was in use until now
     tab.used = ++uses;
@@ -96,11 +100,13 @@ function createTabs({ effects }) {
     const { list, front } = waiting;
     waiting = null;
     const [first] = tabs;
+    const moved = first.pageId !== list[front].pageId;
     let room = maxTabs - 1;
     tabs = list.flatMap((entry, index) => {
       if (index === front) return [first];
-      // The first tab may have moved to a page that is also in the list.
-      if (entry.pageId === first.pageId || room < 1) return [];
+      // The first tab may have moved to a page that is also in the list. If it has
+      // not, the same page twice is how the person left it.
+      if ((moved && entry.pageId === first.pageId) || room < 1) return [];
       room -= 1;
       return [makeTab(entry)];
     });
@@ -119,20 +125,21 @@ function createTabs({ effects }) {
 
     /** `saved` is an earlier `snapshot()`, its paths already validated by main. */
     start(saved) {
-      const pageIds = new Set();
-      const list = (saved?.tabs || []).flatMap((entry) => {
+      let front = 0;
+      const list = (saved?.tabs || []).slice(0, TAB_LIMIT).flatMap((entry, index) => {
         const pageId = cleanText(entry?.pageId, 64);
-        if (!pageId || !entry.path || pageIds.has(pageId)) return [];
-        pageIds.add(pageId);
+        if (!pageId || !entry.path) return [];
+        if (index < saved.active) front += 1;
         return [{ pageId, path: entry.path, title: cleanText(entry.title, 80) || DEFAULT_TITLE }];
-      }).slice(0, TAB_LIMIT);
-      const front = Math.max(0, list.findIndex(entry => entry.pageId === saved?.active));
+      });
+      front = Math.min(front, Math.max(0, list.length - 1));
       if (list.length) waiting = { list, front };
-      return add(list[front], { splash: true });
+      return add(list[front]);
     },
 
     /**
-     * What to reopen next time: `{ tabs, active }`, null for nothing, or
+     * What to reopen next time: `{ tabs, active }` (`active` is a position, since
+     * a page can be open twice), null for nothing, or
      * undefined while no page has said (keep what is already saved).
      */
     snapshot() {
@@ -143,10 +150,12 @@ function createTabs({ effects }) {
         tab.path = (tab.page && effects.pathOf(tab)) || tab.path;
         return { pageId: tab.pageId, title: tab.title, path: tab.path };
       };
-      const list = waiting
+      const all = waiting
         ? waiting.list.map((entry, index) => (index === waiting.front ? live(tabs[0]) : entry))
         : tabs.map(live);
-      return { tabs: list.filter(entry => entry.pageId && entry.path), active: active().pageId };
+      const front = all[waiting ? waiting.front : tabs.indexOf(active())];
+      const list = all.filter(entry => entry.pageId && entry.path);
+      return { tabs: list, active: Math.max(0, list.indexOf(front)) };
     },
 
     /**
@@ -154,12 +163,13 @@ function createTabs({ effects }) {
      * validated by main. `handled: false` = the page navigates itself, as it
      * does on a shell with no bar. `exact` = the address matters and not only the
      * page (a notification about one request), so an open tab moves to it.
+     * `newTab` = open one even when the page already has a tab (Cmd/Ctrl+click).
      */
-    open({ pageId, path, exact }) {
+    open({ pageId, path, exact, newTab }) {
       const id = cleanText(pageId, 64);
       if (!id || maxTabs < 2) return { handled: false };
       restore();
-      const existing = tabs.find(tab => tab.pageId === id);
+      const existing = newTab === true && canAdd() ? null : showing(id);
       if (existing) {
         if (exact === true && existing.page) effects.go(existing, path);
         else if (exact === true) existing.path = path;

@@ -14,7 +14,7 @@
 | `src/app/model-submissions/_lib/timezoneCountries.ts` | IANA zone → ISO country, the table that guess reads |
 | `src/lib/countryData.ts` | Countries + dial codes, shared with onboarding and settings |
 | `src/app/model-submissions/error.tsx` | Route error boundary — the branded crash screen, with `reset()` |
-| `src/app/model-submissions/_lib/prepareImage.ts` | **Browser-side HEIC→JPEG transcode** + downscale before upload |
+| `src/lib/prepareImage.ts` | **Browser-side HEIC→JPEG transcode** + downscale before upload |
 | `src/lib/modelSubmissions.ts` | Limits, status vocabulary, **the shared zod schema** (client + server) |
 | `src/lib/services/modelSubmissionService.ts` | Sessions, HMAC signing, rate limits, `sharp` ingest, signed URLs, reads |
 | `src/app/api/model-submissions/session/route.ts` | **PUBLIC** — issues a signed single-use session |
@@ -85,7 +85,7 @@ Photos upload **as they are picked**, not on submit. This is the mobile-first ca
 
 iPhones shoot HEIC in an **HEVC-coded** container, and `sharp`'s prebuilt libvips ships **without the HEVC codec** — it is patent-encumbered, and there is no way to add it on Vercel. Verified directly: `sharp.format.heif.input` reports `true`, but an HEVC round-trip fails with `heifsave: Unsupported compression`, while AV1-coded HEIF works. So a real iPhone HEIC is undecodable server-side, full stop.
 
-The conversion therefore happens client-side in [`_lib/prepareImage.ts`](../src/app/model-submissions/_lib/prepareImage.ts), via `heic-to` (a WebAssembly build of libheif). It is **dynamically imported**, so only applicants who actually pick a HEIC download the wasm and it stays out of the form's initial bundle. `isHeic` sniffs the real bytes before converting, so a JPEG that merely kept a `.heic` filename is left alone.
+The conversion therefore happens client-side in [`lib/prepareImage.ts`](../src/lib/prepareImage.ts), via `heic-to` (a WebAssembly build of libheif). It is **dynamically imported**, so only applicants who actually pick a HEIC download the wasm and it stays out of the form's initial bundle. `isHeic` sniffs the real bytes before converting, so a JPEG that merely kept a `.heic` filename is left alone.
 
 Most iPhone applicants never reach that path — iOS transcodes to JPEG automatically when a photo is picked through a file input. It is the AirDropped `.heic` on a Mac, the Android user forwarding an iPhone photo, and "Keep Originals" that need it.
 

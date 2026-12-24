@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button, FieldError, Input, Label, Modal, TextField, toast } from '@heroui/react';
 import { usePromptLibrary } from '@/contexts/PromptLibraryContext';
 import { toModelId } from '@/types/promptLibrary';
-import { focusField } from '../_lib/focusField';
+import { focusField } from './focusField';
 
 /**
  * Coins a new model type.

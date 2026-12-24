@@ -12,6 +12,7 @@ import {
 import { useAuth } from '@/components/AuthProvider';
 import { apiRequest } from '@/lib/clientApi';
 import { getCache, setCache, invalidateCache } from '@/lib/queryCache';
+import { PROMPT_LIBRARIES, type PromptLibraryDef, type PromptLibraryId } from '@/lib/promptLibraries';
 import {
   EMPTY_TAXONOMY,
   EMPTY_VIEWER,
@@ -28,10 +29,6 @@ import {
   type PromptVersion,
 } from '@/types/promptLibrary';
 
-// Bumped from _v2: the shape gained `access`, `myRole` and `viaAdmin`, and the
-// list is now filtered per person — a stale v2 entry would still hold prompts
-// that are no longer theirs.
-const CACHE_KEY = 'bluu_prompt_library_v3';
 const TTL = 5 * 60 * 1000;
 
 interface Snapshot {
@@ -39,6 +36,32 @@ interface Snapshot {
   taxonomy: PromptTaxonomy;
   /** Who the server says the caller is — never inferred on the client. */
   viewer: PromptViewerInfo;
+  /** The caller's starred prompt ids, oldest star first. */
+  favourites: string[];
+  /** The server's fingerprint of this copy, sent back to ask whether it changed. */
+  stamp: string;
+  /** When the server last confirmed this copy. Edits made here do not move it. */
+  fetchedAt: number;
+}
+
+const EMPTY_SNAPSHOT: Snapshot = {
+  prompts: [],
+  taxonomy: EMPTY_TAXONOMY,
+  viewer: EMPTY_VIEWER,
+  favourites: [],
+  stamp: '',
+  fetchedAt: 0,
+};
+
+function toSnapshot(body: Partial<Snapshot>): Snapshot {
+  return {
+    prompts: body.prompts ?? [],
+    taxonomy: body.taxonomy ?? EMPTY_TAXONOMY,
+    viewer: body.viewer ?? EMPTY_VIEWER,
+    favourites: body.favourites ?? [],
+    stamp: body.stamp ?? '',
+    fetchedAt: Date.now(),
+  };
 }
 
 /** What a save carries beyond the text: the rich body and the author's note. */
@@ -60,10 +83,22 @@ export interface OverwriteVersionInput {
 
 export type AccessChangeInput = PromptAccessChange;
 
+/** Who and what to save; the image, where the library has them, is uploaded on the way. */
+type WithoutUpload<T> = Omit<T, 'imageUploadId'>;
+
 interface PromptLibraryValue extends Snapshot {
+  /** Which library this is, and what its prompts carry. */
+  lib: PromptLibraryDef;
   loading: boolean;
   error: string | null;
   refresh: () => void;
+  /**
+   * Asks the server for changes if this copy is over five minutes old, without a
+   * loading state. The page copies prompts straight from this copy, so a window
+   * left open would otherwise hand out text a colleague has since replaced.
+   */
+  revalidate: () => Promise<void>;
+  setFavourite: (id: string, favourite: boolean) => Promise<void>;
 
   /** Built-ins plus everything the team has added, most recently added first. */
   models: PromptModel[];
@@ -72,7 +107,7 @@ interface PromptLibraryValue extends Snapshot {
   /** Version history, lazily fetched per prompt and kept for the session. */
   getVersions: (id: string) => Promise<PromptVersion[]>;
 
-  createPrompt: (input: PromptCreateInput) => Promise<PromptDocument>;
+  createPrompt: (input: WithoutUpload<PromptCreateInput>, image?: File) => Promise<PromptDocument>;
   saveVersion: (
     id: string,
     input: SaveVersionInput
@@ -82,7 +117,8 @@ interface PromptLibraryValue extends Snapshot {
     id: string,
     input: OverwriteVersionInput
   ) => Promise<{ prompt: PromptDocument; version: PromptVersion }>;
-  updateMeta: (id: string, input: PromptMetaInput) => Promise<PromptDocument>;
+  /** `image` replaces the prompt's image. */
+  updateMeta: (id: string, input: WithoutUpload<PromptMetaInput>, image?: File) => Promise<PromptDocument>;
   removePrompt: (id: string) => Promise<void>;
 
   /**
@@ -121,21 +157,29 @@ async function readError(res: Response, fallback: string): Promise<never> {
 }
 
 /**
- * Holds the entire Prompt Library for the whole `/applications/apps-prompt-library`
- * route subtree.
+ * Holds one whole library for its route subtree: the Prompt Library, or the
+ * Visual Caption Library. Every component below reads which from `lib`.
  *
  * Mounted from the segment layout, so moving between the home screen, an LLM
  * page and a drawer re-uses one fetch rather than issuing three. Mutations
  * patch this state and the sessionStorage mirror in place — a save never
  * triggers a re-read of the collection.
  */
-export function PromptLibraryProvider({ children }: { children: React.ReactNode }) {
+export function PromptLibraryProvider({
+  library,
+  children,
+}: {
+  library: PromptLibraryId;
+  children: React.ReactNode;
+}) {
+  const lib = PROMPT_LIBRARIES[library];
   const { user } = useAuth();
-  const [snapshot, setSnapshot] = useState<Snapshot>({
-    prompts: [],
-    taxonomy: EMPTY_TAXONOMY,
-    viewer: EMPTY_VIEWER,
-  });
+  const request = useCallback(
+    (path: string, options?: RequestInit) =>
+      apiRequest(`/api/prompt-library${path}${path.includes('?') ? '&' : '?'}library=${lib.id}`, options),
+    [lib]
+  );
+  const [snapshot, setSnapshot] = useState<Snapshot>(EMPTY_SNAPSHOT);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -144,17 +188,57 @@ export function PromptLibraryProvider({ children }: { children: React.ReactNode 
   // the drawer, so they are fetched on demand and memoised for the session.
   const versionCache = useRef(new Map<string, PromptVersion[]>());
 
+  // Counts changes made here, so an answer the server composed before one of them
+  // is thrown away instead of undoing it on screen.
+  const edits = useRef(0);
+  const commit = useCallback((update: (prev: Snapshot) => Snapshot) => {
+    edits.current += 1;
+    setSnapshot(prev => {
+      const next = update(prev);
+      setCache(lib.cacheKey, next);
+      return next;
+    });
+  }, [lib]);
+
+  const { stamp, fetchedAt, prompts: held } = snapshot;
+  const checking = useRef(false);
+  const revalidate = useCallback(async () => {
+    if (!fetchedAt || checking.current || Date.now() - fetchedAt < TTL) return;
+    checking.current = true;
+    const before = edits.current;
+    try {
+      const res = await request(`?stamp=${encodeURIComponent(stamp)}`);
+      if (!res.ok) return;
+      const body = await res.json();
+      if (edits.current !== before) return;
+      if (body.unchanged) {
+        commit(prev => ({ ...prev, fetchedAt: Date.now() }));
+        return;
+      }
+      const next = toSnapshot(body);
+      const known = new Map(held.map(p => [p.id, p.lastUpdatedTime]));
+      for (const p of next.prompts) {
+        if (known.get(p.id) !== p.lastUpdatedTime) versionCache.current.delete(p.id);
+      }
+      commit(() => next);
+    } catch {
+      // Offline or a dropped request: keep what is on screen, ask again on the next return.
+    } finally {
+      checking.current = false;
+    }
+  }, [stamp, fetchedAt, held, commit, request]);
+
   const refresh = useCallback(() => {
-    invalidateCache(CACHE_KEY);
+    invalidateCache(lib.cacheKey);
     versionCache.current.clear();
     setRefreshKey(k => k + 1);
-  }, []);
+  }, [lib]);
 
   useEffect(() => {
     if (!user) return;
 
-    const cached = getCache<Snapshot>(CACHE_KEY, TTL);
-    if (cached) {
+    const cached = getCache<Snapshot>(lib.cacheKey, TTL);
+    if (cached && Date.now() - cached.fetchedAt < TTL) {
       setSnapshot(cached);
       setLoading(false);
       return;
@@ -166,18 +250,14 @@ export function PromptLibraryProvider({ children }: { children: React.ReactNode 
 
     (async () => {
       try {
-        const res = await apiRequest('/api/prompt-library');
+        const res = await request('');
         if (!res.ok) await readError(res, 'Failed to load the prompt library');
         const body = await res.json();
         if (cancelled) return;
 
-        const next: Snapshot = {
-          prompts: body.prompts ?? [],
-          taxonomy: body.taxonomy ?? EMPTY_TAXONOMY,
-          viewer: body.viewer ?? EMPTY_VIEWER,
-        };
+        const next = toSnapshot(body);
         setSnapshot(next);
-        setCache(CACHE_KEY, next);
+        setCache(lib.cacheKey, next);
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load the prompt library');
       } finally {
@@ -188,30 +268,52 @@ export function PromptLibraryProvider({ children }: { children: React.ReactNode 
     return () => {
       cancelled = true;
     };
-  }, [user, refreshKey]);
+  }, [user, refreshKey, lib, request]);
 
   const getVersions = useCallback(async (id: string) => {
     const hit = versionCache.current.get(id);
     if (hit) return hit;
 
-    const res = await apiRequest(`/api/prompt-library/${id}/versions`);
+    const res = await request(`/${id}/versions`);
     if (!res.ok) await readError(res, 'Failed to load version history');
     const body = await res.json();
     const versions: PromptVersion[] = body.versions ?? [];
     versionCache.current.set(id, versions);
     return versions;
-  }, []);
+  }, [request]);
+
+  /** Sends an image straight to Storage and returns the id a save claims it with. */
+  const uploadImage = useCallback(
+    async (image: File): Promise<string> => {
+      const res = await request('/image-upload', {
+        method: 'POST',
+        body: JSON.stringify({ contentType: image.type, bytes: image.size }),
+      });
+      if (!res.ok) await readError(res, 'Failed to upload the image');
+      const { uploadId, uploadUrl } = (await res.json()) as { uploadId: string; uploadUrl: string };
+      // The signature pins the content type, so it has to be sent exactly.
+      const put = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': image.type },
+        body: image,
+      }).catch(() => null);
+      if (!put?.ok) throw new Error('The image did not upload. Check your connection and try again.');
+      return uploadId;
+    },
+    [request]
+  );
 
   const createPrompt = useCallback(
-    async (input: PromptCreateInput) => {
-      const res = await apiRequest('/api/prompt-library', {
+    async (input: WithoutUpload<PromptCreateInput>, image?: File) => {
+      const imageUploadId = image && (await uploadImage(image));
+      const res = await request('', {
         method: 'POST',
-        body: JSON.stringify(input),
+        body: JSON.stringify({ ...input, imageUploadId }),
       });
       if (!res.ok) await readError(res, 'Failed to create the prompt');
       const { prompt } = (await res.json()) as { prompt: PromptDocument };
 
-      setSnapshot(prev => {
+      commit(prev => {
         const next: Snapshot = {
           ...prev,
           prompts: [prompt, ...prev.prompts],
@@ -223,16 +325,15 @@ export function PromptLibraryProvider({ children }: { children: React.ReactNode 
             tags: Array.from(new Set([...prev.taxonomy.tags, ...prompt.tags])),
           },
         };
-        setCache(CACHE_KEY, next);
         return next;
       });
       return prompt;
     },
-    []
+    [commit, request, uploadImage]
   );
 
   const saveVersion = useCallback(async (id: string, input: SaveVersionInput) => {
-    const res = await apiRequest(`/api/prompt-library/${id}/versions`, {
+    const res = await request(`/${id}/versions`, {
       method: 'POST',
       body: JSON.stringify(input),
     });
@@ -242,16 +343,15 @@ export function PromptLibraryProvider({ children }: { children: React.ReactNode 
     const known = versionCache.current.get(id);
     if (known) versionCache.current.set(id, [result.version, ...known]);
 
-    setSnapshot(prev => {
+    commit(prev => {
       const next: Snapshot = {
         ...prev,
         prompts: prev.prompts.map(p => (p.id === id ? result.prompt : p)),
       };
-      setCache(CACHE_KEY, next);
       return next;
     });
     return result;
-  }, []);
+  }, [commit, request]);
 
   /**
    * Writes over a version that already exists. The cached history is patched in
@@ -259,7 +359,7 @@ export function PromptLibraryProvider({ children }: { children: React.ReactNode 
    * stored, so a re-read would only confirm what we already hold.
    */
   const overwriteVersion = useCallback(async (id: string, input: OverwriteVersionInput) => {
-    const res = await apiRequest(`/api/prompt-library/${id}/versions`, {
+    const res = await request(`/${id}/versions`, {
       method: 'PATCH',
       body: JSON.stringify(input),
     });
@@ -274,26 +374,26 @@ export function PromptLibraryProvider({ children }: { children: React.ReactNode 
       );
     }
 
-    setSnapshot(prev => {
+    commit(prev => {
       const next: Snapshot = {
         ...prev,
         prompts: prev.prompts.map(p => (p.id === id ? result.prompt : p)),
       };
-      setCache(CACHE_KEY, next);
       return next;
     });
     return result;
-  }, []);
+  }, [commit, request]);
 
-  const updateMeta = useCallback(async (id: string, input: PromptMetaInput) => {
-    const res = await apiRequest(`/api/prompt-library/${id}`, {
+  const updateMeta = useCallback(async (id: string, input: WithoutUpload<PromptMetaInput>, image?: File) => {
+    const imageUploadId = image && (await uploadImage(image));
+    const res = await request(`/${id}`, {
       method: 'PATCH',
-      body: JSON.stringify(input),
+      body: JSON.stringify({ ...input, imageUploadId }),
     });
     if (!res.ok) await readError(res, 'Failed to update the prompt');
     const { prompt } = (await res.json()) as { prompt: PromptDocument };
 
-    setSnapshot(prev => {
+    commit(prev => {
       const next: Snapshot = {
         ...prev,
         prompts: prev.prompts.map(p => (p.id === id ? prompt : p)),
@@ -305,59 +405,56 @@ export function PromptLibraryProvider({ children }: { children: React.ReactNode 
           tags: Array.from(new Set([...prev.taxonomy.tags, ...prompt.tags])),
         },
       };
-      setCache(CACHE_KEY, next);
       return next;
     });
     return prompt;
-  }, []);
+  }, [commit, request, uploadImage]);
 
   const removePrompt = useCallback(async (id: string) => {
-    const res = await apiRequest(`/api/prompt-library/${id}`, { method: 'DELETE' });
+    const res = await request(`/${id}`, { method: 'DELETE' });
     if (!res.ok) await readError(res, 'Failed to delete the prompt');
 
     versionCache.current.delete(id);
-    setSnapshot(prev => {
+    commit(prev => {
       const next: Snapshot = { ...prev, prompts: prev.prompts.filter(p => p.id !== id) };
-      setCache(CACHE_KEY, next);
       return next;
     });
-  }, []);
+  }, [commit, request]);
 
   /** Patches one prompt's `shareId` in state and the sessionStorage mirror —
    *  no write is ever followed by a re-read of the collection. */
   const patchShareId = useCallback((id: string, shareId: string | null) => {
-    setSnapshot(prev => {
+    commit(prev => {
       const next: Snapshot = {
         ...prev,
         prompts: prev.prompts.map(p => (p.id === id ? { ...p, shareId } : p)),
       };
-      setCache(CACHE_KEY, next);
       return next;
     });
-  }, []);
+  }, [commit]);
 
   const shareLink = useCallback(
     async (id: string) => {
-      const res = await apiRequest(`/api/prompt-library/${id}/share`, { method: 'POST' });
+      const res = await request(`/${id}/share`, { method: 'POST' });
       if (!res.ok) await readError(res, 'Failed to create the share link');
       const { shareId, url } = (await res.json()) as { shareId: string; url: string };
       patchShareId(id, shareId);
       return url;
     },
-    [patchShareId]
+    [patchShareId, request]
   );
 
   const revokeShare = useCallback(
     async (id: string) => {
-      const res = await apiRequest(`/api/prompt-library/${id}/share`, { method: 'DELETE' });
+      const res = await request(`/${id}/share`, { method: 'DELETE' });
       if (!res.ok) await readError(res, 'Failed to withdraw the share link');
       patchShareId(id, null);
     },
-    [patchShareId]
+    [patchShareId, request]
   );
 
   const updateAccess = useCallback(async (id: string, change: AccessChangeInput) => {
-    const res = await apiRequest(`/api/prompt-library/${id}/access`, {
+    const res = await request(`/${id}/access`, {
       method: 'PUT',
       body: JSON.stringify(change),
     });
@@ -368,7 +465,7 @@ export function PromptLibraryProvider({ children }: { children: React.ReactNode 
       viaAdmin: boolean;
     };
 
-    setSnapshot(prev => {
+    commit(prev => {
       const next: Snapshot = {
         ...prev,
         prompts:
@@ -380,19 +477,43 @@ export function PromptLibraryProvider({ children }: { children: React.ReactNode 
                   : p
               ),
       };
-      setCache(CACHE_KEY, next);
       return next;
     });
     if (body.myRole === null) versionCache.current.delete(id);
     return body.myRole;
-  }, []);
+  }, [commit, request]);
+
+  /** Stars or unstars a prompt for this person only. Shown at once; put back if the save fails. */
+  const setFavourite = useCallback(
+    async (id: string, favourite: boolean) => {
+      const apply = (on: boolean) =>
+        commit(prev => {
+          const rest = prev.favourites.filter(f => f !== id);
+          return { ...prev, favourites: on ? [...rest, id] : rest };
+        });
+      apply(favourite);
+      try {
+        const res = await request(`/${id}/favourite`, {
+          method: 'PUT',
+          body: JSON.stringify({ favourite }),
+        });
+        if (!res.ok) await readError(res, 'Failed to save the favourite');
+        // Again, in case a check answered from before the write landed in between.
+        apply(favourite);
+      } catch (err) {
+        apply(!favourite);
+        throw err;
+      }
+    },
+    [commit, request]
+  );
 
   const addLabels = useCallback(async (input: {
     categories?: string[];
     tags?: string[];
     models?: { id: string; name: string }[];
   }) => {
-    const res = await apiRequest('/api/prompt-library/taxonomy', {
+    const res = await request('/taxonomy', {
       method: 'POST',
       body: JSON.stringify({
         categories: input.categories ?? [],
@@ -403,27 +524,25 @@ export function PromptLibraryProvider({ children }: { children: React.ReactNode 
     if (!res.ok) await readError(res, 'Failed to save the label');
     const { taxonomy } = (await res.json()) as { taxonomy: PromptTaxonomy };
 
-    setSnapshot(prev => {
+    commit(prev => {
       const next: Snapshot = { ...prev, taxonomy };
-      setCache(CACHE_KEY, next);
       return next;
     });
-  }, []);
+  }, [commit, request]);
 
   const removeLabel = useCallback(async (kind: 'category' | 'tag' | 'model', label: string) => {
-    const res = await apiRequest(
-      `/api/prompt-library/taxonomy?kind=${kind}&label=${encodeURIComponent(label)}`,
+    const res = await request(
+      `/taxonomy?kind=${kind}&label=${encodeURIComponent(label)}`,
       { method: 'DELETE' }
     );
     if (!res.ok) await readError(res, 'Failed to remove the label');
     const { taxonomy } = (await res.json()) as { taxonomy: PromptTaxonomy };
 
-    setSnapshot(prev => {
+    commit(prev => {
       const next: Snapshot = { ...prev, taxonomy };
-      setCache(CACHE_KEY, next);
       return next;
     });
-  }, []);
+  }, [commit, request]);
 
   // The built-in five merged with whatever the team has added, newest first.
   // Derived here so every surface shares one ordering and one id → model map.
@@ -437,7 +556,10 @@ export function PromptLibraryProvider({ children }: { children: React.ReactNode 
   const value = useMemo<PromptLibraryValue>(
     () => ({
       ...snapshot,
+      lib,
       updateAccess,
+      setFavourite,
+      revalidate,
       loading,
       error,
       refresh,
@@ -456,7 +578,10 @@ export function PromptLibraryProvider({ children }: { children: React.ReactNode 
     }),
     [
       snapshot,
+      lib,
       updateAccess,
+      setFavourite,
+      revalidate,
       loading,
       error,
       refresh,

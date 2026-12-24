@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { buttonVariants } from '@heroui/react';
 import { promptDeepLink } from '@/lib/promptShareUrl';
+import type { PromptLibraryId } from '@/lib/promptLibraries';
 
 /**
  * "Open in Bluu Backend" — the hand-off from the public page back into the app.
@@ -27,13 +28,13 @@ import { promptDeepLink } from '@/lib/promptShareUrl';
  * staff member with the app installed that they have no access. Someone the
  * link *did* work for is already in the desktop app and never reads it.
  */
-export function OpenInApp({ promptId }: { promptId: string }) {
+export function OpenInApp({ promptId, library }: { promptId: string; library: PromptLibraryId }) {
   const [attempted, setAttempted] = useState(false);
 
   return (
     <div className="flex flex-col items-start gap-1.5 sm:items-end">
       <a
-        href={promptDeepLink(promptId)}
+        href={promptDeepLink(promptId, library)}
         onClick={() => setAttempted(true)}
         className={buttonVariants({ size: 'sm' })}
       >

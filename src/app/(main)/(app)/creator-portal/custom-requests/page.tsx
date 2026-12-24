@@ -37,7 +37,7 @@ export default function ManagerCustomRequestsPage() {
   const [adding, setAdding] = useState(false);
 
   const agents = useMemo(
-    () => activeChatAgents(users).map(u => ({ value: u.uid, label: u.displayName || u.uid })).sort((a, b) => a.label.localeCompare(b.label)),
+    () => activeChatAgents(users).sort((a, b) => a.displayName.localeCompare(b.displayName)),
     [users],
   );
   const names = useMemo(() => new Map(creators.map(c => [c.creatorID, c.stageName])), [creators]);

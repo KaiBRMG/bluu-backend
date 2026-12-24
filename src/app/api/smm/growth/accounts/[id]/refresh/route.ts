@@ -14,18 +14,15 @@ import {
 } from '@/lib/services/growthTrackingService';
 import {
   MAX_REFRESH_PER_RUN,
-  MIN_BILLED_RESULTS,
   checkSpendCeiling,
   listPostsForAccount,
   recordPostFailures,
   recordPostReadings,
   recordSpend,
   runTweetLookup,
-  stalestPostsForPadding,
   stampManualSyncMany,
   type PostReading,
 } from '@/lib/services/growthPostsService';
-import type { GrowthPost } from '@/types/firestore';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
 /**
@@ -39,8 +36,8 @@ export const maxDuration = 120;
  *
  * ═══ THIS ROUTE SPENDS ON TWO SEPARATE BILLS ════════════════════════════════
  * One profile-actor run (~$0.004 for X, ~$0.010 for a Facebook page) **and**
- * one tweet-actor run (a floor of 20 billed results, ~$0.005) for the account's
- * tracked posts. Roughly 1.5¢ a click, against a subsystem that runs at about
+ * one tweet-actor run ($0.00015 per tracked post) for the account's tracked
+ * posts. About a cent a click, against a subsystem that runs at about
  * $11/month in total. Four things hold that line and each is easy to undo:
  *
  *  1. **The cooldown is server-side.** `lastManualRefreshAt` lives on the
@@ -50,11 +47,8 @@ export const maxDuration = 120;
  *  2. **The stamp lands whether or not anything resolved.** The actors ran; the
  *     call was billed. A failure that left the cooldown unset would be a free
  *     retry loop over a paid API.
- *  3. **The post call is padded to the floor, never sent under it.** The tweet
- *     actor bills a minimum of 20 results whatever the batch size, so an account
- *     with three posts asks for those three plus the seventeen stalest posts on
- *     the roster — which get a free reading. Sending three would cost exactly
- *     the same and collect a sixth of the data.
+ *  3. **The post call asks only for this account's posts.** The tweet actor
+ *     bills per delivered row with no minimum, so anything extra is real money.
  *  4. **`MAX_REFRESH_PER_RUN` caps the other end**, so an account that has
  *     accumulated hundreds of tracked posts cannot turn one click into a
  *     hundred-result bill.
@@ -124,11 +118,6 @@ export const POST = withAuth(async (
         .filter((p) => p.isActive)
         .slice(0, MAX_REFRESH_PER_RUN);
 
-    const padding = tracked.length > 0 && tracked.length < MIN_BILLED_RESULTS
-      ? await stalestPostsForPadding(MIN_BILLED_RESULTS - tracked.length, tracked.map((p) => p.id))
-      : [];
-    const requested: GrowthPost[] = [...tracked, ...padding];
-
     const [profile, tweets] = await Promise.allSettled([
       account.platform === 'facebook'
         ? runFacebookScrape([{
@@ -139,8 +128,8 @@ export const POST = withAuth(async (
           handleNormalized: account.handleNormalized,
           handle: account.handle,
         }]),
-      requested.length > 0
-        ? runTweetLookup(requested.map((p) => p.id))
+      tracked.length > 0
+        ? runTweetLookup(tracked.map((p) => p.id))
         : Promise.resolve(null),
     ]);
 
@@ -165,7 +154,6 @@ export const POST = withAuth(async (
 
     // ── Posts ────────────────────────────────────────────────────────────
     let postsRead = 0;
-    let refreshedAlongside = 0;
     let postsError: string | null = null;
 
     if (tweets.status === 'rejected') {
@@ -176,7 +164,7 @@ export const POST = withAuth(async (
 
       const byId = new Map(call.results.map((p) => [p.tweetId, p]));
       const readings: PostReading[] = [];
-      for (const existing of requested) {
+      for (const existing of tracked) {
         const scraped = byId.get(existing.id);
         if (scraped) readings.push({ post: scraped, existing });
       }
@@ -188,13 +176,9 @@ export const POST = withAuth(async (
         'The scraper returned nothing for this post. It may have been deleted, or the account may have been made private.',
       );
 
-      // Only what was asked for: a padded post got a reading it did not request,
-      // and locking its own button because of that would be charging it for
-      // someone else's call.
       await stampManualSyncMany(tracked.map((p) => p.id));
 
-      postsRead = tracked.filter((p) => byId.has(p.id)).length;
-      refreshedAlongside = readings.length - postsRead;
+      postsRead = readings.length;
     }
 
     // Always, and last: the actors ran, so the window starts regardless of what
@@ -207,7 +191,6 @@ export const POST = withAuth(async (
       followersRead,
       postsRead,
       trackedPosts: tracked.length,
-      refreshedAlongside,
       postsSkipped: postsBlocked
         ? 'This month’s post-refresh ceiling has been reached, so only followers were read.'
         : postsError,

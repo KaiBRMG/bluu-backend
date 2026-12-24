@@ -1,8 +1,8 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { isValidModelId } from '@/types/promptLibrary';
-import { LlmPromptsFallback } from '../_components/LlmPromptsFallback';
-import { LibraryView } from '../_components/LibraryView';
+import { LlmPromptsFallback } from '@/components/prompt-library/LlmPromptsFallback';
+import { LibraryView } from '@/components/prompt-library/LibraryView';
 
 /**
  * The slug is read here, on the server, and passed down — never from

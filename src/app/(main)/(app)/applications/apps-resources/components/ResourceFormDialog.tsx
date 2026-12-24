@@ -5,7 +5,8 @@ import {
   Button, Description, FieldError, Input, Label, ListBox, Modal, Select, TextField, toast,
 } from '@heroui/react';
 import { normaliseResourceUrl, RESOURCE_URL_ERROR } from '@/lib/resourceUrl';
-import { OptionMultiSelect, type MultiOption } from './OptionMultiSelect';
+import { PersonPicker, type PickerPerson } from '@/components/people/PersonPicker';
+import { TokenPicker, type TokenOption } from '@/components/pickers/TokenPicker';
 import type { ResourceDocument } from '@/types/resource';
 import type { ResourcePayload } from '@/hooks/useResources';
 
@@ -37,14 +38,14 @@ interface ResourceFormProps {
   mode: 'create' | 'edit';
   resource?: ResourceDocument;
   /** Only the groups the caller may write — the API rejects anything else. */
-  groupOptions: MultiOption[];
+  groupOptions: TokenOption[];
   /**
    * True for a non-admin manager: an untagged resource is admin-only, so saving
    * one without a group would come back 403. Admins may leave it empty.
    */
   groupsRequired?: boolean;
-  typeOptions: MultiOption[];
-  userOptions: MultiOption[];
+  typeOptions: TokenOption[];
+  userOptions: PickerPerson[];
   /** Names a granted user who is no longer offered (archived). */
   userLabel?: (uid: string) => string;
   onSubmit: (payload: ResourcePayload) => Promise<void>;
@@ -236,34 +237,41 @@ function ResourceForm({
           </Select.Popover>
         </Select>
 
-        <OptionMultiSelect
+        <TokenPicker
+          showLabel
           label="Groups"
           options={groupOptions}
           value={form.groups}
           onChange={v => set('groups', v)}
-          placeholder="Search groups"
+          placeholder="No groups"
+          searchPlaceholder="Search groups…"
           isRequired={groupsRequired}
           description={groupsRequired ? 'You can share with the groups you manage.' : undefined}
           errorMessage={attempted && !groupsValid ? 'Choose at least one group to share it with.' : undefined}
         />
 
-        <OptionMultiSelect
+        <TokenPicker
+          showLabel
           label="Types"
           options={typeOptions}
           value={form.types}
           onChange={v => set('types', v)}
-          placeholder="Search types"
+          placeholder="No types"
+          searchPlaceholder="Search types…"
         />
 
-        <OptionMultiSelect
+        <PersonPicker
+          showLabel
           label="Users"
-          options={userOptions}
+          selectionMode="multiple"
+          people={userOptions}
           value={form.users}
           onChange={v => set('users', v)}
-          placeholder="Grant access to specific users"
+          placeholder="Nobody"
+          searchPlaceholder="Search people…"
           emptyText="No users found."
           description="They can see it even outside its groups, but cannot edit it."
-          labelFor={userLabel}
+          nameOf={userLabel}
         />
       </Modal.Body>
 

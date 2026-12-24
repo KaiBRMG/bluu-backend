@@ -74,12 +74,18 @@ const RECENT_RUNS_KEPT = 60;
 export const KNOWN_ACTORS: Record<string, string> = {
   'apify/facebook-pages-scraper': 'Facebook pages (followers)',
   'apidojo/twitter-user-scraper': 'X profiles (followers)',
-  'kaitoeasyapi/twitter-x-data-tweet-scraper-pay-per-result-cheapest': 'X posts (engagement)',
+  'xquik/x-tweet-scraper': 'X posts (engagement)',
+  'kaitoeasyapi/twitter-x-data-tweet-scraper-pay-per-result-cheapest': 'X posts (until 24 Dec 2026)',
 };
 
-/** The actor whose spend the post-tracking ceiling governs. */
-export const TWEET_ACTOR_NAME =
-  'kaitoeasyapi/twitter-x-data-tweet-scraper-pay-per-result-cheapest';
+/**
+ * The actors whose spend the post-tracking ceiling governs. The discontinued one
+ * stays, so its runs still count toward the month they were billed in.
+ */
+const TWEET_ACTOR_NAMES = new Set([
+  'xquik/x-tweet-scraper',
+  'kaitoeasyapi/twitter-x-data-tweet-scraper-pay-per-result-cheapest',
+]);
 
 function apifyToken(): string {
   const token = process.env.APIFY_API_KEY;
@@ -457,7 +463,7 @@ export async function syncApifyUsage(month: string = usageMonthKey()): Promise<A
   }, { merge: true });
 
   const tweetUsd = report.actors
-    .filter((a) => a.actorName === TWEET_ACTOR_NAME)
+    .filter((a) => TWEET_ACTOR_NAMES.has(a.actorName))
     .reduce((sum, a) => sum + a.usd, 0);
 
   await adminDb.collection('growth-spend').doc(month).set({

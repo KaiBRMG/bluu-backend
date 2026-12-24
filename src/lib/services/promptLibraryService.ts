@@ -14,6 +14,14 @@ import {
 } from '@/lib/promptAccess';
 import { getUserById } from '@/lib/services/userService';
 import {
+  deleteImage,
+  ingestImageUpload,
+  publicImageUrl,
+  readStoredImage,
+  withImageUrls,
+} from '@/lib/services/libraryImageService';
+import { PROMPT_LIBRARIES, promptLibraryFrom, type PromptLibraryDef, type PromptLibraryId } from '@/lib/promptLibraries';
+import {
   EMPTY_TAXONOMY,
   isValidModelId,
   mergeModels,
@@ -33,21 +41,43 @@ import {
   type PromptTaxonomy,
   type PromptVersion,
   type SharedPrompt,
+  type StoredPromptImage,
 } from '@/types/promptLibrary';
 
-export const PROMPTS_COLLECTION = 'prompt-library';
-export const VERSIONS_SUBCOLLECTION = 'versions';
-const META_COLLECTION = 'prompt-library-meta';
+// Every function below that touches a library takes its definition first: the
+// Prompt Library and the Visual Caption Library share this file, not their data.
+const VERSIONS_SUBCOLLECTION = 'versions';
 const TAXONOMY_DOC = 'taxonomy';
 
 /**
- * Server-only reverse index: doc id = share token, body = `{ promptId, createdBy }`.
+ * Server-only reverse index: doc id = share token, body = `{ promptId, library, createdBy }`.
+ * One index for every library, so `/p/{token}` stays a single get. `library` is
+ * absent on links made before there were two (→ the Prompt Library).
  *
  * A separate collection rather than a `where('share.id','==',…)` query on the
  * library, for the same reason `auth-emails` exists: the public page resolves a
  * link on every render, and that must be one O(1) doc get, never a query.
  */
-export const SHARES_COLLECTION = 'prompt-shares';
+const SHARES_COLLECTION = 'prompt-shares';
+
+type HeadRef = FirebaseFirestore.DocumentReference;
+
+function promptRef(lib: PromptLibraryDef, id: string): HeadRef {
+  return adminDb.collection(lib.collections.prompts).doc(id);
+}
+
+function taxonomyRef(lib: PromptLibraryDef): HeadRef {
+  return adminDb.collection(lib.collections.meta).doc(TAXONOMY_DOC);
+}
+
+/**
+ * One doc per person, `{ promptIds }`, oldest star first. Its own collection and
+ * not a field on `users/{uid}`: that doc is streamed to every open renderer, so
+ * each star would re-render the whole app.
+ */
+function favouritesRef(lib: PromptLibraryDef, uid: string): HeadRef {
+  return adminDb.collection(lib.collections.favourites).doc(uid);
+}
 
 /** Firestore caps a document at 1MiB; this leaves generous room for metadata. */
 export const MAX_TEXT_LENGTH = 100_000;
@@ -58,20 +88,28 @@ const MAX_CATEGORIES = 200;
 const MAX_TAGS = 500;
 const MAX_MODELS = 100;
 
+/** A prompt as this file holds it: its image has no URLs until `projectPrompt` signs them. */
+export type InternalPrompt = Omit<PromptDocument, 'image'> & { image: StoredPromptImage | null };
+
 export interface PromptLibrarySnapshot {
   prompts: PromptDocument[];
   taxonomy: PromptTaxonomy;
 }
 
-// One in-process cache for the whole library. Every read path (list, search,
+interface InternalSnapshot {
+  prompts: InternalPrompt[];
+  taxonomy: PromptTaxonomy;
+}
+
+// One in-process cache per library. Every read path (list, search,
 // detail) is served from the same snapshot, so a page load costs at most one
 // collection read per 60s across all users on this instance. Busted by every
 // write path below.
 const CACHE_TTL_MS = 60_000;
-let cache: { data: PromptLibrarySnapshot; expiresAt: number } | null = null;
+const cache = new Map<PromptLibraryId, { data: InternalSnapshot; expiresAt: number }>();
 
-export function invalidatePromptLibraryCache(): void {
-  cache = null;
+function invalidateLibrary(lib: PromptLibraryDef): void {
+  cache.delete(lib.id);
 }
 
 // ─── Normalisation ───────────────────────────────────────────────────────────
@@ -182,14 +220,15 @@ function readAccess(d: any): PromptAccess {
   return { users: readGrants(d?.access?.users), groups: readGrants(d?.access?.groups) };
 }
 
-function mapPrompt(doc: FirebaseFirestore.QueryDocumentSnapshot): PromptDocument {
+function mapPrompt(doc: FirebaseFirestore.QueryDocumentSnapshot): InternalPrompt {
   const d = doc.data() ?? {};
   const created = typeof d.createdTime === 'string' ? d.createdTime : new Date(0).toISOString();
   const version = Number(d.version) || 1;
   const llmTypes = readLlmTypes(d);
   return {
     id: doc.id,
-    llmTypes: llmTypes.length > 0 ? llmTypes : ['chatgpt'],
+    // A stored empty list is a library without models; only a missing one is defaulted.
+    llmTypes: llmTypes.length > 0 || Array.isArray(d.llmTypes) ? llmTypes : ['chatgpt'],
     category: typeof d.category === 'string' ? d.category : '',
     title: typeof d.title === 'string' ? d.title : '',
     tags: dedupeLabels(d.tags, MAX_TAGS_PER_PROMPT),
@@ -200,6 +239,7 @@ function mapPrompt(doc: FirebaseFirestore.QueryDocumentSnapshot): PromptDocument
     basedOn: typeof d.basedOn === 'number' ? d.basedOn : null,
     change: readChange(d.change),
     editNote: clampText(d.editNote, MAX_EDIT_NOTE_LENGTH),
+    image: readStoredImage(d.image),
     isArchived: d.isArchived === true,
     shareId: isValidShareId(d.share?.id) ? d.share.id : null,
     // Internal defaults: the cached snapshot is shared between callers, so the
@@ -251,12 +291,13 @@ function resolveBody(rawText: unknown, rawHtml: unknown): { text: string; textHt
  * The library head docs plus the managed taxonomy. Sorted newest-updated first
  * in memory rather than by an `orderBy`, so no composite index is needed.
  */
-export async function getPromptLibrary(): Promise<PromptLibrarySnapshot> {
-  if (cache && Date.now() < cache.expiresAt) return cache.data;
+async function getPromptLibrary(lib: PromptLibraryDef): Promise<InternalSnapshot> {
+  const hit = cache.get(lib.id);
+  if (hit && Date.now() < hit.expiresAt) return hit.data;
 
   const [promptsSnap, taxonomySnap] = await Promise.all([
-    adminDb.collection(PROMPTS_COLLECTION).get(),
-    adminDb.collection(META_COLLECTION).doc(TAXONOMY_DOC).get(),
+    adminDb.collection(lib.collections.prompts).get(),
+    taxonomyRef(lib).get(),
   ]);
 
   const prompts = promptsSnap.docs.map(mapPrompt);
@@ -264,17 +305,8 @@ export async function getPromptLibrary(): Promise<PromptLibrarySnapshot> {
     (a, b) => new Date(b.lastUpdatedTime).getTime() - new Date(a.lastUpdatedTime).getTime()
   );
 
-  const t = taxonomySnap.data();
-  const taxonomy: PromptTaxonomy = t
-    ? {
-        categories: dedupeLabels(t.categories, MAX_CATEGORIES),
-        tags: dedupeLabels(t.tags, MAX_TAGS),
-        models: readModels(t.models),
-      }
-    : { ...EMPTY_TAXONOMY };
-
-  const data = { prompts, taxonomy };
-  cache = { data, expiresAt: Date.now() + CACHE_TTL_MS };
+  const data = { prompts, taxonomy: readTaxonomyDoc(lib, taxonomySnap) };
+  cache.set(lib.id, { data, expiresAt: Date.now() + CACHE_TTL_MS });
   return data;
 }
 
@@ -293,12 +325,16 @@ export async function getPromptViewer(uid: string, hasAdminClaim: boolean): Prom
  * Per-caller view of a prompt, or `null` when it does not exist for them.
  *
  * Viewers get no `access` map: who else holds a grant is not theirs to know.
+ *
+ * The only way a prompt leaves this file for a signed-in client, and so the one
+ * place its image is given URLs.
  */
-export function projectPrompt(p: PromptDocument, viewer: PromptViewer): PromptDocument | null {
+export async function projectPrompt(p: InternalPrompt, viewer: PromptViewer): Promise<PromptDocument | null> {
   const resolved = resolveRole(p.access ?? EMPTY_ACCESS, viewer);
   if (!resolved) return null;
   return {
     ...p,
+    image: p.image ? await withImageUrls(p.image) : null,
     access: p.access ? visibleAccess(p.access, resolved.role) : null,
     myRole: resolved.role,
     viaAdmin: resolved.viaAdmin,
@@ -310,14 +346,13 @@ export function projectPrompt(p: PromptDocument, viewer: PromptViewer): PromptDo
  * filtered per call — an admin receives every prompt, those outside their
  * grants flagged `viaAdmin` so the UI can say why they can see it.
  */
-export async function getPromptLibraryFor(viewer: PromptViewer): Promise<PromptLibrarySnapshot> {
-  const { prompts, taxonomy } = await getPromptLibrary();
-  const visible: PromptDocument[] = [];
-  for (const p of prompts) {
-    const projected = projectPrompt(p, viewer);
-    if (projected) visible.push(projected);
-  }
-  return { prompts: visible, taxonomy };
+export async function getPromptLibraryFor(
+  lib: PromptLibraryDef,
+  viewer: PromptViewer
+): Promise<PromptLibrarySnapshot> {
+  const { prompts, taxonomy } = await getPromptLibrary(lib);
+  const projected = await Promise.all(prompts.map(p => projectPrompt(p, viewer)));
+  return { prompts: projected.filter(p => p !== null), taxonomy };
 }
 
 /**
@@ -326,8 +361,12 @@ export async function getPromptLibraryFor(viewer: PromptViewer): Promise<PromptL
  * a minute. `'missing'` covers both "no such prompt" and "not yours" — the
  * caller must answer both with the same 404.
  */
-export async function getPromptRole(id: string, viewer: PromptViewer): Promise<PromptRole | 'missing'> {
-  const snap = await adminDb.collection(PROMPTS_COLLECTION).doc(id).get();
+export async function getPromptRole(
+  lib: PromptLibraryDef,
+  id: string,
+  viewer: PromptViewer
+): Promise<PromptRole | 'missing'> {
+  const snap = await promptRef(lib, id).get();
   if (!snap.exists) return 'missing';
   const resolved = resolveRole(readAccess(snap.data()), viewer);
   return resolved ? resolved.role : 'missing';
@@ -345,6 +384,7 @@ export type AccessUpdateResult =
  * or training-candidate id is never a valid grantee.
  */
 export async function updatePromptAccess(
+  lib: PromptLibraryDef,
   id: string,
   change: PromptAccessChange,
   uid: string
@@ -371,7 +411,7 @@ export async function updatePromptAccess(
   if (badUser) return { ok: false, status: 400, error: 'One of those people cannot be given access' };
   if (groupSnaps.some(sn => !sn.exists)) return { ok: false, status: 400, error: 'Unknown group' };
 
-  const headRef = adminDb.collection(PROMPTS_COLLECTION).doc(id);
+  const headRef = promptRef(lib, id);
   const result = await adminDb.runTransaction(async tx => {
     const snap = await tx.get(headRef);
     if (!snap.exists) return null;
@@ -397,40 +437,40 @@ export async function updatePromptAccess(
   });
 
   if (!result) return { ok: false, status: 404, error: 'Prompt not found' };
-  invalidatePromptLibraryCache();
+  invalidateLibrary(lib);
   return { ok: true, access: result };
 }
 
 /** Full version history for one prompt, newest first. Never cached in-process —
  *  it is only fetched when a detail card opens, and the client caches it.
  *  Authorisation is the CALLER's job (`guardPrompt`); this does not check. */
-export async function getPromptVersions(id: string): Promise<PromptVersion[]> {
+export async function getPromptVersions(lib: PromptLibraryDef, id: string): Promise<PromptVersion[]> {
   // No head read: every caller has already passed `guardPrompt`, which read the
   // head fresh and proved the prompt exists and is visible to them.
-  const snap = await adminDb
-    .collection(PROMPTS_COLLECTION)
-    .doc(id)
-    .collection(VERSIONS_SUBCOLLECTION)
-    .get();
+  const snap = await promptRef(lib, id).collection(VERSIONS_SUBCOLLECTION).get();
   return snap.docs.map(mapVersion).sort((a, b) => b.version - a.version);
 }
 
 // ─── Writes ──────────────────────────────────────────────────────────────────
 
 export async function createPrompt(
+  lib: PromptLibraryDef,
   input: Partial<PromptCreateInput>,
   uid: string
-): Promise<PromptDocument> {
+): Promise<InternalPrompt> {
   const now = new Date().toISOString();
-  const llmTypes = cleanModelIds(input.llmTypes);
+  const chosen = cleanModelIds(input.llmTypes);
+  const llmTypes = !lib.hasModels ? [] : chosen.length > 0 ? chosen : ['chatgpt'];
   const { text, textHtml } = resolveBody(input.text, input.textHtml);
   const change: ChangeStat = { added: 0, removed: 0, ratio: 0, region: 'none', kind: 'initial' };
+
+  const image = lib.hasImages ? await ingestImageUpload(uid, input.imageUploadId) : null;
 
   // `shareId` is deliberately absent: it is the READ shape of the stored `share`
   // map, which only ensurePromptShare writes. An unshared prompt carries no
   // sharing field at all.
-  const doc: Omit<PromptDocument, 'id' | 'shareId' | 'access' | 'myRole' | 'viaAdmin'> = {
-    llmTypes: llmTypes.length > 0 ? llmTypes : ['chatgpt'],
+  const doc: Omit<InternalPrompt, 'id' | 'shareId' | 'access' | 'myRole' | 'viaAdmin'> = {
+    llmTypes,
     category: cleanLabel(input.category),
     title: clampText(input.title, MAX_TITLE_LENGTH).trim(),
     tags: dedupeLabels(input.tags, MAX_TAGS_PER_PROMPT),
@@ -441,6 +481,7 @@ export async function createPrompt(
     basedOn: null,
     change,
     editNote: '',
+    image,
     isArchived: false,
     createdTime: now,
     createdBy: uid,
@@ -454,14 +495,14 @@ export async function createPrompt(
     groups: {},
   };
 
-  const ref = adminDb.collection(PROMPTS_COLLECTION).doc();
+  const ref = adminDb.collection(lib.collections.prompts).doc();
   const batch = adminDb.batch();
   batch.set(ref, {
     ...doc,
     access,
     // Still written singular so a renderer running an older bundle — which may
     // be weeks old — keeps resolving this prompt's model (rule 9c).
-    llmType: doc.llmTypes[0],
+    ...(lib.hasModels ? { llmType: doc.llmTypes[0] } : {}),
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   });
@@ -479,14 +520,14 @@ export async function createPrompt(
 
   // The new labels join the managed taxonomy so they stay offerable even if
   // this prompt is later archived or recategorised.
-  await mergeTaxonomy(doc.category ? [doc.category] : [], doc.tags, []);
+  await mergeTaxonomy(lib, doc.category ? [doc.category] : [], doc.tags, []);
 
-  invalidatePromptLibraryCache();
+  invalidateLibrary(lib);
   return { id: ref.id, ...doc, shareId: null, access, myRole: 'edit', viaAdmin: false };
 }
 
 export interface AddVersionResult {
-  prompt: PromptDocument;
+  prompt: InternalPrompt;
   version: PromptVersion;
 }
 
@@ -499,6 +540,7 @@ export interface AddVersionResult {
  * reaches back and revises an earlier draft.
  */
 export async function addPromptVersion(
+  lib: PromptLibraryDef,
   id: string,
   rawText: string,
   rawHtml: string | null | undefined,
@@ -506,7 +548,7 @@ export async function addPromptVersion(
   basedOn: number,
   uid: string
 ): Promise<AddVersionResult | null | 'unchanged'> {
-  const headRef = adminDb.collection(PROMPTS_COLLECTION).doc(id);
+  const headRef = promptRef(lib, id);
   const baseRef = headRef.collection(VERSIONS_SUBCOLLECTION).doc(String(basedOn));
   const { text, textHtml } = resolveBody(rawText, rawHtml);
   const editNote = clampText(rawEditNote, MAX_EDIT_NOTE_LENGTH).trim();
@@ -568,7 +610,7 @@ export async function addPromptVersion(
     };
   });
 
-  if (result && result !== 'unchanged') invalidatePromptLibraryCache();
+  if (result && result !== 'unchanged') invalidateLibrary(lib);
   return result;
 }
 
@@ -592,6 +634,7 @@ export async function addPromptVersion(
  *   `lastUpdatedTime` moves: the prompt was edited, and the board says so.
  */
 export async function updatePromptVersion(
+  lib: PromptLibraryDef,
   id: string,
   version: number,
   rawText: string,
@@ -599,7 +642,7 @@ export async function updatePromptVersion(
   rawEditNote: unknown,
   uid: string
 ): Promise<AddVersionResult | null | 'unchanged'> {
-  const headRef = adminDb.collection(PROMPTS_COLLECTION).doc(id);
+  const headRef = promptRef(lib, id);
   const targetRef = headRef.collection(VERSIONS_SUBCOLLECTION).doc(String(version));
   const { text, textHtml } = resolveBody(rawText, rawHtml);
   const editNote = clampText(rawEditNote, MAX_EDIT_NOTE_LENGTH).trim();
@@ -661,28 +704,34 @@ export async function updatePromptVersion(
     };
   });
 
-  if (result && result !== 'unchanged') invalidatePromptLibraryCache();
+  if (result && result !== 'unchanged') invalidateLibrary(lib);
   return result;
 }
 
 /** Title / category / tags / models / archive state. Does not cut a version —
  *  the version history is the history of the prompt TEXT. */
 export async function updatePromptMeta(
+  lib: PromptLibraryDef,
   id: string,
   input: PromptMetaInput,
   uid: string
-): Promise<PromptDocument | null> {
-  const ref = adminDb.collection(PROMPTS_COLLECTION).doc(id);
+): Promise<InternalPrompt | null> {
+  const ref = promptRef(lib, id);
   const snap = await ref.get();
   if (!snap.exists) return null;
 
   const current = mapPrompt(snap as FirebaseFirestore.QueryDocumentSnapshot);
   const now = new Date().toISOString();
 
-  const nextModels = input.llmTypes !== undefined ? cleanModelIds(input.llmTypes) : current.llmTypes;
+  const nextModels = lib.hasModels && input.llmTypes !== undefined ? cleanModelIds(input.llmTypes) : current.llmTypes;
 
-  const next: PromptDocument = {
+  // Stored before the document names it, so a failure leaves the old image in place.
+  const newImage =
+    lib.hasImages && input.imageUploadId !== undefined ? await ingestImageUpload(uid, input.imageUploadId) : null;
+
+  const next: InternalPrompt = {
     ...current,
+    image: newImage ?? current.image,
     llmTypes: nextModels.length > 0 ? nextModels : current.llmTypes,
     category: input.category !== undefined ? cleanLabel(input.category) : current.category,
     title:
@@ -696,25 +745,52 @@ export async function updatePromptMeta(
   };
 
   await ref.update({
-    llmTypes: next.llmTypes,
-    llmType: next.llmTypes[0],
+    ...(lib.hasModels ? { llmTypes: next.llmTypes, llmType: next.llmTypes[0] } : {}),
     category: next.category,
     title: next.title,
     tags: next.tags,
+    ...(newImage ? { image: newImage } : {}),
     isArchived: next.isArchived,
     lastUpdatedTime: now,
     lastUpdatedBy: uid,
     updatedAt: FieldValue.serverTimestamp(),
   });
+  if (newImage) await deleteImage(current.image);
 
-  await mergeTaxonomy(next.category ? [next.category] : [], next.tags, []);
-  invalidatePromptLibraryCache();
+  await mergeTaxonomy(lib, next.category ? [next.category] : [], next.tags, []);
+  invalidateLibrary(lib);
   return next;
 }
 
+// ─── Favourites ──────────────────────────────────────────────────────────────
+
+/** A person's starred prompt ids. May name prompts they can no longer see: the caller filters. */
+export async function getFavouriteIds(lib: PromptLibraryDef, uid: string): Promise<string[]> {
+  const ids = (await favouritesRef(lib, uid).get()).data()?.promptIds;
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+}
+
+/** Stars or unstars one prompt. One write and no read; the route has already checked access. */
+export async function setFavourite(
+  lib: PromptLibraryDef,
+  uid: string,
+  promptId: string,
+  favourite: boolean
+): Promise<void> {
+  await favouritesRef(lib, uid).set(
+    { promptIds: favourite ? FieldValue.arrayUnion(promptId) : FieldValue.arrayRemove(promptId) },
+    { merge: true }
+  );
+}
+
+/** Part of the user delete cascade (rule 6): their stars in every library. */
+export async function deleteFavouritesForUser(uid: string): Promise<void> {
+  await Promise.all(Object.values(PROMPT_LIBRARIES).map(lib => favouritesRef(lib, uid).delete()));
+}
+
 /** Hard delete: the head doc and its whole version history. Admin-only path. */
-export async function deletePrompt(id: string): Promise<boolean> {
-  const ref = adminDb.collection(PROMPTS_COLLECTION).doc(id);
+export async function deletePrompt(lib: PromptLibraryDef, id: string): Promise<boolean> {
+  const ref = promptRef(lib, id);
   const snap = await ref.get();
   if (!snap.exists) return false;
 
@@ -729,8 +805,9 @@ export async function deletePrompt(id: string): Promise<boolean> {
   }
   batch.delete(ref);
   await batch.commit();
+  await deleteImage(readStoredImage(snap.data()?.image));
 
-  invalidatePromptLibraryCache();
+  invalidateLibrary(lib);
   return true;
 }
 
@@ -769,8 +846,12 @@ function mintShareId(): string {
  * link" at the same moment cannot mint two tokens and leave one index doc
  * orphaned.
  */
-export async function ensurePromptShare(id: string, uid: string): Promise<string | null> {
-  const headRef = adminDb.collection(PROMPTS_COLLECTION).doc(id);
+export async function ensurePromptShare(
+  lib: PromptLibraryDef,
+  id: string,
+  uid: string
+): Promise<string | null> {
+  const headRef = promptRef(lib, id);
 
   const result = await adminDb.runTransaction(async tx => {
     const snap = await tx.get(headRef);
@@ -785,6 +866,7 @@ export async function ensurePromptShare(id: string, uid: string): Promise<string
     });
     tx.set(adminDb.collection(SHARES_COLLECTION).doc(shareId), {
       promptId: id,
+      library: lib.id,
       createdBy: uid,
       createdAt: FieldValue.serverTimestamp(),
     });
@@ -792,7 +874,7 @@ export async function ensurePromptShare(id: string, uid: string): Promise<string
   });
 
   if (!result) return null;
-  if (result.minted) invalidatePromptLibraryCache();
+  if (result.minted) invalidateLibrary(lib);
   return result.shareId;
 }
 
@@ -804,8 +886,8 @@ export async function ensurePromptShare(id: string, uid: string): Promise<string
  * re-share mints a fresh token — a revoked link is dead permanently, not
  * dormant.
  */
-export async function revokePromptShare(id: string): Promise<boolean> {
-  const headRef = adminDb.collection(PROMPTS_COLLECTION).doc(id);
+export async function revokePromptShare(lib: PromptLibraryDef, id: string): Promise<boolean> {
+  const headRef = promptRef(lib, id);
   const snap = await headRef.get();
   if (!snap.exists) return false;
 
@@ -818,7 +900,7 @@ export async function revokePromptShare(id: string): Promise<boolean> {
   }
   await batch.commit();
 
-  invalidatePromptLibraryCache();
+  invalidateLibrary(lib);
   return true;
 }
 
@@ -839,9 +921,10 @@ export async function getSharedPrompt(shareId: string): Promise<SharedPrompt | n
 
   const indexSnap = await adminDb.collection(SHARES_COLLECTION).doc(shareId).get();
   const promptId = indexSnap.data()?.promptId;
-  if (typeof promptId !== 'string' || !promptId) return null;
+  const lib = promptLibraryFrom(indexSnap.data()?.library);
+  if (typeof promptId !== 'string' || !promptId || !lib) return null;
 
-  const headSnap = await adminDb.collection(PROMPTS_COLLECTION).doc(promptId).get();
+  const headSnap = await promptRef(lib, promptId).get();
   if (!headSnap.exists) return null;
 
   const prompt = mapPrompt(headSnap as FirebaseFirestore.QueryDocumentSnapshot);
@@ -852,7 +935,7 @@ export async function getSharedPrompt(shareId: string): Promise<SharedPrompt | n
 
   // One extra doc get to label the model chips — the alternative is pulling the
   // whole library on a page that needs exactly one prompt.
-  const taxonomySnap = await adminDb.collection(META_COLLECTION).doc(TAXONOMY_DOC).get();
+  const taxonomySnap = await taxonomyRef(lib).get();
   const byId = new Map(mergeModels(readModels(taxonomySnap.data()?.models)).map(m => [m.id, m]));
 
   return {
@@ -867,6 +950,10 @@ export async function getSharedPrompt(shareId: string): Promise<SharedPrompt | n
     ),
     text: prompt.text,
     textHtml: prompt.textHtml,
+    image: prompt.image
+      ? { url: await publicImageUrl(prompt.image), width: prompt.image.width, height: prompt.image.height }
+      : null,
+    library: lib.id,
     version: prompt.version,
     lastUpdatedTime: prompt.lastUpdatedTime,
   };
@@ -874,8 +961,8 @@ export async function getSharedPrompt(shareId: string): Promise<SharedPrompt | n
 
 // ─── Taxonomy ────────────────────────────────────────────────────────────────
 
-function readTaxonomyDoc(snap: FirebaseFirestore.DocumentSnapshot): PromptTaxonomy {
-  if (!snap.exists) return { ...EMPTY_TAXONOMY };
+function readTaxonomyDoc(lib: PromptLibraryDef, snap: FirebaseFirestore.DocumentSnapshot): PromptTaxonomy {
+  if (!snap.exists) return { ...EMPTY_TAXONOMY, tags: [...lib.seedTags] };
   const d = snap.data() ?? {};
   return {
     categories: dedupeLabels(d.categories, MAX_CATEGORIES),
@@ -890,13 +977,14 @@ function readTaxonomyDoc(snap: FirebaseFirestore.DocumentSnapshot): PromptTaxono
  * write but reusing one costs nothing.
  */
 export async function mergeTaxonomy(
+  lib: PromptLibraryDef,
   categories: string[],
   tags: string[],
   models: { id: string; name: string }[] = []
 ): Promise<PromptTaxonomy> {
-  const ref = adminDb.collection(META_COLLECTION).doc(TAXONOMY_DOC);
+  const ref = taxonomyRef(lib);
   const snap = await ref.get();
-  const current = readTaxonomyDoc(snap);
+  const current = readTaxonomyDoc(lib, snap);
 
   const known = new Set(current.models.map(m => m.id));
   const addedModels: PromptModel[] = [];
@@ -927,19 +1015,20 @@ export async function mergeTaxonomy(
   if (unchanged && snap.exists) return current;
 
   await ref.set({ ...next, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-  invalidatePromptLibraryCache();
+  invalidateLibrary(lib);
   return next;
 }
 
 /** Removes a label from the managed lists. Prompts already carrying it keep it —
  *  the list governs what is offered, not what exists. */
 export async function removeTaxonomyLabel(
+  lib: PromptLibraryDef,
   kind: 'category' | 'tag' | 'model',
   label: string
 ): Promise<PromptTaxonomy> {
-  const ref = adminDb.collection(META_COLLECTION).doc(TAXONOMY_DOC);
+  const ref = taxonomyRef(lib);
   const snap = await ref.get();
-  const current = readTaxonomyDoc(snap);
+  const current = readTaxonomyDoc(lib, snap);
 
   const target = cleanLabel(label).toLowerCase();
   const next: PromptTaxonomy =
@@ -950,6 +1039,6 @@ export async function removeTaxonomyLabel(
         : { ...current, models: current.models.filter(m => m.id !== target) };
 
   await ref.set({ ...next, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-  invalidatePromptLibraryCache();
+  invalidateLibrary(lib);
   return next;
 }

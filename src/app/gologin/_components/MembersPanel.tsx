@@ -334,7 +334,6 @@ export default function MembersPanel({ onChanged }: { onChanged: () => void }) {
                   setPickedUid(uid);
                   setEmail('');
                 }}
-                summary={picked?.displayName ?? <span className="text-field-placeholder">Choose a person</span>}
               />
             </div>
             <TextField

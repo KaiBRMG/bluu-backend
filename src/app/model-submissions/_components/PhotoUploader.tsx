@@ -7,7 +7,7 @@ import { Button as RowButton, DropZone, FileTrigger } from 'react-aria-component
 import { UPLOAD_ACCEPT } from '@/lib/modelSubmissions';
 import { sendError } from '@/components/public/sendError';
 import { cn } from '@/lib/utils';
-import { prepareImage } from '../_lib/prepareImage';
+import { prepareImage } from '@/lib/prepareImage';
 
 export type PhotoKind = 'selfie' | 'body' | 'earnings';
 

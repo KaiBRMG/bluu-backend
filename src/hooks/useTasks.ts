@@ -23,8 +23,6 @@ interface UseTasksResult {
   /** Null until the list AND the user's identity have both resolved. */
   tasks: TaskDocument[] | null;
   loading: boolean;
-  /** True while a manual `refresh()` is in flight. */
-  refreshing: boolean;
   /** Refetches the list from the server, ignoring the cache. Rejects on failure. */
   refresh: () => Promise<void>;
   error: string | null;
@@ -42,7 +40,6 @@ export function useTasks(): UseTasksResult {
   const { userData, loading: userDataLoading } = useUserData();
   const [raw, setRaw] = useState<TaskDocument[] | null>(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const uid = user?.uid ?? '';
 
@@ -120,15 +117,10 @@ export function useTasks(): UseTasksResult {
   }, [user]);
 
   const refresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      const { tasks: fresh } = await send<{ tasks: TaskDocument[] }>('/api/tasks', { cache: 'no-store' }, 'Could not refresh tasks');
-      setRaw(fresh);
-      setError(null);
-      if (uid) setCache(cacheKey(uid), fresh);
-    } finally {
-      setRefreshing(false);
-    }
+    const { tasks: fresh } = await send<{ tasks: TaskDocument[] }>('/api/tasks', { cache: 'no-store' }, 'Could not refresh tasks');
+    setRaw(fresh);
+    setError(null);
+    if (uid) setCache(cacheKey(uid), fresh);
   }, [send, uid]);
 
   const createTask = useCallback(async (payload: TaskPayload) => {
@@ -168,7 +160,6 @@ export function useTasks(): UseTasksResult {
   return {
     tasks,
     loading: loading || !identityReady,
-    refreshing,
     refresh,
     error,
     actor,

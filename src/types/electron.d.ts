@@ -281,10 +281,14 @@ export interface ShellSidebarRow {
   path?: string;
   /** Opens a window of its own, so only the page can open it. */
   ownWindow?: boolean;
+  /** Quick Access only: the teamspace the page is from, as its name ("CA Portal") and icon. */
+  teamspace?: { name: string; icon: ShellIcon };
 }
 
 export interface ShellSidebarList {
   top: ShellSidebarRow[];
+  /** Quick Access: the pages opened last, latest first. */
+  quick: ShellSidebarRow[];
   groups: Array<{ id: string; name: string; icon: ShellIcon; rows: ShellSidebarRow[] }>;
   menu: Array<{ id: string; label: string; icon: ShellIcon; path?: string; danger?: boolean }>;
   user: { name: string; groupName: string; initials: string; colour: string; photo: string | null };
@@ -725,6 +729,10 @@ interface ElectronAPI {
       arch: string;
     }>;
     signalReady: () => void;
+    /** Shell 1.2.0+: its own loader is covering the window. */
+    isSplashUp?: () => boolean;
+    /** Shell 1.2.0+: this page is ready to be shown. */
+    started?: () => void;
     closingFlushed?: () => void;
     retryLoad?: () => void;
     /** macOS/Linux dock badge. Windows has no numeric badge — draw one and pass

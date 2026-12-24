@@ -92,6 +92,7 @@ export const STAFF_DIRECTORY_PAGES = [
   'shift-management',
   'admin-notifications',
   'apps-prompt-library',
+  'visual-caption-library',
 ] as const;
 
 /** A person's own salary, coverage and disputes live on these. */

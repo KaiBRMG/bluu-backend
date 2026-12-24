@@ -1,8 +1,8 @@
 'use client';
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { CircleAlert, ListTodo, Plus, RefreshCw, SearchX, Users } from 'lucide-react';
-import { Button, Kbd, Popover, SearchField, Skeleton, toast } from '@heroui/react';
+import { CircleAlert, ListTodo, Plus, SearchX, Users } from 'lucide-react';
+import { Button, Card, Kbd, Popover, SearchField, Skeleton, toast } from '@heroui/react';
 import { PageActions } from '@/components/frame/PageTitleContext';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { useTasks } from '@/hooks/useTasks';
@@ -15,28 +15,31 @@ import { cn } from '@/lib/utils';
 import { todayStr } from '@/lib/utils/timezone';
 import type { TaskDocument, TaskStatus } from '@/types/task';
 import { PeopleRail, type PersonLoad } from './components/PeopleRail';
-import { TaskList } from './components/TaskList';
-import { TaskRow, type TaskPerson } from './components/TaskRow';
+import { BoardSection, CARD_GRID, TaskBoard } from './components/TaskBoard';
+import { TaskCard, type TaskPerson } from './components/TaskCard';
 import { TaskDrawer, type AssigneeOption } from './components/TaskDrawer';
 import { useSlashFocus } from '@/hooks/useSlashFocus';
 import { undoToast } from '@/lib/undoToast';
 
-/** Completed rows are capped so a long history never buries the live work. */
+/** Completed cards are capped so a long history never buries the live work. */
 const CLOSED_CAP = 24;
 
-function ListSkeleton() {
+function BoardSkeleton() {
   return (
-    <div className="flex flex-col gap-1" role="status" aria-busy="true">
+    <div className={CARD_GRID} role="status" aria-busy="true">
       <span className="sr-only">Loading tasks</span>
-      {Array.from({ length: 7 }).map((_, i) => (
-        <div key={i} className="flex items-center gap-3 px-3 py-2.5">
-          <Skeleton className="size-4 shrink-0 rounded-md" />
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <Skeleton className="h-3.5 w-[40%] rounded-md" />
-            <Skeleton className="h-2.5 w-[22%] rounded-md" />
+      {Array.from({ length: 6 }).map((_, i) => (
+        <Card key={i}>
+          <div className="flex items-center justify-between gap-2">
+            <Skeleton className="h-3 w-16 rounded-md" />
+            <Skeleton className="h-5 w-20 rounded-full" />
           </div>
-          <Skeleton className="h-5 w-20 rounded-full" />
-        </div>
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-3.5 w-[75%] rounded-md" />
+            <Skeleton className="h-3 w-[45%] rounded-md" />
+          </div>
+          <Skeleton className="size-6 rounded-full" />
+        </Card>
       ))}
     </div>
   );
@@ -44,19 +47,19 @@ function ListSkeleton() {
 
 /**
  * Tasks — an org-wide page (a universal page, like Resources) on the Index
- * pattern (REDESIGN.md §4.4): a filter bar over the open tasks grouped by
- * status, each opening in a drawer. An **assignee** sees their own work. An
- * **admin** sees everyone's, beside the list of who is carrying what; they hand
- * work out and never hold a list of their own here.
+ * pattern (REDESIGN.md §4.4): a filter bar over a board of cards, each opening
+ * in a drawer. An **assignee** sees their own work, in columns by when it is due.
+ * An **admin** sees everyone's, in columns by status, beside the list of who is
+ * carrying what; they hand work out and never hold a list of their own here.
  *
  * Who gets which data is decided by `lib/taskAccess.ts` on the server
  * (`/api/tasks`) — nothing here is load-bearing for security. Search, person
  * and "show completed" are kept in the URL (`lib/urlParams.ts`).
  */
 export default function TasksPage() {
-  const { tasks, loading: tasksLoading, refreshing, refresh, error: tasksError, actor, createTask, updateTask, setStatus, deleteTask } = useTasks();
+  const { tasks, loading: tasksLoading, refresh, error: tasksError, actor, createTask, updateTask, setStatus, deleteTask } = useTasks();
   const { users, loading: usersLoading, error: usersError, refetch: refetchUsers } = useBasicUsers(actor.isAdmin);
-  // An admin's rows name people, so the list waits for the directory too.
+  // An admin's cards name people, so the board waits for the directory too.
   const loading = tasksLoading || (actor.isAdmin && usersLoading);
   // Without it every assignee would read as a deleted user, so its failure is the list's.
   const error = tasksError || (actor.isAdmin && users.length === 0 ? usersError : null);
@@ -155,7 +158,7 @@ export default function TasksPage() {
   const reportFailure = (e: unknown) =>
     void toast.danger(e instanceof Error ? e.message : 'Could not update the status');
 
-  /** Finishing a task takes its row out of the list, so that one change says so, with an Undo. */
+  /** Finishing a task takes its card off the board, so that one change says so, with an Undo. */
   const changeStatus = (id: string, status: TaskStatus) => {
     const before = all.find(t => t.id === id);
     return setStatus(id, status).then(() => {
@@ -169,22 +172,22 @@ export default function TasksPage() {
   };
 
   /**
-   * A status change re-renders the row in another group (or takes it out),
-   * which unmounts the menu that had focus. Pick it back up from the row's new
-   * place, or the list, once the menu has closed — and say what moved.
+   * A status change re-renders the card in another column (or takes it off
+   * the board), which unmounts the menu that had focus. Pick it back up from the
+   * card's new place, or the board, once the menu has closed — and say what moved.
    */
-  const moveRow = (task: TaskDocument, status: TaskStatus) => {
+  const moveCard = (task: TaskDocument, status: TaskStatus) => {
     void changeStatus(task.id, status);
     setAnnouncement(`${task.title || 'Task'} moved to ${status}`);
     setTimeout(() => {
       if (document.activeElement && document.activeElement !== document.body) return;
       const target =
-        document.querySelector<HTMLElement>(`[data-task-id="${task.id}"]`) ?? document.getElementById('task-list');
+        document.querySelector<HTMLElement>(`[data-task-id="${task.id}"]`) ?? document.getElementById('task-board');
       target?.focus({ preventScroll: true });
     }, 200);
   };
 
-  const onRefresh = () => {
+  const retry = () => {
     if (usersError) void refetchUsers();
     return refresh().then(
       () => toast.success('Tasks up to date'),
@@ -199,15 +202,15 @@ export default function TasksPage() {
     return { name: t.createdByName ?? '', photoURL: t.createdByPhotoURL };
   };
 
-  const renderRow = (t: TaskDocument) => (
-    <TaskRow
+  const renderCard = (t: TaskDocument) => (
+    <TaskCard
       key={t.id}
       task={t}
       today={today}
       creator={creatorOf(t)}
       assignee={actor.isAdmin ? people.get(t.assigneeUid) ?? { name: '', photoURL: null } : undefined}
       onOpen={() => setOpenId(t.id)}
-      onSetStatus={s => moveRow(t, s)}
+      onSetStatus={s => moveCard(t, s)}
     />
   );
 
@@ -228,16 +231,6 @@ export default function TasksPage() {
   return (
     <>
       <PageActions>
-        <Button
-          variant="ghost"
-          size="sm"
-          isIconOnly
-          onPress={() => void onRefresh()}
-          isDisabled={refreshing || loading}
-          aria-label="Refresh tasks"
-        >
-          <RefreshCw className={cn('size-4', refreshing && 'animate-spin motion-reduce:animate-none')} aria-hidden />
-        </Button>
         <Button variant="primary" size="sm" onPress={() => setOpenId('new')} isDisabled={loading}>
           <Plus className="size-4" aria-hidden /> {newLabel}
         </Button>
@@ -246,11 +239,11 @@ export default function TasksPage() {
       <div className={cn('grid items-start gap-8', showRail && 'lg:grid-cols-[15rem_minmax(0,1fr)]')}>
         {showRail && <aside aria-label="People" className="hidden lg:sticky lg:top-0 lg:block">{rail}</aside>}
 
-        <div id="task-list" tabIndex={-1} className="flex min-w-0 max-w-5xl flex-col gap-6 outline-none">
+        <div id="task-board" tabIndex={-1} className="@container flex min-w-0 max-w-7xl flex-col gap-6 outline-none">
           <p className="text-sm text-muted">
             {actor.isAdmin
               ? 'Who is working on what. Assign work and set what is asked at clock-out.'
-              : 'What needs you, by status. Recurring work comes first.'}
+              : 'What needs you now, and what is coming up.'}
           </p>
           <p role="status" className="sr-only">{announcement}</p>
 
@@ -291,14 +284,14 @@ export default function TasksPage() {
           )}
 
           {loading ? (
-            <ListSkeleton />
+            <BoardSkeleton />
           ) : error ? (
             <PageEmptyState
               tone="danger"
               icon={CircleAlert}
               title="Couldn't load tasks"
               description="Check your connection and try again."
-              action={<Button variant="secondary" onPress={() => void onRefresh()}>Retry</Button>}
+              action={<Button variant="secondary" onPress={() => void retry()}>Retry</Button>}
             />
           ) : all.length === 0 ? (
             <PageEmptyState
@@ -325,20 +318,16 @@ export default function TasksPage() {
               <PageEmptyState icon={ListTodo} title="Nothing outstanding" description="Everything open is done." />
             )
           ) : (
-            <TaskList tasks={visible} today={today} isAdmin={actor.isAdmin} renderRow={renderRow} />
+            <TaskBoard tasks={visible} today={today} isAdmin={actor.isAdmin} renderCard={renderCard} />
           )}
 
           {!loading && !error && showClosed && closed.length > 0 && (
-            <section aria-labelledby="tasks-completed" className="flex flex-col gap-1">
-              <div className="flex items-baseline justify-between gap-3 border-b border-separator px-3 pb-2">
-                <h2 id="tasks-completed" className="text-sm font-semibold">Completed</h2>
-                <span className="text-xs tabular-nums text-muted">{closed.length}</span>
-              </div>
-              <ul className="flex flex-col">{closed.slice(0, CLOSED_CAP).map(renderRow)}</ul>
+            <BoardSection id="tasks-completed" label="Completed" meta={closed.length}>
+              <ul className={CARD_GRID}>{closed.slice(0, CLOSED_CAP).map(renderCard)}</ul>
               {closed.length > CLOSED_CAP && (
-                <p className="px-3 text-xs text-muted">Showing the {CLOSED_CAP} most recent. Search to find older ones.</p>
+                <p className="text-xs text-muted">Showing the {CLOSED_CAP} most recent. Search to find older ones.</p>
               )}
-            </section>
+            </BoardSection>
           )}
         </div>
       </div>

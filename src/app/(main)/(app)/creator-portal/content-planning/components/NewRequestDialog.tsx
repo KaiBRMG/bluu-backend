@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Alert, Button, Modal, toast } from '@heroui/react';
-import { OptionSelect } from '@/components/filters/OptionSelect';
+import { CreatorCombobox } from '@/components/analytics/CreatorCombobox';
 import type { ContentPlanWrites } from '@/hooks/useContentPlan';
 import type { Creator } from '@/lib/campaignTracking';
 import { formatDueDay } from './contentUi';
@@ -85,9 +85,9 @@ export function NewRequestDialog({ creators, creatorId, onCreate, onClose }: {
                 </>
               ) : (
                 <>
-                  <OptionSelect
-                    label="Creator" isRequired placeholder="Choose a creator" value={creatorID} onChange={setCreatorID}
-                    options={creators.map(c => ({ value: c.creatorID, label: c.stageName }))} isInvalid={missing && !creatorID}
+                  <CreatorCombobox
+                    showLabel isRequired variant="secondary" className="w-full" placeholder="Choose a creator"
+                    value={creatorID} onChange={next => setCreatorID(next ?? '')} creators={creators} isInvalid={missing && !creatorID}
                   />
                   <RequestFields
                     draft={draft} onChange={changes => setDraft(prev => ({ ...prev, ...changes }))}

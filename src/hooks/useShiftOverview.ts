@@ -10,7 +10,7 @@ const CACHE_TTL_MS = 60 * 1000;
 
 /**
  * The settled half of Shift Management → Overview. Fetched once per mount and on
- * an explicit refresh — never on a timer. The live half comes from
+ * a retry — never on a timer. The live half comes from
  * `useActiveUsers`, which is a snapshot listener and needs no polling.
  */
 export function useShiftOverview() {
@@ -19,7 +19,6 @@ export function useShiftOverview() {
     () => getCache<ShiftOverviewResponse>(CACHE_KEY, CACHE_TTL_MS),
   );
   const [loading, setLoading] = useState(data === null);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (force = false) => {
@@ -32,13 +31,14 @@ export function useShiftOverview() {
         return;
       }
     }
-    setRefreshing(true);
     setError(null);
     try {
       const idToken = await user.getIdToken();
       const res = await fetch('/api/admin/shift-management/overview', {
         headers: { Authorization: `Bearer ${idToken}` },
-        cache: force ? 'no-store' : 'default',
+        // The minute of caching is the session cache's: a second copy in the
+        // browser's would answer a page reload with the figures it replaced.
+        cache: 'no-store',
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
@@ -51,14 +51,13 @@ export function useShiftOverview() {
       setError(err instanceof Error ? err.message : 'Could not load the overview');
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, [user]);
 
   useEffect(() => { load(); }, [load]);
 
   return useMemo(
-    () => ({ data, loading, refreshing, error, refresh: () => load(true) }),
-    [data, loading, refreshing, error, load],
+    () => ({ data, loading, error, refresh: () => load(true) }),
+    [data, loading, error, load],
   );
 }

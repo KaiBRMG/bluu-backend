@@ -5,19 +5,13 @@ import {
   Alert,
   Button,
   Chip,
-  ComboBox,
   Input,
-  Label,
   ListBox,
   Modal,
   Select,
   Separator,
-  Skeleton,
   Switch,
-  Tag,
-  TagGroup,
   toast,
-  type Key,
 } from '@heroui/react';
 import { Check, Copy, Globe, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -26,6 +20,7 @@ import { useCopied } from '@/hooks/useCopied';
 import { grantedRole } from '@/lib/promptAccess';
 import { useAuth } from '@/components/AuthProvider';
 import { UserAvatar } from '@/components/people/UserAvatar';
+import { TokenPicker, type TokenOption } from '@/components/pickers/TokenPicker';
 import { useBasicUsers } from '@/hooks/useBasicUsers';
 import { usePromptLibrary, type AccessChangeInput } from '@/contexts/PromptLibraryContext';
 import {
@@ -35,7 +30,7 @@ import {
   type PromptGrantTarget as Target,
   type PromptRole,
 } from '@/types/promptLibrary';
-import { relativeTime } from '../_lib/format';
+import { relativeTime } from './format';
 import { undoToast } from '@/lib/undoToast';
 
 const key = (t: Target) => `${t.kind}:${t.id}`;
@@ -51,9 +46,9 @@ const ROLE_LABEL: Record<PromptRole, string> = { view: 'Can view', edit: 'Can ed
 // "unassigned" is a holding state, not a team.
 const HIDDEN_GROUPS = new Set(['admin', 'unassigned']);
 
-function GroupTile() {
+function GroupTile({ className }: { className?: string }) {
   return (
-    <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-default">
+    <span aria-hidden className={cn('flex size-8 shrink-0 items-center justify-center rounded-full bg-default', className)}>
       <Users className="size-4 text-default-foreground" />
     </span>
   );
@@ -148,7 +143,6 @@ export function SharePromptDialog({
 
   const [staged, setStaged] = useState<Target[]>([]);
   const [newRole, setNewRole] = useState<PromptRole>('view');
-  const [search, setSearch] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ message: string; run: () => void } | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
@@ -195,11 +189,21 @@ export function SharePromptDialog({
     [users, access.users, myUid]
   );
 
-  const needle = search.trim().toLowerCase();
-  const matchingGroups = needle ? offerGroups.filter(g => g.name.toLowerCase().includes(needle)) : offerGroups;
-  const matchingUsers = needle
-    ? offerUsers.filter(u => `${u.displayName} ${u.workEmail}`.toLowerCase().includes(needle))
-    : offerUsers;
+  const offers: TokenOption[] = [
+    ...offerGroups.map(g => ({
+      id: key({ kind: 'group', id: g.id }),
+      label: g.name,
+      section: 'Groups',
+      icon: <GroupTile className="size-6 [&_svg]:size-3.5" />,
+    })),
+    ...offerUsers.map(u => ({
+      id: key({ kind: 'user', id: u.uid }),
+      label: u.displayName,
+      section: 'People',
+      keywords: u.workEmail,
+      icon: <UserAvatar name={u.displayName} photoURL={u.photoURL} className="size-6 shrink-0 text-[10px]" />,
+    })),
+  ];
 
   /** Runs one change; closes everything if the caller lost edit access by it. */
   const apply = async (change: AccessChangeInput, rowKey: string | null) => {
@@ -343,60 +347,19 @@ export function SharePromptDialog({
           <Modal.Body className="flex flex-col gap-5 p-1">
             {/* ── Add people or groups ─────────────────────────────────── */}
             <section aria-label="Add people or groups" className="flex flex-col gap-2">
-              <div className="flex items-center gap-2">
-                <ComboBox
-                  aria-label="Add people or groups"
+              <div className="flex items-start gap-2">
+                <TokenPicker
+                  label="Add people or groups"
                   className="min-w-0 flex-1"
-                  allowsEmptyCollection
-                  menuTrigger="focus"
-                  selectionMode="multiple"
+                  placeholder="Add people or groups"
+                  searchPlaceholder="Search people or groups…"
+                  emptyText="No one matches."
+                  isLoading={loading}
+                  options={offers}
+                  resolve={id => ({ id, label: stagedLabel(parseKey(id)) })}
                   value={staged.map(key)}
-                  onChange={keys => {
-                    setStaged((keys as Key[]).map(k => parseKey(String(k))));
-                    setSearch('');
-                  }}
-                  inputValue={search}
-                  onInputChange={setSearch}
-                >
-                  <ComboBox.InputGroup>
-                    <Input placeholder="Add people or groups" />
-                    <ComboBox.Trigger />
-                  </ComboBox.InputGroup>
-                  <ComboBox.Popover>
-                    {loading ? (
-                      <div className="flex flex-col gap-2 p-3" aria-label="Loading people">
-                        <Skeleton className="h-6 rounded" />
-                        <Skeleton className="h-6 w-4/5 rounded" />
-                        <Skeleton className="h-6 w-3/5 rounded" />
-                      </div>
-                    ) : (
-                      <ListBox
-                        selectionMode="multiple"
-                        renderEmptyState={() => <p className="p-3 text-sm text-muted">No one matches.</p>}
-                      >
-                        {/* One flat list, groups first: sections crash React
-                            Aria's multi-select filtering. */}
-                        {matchingGroups.map(g => (
-                          <ListBox.Item key={g.id} id={key({ kind: 'group', id: g.id })} textValue={g.name}>
-                            <GroupTile />
-                            <span className="flex min-w-0 flex-col">
-                              <Label>{g.name}</Label>
-                              <span className="text-xs text-muted">Group</span>
-                            </span>
-                            <ListBox.ItemIndicator />
-                          </ListBox.Item>
-                        ))}
-                        {matchingUsers.map(u => (
-                          <ListBox.Item key={u.uid} id={key({ kind: 'user', id: u.uid })} textValue={u.displayName}>
-                            <UserAvatar name={u.displayName} photoURL={u.photoURL} />
-                            <Label>{u.displayName}</Label>
-                            <ListBox.ItemIndicator />
-                          </ListBox.Item>
-                        ))}
-                      </ListBox>
-                    )}
-                  </ComboBox.Popover>
-                </ComboBox>
+                  onChange={ids => setStaged(ids.map(parseKey))}
+                />
                 <RoleSelect
                   label="Access for the people you add"
                   value={newRole}
@@ -416,20 +379,6 @@ export function SharePromptDialog({
                 </div>
               )}
 
-              {staged.length > 0 && (
-                <TagGroup
-                  aria-label="Waiting to be added"
-                  onRemove={keys => setStaged(prev => prev.filter(t => !keys.has(key(t))))}
-                >
-                  <TagGroup.List className="flex flex-wrap gap-1.5">
-                    {staged.map(t => (
-                      <Tag key={key(t)} id={key(t)} textValue={stagedLabel(t)}>
-                        {stagedLabel(t)}
-                      </Tag>
-                    ))}
-                  </TagGroup.List>
-                </TagGroup>
-              )}
             </section>
 
             {/* ── Who has access ───────────────────────────────────────── */}

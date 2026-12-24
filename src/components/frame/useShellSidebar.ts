@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { watchNavigation } from '@/components/NavigationWatchdog';
-import { getRoute, type RouteAccess, type RouteEntry } from '@/lib/routes';
+import { getRoute, teamspaceMark, type RouteAccess, type RouteEntry } from '@/lib/routes';
 import { shellSidebarPreferred } from '@/lib/services/shellConfig';
 import { getAvatarColor, getInitials } from '@/lib/utils/avatar';
 import type { ShellSidebarList, ShellSidebarRow } from '@/types/electron';
@@ -27,11 +27,14 @@ const bridge = () => (typeof window === 'undefined' ? undefined : window.electro
 export function useShellSidebar({
   uid,
   access,
+  recentIds,
   user,
   ready,
 }: {
   uid: string | undefined;
   access: RouteAccess;
+  /** Pages opened, latest first (`useRecentPages`). */
+  recentIds: readonly string[];
   user: { name: string; groupName: string; photoURL?: string | null };
   /** The permissions and the user doc have loaded. */
   ready: boolean;
@@ -81,9 +84,14 @@ export function useShellSidebar({
       path: e.href,
       ownWindow: !!e.opensWindow,
     });
-    const { top, groups } = sidebarGroups(access);
+    const markedRow = (e: RouteEntry): ShellSidebarRow => {
+      const mark = teamspaceMark(e);
+      return mark ? { ...row(e), teamspace: { name: mark.name, icon: icon(mark.icon) } } : row(e);
+    };
+    const { top, quick, groups } = sidebarGroups(access, recentIds);
     return {
       top: top.map(row),
+      quick: quick.map(markedRow),
       groups: groups.map(({ ts, items }) => ({ id: ts.id, name: ts.name, icon: icon(ts.icon), rows: items.map(row) })),
       menu: ACCOUNT_MENU.map(({ id, label, path, danger }) => ({ id, label, path, danger, icon: icon(menuIconKey(id)) })),
       user: {
@@ -94,7 +102,7 @@ export function useShellSidebar({
         photo: user.photoURL || null,
       },
     };
-  }, [enabled, ready, icons, access, user]);
+  }, [enabled, ready, icons, access, recentIds, user]);
 
   useEffect(() => {
     if (enabled === false) bridge()?.update({ enabled: false });

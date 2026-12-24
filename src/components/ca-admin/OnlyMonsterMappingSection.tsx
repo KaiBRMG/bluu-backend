@@ -8,7 +8,7 @@ import { CreatorChip } from '@/components/creators/CreatorChip';
 import { DataFreshness, type FreshnessStatus } from '@/components/onlymonster/DataFreshness';
 import { activeChatAgents, useBasicUsers } from '@/hooks/useBasicUsers';
 import { PersonLabel } from '@/components/people/PersonLabel';
-import { OptionSelect } from '@/components/filters/OptionSelect';
+import { PersonPicker } from '@/components/people/PersonPicker';
 import { LoadError } from '@/components/states/LoadError';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
 import { formatUsd, pluralise } from '@/lib/salary/salaryFormat';
@@ -169,7 +169,7 @@ export function OnlyMonsterMappingSection({ isAdmin, timezone }: { isAdmin: bool
                     onChange={id => void link('account', a.accountId, id)}
                     allowedIds={data.linkTargets}
                     allLabel="Automatic (by handle)"
-                    ariaLabel={`Link @${a.username ?? a.accountId} manually`}
+                    label={`Link @${a.username ?? a.accountId} manually`}
                     className="w-52"
                   />
                 )}
@@ -194,7 +194,7 @@ export function OnlyMonsterMappingSection({ isAdmin, timezone }: { isAdmin: bool
                       onChange={id => id && void link('account', a.accountId, id)}
                       allowedIds={data.linkTargets}
                       placeholder="Link to a creator"
-                      ariaLabel={`Link @${a.username ?? a.accountId} to a creator`}
+                      label={`Link @${a.username ?? a.accountId} to a creator`}
                       className="w-44"
                     />
                   )}
@@ -238,16 +238,16 @@ export function OnlyMonsterMappingSection({ isAdmin, timezone }: { isAdmin: bool
                   </span>
                   <AttrChip>{MATCH_LABEL[m.match]}</AttrChip>
                   {isAdmin && (
-                    <OptionSelect
-                      aria-label={`Link ${m.name ?? m.memberId} manually`}
-                      variant="primary"
+                    <PersonPicker
+                      label={`Link ${m.name ?? m.memberId} manually`}
+                      selectionMode="single"
+                      isClearable={false}
                       className="w-52"
                       value={m.match === 'manual' ? m.uid ?? AUTOMATIC : AUTOMATIC}
                       isDisabled={busy === m.memberId}
-                      options={[
-                        { value: AUTOMATIC, label: 'Automatic (by email)' },
-                        ...activeChatAgents(users).map(u => ({ value: u.uid, label: u.displayName })),
-                      ]}
+                      extras={[{ id: AUTOMATIC, label: 'Automatic (by email)' }]}
+                      people={activeChatAgents(users)}
+                      nameOf={uid => (uid === m.uid && m.displayName) || uid}
                       onChange={v => void link('member', m.memberId, v === AUTOMATIC ? null : v)}
                     />
                   )}

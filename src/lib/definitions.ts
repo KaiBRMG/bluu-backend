@@ -75,7 +75,8 @@ export const TEAMSPACES: TeamspaceDef[] = [
   { id: 'ca-portal', name: 'CA Portal', icon: 'Headset', order: 1 },
   { id: 'smm-portal', name: 'SMM Portal', icon: 'Megaphone', order: 2 },
   { id: 'creator-portal', name: 'Creator Portal', icon: 'Clapperboard', order: 3 },
-  { id: 'apps', name: 'Apps', icon: 'LayoutGrid', order: 4 },
+  { id: 'bluu-labs', name: 'Bluu Labs', icon: 'Dna', order: 4 },
+  { id: 'apps', name: 'Apps', icon: 'LayoutGrid', order: 5 },
 ];
 
 export const PAGES: PageDef[] = [
@@ -135,12 +136,19 @@ export const PAGES: PageDef[] = [
   // history. Internal only — not exposed in the Telegram Mini App.
   { pageId: 'creators-of-analytics', title: 'Creator Earnings', teamspaceId: 'creator-portal', href: '/creator-portal/onlyfans-analytics', icon: 'ChartColumnBig', order: 5 },
 
+  // Bluu Labs
+  // Moved here from Apps on 2026-12-24. The pageId and the href keep their old
+  // `apps` names ON PURPOSE: the id is the permission key (see
+  // `apps-model-submissions` above), and links to the path are already out there.
+  { pageId: 'apps-prompt-library', title: 'Prompt Library', teamspaceId: 'bluu-labs', href: '/applications/apps-prompt-library', icon: 'Astroid', order: 0 },
+  // The Prompt Library with one image per prompt: same code, its own data and permission.
+  { pageId: 'visual-caption-library', title: 'Visual Caption Library', teamspaceId: 'bluu-labs', href: '/applications/visual-caption-library', icon: 'Captions', order: 1 },
+
   // Apps
   { pageId: 'time-tracking', title: 'Time Tracking', teamspaceId: 'apps', href: '/applications/time-tracking', icon: 'ClockFading', order: 0 },
   { pageId: 'apps-password-manager', title: 'Password Manager', teamspaceId: 'apps', href: '/applications/password-manager', icon: 'KeyRound', order: 2 },
   // Resources left this teamspace on 2026-08-26 — it is org-wide now, so it
   // lives in UNIVERSAL_PAGES above and has no page permission at all.
-  { pageId: 'apps-prompt-library', title: 'Prompt Library', teamspaceId: 'apps', href: '/applications/apps-prompt-library', icon: 'Astroid', order: 5 },
   // The page is the *library* — capture itself happens natively, from the tray
   // item or the global shortcut, with no page open. Holding this page is what
   // arms both of those (the renderer only pushes the config to Electron when

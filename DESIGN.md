@@ -202,7 +202,7 @@ A single blue hue runs from near-black to near-white, with azure as the only acc
 
 ### Named Rules
 
-**The One Light Rule.** Azure marks the action, the selection or the thing in progress. One primary button per context; if two things glow, neither is lit. The one exception is the logo itself: on signed-out screens the two u's are drawn large in the logo's own azure (`#00b8ff`, `components/brand/BluuMark`), static and decorative. The desktop app's update window shows the same mark, small, beside its progress bar.
+**The One Light Rule.** Azure marks the action, the selection or the thing in progress. One primary button per context; if two things glow, neither is lit. The one exception is the logo itself: on signed-out screens the two u's are drawn large in the logo's own azure (`#00b8ff`, `components/brand/BluuMark`), static and decorative. The desktop app's update window shows the same mark, small, beside its progress bar, and the one-time v2.0 welcome window shows it large, drawing itself once.
 
 **The Never Alone Rule.** Colour never carries a state by itself. A word, an icon or a shape says it too.
 
@@ -300,14 +300,26 @@ Components are soft and solid: filled, rounded, and plain about what they do. Th
 - **Focus:** azure ring.
 - **Error / Disabled:** a red ring with a message in soft danger text; disabled drops to 50% opacity.
 
+### Token Picker
+The one way to choose people, creators, groups, tags or types: anything where the choice is a set of named things. Modelled on Notion's property menu.
+- **Opens over its control**, not below it, at the control's width or 320px, whichever is wider. 16px radius.
+- **Search row:** what is chosen sits first as tokens (28px, round, 24px picture, a cross to remove), and the cursor follows the last one. The row is Slate Blue Raised with a separator under it.
+- **List:** a 12px Muted hint ("Select as many as you like", "Select one"), then only what is *not* chosen, each with its picture. Choosing a row turns it into a token and clears the search. There are no checkmarks.
+- **Keyboard:** typing highlights the first match, Enter takes it, Backspace in an empty search removes the last token, Escape closes.
+- **Saving:** choices are handed over once, when it closes by any route. A surface that saves on change makes one write and shows one toast. `Select one` closes on the first choice.
+- **New labels:** where they can be coined, the last row is Create “…”.
+- **Closed:** the field shows the tokens without crosses, or the one picture and name. Never list the same choices again under the field, unless each needs its own control (a shift's accounts and their pay basis).
+- **In code:** `components/pickers/TokenPicker`, through `PersonPicker`, `CreatorCombobox` or `GroupSelect` where one fits. Do not build another.
+- **Not for:** a short fixed choice such as a status or period (Select or segmented toggle), filters with counts (Filter Bar), or free typing with suggestions (fan, country, timezone: ComboBox).
+
 ### Navigation
-- **Sidebar:** 36px rows, 14px text, 16px icons, grouped by portal under collapsible 12px headings. Hover is a faint white wash; the current page is a Control Slate fill with medium weight. Collapsed, it shows icons with the full page name in a tooltip.
+- **Sidebar:** 36px rows, 14px text, 16px icons, in three parts. Home and the org-wide pages (Resources, Tasks) come first, then **Quick Access**: the five pages opened last, latest first, under a 12px heading. Each of the five is 40px high and names its portal in full (CA Portal) on a Muted 12px line above. A small down-and-right arrow starts under the portal's first letter and points at the page's name, which follows it. The page's icon is centred on the two lines. Both stay fixed. The portal groups sit at the bottom under collapsible 12px headings with no gap between them, and only they scroll. They are collapsed at every app start-up, and opening a page collapses its group. Hover is a faint white wash; the current page is a Control Slate fill with medium weight. Collapsed, it shows icons with the full page name in a tooltip, and a Quick Access icon carries its portal's icon, 11px and Muted, in a notch at its lower right.
 - **Tabs:** a tinted track with a Segment Slate pill that slides to the selected tab in 250ms. Two to four choices inside a page use a segmented toggle.
-- **Record pages:** breadcrumbs in the header, from the parent to the record's name.
+- **Breadcrumbs:** the header's title is the end of a trail. Portal pages read portal, then page; record pages read portal, page, record. The portal is Muted text, not a link, because it has no page of its own. Home, Resources, Tasks and Settings show the title alone.
 
 ### Tables
 - **Style:** a Slate Blue Raised frame (20px radius) around Slate Blue rows. Column headings are 12px Muted, cells 14px with 12px by 16px padding, and rows are split by a faint line.
-- **Behaviour:** click a row to open its record in a drawer. Buttons on a row act without opening it. Pinned columns have an opaque background.
+- **Behaviour:** click a row to open its record in a drawer. Buttons on a row act without opening it. Several people in one cell are an avatar stack: 32px, overlapping, five at most, then `+N`. When the cell edits that list, the stack itself opens the Token Picker: a 14px azure plus sits on the lower right of its last circle, and an empty one is a blank person in a circle with the same plus. Pinned columns have an opaque background.
 
 ### Filter Bar
 Search, then one menu per filter, in one row above the results. Each choice shows how many rows it would give. Active filters sit below as removable tags with Clear filters. `/` focuses search.
@@ -334,6 +346,7 @@ Labels are 12px Muted, grid lines use Separator, and axes have no rules or ticks
 - **Do** respect reduced motion, and use motion only to show a change of state.
 
 ### Don't:
+- **Don't** add a refresh button to a page. Reload in the shell's bar is the only one. Retry on a failed load is not a refresh button, and neither is a control that buys new data (Growth Tracking's **Refresh all**), which must confirm first and state the price.
 - **Don't** add a border to a card or field; the edge is already in its shadow.
 - **Don't** use drop shadows, glows or gradients to create depth.
 - **Don't** use the secondary field variant.

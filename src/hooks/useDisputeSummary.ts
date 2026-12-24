@@ -22,8 +22,7 @@ import type { DisputeDocument } from '@/types/firestore';
  * Same policy as everything else on this dashboard (ca-salary.md §6): this
  * renderer stays open for weeks (CLAUDE.md rule 9c), so a read done once at
  * mount would show a fortnight-old queue. It revalidates when the window comes
- * back to the user, and the panel carries a manual refresh for the agent who
- * sits watching the screen and therefore never blurs it.
+ * back to the user.
  *
  * **Nothing is cached.** A verdict is a decision someone is waiting on, and a
  * two-minute `sessionStorage` TTL here would mean approving a dispute in the
@@ -32,10 +31,10 @@ import type { DisputeDocument } from '@/types/firestore';
  *
  * ## `refetch` never blanks the panel
  *
- * `loading` is only true before the first payload lands. A revalidation sets
- * `refreshing` instead, so the rows stay readable and in place while they are
- * re-read — collapsing a queue back into its skeleton on every window focus is
- * how a dashboard loses the row someone was aiming at.
+ * `loading` is only true before the first payload lands. A revalidation leaves it
+ * false, so the rows stay readable and in place while they are re-read —
+ * collapsing a queue back into its skeleton on every window focus is how a
+ * dashboard loses the row someone was aiming at.
  */
 
 export interface DisputeSummary {
@@ -53,7 +52,6 @@ export interface UseDisputeSummary {
   summary: DisputeSummary | null;
   /** True only until the first payload lands — never on a revalidation. */
   loading: boolean;
-  refreshing: boolean;
   /** The server's own wording, or a generic fallback. Never swallowed. */
   error: string | null;
   refetch: () => Promise<void>;
@@ -65,7 +63,6 @@ export function useDisputeSummary(): UseDisputeSummary {
 
   const [summary, setSummary] = useState<DisputeSummary | null>(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Guards two things at once: a response landing after unmount, and a
@@ -80,10 +77,6 @@ export function useDisputeSummary(): UseDisputeSummary {
   const load = useCallback(async () => {
     if (!user) return;
     const id = ++requestId.current;
-    // `setSummary` has not run yet on the first call, so this reads the
-    // *previous* payload — which is exactly the question being asked: is there
-    // something on screen worth keeping while we re-read?
-    setRefreshing(true);
     try {
       const data = await authFetch('/api/disputes/summary');
       if (!mounted.current || id !== requestId.current) return;
@@ -99,7 +92,6 @@ export function useDisputeSummary(): UseDisputeSummary {
     } finally {
       if (mounted.current && id === requestId.current) {
         setLoading(false);
-        setRefreshing(false);
       }
     }
   }, [user, authFetch]);
@@ -124,5 +116,5 @@ export function useDisputeSummary(): UseDisputeSummary {
     };
   }, [user, load]);
 
-  return { summary, loading, refreshing, error, refetch: load };
+  return { summary, loading, error, refetch: load };
 }

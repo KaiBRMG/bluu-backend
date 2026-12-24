@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
 const side = $('side');
 const pages = $('pages');
+const scroller = element('div', 'side__groups'); // the teamspaces; at the bottom; the rows above stay put
 let lastState = null;
 let shown = null;
 let menuByKey = false; // opened from the keyboard: start on the first item
@@ -37,6 +38,15 @@ function drawIcon(icon) {
   return image;
 }
 
+/** Quick Access says which teamspace a page is from: its name on a line above, or on the rail its icon set into the page's own. */
+function drawMarkedIcon(row) {
+  const pair = element('span', 'marked');
+  const seal = drawIcon(row.teamspace.icon);
+  seal.classList.add('marked__seal');
+  pair.append(drawIcon(row.icon), seal);
+  return pair;
+}
+
 function drawRow(row) {
   const item = element('li');
   const button = element('button', 'row');
@@ -44,7 +54,17 @@ function drawRow(row) {
   button.dataset.id = row.id;
   button.dataset.name = row.name;
   button.dataset.fullName = row.fullName;
-  button.append(drawIcon(row.icon), element('span', 'row__name', row.name));
+  const words = element('span', 'row__text');
+  const name = element('span', 'row__name', row.name);
+  if (row.teamspace) {
+    button.classList.add('row--marked');
+    const line = element('span', 'row__line');
+    line.append(svg([['path', { d: 'm15 10 5 5-5 5' }], ['path', { d: 'M4 4v7a4 4 0 0 0 4 4h12' }]], 'row__from'), name);
+    words.append(element('span', 'row__name row__teamspace', row.teamspace.name), line);
+  } else {
+    words.append(name);
+  }
+  button.append(row.teamspace?.icon ? drawMarkedIcon(row) : drawIcon(row.icon), words);
   if (row.ownWindow) {
     const arrow = svg([['path', { d: 'M7 7h10v10' }], ['path', { d: 'M7 17 17 7' }]], 'row__out');
     arrow.setAttribute('role', 'img');
@@ -79,6 +99,14 @@ function drawGroup(group) {
   inner.append(drawRows(group.rows));
   body.append(inner);
   node.append(heading, body);
+  return node;
+}
+
+/** Quick Access: the pages opened last. */
+function drawQuick(rows) {
+  const node = element('section', 'quick');
+  node.setAttribute('aria-label', 'Quick Access');
+  node.append(element('h3', 'quick__heading', 'Quick Access'), drawRows(rows));
   return node;
 }
 
@@ -137,9 +165,10 @@ function drawMenu({ menuOpen, canAsk, version }) {
 }
 
 function drawList(list) {
-  const { scrollTop } = pages;
-  pages.replaceChildren(...(list ? [drawRows(list.top), ...list.groups.map(drawGroup)] : []));
-  pages.scrollTop = scrollTop;
+  const { scrollTop } = scroller;
+  scroller.replaceChildren(...(list?.groups ?? []).map(drawGroup));
+  pages.replaceChildren(...(list ? [drawRows(list.top), ...(list.quick.length ? [drawQuick(list.quick)] : []), scroller] : []));
+  scroller.scrollTop = scrollTop;
   $('items').replaceChildren(...(list?.menu ?? []).map(drawMenuItem));
   if (list) drawUser(list.user);
   else forgetUser();
@@ -165,7 +194,7 @@ function draw(state) {
     }
   }
   for (const group of pages.querySelectorAll('.group')) {
-    const open = collapsed || (state.open[group.dataset.id] ?? true);
+    const open = collapsed || (state.open[group.dataset.id] ?? false);
     group.dataset.open = String(open);
     group.querySelector('.group__trigger').setAttribute('aria-expanded', String(open));
     group.querySelector('.group__body').inert = !open;
@@ -185,7 +214,8 @@ function draw(state) {
 }
 
 const { act } = window.shellSidebar;
-$('home').addEventListener('click', () => act('open', 'home'));
+const openRow = (id, event) => act('open', { id, newTab: event.metaKey || event.ctrlKey });
+$('home').addEventListener('click', (event) => openRow('home', event));
 $('toggle').addEventListener('click', () => act('toggle'));
 $('account').addEventListener('click', (event) => {
   menuByKey = event.detail === 0;
@@ -222,7 +252,7 @@ document.addEventListener('pointerdown', (event) => {
 window.addEventListener('blur', closeMenu);
 pages.addEventListener('click', (event) => {
   const row = event.target.closest('.row');
-  if (row) return act('open', row.dataset.id);
+  if (row) return openRow(row.dataset.id, event);
   const trigger = event.target.closest('.group__trigger');
   if (trigger) {
     act('group', { id: trigger.closest('.group').dataset.id, open: trigger.getAttribute('aria-expanded') !== 'true' });

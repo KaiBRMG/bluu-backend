@@ -8,6 +8,7 @@ import {
   ToggleButton, ToggleButtonGroup,
 } from '@heroui/react';
 import { OptionSelect } from '@/components/filters/OptionSelect';
+import { PersonPicker } from '@/components/people/PersonPicker';
 import { CalendarBody } from '@/components/states/CalendarBody';
 import type { ShiftUser, CreateShiftPayload, UpdateShiftPayload } from '@/hooks/useShifts';
 import { useSalaryConfig } from '@/hooks/useSalaryConfig';
@@ -325,11 +326,15 @@ export default function ShiftModal({
       <Modal.CloseTrigger />
       <Modal.Header><Modal.Heading>{isEdit ? 'Edit shift' : 'New shift'}</Modal.Heading></Modal.Header>
       <Modal.Body className="flex flex-col gap-5">
-        <OptionSelect
+        <PersonPicker
           label="Employee"
+          showLabel
+          selectionMode="single"
+          variant="secondary"
+          isClearable={false}
           value={userId}
-          options={users.map(u => ({ value: u.uid, label: u.displayName }))}
-          onChange={uid => { setUserId(uid); setError(null); }}
+          people={users}
+          onChange={uid => { setUserId(uid ?? ''); setError(null); }}
           placeholder="Choose an employee"
           isDisabled={isEdit}
         />

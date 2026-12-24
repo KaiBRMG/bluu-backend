@@ -169,9 +169,8 @@ export const MANUAL_REFRESH_COOLDOWN_MS = 15 * 60 * 1000;
 /**
  * How many failed reads in a row stop an account or a post from being read.
  *
- * Every failed read is still a billed read — the X profile actor charges per
- * handle requested, the tweet actor bills its 20-result floor whatever comes
- * back, and every run carries platform usage on top — so an account that was
+ * A failed read still costs — the X profile actor charges per handle
+ * requested, and every run carries platform usage on top — so an account that was
  * renamed or deleted used to cost money every night, forever, to report the same
  * failure. Past this many the schedulers skip it, and the UI marks it
  * **Stopped**. A person restarts it by buying one read (Refresh now — a success

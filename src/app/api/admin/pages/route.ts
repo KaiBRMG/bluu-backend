@@ -14,10 +14,10 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
  *
  * **Both Firestore collections are projected, never forwarded whole (rule 9i).**
  * `getAllGroups()` returns entire group docs — including `members`, an array of
- * every uid in the group — and the users query used to carry `photoURL`. Neither
- * is rendered anywhere on the Sharing page or in `UserDetailContent`, the only
- * two consumers, so both were billed on the wire on every load for nothing. The
- * page shows group *names* and sorts by `level`; it draws no avatars.
+ * every uid in the group — which neither the Sharing page nor
+ * `UserDetailContent`, the only two consumers, renders. The page shows group
+ * *names* and sorts by `level`. `photoURL` is sent because the Individuals
+ * column draws each person's avatar.
  *
  * If a revoke confirm ever needs a blast-radius count ("12 people will lose this
  * page"), add `memberCount: number` here rather than restoring the uid array —
@@ -39,7 +39,7 @@ export const GET = withAuth(async (request: NextRequest, token: DecodedIdToken) 
     const [pagePermissions, groups, usersSnapshot] = await Promise.all([
       getAllPagePermissions(),
       getAllGroups(),
-      adminDb.collection('users').select('uid', 'displayName', 'workEmail', 'groups').get(),
+      adminDb.collection('users').select('uid', 'displayName', 'workEmail', 'photoURL', 'groups').get(),
     ]);
 
     const users = usersSnapshot.docs.map(doc => doc.data());

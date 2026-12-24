@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { CalendarDays, CalendarX2, ChevronRight, RefreshCw } from 'lucide-react';
+import { CalendarDays, CalendarX2, ChevronRight } from 'lucide-react';
 import { Button, Card, Skeleton, toast } from '@heroui/react';
 import { WeekNav } from '@/components/filters/WeekNav';
 import { LoadError } from '@/components/states/LoadError';
@@ -98,18 +98,8 @@ export function ShiftCalendar({ month: monthProp, timezone, view, onOpenFullSche
   const [leaveTarget, setLeaveTarget] = useState<LeaveTarget | null>(null);
   const now = useNow();
 
-  // All three layers, because the grid draws them together; `allSettled`, because
-  // one failed read must not abandon the others.
-  const [refreshing, setRefreshing] = useState(false);
-  const refresh = async () => {
-    setRefreshing(true);
-    await Promise.allSettled([refetch(), refetchLeave(), refetchOffers()]);
-    setRefreshing(false);
-  };
-
-  // `!refreshing`: a refresh hours into a session must not re-arm the boot screen.
   // Week only (rule 8): the phase is keyed by name, and the dialog opens long after boot.
-  useBootPhase('shift-calendar', isWeek && loading && !refreshing);
+  useBootPhase('shift-calendar', isWeek && loading);
 
   // Tiered, not a strict id lookup: an admin edit re-homes the occurrence onto a
   // new document id, and its pending request must still show.
@@ -148,7 +138,6 @@ export function ShiftCalendar({ month: monthProp, timezone, view, onOpenFullSche
 
   const totalShifts = cells.reduce((sum, cell) => sum + cell.shifts.length, 0);
   const totalOffers = cells.reduce((sum, cell) => sum + cell.offers.length, 0);
-  const firstLoad = loading && !refreshing;
   const scope = isWeek ? `${formatDayLabel(weekStart)} – ${formatDayLabel(weekEnd)}` : formatMonthLabel(month);
 
   /** A day's own shifts, then what is going spare. */
@@ -181,7 +170,7 @@ export function ShiftCalendar({ month: monthProp, timezone, view, onOpenFullSche
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           {isWeek && <h2 className="text-base font-medium">My schedule</h2>}
-          {firstLoad ? (
+          {loading ? (
             <Skeleton className="mt-1 h-4 w-48 rounded" />
           ) : (
             <p className="text-sm text-muted">
@@ -192,22 +181,13 @@ export function ShiftCalendar({ month: monthProp, timezone, view, onOpenFullSche
         <div className="flex flex-wrap items-center gap-2">
           {/* No forward cap: a roster is published ahead. */}
           {isWeek && <WeekNav weekStart={weekStart} today={today} onChange={setWeekStart} />}
-          <Button
-            isIconOnly variant="ghost" className="text-muted"
-            aria-label="Refresh schedule"
-            isPending={refreshing}
-            isDisabled={firstLoad}
-            onPress={() => void refresh()}
-          >
-            <RefreshCw className="size-4" aria-hidden />
-          </Button>
           {onOpenFullSchedule && (
             <Button variant="secondary" onPress={onOpenFullSchedule}><CalendarDays className="size-4" aria-hidden /> Full schedule</Button>
           )}
         </div>
       </div>
 
-      {firstLoad ? (
+      {loading ? (
         <div className={isWeek ? 'flex flex-col gap-2' : 'grid grid-cols-7 gap-1.5'} aria-busy="true" aria-label="Loading your schedule">
           {cells.map(cell => <Skeleton key={cell.day} className={isWeek ? 'h-16 rounded-2xl' : 'h-24 rounded-xl'} />)}
         </div>
@@ -261,7 +241,7 @@ export function ShiftCalendar({ month: monthProp, timezone, view, onOpenFullSche
         </div>
       )}
 
-      {!firstLoad && !error && (
+      {!loading && !error && (
         <div className="flex flex-col gap-2 text-sm text-muted">
           {!offersError && (
             <OvertimeSummary

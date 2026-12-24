@@ -48,9 +48,11 @@
 | `useSmmAccounts` / `useSmmBonus` / `useSmmUsers` | SMM API routes | sessionStorage, 5 min | see [smm-portal.md](smm-portal.md#client-hooks--caching) |
 | `useSmmPosts` | SMM posts API | in-memory per-week only (high churn) | cleared on any post mutation |
 | `useAuthFetch` | — | — | Shared bearer-token fetch helper (extracted from `useDisputesData`) |
-| `usePromptLibrary` | `/api/prompt-library` via `PromptLibraryProvider` | sessionStorage, 5 min, key `bluu_prompt_library_v1` | One provider for the whole `apps-prompt-library` subtree; mutations patch state + cache in place (never re-read). Version histories fetched per prompt, memoised for the session. see [prompt-library.md](prompt-library.md) |
+| `usePromptLibrary` | `/api/prompt-library` via `PromptLibraryProvider` | sessionStorage, 5 min, key `bluu_prompt_library_v4` (captions: `bluu_caption_library_v1`) | One provider per library subtree; mutations patch state + cache in place (never re-read). Version histories fetched per prompt, memoised for the session. see [prompt-library.md](prompt-library.md) |
 
 **Caching pattern (sessionStorage hooks):** versioned key + 5-min TTL, mirrored across `useCreators` / `useResources` / `useBasicUsers`. Reuse this pattern for new reference-data hooks rather than fetching in components.
+
+**Reload is the refresh.** Pages carry no refresh button: Reload in the desktop shell's bar is the only one. `sessionStorage` survives a reload, so `getCache` / `getCacheEntry` treat anything cached before one as expired. A new cached hook must go through `queryCache` to get this, and must not also let the browser cache the response, or Reload shows old figures. Three kinds of button stay: **Retry** on a failed load, a button that makes the server fetch from a provider (OnlyMonster sync, Growth Tracking's *Refresh now*), and the GoLogin window's Refresh, because that window has no bar.
 
 ---
 
@@ -79,7 +81,9 @@
 | `twitterx-bonus/{roundId}/submissions/{id}` | SMM bonus rounds + submissions (**subcollection**) | see [smm-portal.md](smm-portal.md) |
 | `onlyfans-meta/ops-alerts` | The once-per-incident **latch** behind the one-time operator alerts ([`opsAlerts.ts`](../src/lib/services/opsAlerts.ts), used by the OnlyMonster sync). Server-only; denied to every client. **The collection name is historical** (it began as the OF Manager's) — it is kept so the live latch is not dropped | see [notifications.md](notifications.md) |
 | `prompt-library/{id}` (+ `/versions/{n}` **subcollection**) | Prompt heads (current text + metadata) and their edit history | see [prompt-library.md](prompt-library.md) |
+| `prompt-library-favourites/{uid}` | Each person's starred prompt ids. Server-only | see [prompt-library.md](prompt-library.md) |
 | `prompt-library-meta/taxonomy` | Managed category/tag lists for the Prompt Library | see [prompt-library.md](prompt-library.md) |
+| `caption-library`, `caption-library-meta`, `caption-library-favourites` | The Visual Caption Library: same shapes as the three above, plus `image` on the head | see [prompt-library.md](prompt-library.md#the-visual-caption-library) |
 | `snips/{shareId}` | Snipping Tool captures. **The doc id IS the public share token**, so a snip id is a secret — never log one or return one to a caller you have not authorised as the owner | see [snipping-tool.md](snipping-tool.md) |
 
 **Subcollections + collection-group indexes:** the `twitterx-*` collections are the first in the repo to use subcollections and `COLLECTION_GROUP` indexes / `fieldOverrides` in `firestore.indexes.json`. See [smm-portal.md](smm-portal.md#indexes-firestoreindexesjson).
@@ -114,6 +118,9 @@ Currently exempted (all write-only payload — nothing filters or orders on them
 |---|---|
 | `time_entries` | `eventLog`, `modifications`, `originalData` |
 | `prompt-library` + `versions` | `text`, `textHtml` |
+| `prompt-library-favourites` | `promptIds` |
+| `caption-library` | `access`, `image`, `share`, `text`, `textHtml` |
+| `caption-library-favourites` | `promptIds` |
 | `analytics_daily` | `segments`, `sessionBounds`, `hourBuckets`, `sessionIds`, `groupsSnapshot` |
 | `model-submission-sessions`, `model-submission-rate` | `expiresAt` (TTL fields — the TTL policy maintains its own index) |
 | `users` | `lastActiveAt` (presence stamp — the highest-frequency write on the user doc, and nothing queries it; see [user-management.md](user-management.md#last-seen-vs-last-sign-in)) |

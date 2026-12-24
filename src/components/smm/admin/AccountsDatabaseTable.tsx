@@ -6,13 +6,14 @@ import { ConfirmDialog } from '@/components/states/ConfirmDialog';
 import { LoadError } from '@/components/states/LoadError';
 import { PlainTable } from '@/components/tables/PlainTable';
 import { GroupHeaderRow } from '@/components/smm/shared/GroupHeaderRow';
-import { MultiSelect } from '@/components/smm/shared/MultiSelect';
-import { OptionSelect, type Option } from '@/components/filters/OptionSelect';
+import { PersonPicker } from '@/components/people/PersonPicker';
+import { TokenPicker } from '@/components/pickers/TokenPicker';
+import { OptionSelect } from '@/components/filters/OptionSelect';
 import { RowMenu } from '@/components/smm/shared/RowMenu';
-import { STATUS_OPTIONS, UNASSIGNED, assigneeOptions } from '@/components/smm/shared/accountOptions';
+import { STATUS_OPTIONS, TYPE_OPTIONS, UNASSIGNED, UNASSIGNED_OPTION } from '@/components/smm/shared/accountOptions';
 import { TIER_OPTIONS } from '@/components/smm/shared/TierField';
 import { NetworkBadge, VIRAL_EMOJI } from '@/components/smm/shared/badges';
-import { SMM_ACCOUNT_TYPES, SMM_NETWORKS, isBonusAccountType } from '@/types/firestore';
+import { SMM_NETWORKS, isBonusAccountType } from '@/types/firestore';
 import type { SmmAccount, SmmNetwork } from '@/types/firestore';
 import type { NetworkGroupState, SmmAccountPayload } from '@/hooks/useSmmAccounts';
 import type { SmmUser } from '@/hooks/useSmmUsers';
@@ -66,12 +67,12 @@ interface RowHandlers {
 /** One account's row — every spec'd column editable inline. */
 const AccountRow = memo(function AccountRow({
   account,
-  assigneeOptions,
+  users,
   onUpdate,
   onEdit,
   onStatusChange,
   onDelete,
-}: RowHandlers & { account: SmmAccount; assigneeOptions: Option[] }) {
+}: RowHandlers & { account: SmmAccount; users: SmmUser[] }) {
   const name = account.accountName;
   return (
     <tr className="table__row">
@@ -95,9 +96,10 @@ const AccountRow = memo(function AccountRow({
         />
       </td>
       <td className="table__cell min-w-44">
-        <MultiSelect
-          aria-label={`Types of ${name}`}
-          options={SMM_ACCOUNT_TYPES}
+        <TokenPicker
+          label={`Types of ${name}`}
+          variant="secondary"
+          options={TYPE_OPTIONS}
           value={account.type}
           onChange={type => onUpdate(account.id, { type })}
           placeholder="Types"
@@ -118,10 +120,14 @@ const AccountRow = memo(function AccountRow({
         )}
       </td>
       <td className="table__cell min-w-40">
-        <OptionSelect
-          aria-label={`Assignee of ${name}`}
+        <PersonPicker
+          label={`Assignee of ${name}`}
+          selectionMode="single"
+          variant="secondary"
+          isClearable={false}
           value={account.assigned ?? UNASSIGNED}
-          options={assigneeOptions}
+          extras={UNASSIGNED_OPTION}
+          people={users}
           onChange={v => onUpdate(account.id, { assigned: v === UNASSIGNED ? null : v })}
         />
       </td>
@@ -154,7 +160,7 @@ const AccountRow = memo(function AccountRow({
 function NetworkGroup({
   network,
   state,
-  assigneeOptions,
+  users,
   search,
   filters,
   pendingEdits,
@@ -166,7 +172,7 @@ function NetworkGroup({
 }: {
   network: SmmNetwork;
   state: NetworkGroupState;
-  assigneeOptions: Option[];
+  users: SmmUser[];
   search: string;
   filters: AccountFilters;
   pendingEdits: Record<string, Partial<SmmAccountPayload>>;
@@ -265,7 +271,7 @@ function NetworkGroup({
         <AccountRow
           key={account.id}
           account={account}
-          assigneeOptions={assigneeOptions}
+          users={users}
           onUpdate={onUpdate}
           onEdit={onEdit}
           onStatusChange={onStatusChange}
@@ -308,7 +314,6 @@ export const AccountsDatabaseTable = memo(function AccountsDatabaseTable({
   const [pendingStatus, setPendingStatus] = useState<{ account: SmmAccount; status: string } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<SmmAccount | null>(null);
 
-  const options = useMemo(() => assigneeOptions(users), [users]);
   // Stable, so a row re-renders only when its account changes.
   const requestStatus = useCallback((account: SmmAccount, status: string) => setPendingStatus({ account, status }), []);
 
@@ -327,7 +332,7 @@ export const AccountsDatabaseTable = memo(function AccountsDatabaseTable({
               key={network}
               network={network}
               state={groupFor(network)}
-              assigneeOptions={options}
+              users={users}
               search={search}
               filters={filters}
               pendingEdits={pendingEdits}

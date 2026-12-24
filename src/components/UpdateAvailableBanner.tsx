@@ -1,12 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Download, Loader2, RefreshCw, X } from 'lucide-react';
 import { canAutoUpdate, getAppInfo } from '@/lib/appVersion';
 import { compareSemver } from '@/lib/semver';
 import { APP_UPDATE, fetchAppUpdateConfig, resolvePlatformUpdate } from '@/lib/appUpdateConfig';
 import { useTabShared } from '@/lib/tabShared';
 import { setUpdateInFlight } from '@/lib/updateInFlight';
+import { isPreV2Shell, setBlackedOut } from '@/lib/v2Gate';
+import V2GateStalled from '@/components/V2GateStalled';
 import { useTimeTrackingContext } from '@/contexts/TimeTrackingContext';
 import { useAuth } from '@/components/AuthProvider';
 import { Button } from '@/components/ui/button';
@@ -148,7 +150,7 @@ export default function UpdateAvailableBanner() {
   // at a cohort (see `UpdateCohort`), and the match runs server-side. Without a
   // token the route answers with `allUsers` entries only, which is safe but
   // would silently skip a pilot user.
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [mode, setMode] = useState<Mode>('none');
   const [delivery, setDelivery] = useState<Delivery>('manual');
   const [current, setCurrent] = useState<string | null>(null);
@@ -189,6 +191,12 @@ export default function UpdateAvailableBanner() {
   // network); by then the user may have clocked in, and we must not interrupt.
   const displayStateRef = useRef(displayState);
   useEffect(() => { displayStateRef.current = displayState; }, [displayState]);
+  const isHydratingRef = useRef(isHydrating);
+  useEffect(() => { isHydratingRef.current = isHydrating; }, [isHydrating]);
+
+  // TEMPORARY (lib/v2Gate.ts). `decided`: we know whether this person must update.
+  const [preV2] = useState(isPreV2Shell);
+  const [decided, setDecided] = useState(false);
 
   // Read inside the updater listeners, which are registered once and outlive a
   // restart → auto upgrade.
@@ -251,7 +259,7 @@ export default function UpdateAvailableBanner() {
     // on screen.
     const revalidating = clockOutTick !== decidedTickRef.current;
     if (mode !== 'none' && delivery !== 'restart' && !revalidating) return;
-    if (isHydrating) return;              // clock state not settled yet
+    if (authLoading || isHydrating) return; // clock state not settled yet
     if (displayState !== 'clocked-out') return; // never interrupt a shift
     if (evaluatingRef.current) return;    // a decision is already in flight
     evaluatingRef.current = true;
@@ -281,11 +289,11 @@ export default function UpdateAvailableBanner() {
         // clocked out, so they re-evaluate on the next `updater:available` and
         // are reloaded by `DeploymentRefresher` regardless).
         const cfg = resolvePlatformUpdate(config, platform);
-        if (!cfg) { setMode('none'); return; }
+        if (!cfg) { setMode('none'); setDecided(true); return; }
 
         // A build too old to report its version can't be compared — force it.
         // Self-resolving: once updated, getVersion exists and this never fires.
-        if (appVersion && compareSemver(appVersion, cfg.latestVersion) >= 0) { setMode('none'); return; } // up to date
+        if (appVersion && compareSemver(appVersion, cfg.latestVersion) >= 0) { setMode('none'); setDecided(true); return; } // up to date
         const compulsory = appVersion ? cfg.compulsory : true;
 
         const updater = api.updater;
@@ -297,7 +305,9 @@ export default function UpdateAvailableBanner() {
         // Re-check live clock state after every await, on EVERY delivery path:
         // the user may have clocked in while we were resolving. Bailing here is
         // now cheap — this effect re-runs the next time they clock out.
-        if (displayStateRef.current !== 'clocked-out') return;
+        // Hydration too: it starts a moment after sign-in resolves, so this can
+        // have begun before the app knew of an open shift. It re-runs when it ends.
+        if (isHydratingRef.current || displayStateRef.current !== 'clocked-out') return;
 
         setDownloadUrl(config.downloadUrl);
         setCurrent(appVersion);
@@ -325,11 +335,12 @@ export default function UpdateAvailableBanner() {
           if (inApp) void updater?.check?.()?.catch(() => {});
         }
         setMode(compulsory ? 'blocking' : 'optional');
+        setDecided(true);
       } finally {
         evaluatingRef.current = false;
       }
     })();
-  }, [mode, delivery, isHydrating, displayState, availableTick, clockOutTick, user]);
+  }, [mode, delivery, authLoading, isHydrating, displayState, availableTick, clockOutTick, user]);
 
   /**
    * Re-read the shell's start-up check. Returns true once it has an answer, and
@@ -457,6 +468,14 @@ export default function UpdateAvailableBanner() {
     window.electronAPI?.updater?.download?.();
   }, []);
 
+  // TEMPORARY (lib/v2Gate.ts): black from the first paint until we know this
+  // person is on a shift or need not update.
+  const onShift = !authLoading && !isHydrating && displayState !== 'clocked-out';
+  const mustUpdate = mode === 'blocking' || (delivery === 'auto' && phase !== 'prompt');
+  const black = preV2 && (mustUpdate || (!decided && !onShift));
+  useLayoutEffect(() => { setBlackedOut(black); }, [black]);
+
+  if (black && !mustUpdate) return <V2GateStalled />;
   if (mode === 'none') return null;
 
   const versionLine = current
@@ -491,7 +510,10 @@ export default function UpdateAvailableBanner() {
     const showWindow = busy ? window.electronAPI?.updater?.showWindow : undefined;
     return (
       <AlertDialog open>
-        <AlertDialogContent onEscapeKeyDown={(e) => e.preventDefault()}>
+        <AlertDialogContent
+          className={black ? 'z-[100016]' : undefined} // above the black window (V2ShellCover)
+          onEscapeKeyDown={(e) => e.preventDefault()}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>
               {inProgress ? 'Updating Bluu Backend' : 'Update required'}

@@ -16,6 +16,7 @@ import { AccountCard } from './AccountCard';
 import { CategoryMark, PlatformIcon } from './growthUi';
 import { KeyFigures } from './KeyFigures';
 import { SignalsStrip } from './SignalsStrip';
+import { UnreadableAccounts } from './UnreadableAccounts';
 
 const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-3';
 
@@ -132,12 +133,13 @@ export function Overview({
 
       <SignalsStrip
         growing={growing}
-        stopped={stopped}
         period={period}
         threshold={threshold}
         onThresholdChange={onThresholdChange}
         onOpen={onOpen}
       />
+
+      <UnreadableAccounts accounts={stopped} onOpen={onOpen} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <TagGroup
@@ -173,7 +175,7 @@ export function Overview({
       {filter === 'stopped' && (
         <p className="max-w-[70ch] text-sm text-muted">
           These failed {MAX_CONSECUTIVE_FAILURES} reads in a row, so the nightly read skips them. Open one and use
-          Refresh now to try it again, or stop tracking it.
+          Refresh now to try it again, or remove it.
         </p>
       )}
 

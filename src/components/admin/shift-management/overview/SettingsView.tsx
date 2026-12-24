@@ -28,7 +28,9 @@ export default memo(function SettingsView({ onOpenScreenshots }: { onOpenScreens
       .map(u => ({
         uid: u.uid,
         displayName: u.displayName || 'User',
-        workEmail: [u.isArchived && 'Archived', u.workEmail].filter(Boolean).join(' · '),
+        workEmail: u.workEmail,
+        photoURL: u.photoURL,
+        detail: u.isArchived ? 'Archived' : undefined,
       }))
       .sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' })),
     [users],
@@ -46,7 +48,7 @@ export default memo(function SettingsView({ onOpenScreenshots }: { onOpenScreens
           selectionMode="single"
           label="Open a person's screenshots"
           people={everyone}
-          summary="Open a person's screenshots"
+          placeholder="Open a person's screenshots"
           value={null}
           onChange={uid => { if (uid) onOpenScreenshots(uid); }}
         />

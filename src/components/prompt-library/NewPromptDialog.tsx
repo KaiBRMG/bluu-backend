@@ -6,10 +6,11 @@ import { usePromptLibrary } from '@/contexts/PromptLibraryContext';
 import { hasRichFormatting, htmlToPlainText } from '@/lib/promptHtml';
 import { type LlmType } from '@/types/promptLibrary';
 import { CategoryPicker, TagPicker } from './LabelPicker';
+import { ImageField } from './ImageField';
 import { ModelPicker } from './ModelPicker';
 import { RichPromptEditor } from '@/components/rich-text/RichPromptEditor';
-import { focusField } from '../_lib/focusField';
-import { wordCount } from '../_lib/format';
+import { focusField } from './focusField';
+import { wordCount } from './format';
 
 export function NewPromptDialog({
   open,
@@ -49,10 +50,10 @@ function NewPromptForm({
   defaultLlm?: LlmType;
   onCreated?: (id: string) => void;
 }) {
-  const { taxonomy, models, createPrompt, addLabels } = usePromptLibrary();
+  const { lib, taxonomy, models, createPrompt, addLabels } = usePromptLibrary();
 
   const [llmTypes, setLlmTypes] = useState<LlmType[]>(
-    defaultLlm ? [defaultLlm] : models[0] ? [models[0].id] : []
+    !lib.hasModels ? [] : defaultLlm ? [defaultLlm] : models[0] ? [models[0].id] : []
   );
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('');
@@ -63,9 +64,11 @@ function NewPromptForm({
    * than having to be created plain and then marked up in a second save.
    */
   const [bodyHtml, setBodyHtml] = useState('');
+  const [image, setImage] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
   const [errors, setErrors] = useState<{
+    image?: string;
     models?: string;
     title?: string;
     category?: string;
@@ -85,13 +88,14 @@ function NewPromptForm({
     if (saving) return;
 
     const found: typeof errors = {};
-    if (llmTypes.length === 0) found.models = 'Pick at least one model.';
+    if (lib.hasImages && !image) found.image = 'Add an image.';
+    if (lib.hasModels && llmTypes.length === 0) found.models = 'Pick at least one model.';
     if (!title.trim()) found.title = 'Give the prompt a title.';
     if (!category.trim()) found.category = 'Choose or create a category.';
     if (!text.trim()) found.text = 'Write the prompt text.';
     setErrors(found);
 
-    const firstInvalid = (['models', 'title', 'category', 'text'] as const).find(k => found[k]);
+    const firstInvalid = (['image', 'models', 'title', 'category', 'text'] as const).find(k => found[k]);
     if (firstInvalid) {
       focusField(`prompt-${firstInvalid}`);
       return;
@@ -108,7 +112,7 @@ function NewPromptForm({
         // Plain prompts stay plain in Firestore — `textHtml` is only written
         // once a mark has actually been applied.
         textHtml: hasRichFormatting(bodyHtml) ? bodyHtml : null,
-      });
+      }, image ?? undefined);
       toast.success('Prompt created');
       onOpenChange(false);
       onCreated?.(prompt.id);
@@ -121,20 +125,35 @@ function NewPromptForm({
   return (
     <form onSubmit={submit} noValidate className="contents">
       <Modal.Body className="flex flex-col gap-4 p-1">
-        <div id="prompt-models" className="flex flex-col gap-1.5">
-          <p className="text-sm font-medium">
-            Models <span className="font-normal text-muted">(pick one or more)</span>
-          </p>
-          <ModelPicker
-            value={llmTypes}
+        {lib.hasImages && (
+          <ImageField
+            id="prompt-image"
+            value={image}
             onChange={next => {
-              setLlmTypes(next);
-              if (errors.models) setErrors(prev => ({ ...prev, models: undefined }));
+              setImage(next);
+              setErrors(prev => ({ ...prev, image: undefined }));
             }}
-            describedBy={errors.models ? 'prompt-models-error' : undefined}
+            error={errors.image}
+            onError={message => setErrors(prev => ({ ...prev, image: message }))}
           />
-          {errors.models && <p id="prompt-models-error" role="alert" className="text-xs text-danger-soft-foreground">{errors.models}</p>}
-        </div>
+        )}
+
+        {lib.hasModels && (
+          <div id="prompt-models" className="flex flex-col gap-1.5">
+            <p className="text-sm font-medium">
+              Models <span className="font-normal text-muted">(pick one or more)</span>
+            </p>
+            <ModelPicker
+              value={llmTypes}
+              onChange={next => {
+                setLlmTypes(next);
+                if (errors.models) setErrors(prev => ({ ...prev, models: undefined }));
+              }}
+              describedBy={errors.models ? 'prompt-models-error' : undefined}
+            />
+            {errors.models && <p id="prompt-models-error" role="alert" className="text-xs text-danger-soft-foreground">{errors.models}</p>}
+          </div>
+        )}
 
         <TextField
           id="prompt-title"

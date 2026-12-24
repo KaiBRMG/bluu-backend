@@ -4,7 +4,7 @@ import { useState, useEffect, useId } from 'react';
 import { ChevronDown } from 'lucide-react';
 import {
   Accordion, Button, Calendar, Chip, DateField, DatePicker, Drawer, Dropdown, FieldError, Input, Label,
-  ListBox, Radio, RadioGroup, Select, Switch, Tag, TagGroup, TextArea, TextField, toast, type Key,
+  ListBox, Radio, RadioGroup, Select, Switch, TextArea, TextField, toast, type Key,
 } from '@heroui/react';
 import { CalendarBody } from '@/components/states/CalendarBody';
 import { ConfirmDialog } from '@/components/states/ConfirmDialog';
@@ -187,6 +187,8 @@ export default function UserDetailContent({
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [isActionSubmitting, setIsActionSubmitting] = useState(false);
   const [groupBusyId, setGroupBusyId] = useState<string | null>(null);
+  /** The groups just chosen, shown while they are being saved. */
+  const [pendingGroupIds, setPendingGroupIds] = useState<string[] | null>(null);
 
   /**
    * Group membership, edited from the person's own record.
@@ -525,6 +527,15 @@ export default function UserDetailContent({
   };
 
   const selectedGroups = groups.filter((g) => (user.groups || []).includes(g.id));
+
+  /** One membership at a time: each is its own write, with its own Undo. */
+  const handleGroupsChange = async (ids: string[]) => {
+    const held = selectedGroups.map((g) => g.id);
+    setPendingGroupIds(ids);
+    for (const id of ids.filter((g) => !held.includes(g))) await handleToggleGroup(id, true);
+    for (const id of held.filter((g) => !ids.includes(g))) await handleToggleGroup(id, false);
+    setPendingGroupIds(null);
+  };
   const heldPages = [...new Set([...(user.permittedPageIds ?? []), ...Object.keys(pageOverrides)])].filter(holdsPage);
   const day = (value: string | null | undefined, never: string) =>
     value
@@ -722,42 +733,15 @@ export default function UserDetailContent({
                     <p className="text-sm font-medium">User groups</p>
                     <p className="mt-0.5 text-xs text-muted">Decides which pages they can reach.</p>
                   </div>
-                  {selectedGroups.length > 0 ? (
-                    <TagGroup
-                      aria-label="Groups they are in"
-                      size="sm"
-                      onRemove={
-                        isArchived || groupBusyId !== null
-                          ? undefined
-                          : (keys) => void handleToggleGroup(String([...keys][0]), false)
-                      }
-                    >
-                      <TagGroup.List>
-                        {selectedGroups.map((g) => (
-                          <Tag key={g.id} id={g.id} textValue={g.name}>
-                            {g.name}
-                          </Tag>
-                        ))}
-                      </TagGroup.List>
-                    </TagGroup>
-                  ) : (
-                    <p className="text-xs text-muted">No groups — they can only reach org-wide pages.</p>
-                  )}
                   <GroupSelect
-                    label="Add or remove groups"
+                    label="User groups"
                     selectionMode="multiple"
                     groups={groups}
-                    summary="Change groups"
-                    className="w-56"
-                    value={selectedGroups.map((g) => g.id)}
-                    onChange={(ids) => {
-                      if (groupBusyId !== null) return;
-                      const added = ids.find((id) => !selectedGroups.some((g) => g.id === id));
-                      const removed = selectedGroups.find((g) => !ids.includes(g.id))?.id;
-                      if (added) void handleToggleGroup(added, true);
-                      else if (removed) void handleToggleGroup(removed, false);
-                    }}
+                    placeholder="No groups. They can only reach org-wide pages."
+                    value={pendingGroupIds ?? selectedGroups.map((g) => g.id)}
+                    onChange={(ids) => void handleGroupsChange(ids)}
                     isDisabled={isArchived}
+                    isReadOnly={pendingGroupIds !== null || groupBusyId !== null}
                   />
                   {isArchived && (
                     <p className="text-xs text-muted">Restore this user from the archive to change their groups.</p>

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Ellipsis, ListChecks, UserRound } from 'lucide-react';
 import { Button, Card, Chip, Link, Skeleton, Switch } from '@heroui/react';
-import { OptionSelect } from '@/components/filters/OptionSelect';
+import { CreatorCombobox } from '@/components/analytics/CreatorCombobox';
 import { LoadError } from '@/components/states/LoadError';
 import { PageEmptyState } from '@/components/states/PageEmptyState';
 import { Pages } from '@/components/tables/Pages';
@@ -89,10 +89,10 @@ export function CreatorRequests({ creators, creatorId, onCreatorChange, withComp
     <section aria-labelledby="by-creator" className="flex flex-col gap-3">
       <h2 id="by-creator" className="text-base font-medium">All requests by creator</h2>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <OptionSelect
-          aria-label="Creator" placeholder="Choose a creator" variant="primary" className="w-64" value={creatorId ?? ''}
-          options={creators.map(c => ({ value: c.creatorID, label: c.stageName }))}
-          onChange={next => { setPage(1); onCreatorChange(next); }}
+        <CreatorCombobox
+          placeholder="Choose a creator" className="w-64" value={creatorId}
+          creators={creators}
+          onChange={next => { if (!next) return; setPage(1); onCreatorChange(next); }}
         />
         <Switch isSelected={withCompleted} onChange={on => { setPage(1); onWithCompletedChange(on); }}>
           <Switch.Content>

@@ -26,7 +26,7 @@ export const maxDuration = 300;
 
 /**
  * How often an opted-in account's timeline is searched for new posts. Once a
- * day: discovery pays the actor's 20-result floor **per account**, so this is
+ * day: discovery reads up to 20 posts **per account**, so this is
  * the single most expensive knob in the feature — halving it doubles the largest
  * line on the bill.
  *
@@ -59,9 +59,7 @@ const MAX_DISCOVERY_ACCOUNTS = 25;
  *    term. Finds new posts *and* delivers a full reading for each in the same
  *    billed result, so a post inside an account's newest-20 window is refreshed
  *    for free and never reaches pass 2.
- * 2. REFRESH — one `tweetIDs` batch for posts whose ladder rung has come due,
- *    padded up to the actor's 20-result floor with the stalest tracked posts
- *    because that floor is billed either way.
+ * 2. REFRESH — one `tweetIds` batch for posts whose ladder rung has come due.
  *
  * ── Partial failure is the normal case ──────────────────────────────────────
  * The passes are independent and a failure in one must not discard the other's
@@ -121,7 +119,7 @@ export async function GET() {
     const dueForDiscovery = accounts
       // A Stopped account (repeated failed follower reads) is not searched
       // either: a handle the profile actor cannot find is one the search will
-      // not find, and each discovery pays a 20-result floor.
+      // not find.
       .filter((a) => a.isActive && a.trackPosts && a.platform === 'twitter' && !isReadHalted(a))
       .filter((a) => {
         if (!a.lastPostDiscoveryAt) return true;
@@ -144,8 +142,8 @@ export async function GET() {
     // Posts discovery just read are excluded: their reading is already recorded
     // and `nextRefreshAt` already advanced, so re-requesting them would be paying
     // twice for the same number (rule 4).
-    const { batch, due, padded } = await selectPostsForRefresh();
-    const toRefresh = batch.filter((p) => !discovery.discoveredIds.has(p.id));
+    const due = await selectPostsForRefresh();
+    const toRefresh = due.filter((p) => !discovery.discoveredIds.has(p.id));
 
     let refreshed = 0;
     let failed = 0;
@@ -189,7 +187,7 @@ export async function GET() {
     const cost = estimatePostCost(billedResults);
     console.log(
       `[cron/growth-posts] discovery ${dueForDiscovery.length} account(s) → ${discovery.created} new, ` +
-      `${discovery.refreshed} free reading(s); refresh ${due.length} due + ${padded.length} padded → ` +
+      `${discovery.refreshed} free reading(s); refresh ${due.length} due → ` +
       `${refreshed} read, ${failed} failed; billed ${billedResults} result(s), ` +
       `est. cost $${cost.toFixed(4)}`,
     );
@@ -199,7 +197,6 @@ export async function GET() {
       postsCreated: discovery.created,
       freeReadings: discovery.refreshed,
       due: due.length,
-      padded: padded.length,
       refreshed,
       failed,
       billedResults,

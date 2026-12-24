@@ -6,5 +6,5 @@ import { PromptLibraryProvider } from '@/contexts/PromptLibraryContext';
  * between them costs no further Firestore reads.
  */
 export default function PromptLibraryLayout({ children }: { children: React.ReactNode }) {
-  return <PromptLibraryProvider>{children}</PromptLibraryProvider>;
+  return <PromptLibraryProvider library="prompts">{children}</PromptLibraryProvider>;
 }
