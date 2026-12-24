@@ -34,8 +34,6 @@ const ALWAYS_ACCESSIBLE = ['/', '/applications/settings'];
  *    "No access");
  *  - the `app-data` boot phase;
  *  - the app-wide `TimezoneNotice` (rule 9g).
- * The legacy (shadcn) page providers are wrapped around `children` by the layout,
- * not here — this file must stay free of shadcn.
  */
 export default function AppFrame({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();

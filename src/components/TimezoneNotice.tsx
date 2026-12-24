@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Clock } from 'lucide-react';
+import { Alert, buttonVariants } from '@heroui/react';
 import { useViewerTimezone } from '@/hooks/useViewerTimezone';
 
 /**
@@ -33,23 +33,18 @@ export function TimezoneNotice() {
   const isInvalid = stored !== '';
 
   return (
-    <div
-      role="status"
-      className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-orange-500/20 bg-orange-500/[0.06] px-3 py-2 text-sm"
-    >
-      <Clock className="size-3.5 shrink-0 text-orange-400" aria-hidden />
-      <span className="text-orange-400">
-        {isInvalid
-          ? `Your timezone (${stored}) isn’t recognised, so times are showing in UTC.`
-          : 'You haven’t set a timezone, so all times are showing in UTC.'}
-      </span>
-      <Link
-        href="/applications/settings"
-        prefetch={false}
-        className="rounded-sm font-medium text-foreground underline underline-offset-2 transition-colors duration-[120ms] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
-      >
+    <Alert status="warning" role="status" className="mb-4">
+      <Alert.Indicator />
+      <Alert.Content>
+        <Alert.Title>
+          {isInvalid
+            ? `Your timezone (${stored}) isn’t recognised, so times are showing in UTC.`
+            : 'You haven’t set a timezone, so all times are showing in UTC.'}
+        </Alert.Title>
+      </Alert.Content>
+      <Link href="/applications/settings" prefetch={false} className={buttonVariants({ size: 'sm', variant: 'secondary' })}>
         Set it in Settings
       </Link>
-    </div>
+    </Alert>
   );
 }

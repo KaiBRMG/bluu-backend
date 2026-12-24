@@ -11,7 +11,7 @@ export type { LeaveHistoryRow, LeaveHistoryEvent } from '@/app/api/shifts/leave/
  * trail.
  *
  * Uncached and fetched on mount only. The History tab unmounts while another
- * tab is showing (Radix `TabsContent`), so coming back to it after deciding a
+ * tab is showing (a tab panel unmounts), so coming back to it after deciding a
  * request in the queue is what refreshes it — no polling, no shared store.
  */
 export function useLeaveHistory() {

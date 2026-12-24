@@ -215,7 +215,7 @@ export function ViralLinkReportCard({
     // report, not to each row. One 200ms ease-out, `motion-safe` like the rest
     // of the app, and the base style is the final state — the report is correct
     // if the animation never runs.
-    <div className="space-y-4 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-200">
+    <div className="space-y-4 motion-safe:transition motion-safe:duration-200 motion-safe:ease-out motion-safe:starting:translate-y-1 motion-safe:starting:opacity-0">
       {/* PRIMARY — the verdict, tinted by the triad for its tone: readable
           across the room before a word of it is read. */}
       <div className={`rounded-lg p-3 space-y-1.5 text-sm ${TONE[tone].panel}`}>

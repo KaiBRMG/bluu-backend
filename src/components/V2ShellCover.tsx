@@ -9,6 +9,7 @@ export default function V2ShellCover() {
   return (
     <>
       <script dangerouslySetInnerHTML={{ __html: V2_GATE_SCRIPT }} />
+      {/* eslint-disable-next-line no-restricted-syntax -- a black window, whatever the theme */}
       <div aria-hidden className="fixed inset-0 z-[100015] hidden bg-black [html[data-v2-gate]_&]:block" />
     </>
   );

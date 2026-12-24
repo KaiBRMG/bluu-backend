@@ -33,7 +33,7 @@ export function WorkRow({ item, todayKey, onOpen, onComplete, sealing, busy, ind
 
       <PlainButton
         onPress={onOpen}
-        className="min-w-0 flex-1 cursor-(--cursor-interactive) rounded-2xl px-3 py-2.5 text-left outline-none transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-focus pressed:bg-surface-secondary"
+        className="min-w-0 flex-1 cursor-(--cursor-interactive) rounded-2xl px-3 py-2.5 text-left outline-none transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-focus data-[pressed=true]:bg-surface-secondary"
       >
         <span className="flex items-baseline gap-2">
           <span className="min-w-0 flex-1 truncate text-sm font-medium">{item.title}</span>

@@ -12,8 +12,8 @@ import { menuIconKey, type ShellIcons } from './shellIcons';
 import { ACCOUNT_MENU, useAccountActions } from './useAccountActions';
 import { useOpenRoute } from './useOpenRoute';
 
-/** What dims the page itself: HeroUI's and (until Phase 10) Radix's backdrops. Menus have none. */
-const BACKDROPS = ['modal-backdrop', 'drawer-backdrop', 'alert-dialog-backdrop', 'sheet-backdrop', 'dialog-overlay', 'sheet-overlay', 'alert-dialog-overlay']
+/** What dims the page itself: HeroUI's backdrops. Menus have none. */
+const BACKDROPS = ['modal-backdrop', 'drawer-backdrop', 'alert-dialog-backdrop']
   .map(slot => `[data-slot="${slot}"]`).join(',');
 
 const bridge = () => (typeof window === 'undefined' ? undefined : window.electronAPI?.shellSidebar);

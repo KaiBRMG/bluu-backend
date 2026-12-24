@@ -178,7 +178,7 @@ export default function DayTimeline({ date, entries, timezone, onSessionClick }:
       {/* Tooltip */}
       {activeSegment && (
         <div
-          className="pointer-events-none fixed z-[var(--z-overlay)] rounded-lg border border-separator bg-overlay px-3 py-2 text-xs text-foreground shadow-overlay"
+          className="pointer-events-none fixed z-50 rounded-lg border border-separator bg-overlay px-3 py-2 text-xs text-foreground shadow-overlay"
           style={{ left: anchor.x + 12, top: anchor.y - 40 }}
           role="tooltip"
         >

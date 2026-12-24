@@ -1,6 +1,3 @@
-"use client";
-
-
 export default function PasswordManagerPage() {
   return (
     <>
@@ -9,11 +6,7 @@ export default function PasswordManagerPage() {
         {/* Empty state placeholder */}
         <div className="mt-12">
           <div
-            className="rounded-lg p-8 text-center"
-            style={{
-              background: 'var(--sidebar-background)',
-              border: '1px solid var(--border-subtle)'
-            }}
+            className="rounded-3xl bg-surface p-8 text-center"
           >
             <p className="text-sm text-muted">
               .

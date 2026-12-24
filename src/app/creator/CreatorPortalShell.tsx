@@ -115,7 +115,7 @@ function Screen({
 
 const loader = (
   <div className="flex min-h-dvh items-center justify-center" role="status">
-    <Spinner size="lg" aria-hidden />
+    <Spinner size="lg" className="activity-spinner" aria-hidden />
     <span className="sr-only">Signing you in</span>
   </div>
 );

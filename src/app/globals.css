@@ -1,6 +1,4 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
 @import "@heroui/styles";
 
 /* ── v2.0 HeroUI theme (REDESIGN.md §3.4) ─────────────────────────────────────
@@ -99,24 +97,6 @@
        Never set a shadow token to `none`: it would also remove the focus ring. */
     --field-shadow: 0 0 0 1px oklch(58.00% 0.0135 241.02), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
   }
-
-  /* Coexistence aliases (§3.5): shadcn-only names point at HeroUI tokens until
-     Phase 10 deletes them. One :root rule serves both modes because var()
-     resolves on <html>, which carries .dark. */
-  :root {
-    --card: var(--surface);
-    --card-foreground: var(--surface-foreground);
-    --popover: var(--overlay);
-    --popover-foreground: var(--overlay-foreground);
-    --primary: var(--accent);
-    --primary-foreground: var(--accent-foreground);
-    --secondary: var(--default);
-    --secondary-foreground: var(--default-foreground);
-    --destructive: var(--danger);
-    --ring: var(--focus);
-    --muted-foreground: var(--muted);
-    --input: var(--border);
-  }
 }
 
 @layer components {
@@ -183,113 +163,9 @@
   }
 }
 
-.loader {
-  width: 20px;
-  aspect-ratio: 1;
-  background-image:
-    radial-gradient(farthest-side,#0000 calc(95% - 1px),#fff calc(100% - 1px) 98%,#0000 101%),
-    radial-gradient(farthest-side,#0000 calc(95% - 1px),#fff calc(100% - 1px) 98%,#0000 101%),
-    radial-gradient(farthest-side,#0000 calc(95% - 1px),#fff calc(100% - 1px) 98%,#0000 101%);
-  background-size: 9px 9px;
-  background-repeat: no-repeat;
-  animation: l10 1.5s infinite;
-}
-@keyframes l10 {
-  0%   { background-position: 0 0,    0 100%, 100% 100%; }
-  25%  { background-position: 100% 0, 0 100%, 100% 100%; }
-  50%  { background-position: 100% 0, 0 0,    100% 100%; }
-  75%  { background-position: 100% 0, 0 0,    0 100%;    }
-  100% { background-position: 100% 100%, 0 0, 0 100%;    }
-}
-
 :root {
-  /* Main backgrounds */
-  --sidebar-background: #000000;
-  --content-background: #171717;
-  --container-background: #171717;
-
-  /* Action Blue — the app's single interactive accent (DESIGN.md §2).
-     Tokenised because ~25 surfaces had it hand-typed as a literal `#3b82f6`,
-     which is how an accent quietly forks. `action-blue` is the tint (marks,
-     washes, rails, borders); `action-blue-deep` is the filled step that carries
-     white text and is the AA floor for it — white on the tint measures 3.68:1,
-     white on the deep step 5.17:1. */
-  --action-blue: #3b82f6;
-  --action-blue-deep: #2563eb;
-
-  /* Text colors */
-  --foreground-secondary: #9ca3af;
-  /* Ink Secondary. Was #6b7280, which measured 4.12:1 on the canvas and
-     3.71:1 on a card surface — a fail on every ground in the app, and the
-     same failure DESIGN.md §2 already condemns in text-zinc-500. There is one
-     de-emphasis step for text and this is it. */
-  --foreground-muted: #a1a1aa;
-
-  /* Interactive states */
-  --hover-background: rgba(255, 255, 255, 0.055);
-  --active-background: rgba(255, 255, 255, 0.08);
-  --border-subtle: #2a2a2a;
-
-  /* Semantic z-index scale — layer names, not magic numbers. Radix overlays sit
-     at Tailwind z-50 (--z-overlay, until Phase 10); HeroUI's overlays sit at
-     100000, so the app banners are raised above them (REDESIGN.md §3.7). */
-  --z-overlay: 50;  /* dropdowns, popovers, dialogs (matches Tailwind z-50) */
-  --z-banner: 100010; /* persistent app banners — above HeroUI overlays (100000) and toasts (100001); REDESIGN.md §3.7 */
-
-  /* Icon opacity */
-  --icon-inactive: 0.65;
-  --section-header-opacity: 0.5;
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: #000000;
-  --sidebar-foreground: #ffffff;
-  --sidebar-primary: #ffffff;
-  --sidebar-primary-foreground: #000000;
-  --sidebar-accent: rgba(255, 255, 255, 0.055);
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #2a2a2a;
-  --sidebar-ring: hsl(217.2 91.2% 59.8%);
-}
-
-@theme inline {
-  --color-sidebar-bg: var(--sidebar-background);
-  --color-content-bg: var(--content-background);
-  --color-action-blue: var(--action-blue);
-  --color-action-blue-deep: var(--action-blue-deep);
-  --color-container-bg: var(--container-background);
-  --color-foreground-secondary: var(--foreground-secondary);
-  --color-foreground-muted: var(--foreground-muted);
-  --color-hover-bg: var(--hover-background);
-  --color-active-bg: var(--active-background);
-  --color-border-subtle: var(--border-subtle);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-destructive: var(--destructive);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
+  /* Persistent app cards and bars: above HeroUI's overlays (100000) and toasts (100001). REDESIGN.md §3.7 */
+  --z-banner: 100010;
 }
 
 body {
@@ -322,316 +198,6 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.25);
-}
-
-/* Notion-inspired Sidebar */
-.sidebar {
-  background: var(--sidebar-background);
-  width: 260px;
-  border-right: 1px solid var(--border-subtle);
-  font-size: 14px;
-  transition: width 250ms ease-out;
-}
-
-.sidebar-collapsed {
-  width: 68px;
-}
-
-.sidebar-nav-item {
-  padding: 4px 8px;
-  margin: 0 6px;
-  border-radius: 4px;
-  font-size: 14px;
-  line-height: 1.5;
-  font-weight: 500;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  color: var(--foreground);
-  transition: padding 250ms ease-out;
-}
-
-.sidebar-nav-item:hover {
-  background: var(--hover-background);
-}
-
-.sidebar-nav-item.active {
-  background: var(--active-background);
-  font-weight: 600;
-}
-
-.sidebar-nav-item-icon {
-  width: 18px;
-  height: 18px;
-  opacity: var(--icon-inactive);
-  flex-shrink: 0;
-}
-
-.sidebar-nav-item-text {
-  flex: 1;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  opacity: 1;
-  transition: opacity 250ms ease-out;
-}
-
-.sidebar-nav-item-arrow {
-  width: 16px;
-  height: 16px;
-  opacity: 0.65;
-  flex-shrink: 0;
-  margin-left: auto;
-  margin-right: 10;
-  overflow: hidden;
-  transition: opacity 250ms ease-out, width 250ms ease-out;
-}
-
-.sidebar-nav-item.active .sidebar-nav-item-icon {
-  opacity: 1;
-}
-
-.sidebar-section-header {
-  font-size: 11px;
-  line-height: 1.4;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  opacity: var(--section-header-opacity);
-  color: var(--foreground-muted);
-  padding: 10px 14px 4px 14px;
-  font-weight: 600;
-  margin-top: 12px;
-}
-
-.sidebar-section-header:first-child {
-  margin-top: 0;
-  padding-top: 4px;
-}
-
-.sidebar-nav-group {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 2px 0;
-}
-
-/* Nested navigation items */
-.sidebar-nav-item.nested-1 {
-  padding-left: 32px;
-}
-
-.sidebar-nav-item.nested-2 {
-  padding-left: 48px;
-}
-
-.sidebar-nav-item.nested-3 {
-  padding-left: 64px;
-}
-
-/* Collapsed sidebar styles */
-.sidebar-collapsed .sidebar-nav-item {
-  justify-content: flex-start;
-  padding: 8px;
-}
-
-.sidebar-collapsed .sidebar-nav-item-text {
-  opacity: 0;
-  width: 0;
-  flex: 0;
-  overflow: hidden;
-}
-
-.sidebar-collapsed .sidebar-nav-item-arrow {
-  opacity: 0;
-  width: 0;
-  overflow: hidden;
-}
-
-.sidebar-collapsed .sidebar-section-header {
-  display: none;
-}
-
-/* Main content area */
-.main-content {
-  background: var(--content-background);
-  flex: 1;
-  min-height: 100vh;
-}
-
-/* Search bar styling — legacy pages only. Unlayered, so it would beat HeroUI's
-   layered `.search-field__input` and paint a second fill inside the field;
-   HeroUI's SearchField is excluded. Goes in Phase 10 with the last raw search input. */
-input[type="search"]:not(.search-field__input) {
-  background: rgba(255, 255, 255, 0.055);
-  border: 1px solid transparent;
-  color: var(--foreground);
-  font-size: 14px;
-  padding: 6px 36px 6px 36px;
-  border-radius: 4px;
-}
-
-input[type="search"]:not(.search-field__input):focus {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.1);
-  outline: none;
-}
-
-/* Form input styles */
-.form-input {
-  background: rgba(255, 255, 255, 0.055);
-  border: 1px solid var(--border-subtle);
-  color: var(--foreground);
-  font-size: 14px;
-  padding: 10px 12px;
-  border-radius: 6px;
-  width: 100%;
-}
-
-.form-input:focus {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.2);
-  outline: none;
-}
-
-.form-input.error {
-  border-color: #ef4444;
-}
-
-.form-input::placeholder {
-  color: var(--foreground-muted);
-}
-
-/* Date input styling */
-input[type="date"].form-input {
-  color-scheme: dark;
-}
-
-.form-label {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--foreground);
-}
-
-.form-error {
-  color: #ef4444;
-  font-size: 12px;
-  margin-top: 4px;
-}
-
-/* Button styles */
-.btn-primary {
-  background: #3b82f6;
-  color: white;
-  padding: 8px 16px;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 500;
-  border: none;
-  cursor: pointer;
-  transition: background-color 120ms ease-out, opacity 120ms ease-out;
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: #2563eb;
-}
-
-.btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn-secondary {
-  background: transparent;
-  color: var(--foreground);
-  padding: 8px 16px;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 500;
-  border: 1px solid var(--border-subtle);
-  cursor: pointer;
-  transition: background-color 120ms ease-out;
-}
-
-.btn-secondary:hover:not(:disabled) {
-  background: var(--hover-background);
-}
-
-.btn-secondary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* Network connectivity overlay */
-.network-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  background: rgba(0, 0, 0, 0.75);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  backdrop-filter: blur(2px);
-}
-
-.network-modal {
-  background: var(--content-background);
-  border: 1px solid var(--border-subtle);
-  border-radius: 12px;
-  padding: 40px;
-  max-width: 400px;
-  text-align: center;
-}
-
-.network-modal-icon {
-  width: 64px;
-  height: 64px;
-  margin: 0 auto 24px;
-  color: var(--foreground-secondary);
-}
-
-.network-modal-icon svg {
-  width: 100%;
-  height: 100%;
-}
-
-.network-modal-title {
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--foreground);
-  margin-bottom: 12px;
-}
-
-.network-modal-message {
-  font-size: 14px;
-  color: var(--foreground-secondary);
-  line-height: 1.6;
-}
-
-.network-modal-status {
-  margin-top: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--foreground-muted);
-}
-
-.network-modal-spinner {
-  width: 16px;
-  height: 16px;
-  border: 2px solid var(--foreground-muted);
-  border-top-color: transparent;
-  border-radius: 50%;
-  animation: network-spin 1s linear infinite;
-}
-
-@keyframes network-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 /* ─── Onboarding completion (final step) ──────────────────────────────────
@@ -771,7 +337,7 @@ input[type="date"].form-input {
 }
 
 /* ─── Notification tray ───────────────────────────────────────────────
-   Three beats, in descending order of how often an operator sees them.
+   Two beats.
 
    The bell strike is the authored one: when a notification *arrives* while
    the app is open, the bell swings once and settles. It is the physical
@@ -805,20 +371,6 @@ input[type="date"].form-input {
   from {
     opacity: 0;
     transform: scale(0.6);
-  }
-}
-
-/* The panel opening from the bell it belongs to. Popover chrome, not an
-   effect: one 160ms ease-out anchored at the trigger corner. */
-.notification-tray-in {
-  animation: notification-tray-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  transform-origin: top right;
-}
-
-@keyframes notification-tray-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.98);
   }
 }
 
@@ -881,12 +433,10 @@ input[type="date"].form-input {
      tray, hover/press nudges) has its FINAL state as its base style, so snapping
      to the end — rather than mid-animation — always leaves the UI correct.
      Activity spinners are exempt: a frozen spinner reads as a hung app, so they
-     keep looping to signal "busy". `.loader` and `.network-modal-spinner` are
-     whole spinner components; `.activity-spinner` is a bare marker for the
-     lucide `Loader2Icon` used inline in buttons — it carries no styles of its
-     own and exists only to claim this exemption. Put it on any spinner that
+     keep looping to signal "busy". `.activity-spinner` is a bare marker: it
+     carries no styles of its own and exists only to claim this exemption. Put it on any spinner that
      covers a real wait (a live scraper call, a save), never on decoration. */
-  *:not(.loader):not(.network-modal-spinner):not(.activity-spinner),
+  *:not(.activity-spinner),
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
@@ -903,25 +453,9 @@ input[type="date"].form-input {
   }
 }
 
-.dark {
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: hsl(240 5.9% 10%);
-  --sidebar-foreground: hsl(240 4.8% 95.9%);
-  --sidebar-primary: hsl(224.3 76.3% 48%);
-  --sidebar-primary-foreground: hsl(0 0% 100%);
-  --sidebar-accent: hsl(240 3.7% 15.9%);
-  --sidebar-accent-foreground: hsl(240 4.8% 95.9%);
-  --sidebar-border: hsl(240 3.7% 15.9%);
-  --sidebar-ring: hsl(217.2 91.2% 59.8%);
-}
-
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-focus/50;
   }
   body {
     @apply bg-background text-foreground;
