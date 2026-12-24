@@ -13,22 +13,6 @@ const TIME_ENTRIES = 'time_entries';
 
 // ─── active_sessions CRUD ────────────────────────────────────────────
 
-export async function createActiveSession(
-  userId: string,
-  sessionId: string,
-  startTime: number,
-): Promise<void> {
-  const ref = adminDb.collection(ACTIVE_SESSIONS).doc(userId);
-  await ref.set({
-    sessionId,
-    userId,
-    startTime: Timestamp.fromMillis(startTime),
-    lastUpdated: FieldValue.serverTimestamp(),
-    currentState: 'working' as ActiveSessionState,
-    userClockOut: false,
-  });
-}
-
 export async function getActiveSession(
   userId: string,
 ): Promise<{ data: ActiveSessionDocument } | null> {

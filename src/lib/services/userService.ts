@@ -1,5 +1,5 @@
 import { adminDb } from '../firebase-admin';
-import { FieldValue, Transaction } from 'firebase-admin/firestore';
+import { FieldValue, Transaction, type DocumentData } from 'firebase-admin/firestore';
 import { randomUUID } from 'crypto';
 import { notifications } from '@/lib/notificationContent';
 import { addNotificationToBatch } from '@/lib/middleware/apiHelpers';
@@ -341,7 +341,7 @@ export async function addUserToGroup(uid: string, groupId: string): Promise<void
 // profile updates) and those write paths call invalidateUserCache() to bust it
 // immediately. The cache is per-serverless-instance, so cold-starts always miss.
 const USER_CACHE_TTL_MS = 60_000;
-const userCache = new Map<string, { data: any; expiresAt: number }>();
+const userCache = new Map<string, { data: DocumentData | null | undefined; expiresAt: number }>();
 
 /**
  * Gets user document by UID.
@@ -349,6 +349,8 @@ const userCache = new Map<string, { data: any; expiresAt: number }>();
  * when multiple API helpers call getUserById for the same UID within a single
  * request (e.g. admin auth check + data fetch in /api/time-tracking/entries).
  */
+// `any` on purpose: callers across the app read fields without a null check.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function getUserById(uid: string): Promise<any> {
   const cached = userCache.get(uid);
   if (cached && cached.expiresAt > Date.now()) {
@@ -404,17 +406,9 @@ export function invalidateUserCache(uid: string): void {
 }
 
 /**
- * Gets all user groups
- */
-export async function getUserGroups(uid: string): Promise<string[]> {
-  const user = await getUserById(uid);
-  return user?.groups || [];
-}
-
-/**
  * Returns all user documents that have the 'time-tracking' page in their permittedPageIds.
  */
-export async function getAllTimeTrackingUsers(): Promise<any[]> {
+export async function getAllTimeTrackingUsers(): Promise<DocumentData[]> {
   const snap = await adminDb
     .collection('users')
     .where('permittedPageIds', 'array-contains', 'time-tracking')

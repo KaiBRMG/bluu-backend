@@ -383,18 +383,6 @@ export function resolveSnipMicDevice(
   return devices.some(device => device.deviceId === wanted) ? wanted : '';
 }
 
-/**
- * Whether this platform has a microphone permission worth checking.
- *
- * `getMediaAccessStatus` is documented for macOS and Windows only, so anywhere
- * else the answer is `unknown` and the right move is to try rather than to
- * gate. Note this is the **opposite shape** to screen capture, where macOS has
- * a permission and Windows has none: the microphone is a real, grantable
- * permission on both, which is why the "Open Settings" button here is NOT
- * macOS-only the way the screen-recording one is.
- */
-export const SNIP_MIC_PLATFORMS = ['darwin', 'win32'] as const;
-
 // ─── Playback ────────────────────────────────────────────────────────
 
 /**

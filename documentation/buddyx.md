@@ -1,6 +1,6 @@
 # BuddyX — retired, and the sales-ledger rules it introduced
 
-**BuddyX is retired (2026-11-13, [migration plan](../onlymonster-migration.md) Phase 6).** OnlyMonster is the source of OnlyFans data and of chat-agent sales after the cutover. See [onlymonster.md](onlymonster.md). Nothing calls the BuddyX API any more, and nothing writes its collections.
+**BuddyX is retired (2026-11-13, Phase 6 of the migration plan, now only in git history before `8700dbc`).** OnlyMonster is the source of OnlyFans data and of chat-agent sales after the cutover. See [onlymonster.md](onlymonster.md). Nothing calls the BuddyX API any more, and nothing writes its collections.
 
 This spoke now covers three things:
 - what BuddyX left behind (frozen `bx-*` sales, archived collections, short-lived compatibility stubs);

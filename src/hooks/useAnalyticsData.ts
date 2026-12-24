@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/components/AuthProvider';
-import { getCache, setCache, invalidateCacheByPrefix } from '@/lib/queryCache';
+import { getCache, setCache } from '@/lib/queryCache';
 import type {
   DailyPoint,
   AnalyticsTotals,
@@ -53,10 +53,6 @@ function cacheKey(
   uid: string, scope: string, entityId: string | null, start: string, end: string,
 ): string {
   return `bluu_analytics_v1:${uid}:${scope}:${entityId ?? 'all'}:${start}:${end}`;
-}
-
-export function invalidateAnalyticsCache(uid: string): void {
-  invalidateCacheByPrefix(`bluu_analytics_v1:${uid}:`);
 }
 
 /**

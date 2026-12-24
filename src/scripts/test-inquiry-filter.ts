@@ -8,7 +8,7 @@
  * the filter here before changing a rule, so the fix is pinned.
  */
 // Node's type stripping needs the explicit extension; the Next tsconfig does not allow it.
-// @ts-ignore TS5097
+// @ts-expect-error TS5097
 import { classifyInquiry, type InboundEmail, type InquiryVerdict } from '../lib/email/inquiryFilter.ts';
 
 /** Mirrors `greetingName` in lib/email/templates.ts (server-only, so not importable here). */

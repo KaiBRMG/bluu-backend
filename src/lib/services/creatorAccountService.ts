@@ -67,18 +67,6 @@ export interface AssignableAccount {
 }
 
 /**
- * Every assignable account, creators and sub-accounts together.
- *
- * Two collection reads regardless of how many creators there are — never one
- * read per creator (rule 9). Archived rows are filtered in memory rather than
- * queried out, because `isArchived` is absent on older documents and an
- * inequality filter would drop exactly those.
- */
-export async function getAssignableAccounts(): Promise<AssignableAccount[]> {
-  return getCreatorAccounts({ includeArchived: false });
-}
-
-/**
  * Every creator account, **archived ones included** and flagged `isArchived`.
  *
  * For display, never for picking: a shift, a sale or a payslip from before a

@@ -24,28 +24,28 @@ const sale = (saleId: string, userId: string | null, at: number, creatorId: stri
 describe('matchSalesToSchedule', () => {
   it('passes a sale held by the scheduled agent', () => {
     const out = matchSalesToSchedule([sale('s1', 'a', T0 + H)], shifts);
-    expect(out.get('s1')).toEqual({ scheduled: ['a'], offSchedule: false });
+    expect(out.get('s1')).toEqual({ scheduled: ['a'], offSchedule: false, differs: false });
   });
 
   it('flags a sale held by someone else while the account is scheduled to another agent', () => {
     const out = matchSalesToSchedule([sale('s1', 'a', T0 + 10 * H)], shifts);
-    expect(out.get('s1')).toEqual({ scheduled: ['b'], offSchedule: true });
+    expect(out.get('s1')).toEqual({ scheduled: ['b'], offSchedule: true, differs: true });
   });
 
   it('flags an unassigned sale on a scheduled account, naming who was on it', () => {
-    expect(matchSalesToSchedule([sale('s1', null, T0 + H)], shifts).get('s1')).toEqual({ scheduled: ['a'], offSchedule: true });
+    expect(matchSalesToSchedule([sale('s1', null, T0 + H)], shifts).get('s1')).toEqual({ scheduled: ['a'], offSchedule: true, differs: true });
   });
 
   it('allows the holder a grace either side of their own shift — handovers are not anomalies', () => {
     const justAfter = T0 + 8 * H + SCHEDULE_GRACE_MS - 60_000;
-    expect(matchSalesToSchedule([sale('s1', 'a', justAfter)], shifts).get('s1')?.offSchedule).toBe(false);
+    expect(matchSalesToSchedule([sale('s1', 'a', justAfter)], shifts).get('s1')).toMatchObject({ offSchedule: false, differs: true }); // differs has no grace
     const wellAfter = T0 + 8 * H + SCHEDULE_GRACE_MS + 60_000;
     expect(matchSalesToSchedule([sale('s1', 'a', wellAfter)], shifts).get('s1')?.offSchedule).toBe(true);
   });
 
   it('treats a sub-account as its own assignable account (rule 9h)', () => {
     const out = matchSalesToSchedule([sale('s1', 'a', T0 + 9 * H, 'cole-fansly')], shifts);
-    expect(out.get('s1')).toEqual({ scheduled: ['b'], offSchedule: true });
+    expect(out.get('s1')).toEqual({ scheduled: ['b'], offSchedule: true, differs: true });
   });
 
   it('leaves out a sale nobody was scheduled on, a sale with no creator, and a removed row', () => {
@@ -62,7 +62,7 @@ describe('matchSalesToSchedule', () => {
 
   it('lists every agent scheduled on the account at once', () => {
     const both = [...shifts, { userId: 'c', creatorIds: ['cole'], occurrenceStart: T0, occurrenceEnd: T0 + 2 * H }];
-    expect(matchSalesToSchedule([sale('s1', 'c', T0 + H)], both).get('s1')).toEqual({ scheduled: ['a', 'c'], offSchedule: false });
+    expect(matchSalesToSchedule([sale('s1', 'c', T0 + H)], both).get('s1')).toEqual({ scheduled: ['a', 'c'], offSchedule: false, differs: false });
   });
 });
 

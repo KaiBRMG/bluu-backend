@@ -1,10 +1,10 @@
 # OnlyMonster
 
-OnlyMonster is Bluu's source of OnlyFans data; it replaced BuddyX, which is retired ([buddyx.md](buddyx.md)). **The migration plan of record is [`onlymonster-migration.md`](../onlymonster-migration.md)**: decisions D1–D15, proposals P1–P7, invariants, phases and gates. This spoke documents **what is built**. It grows phase by phase, and each phase updates it in the same change.
+OnlyMonster is Bluu's source of OnlyFans data; it replaced BuddyX, which is retired ([buddyx.md](buddyx.md)). **The migration plan of record is `onlymonster-migration.md` (removed; in git history before `8700dbc`)**: decisions D1–D15, proposals P1–P7, invariants, phases and gates. This spoke documents **what is built**. It grows phase by phase, and each phase updates it in the same change.
 
 **Status (2026-11-13): Phases 1–5 and 7 are built, and Phase 6 has removed BuddyX's code.** The cutover is set (`ONLYMONSTER_CUTOVER_AT`, 2026-11-06 01:00 SAST). BuddyX's rows before it are frozen pay history. **`config.salesWriteEnabled` was switched on 2026-11-13**: OnlyMonster writes `ca-sales/om-*` for every sale after the cutover, and the shadow rows remain as evidence. The analytics surfaces always read OnlyMonster. See [Switches](#switches) and [What is gated](#what-is-gated-and-on-what).
 
-API spec: [`OnlyMonsterAPI.md`](../OnlyMonsterAPI.md) (om-api-service v0.77.0). Webhooks ([`OnlyMonsterWebhooks.md`](../OnlyMonsterWebhooks.md)) are not used (D14).
+API spec: [`OnlyMonsterAPI.md`](OnlyMonsterAPI.md) (om-api-service v0.77.0). Webhooks ([`OnlyMonsterWebhooks.md`](OnlyMonsterWebhooks.md)) are not used (D14).
 
 ---
 

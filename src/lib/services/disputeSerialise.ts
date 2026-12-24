@@ -164,7 +164,7 @@ function chunk30(values: string[]): string[][] {
  * Only the leftovers are looked up, and by **document id**, so the cost is one
  * `getAll` over the handful of ids that actually missed rather than a second
  * scan of the roster. A sub-account with no photo of its own inherits the
- * parent's, resolved the same way `getAssignableAccounts` does it — otherwise a
+ * parent's, resolved the same way `getCreatorAccounts` does it — otherwise a
  * face that exists everywhere else in the app drops to initials here.
  */
 async function resolveSubAccounts(

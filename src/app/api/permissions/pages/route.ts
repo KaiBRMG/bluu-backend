@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/middleware/withAuth';
 import { getUserById } from '@/lib/services/userService';
 import { getAccessiblePages, recomputeUserPermissions } from '@/lib/services/pageService';
-import { TEAMSPACES, PAGES, getPageDef } from '@/lib/definitions';
+import { TEAMSPACES, getPageDef } from '@/lib/definitions';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
 /**

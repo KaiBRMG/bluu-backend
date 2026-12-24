@@ -166,6 +166,22 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
   ]),
+  {
+    rules: {
+      // React Compiler advice. The compiler is off, and most hits are hooks that
+      // load data on mount: worth reading, not worth failing on.
+      "react-hooks/set-state-in-effect": "warn",
+      "react-hooks/immutability": "warn",
+      "react-hooks/preserve-manual-memoization": "warn",
+      // `{ secret: _secret, ...rest }` is how a field is kept out of a response.
+      "@typescript-eslint/no-unused-vars": ["warn", { ignoreRestSiblings: true }],
+    },
+  },
+  {
+    // Plain Node scripts, run by hand; next.config loads its analyzer the same way.
+    files: ["scripts/**", "next.config.ts"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
   ...finishedRules,
 ]);
 

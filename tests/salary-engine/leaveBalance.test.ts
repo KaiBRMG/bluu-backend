@@ -1,8 +1,8 @@
 /**
  * Leave balances are derived per period from requests (`leaveBalance.ts`).
  *
- * What these pin: a request is charged to the period of the **shift**, not the
- * day it was asked; denied and withdrawn requests give their day back by not
+ * What these pin: an unpaid request is charged to the month it was **asked** in
+ * (the shift's month when that was not recorded), a paid one to the shift's year; denied and withdrawn requests give their day back by not
  * counting; an adjustment applies to its one period only; paid leave is a
  * yearly pot gated on `hasPaidLeave`; and only this month and next can be asked
  * for. The period boundary is the salary clock (Africa/Harare, UTC+2).
@@ -27,15 +27,20 @@ const req = (day: string, status: string, leaveType: 'paid' | 'unpaid' = 'unpaid
 });
 
 describe('periods', () => {
-  test('unpaid is the salary month of the shift, paid its year', () => {
-    expect(leavePeriodOf('unpaid', at('2026-11-03'))).toBe('2026-11');
-    expect(leavePeriodOf('paid', at('2026-11-03'))).toBe('2026');
+  test('unpaid is the salary month it was requested in, paid the year of the shift', () => {
+    const request = { occurrenceStart: at('2027-01-03'), requestedAt: at('2026-12-20') };
+    expect(leavePeriodOf('unpaid', request)).toBe('2026-12');
+    expect(leavePeriodOf('paid', request)).toBe('2027');
+  });
+
+  test('unpaid falls back to the month of the shift when the request has no date', () => {
+    expect(leavePeriodOf('unpaid', { occurrenceStart: at('2026-11-03') })).toBe('2026-11');
   });
 
   test('the boundary is the salary clock, not UTC', () => {
     // 23:30 UTC on 31 Oct is 01:30 on 1 Nov in Harare.
     const lateUtc = Date.parse('2026-10-31T23:30:00Z');
-    expect(leavePeriodOf('unpaid', lateUtc)).toBe('2026-11');
+    expect(leavePeriodOf('unpaid', { occurrenceStart: at('2026-12-05'), requestedAt: lateUtc })).toBe('2026-11');
   });
 });
 
@@ -54,10 +59,10 @@ describe('computeLeaveBalance', () => {
     expect(b.remaining).toBe(DEFAULT_UNPAID_LEAVE_PER_MONTH - 2);
   });
 
-  test('a request for next month spends next month, not this one', () => {
-    const requests = [req('2026-11-12', 'pending')];
-    expect(computeLeaveBalance(user, requests, 'unpaid', '2026-10').used).toBe(0);
-    expect(computeLeaveBalance(user, requests, 'unpaid', '2026-11').used).toBe(1);
+  test('unpaid leave asked for next month spends this month, when it was asked', () => {
+    const requests = [{ ...req('2026-11-12', 'pending'), requestedAt: at('2026-10-20') }];
+    expect(computeLeaveBalance(user, requests, 'unpaid', '2026-10').used).toBe(1);
+    expect(computeLeaveBalance(user, requests, 'unpaid', '2026-11').used).toBe(0);
   });
 
   test('nothing carries over: an unused month leaves the next at its allowance', () => {

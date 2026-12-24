@@ -257,19 +257,3 @@ export function getFlagEmoji(countryCode: string): string {
     .map(char => 127397 + char.charCodeAt(0));
   return String.fromCodePoint(...codePoints);
 }
-
-/**
- * First country carrying this dial code.
- *
- * Ambiguous by nature — `+1` is the whole North American Numbering Plan and `+7`
- * covers Russia and Kazakhstan — so this resolves a *representative* country,
- * never "the" country. Where the specific country matters, key off `code`.
- */
-export function getCountryByDialCode(dialCode: string): CountryCode | undefined {
-  return countryCodes.find(c => c.dialCode === dialCode);
-}
-
-// Get country by code
-export function getCountryByCode(code: string): CountryCode | undefined {
-  return countryCodes.find(c => c.code === code);
-}

@@ -50,7 +50,7 @@ export default async function GoogleAuthPage({
     scope: 'openid email profile',
     access_type: 'offline',
     prompt: RE_CONSENT_MODES.has(mode ?? '') ? 'select_account consent' : 'select_account',
-    // No `hd` — see /api/auth/google-url. Access is decided by our allowlist.
+    // No `hd` — the company-domain restriction is gone. Access is decided by our allowlist.
   });
 
   const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;

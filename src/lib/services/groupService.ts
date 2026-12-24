@@ -1,5 +1,5 @@
 import { adminDb } from '../firebase-admin';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, type DocumentData } from 'firebase-admin/firestore';
 
 const DEFAULT_GROUPS = [
   {
@@ -70,15 +70,7 @@ export async function ensureDefaultGroups(): Promise<void> {
 /**
  * Gets all groups.
  */
-export async function getAllGroups(): Promise<any[]> {
+export async function getAllGroups(): Promise<DocumentData[]> {
   const snapshot = await adminDb.collection('groups').limit(200).get();
   return snapshot.docs.map(doc => doc.data());
-}
-
-/**
- * Gets group by ID.
- */
-export async function getGroupById(groupId: string): Promise<any> {
-  const doc = await adminDb.collection('groups').doc(groupId).get();
-  return doc.exists ? doc.data() : null;
 }

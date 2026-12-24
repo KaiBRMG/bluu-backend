@@ -36,7 +36,7 @@ export const PUT = withAuth(async (
     // Validate group slugs exist
     if (permissions.groups && typeof permissions.groups === 'object') {
       const existingGroups = await getAllGroups();
-      const validGroupIds = new Set(existingGroups.map((g: any) => g.id));
+      const validGroupIds = new Set(existingGroups.map(g => g.id));
 
       for (const groupId of Object.keys(permissions.groups)) {
         if (!validGroupIds.has(groupId)) {

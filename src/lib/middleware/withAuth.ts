@@ -4,9 +4,9 @@ import { getUserById } from '@/lib/services/userService';
 import { holdsAnyPage, isAccessBlocked, isFreelancer } from '@/lib/userAccess';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
-export type AuthedHandler<TParams = undefined> = TParams extends undefined
-  ? (req: NextRequest, token: DecodedIdToken) => Promise<NextResponse>
-  : (req: NextRequest, token: DecodedIdToken, params: Promise<TParams>) => Promise<NextResponse>;
+/** What both overloads accept. `params` is typed by the overload the route matched. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AuthedHandler = (req: NextRequest, token: DecodedIdToken, params?: any) => Promise<NextResponse>;
 
 /**
  * The refusal for a valid token that is not an active employee. Same body and
@@ -67,7 +67,7 @@ export function withAuth<TParams>(
   options?: WithAuthOptions,
 ): (req: NextRequest, context: { params: Promise<TParams> }) => Promise<NextResponse>;
 
-export function withAuth(handler: Function, options: WithAuthOptions = {}) {
+export function withAuth(handler: AuthedHandler, options: WithAuthOptions = {}) {
   return async (req: NextRequest, context?: { params: unknown }) => {
     const authHeader = req.headers.get('authorization');
     if (!authHeader?.startsWith('Bearer ')) {

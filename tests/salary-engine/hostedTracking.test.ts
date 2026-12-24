@@ -59,15 +59,14 @@ describe('resumeSessionIdOf', () => {
 
 describe('shell services switch', () => {
   const cohort = { tracking: { allUsers: false, uids: ['u1'], groups: ['CA'] } };
-  it('ships off for everyone', () => {
-    expect(SHELL_SERVICES.tracking).toEqual({ allUsers: false, uids: [], groups: [] });
-  });
+  // Never the live lists: those change with every step of the rollout.
+  const nobody = { allUsers: false, uids: [], groups: [] };
   it('matches a uid or a group, and nobody unidentified', () => {
     expect(resolveShellConfigFor({ uid: 'u1', groups: [] }, cohort).services.tracking).toBe(true);
     expect(resolveShellConfigFor({ uid: 'u2', groups: ['CA'] }, cohort).services.tracking).toBe(true);
     expect(resolveShellConfigFor({ uid: 'u2', groups: ['SMM'] }, cohort).services.tracking).toBe(false);
     expect(resolveShellConfigFor(null, cohort).services.tracking).toBe(false);
-    expect(resolveShellConfigFor({ uid: 'u1', groups: ['admin'] })).toMatchObject({ sidebar: false, maxTabs: 1 });
+    expect(resolveShellConfigFor({ uid: 'u1', groups: [] }, cohort, nobody)).toMatchObject({ sidebar: false, maxTabs: 1 });
   });
 
   it('gives someone with tabs the sidebar and every hosted service', () => {

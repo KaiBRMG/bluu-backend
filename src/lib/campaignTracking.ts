@@ -1,4 +1,3 @@
-import type { Timestamp } from '@/types/firestore';
 import type { AccountPlatform } from './creators/accountPlatform';
 
 export type CRStatus = 'Awaiting Approval' | 'In Progress' | 'Rejected' | 'Completed' | 'Archived';
@@ -8,8 +7,6 @@ export type CallType = 'Clean Video' | 'Clean Voice' | 'NSFW Video' | 'NSFW Voic
 
 // The three campaign-only types (no approval workflow, no CR code)
 export const CAMPAIGN_TYPES = ['BFE', 'Hubby', 'VIP'] as const;
-export type CampaignType = (typeof CAMPAIGN_TYPES)[number];
-
 export interface CampaignEntry {
   id: string;
   CR: string;
@@ -56,13 +53,6 @@ export interface CampaignEntry {
   originalAmountPaid?: number | null;
 }
 
-export interface CampaignEntryFirestore extends Omit<CampaignEntry, 'id' | 'createdTime' | 'lastEditedTime' | 'dueDate'> {
-  createdTime: Timestamp;
-  lastEditedTime: Timestamp;
-  dueDate?: string | null;
-  dueDateTimezone?: string | null;
-}
-
 export const STATUS_COLORS: Record<CRStatus, string> = {
   'Awaiting Approval': 'text-orange-400 bg-orange-500/10',
   'Rejected': 'text-red-400 bg-red-500/10',
@@ -79,24 +69,6 @@ export const STATUS_DOT: Record<CRStatus, string> = {
   'Archived': 'bg-zinc-400',
 };
 
-/**
- * The same semantic hues as raw hexes, for the places a Tailwind class cannot
- * reach: an SVG `stroke`/`fill` attribute, a canvas, a chart library prop.
- *
- * These are the `-400` steps `STATUS_COLORS` and `STATUS_DOT` name — one source,
- * three spellings, so a palette change lands everywhere at once. Reach for a
- * class first; this map exists so nobody re-types `#4ade80` into a component
- * (DESIGN.md §2, The Semantic-Only Rule: import them, never re-map inline).
- */
-export const STATUS_HEX = {
-  green: '#4ade80',
-  blue: '#60a5fa',
-  orange: '#fb923c',
-  yellow: '#facc15',
-  red: '#f87171',
-  zinc: '#a1a1aa',
-} as const;
-
 export const STATUS_SORT: Record<CRStatus, number> = {
   'Rejected': 0,
   'Awaiting Approval': 1,
@@ -105,19 +77,8 @@ export const STATUS_SORT: Record<CRStatus, number> = {
   'Archived': 4,
 };
 
-export const PRIORITY_COLORS: Record<CRPriority, string> = {
-  'High': 'text-red-400 bg-red-500/10',
-  'Medium': 'text-yellow-400 bg-yellow-500/10',
-  'Low': 'text-zinc-400 bg-zinc-500/10',
-};
-
 export function formatCR(n: number): string {
   return `CR${String(n).padStart(4, '0')}`;
-}
-
-export function truncate(text: string, limit = 80): string {
-  if (text.length <= limit) return text;
-  return text.slice(0, limit) + '…';
 }
 
 export function formatAmount(n: number): string {
@@ -142,19 +103,6 @@ export function sortByPriority(entries: CampaignEntry[]): CampaignEntry[] {
   });
 }
 
-/** Format a UTC ISO timestamp for display in the given IANA timezone. */
-export function formatInTimezone(isoString: string | null | undefined, timezone: string | null | undefined): string {
-  if (!isoString) return '—';
-  const d = new Date(isoString);
-  if (isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString('en-US', {
-    timeZone: timezone || undefined,
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-}
-
 /** Format a dueDate string ("YYYY-MM-DD" or "YYYY-MM-DDTHH:MM") — no timezone conversion, just pretty-print. */
 export function formatDueDate(dueDate: string | null | undefined): string {
   if (!dueDate) return '—';
@@ -165,37 +113,6 @@ export function formatDueDate(dueDate: string | null | undefined): string {
   if (timePart) return `${dateStr} at ${timePart.substring(0, 5)}`;
   return dateStr;
 }
-
-function _buildTimezoneList(): { label: string; value: string }[] {
-  try {
-    const now = new Date();
-    return Intl.supportedValuesOf('timeZone').map(tz => {
-      let offset = '';
-      try {
-        const parts = new Intl.DateTimeFormat('en', { timeZone: tz, timeZoneName: 'shortOffset' }).formatToParts(now);
-        offset = parts.find(p => p.type === 'timeZoneName')?.value ?? '';
-      } catch {
-        // leave offset blank
-      }
-      const label = offset ? `${tz.replace(/_/g, ' ')} (${offset})` : tz.replace(/_/g, ' ');
-      return { value: tz, label };
-    });
-  } catch {
-    return [
-      { label: 'UTC', value: 'UTC' },
-      { label: 'Eastern Time (America/New_York)', value: 'America/New_York' },
-      { label: 'Central Time (America/Chicago)', value: 'America/Chicago' },
-      { label: 'Mountain Time (America/Denver)', value: 'America/Denver' },
-      { label: 'Pacific Time (America/Los_Angeles)', value: 'America/Los_Angeles' },
-      { label: 'London (Europe/London)', value: 'Europe/London' },
-      { label: 'Paris (Europe/Paris)', value: 'Europe/Paris' },
-      { label: 'Tokyo (Asia/Tokyo)', value: 'Asia/Tokyo' },
-      { label: 'Sydney (Australia/Sydney)', value: 'Australia/Sydney' },
-    ];
-  }
-}
-
-export const COMMON_TIMEZONES = _buildTimezoneList();
 
 export interface Creator {
   /**
@@ -293,4 +210,3 @@ export function firestoreToEntry(id: string, data: Record<string, unknown>): Cam
     accountPlatform: (data.accountPlatform as AccountPlatform | null | undefined) ?? null,
   };
 }
-

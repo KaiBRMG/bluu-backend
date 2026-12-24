@@ -40,7 +40,3 @@ export function absoluteDateTime(iso: string): string {
 export function wordCount(text: string): number {
   return (text.match(/\S+/g) ?? []).length;
 }
-
-export function pluralise(n: number, singular: string, plural = `${singular}s`): string {
-  return `${n} ${n === 1 ? singular : plural}`;
-}

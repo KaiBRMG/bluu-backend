@@ -51,7 +51,7 @@ export const GET = withAuth(async (request: NextRequest, token: DecodedIdToken) 
       // Only the three fields the table renders: the label, the id it toggles
       // on, and the level it sorts by. Drops `members`, `description`,
       // `isDefault` and `createdAt`.
-      groups: groups.map((g: { id: string; name: string; level: number }) => ({
+      groups: groups.map(g => ({
         id: g.id,
         name: g.name,
         level: g.level,

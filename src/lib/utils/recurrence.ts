@@ -97,7 +97,6 @@ function* generateCandidateDates(
   rule: ShiftRecurrence,
   fromDateStr: string,            // window start (inclusive)
   toDateStr: string,              // window end (exclusive)
-  tz: string,
 ): Generator<string> {
   // endDate is stored as UTC midnight of the local date string (same convention as overrideDate),
   // so extract it using 'UTC' — not the employee's timezone — to get back the original date string.
@@ -142,7 +141,6 @@ function* generateCandidateDates(
     const originDow = new Date(Date.UTC(oy, om - 1, od)).getUTCDay();
     // Start from the Monday of the origin week (Sunday=0, so Monday offset = (dow+6)%7)
     let weekMonday = addCalendarDays(originDateStr, -((originDow + 6) % 7));
-    let cycleCount = 0;
 
     while (true) {
       for (const dow of days) {
@@ -160,7 +158,6 @@ function* generateCandidateDates(
         yield candidate;
         emitted++;
       }
-      cycleCount++;
       weekMonday = addCalendarDays(weekMonday, rule.interval * 7);
       if (endDateStr && weekMonday > endDateStr) return;
       if (emitted >= maxCount) return;
@@ -242,7 +239,7 @@ function firstCandidateWhere(root: SplittableRoot, isSplit: (date: string) => bo
   const tz = root.userTimezone || 'UTC';
   const origin = toLocalDateStr(root.startTimeMs, tz);
   let before = 0;
-  for (const date of generateCandidateDates(origin, root.recurrence, origin, '9999-12-31', tz)) {
+  for (const date of generateCandidateDates(origin, root.recurrence, origin, '9999-12-31')) {
     if (isSplit(date)) {
       const start = wallClockToUtcMs(date, root.wallClockStart, tz);
       const end = wallClockToUtcMs(date, root.wallClockEnd, tz);
@@ -369,7 +366,6 @@ export function expandShiftsForWindow(
       root.recurrence,
       localWindowFrom,
       localWindowTo,
-      tz,
     )) {
       const suppressKey = `${root.shiftId}:${candidateDate}`;
       if (suppressedDates.has(suppressKey)) continue;

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adminAuth, adminDb } from '@/lib/firebase-admin';
 import type { DecodedIdToken } from 'firebase-admin/auth';
+import type { AuthedHandler } from './withAuth';
 
 /**
  * Wraps a route handler with Firebase token verification for creator portal API routes.
@@ -43,7 +44,7 @@ export function withCreatorAuth<TParams>(
   handler: (req: NextRequest, token: DecodedIdToken, params: Promise<TParams>) => Promise<NextResponse>
 ): (req: NextRequest, context: { params: Promise<TParams> }) => Promise<NextResponse>;
 
-export function withCreatorAuth(handler: Function) {
+export function withCreatorAuth(handler: AuthedHandler) {
   return async (req: NextRequest, context?: { params: unknown }) => {
     const authHeader = req.headers.get('authorization');
     if (!authHeader?.startsWith('Bearer ')) {

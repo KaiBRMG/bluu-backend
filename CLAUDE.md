@@ -68,22 +68,23 @@ This file guides Claude Code (claude.ai/code) when working in this repository. I
  window (spawned)   │                                               │   (NO TimeTrackingProvider)
                     └───────────────────────────────────────────────┘   satellite prefixes in main.js
                     ┌───────────────────────────────────────────────┐
- Main window     ─►  Embed bar (no route)                        ─► build 1.2.0+: back, forward, reload,
- (main.js only)                                                        tabs (one, until step 9), version. A
+ Main window     ─►  Embed bar (no route)                        ─► build 2.0.0+: back, forward, reload,
+ (main.js only)                                                        tabs (up to ten), version. A
                                                                         local view above the page, which is now
                                                                         a view too: `mainWindow` has no
                                                                         webContents. A third view, the SIDEBAR,
-                                                                        is built and OFF (SHELL_SIDEBAR): the
-                                                                        page fills it — see electron.md
- Hidden window   ─►│  Service host      /shell/host                │─► one per machine, build 1.1.0+, OFF
- (main.js only)     └───────────────────────────────────────────────┘   until shellServicesConfig.ts names
-                                                                        someone. Runs time tracking for every
+                                                                        replaces the page's own for whoever
+                                                                        shellServicesConfig.ts gives tabs
+                                                                        — see electron.md
+ Hidden window   ─►│  Service host      /shell/host                │─► one per machine, build 2.0.0+, only
+ (main.js only)     └───────────────────────────────────────────────┘   for whoever shellServicesConfig.ts
+                                                                        names. Runs time tracking for every
                                                                         page; the shell's broker decides page
                                                                         or host — see electron.md
                     ┌───────────────────────────────────────────────┐
  Native surface  ─►│  Session timer widget (no route)              │─► mac: tray title
  (main.js only)     └───────────────────────────────────────────────┘   win: docked HUD
- Local window    ─►  Update window (no route)                   ─► build 1.2.0+: update progress, over
+ Local window    ─►  Update window (no route)                   ─► build 2.0.0+: update progress, over
  (main.js only)                                                        the page's own blocking dialog
                                                                         — see electron.md
                     ┌───────────────────────────────────────────────┐

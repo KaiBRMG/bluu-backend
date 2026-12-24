@@ -172,23 +172,12 @@ export const PAGES: PageDef[] = [
 
 ];
 
-export function getTeamspace(id: string): TeamspaceDef | undefined {
-  return TEAMSPACES.find(ts => ts.id === id);
-}
-
 export function getPagesByTeamspace(teamspaceId: string): PageDef[] {
   return PAGES.filter(p => p.teamspaceId === teamspaceId).sort((a, b) => a.order - b.order);
 }
 
 export function getPageDef(pageId: string): PageDef | undefined {
   return PAGES.find(p => p.pageId === pageId);
-}
-
-/**
- * The sub-items of a page, in order. See `PageDef.parentPageId`.
- */
-export function getChildPages(pageId: string): PageDef[] {
-  return PAGES.filter(p => p.parentPageId === pageId).sort((a, b) => a.order - b.order);
 }
 
 /** A page that is a destination — i.e. everything the sidebar should render. */

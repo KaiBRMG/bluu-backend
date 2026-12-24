@@ -75,8 +75,3 @@ export function useSmmAccountResolve(
 
   return { checking, resolution };
 }
-
-/** Drop cached resolutions — call after accounts are assigned/edited. */
-export function invalidateAccountResolve(): void {
-  cache.clear();
-}

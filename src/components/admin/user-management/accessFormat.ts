@@ -48,6 +48,3 @@ export function endDateInfo(user: Pick<AdminFullUser, 'accessExpiresAt'>, timezo
   if (days <= 7) return { label: `Ends in ${days} days`, tone: 'warn' };
   return { label: `Ends ${formatDay(ms, timezone)}`, tone: 'neutral' };
 }
-
-export const endDateLabel = (user: Pick<AdminFullUser, 'accessExpiresAt'>, timezone: string): string | null =>
-  endDateInfo(user, timezone)?.label ?? null;

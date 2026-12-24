@@ -88,6 +88,7 @@ function SignOutButton() {
     // stuck effect, a wedged provider, or a permanently-null `userData` in the
     // onboarding flow cannot keep the user pinned to this screen. Signed out,
     // AuthWrapper renders Login.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign('/');
   };
 

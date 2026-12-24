@@ -916,14 +916,6 @@ export async function selectPostsForRefreshAll(): Promise<GrowthPost[]> {
   return postsToRefresh(snap.docs.map((doc) => serializeGrowthPost(doc)), Date.now());
 }
 
-/** Index a batch of already-loaded posts for `recordPostReadings`. */
-export function readingsFrom(
-  posts: ScrapedPost[],
-  existingById: Map<string, GrowthPost>,
-): PostReading[] {
-  return posts.map((post) => ({ post, existing: existingById.get(post.tweetId) ?? null }));
-}
-
 /** Access gate — the same single tier the rest of Growth Tracking uses. */
 export { checkGrowthAccess } from '@/lib/services/growthTrackingService';
 

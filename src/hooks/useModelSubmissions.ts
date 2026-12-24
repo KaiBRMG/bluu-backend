@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuthFetch } from '@/hooks/useAuthFetch';
-import { getCache, invalidateCache, setCache } from '@/lib/queryCache';
+import { getCache, setCache } from '@/lib/queryCache';
 import type {
   ModelSubmissionDetail,
   ModelSubmissionSummary,
@@ -194,10 +194,4 @@ export function useSubmissionDetail(id: string | null) {
   }, [id, authFetch]);
 
   return { detail, loading };
-}
-
-/** Drops every cached copy. Call after anything that invalidates the queue. */
-export function clearModelSubmissionCache(): void {
-  invalidateCache(LIST_CACHE_KEY);
-  detailCache.clear();
 }

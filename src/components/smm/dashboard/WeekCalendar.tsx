@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import {
-  addDays, addWeeks, endOfWeek, format, isSameDay, isToday, startOfWeek,
+  addDays, addWeeks, endOfWeek, format, isToday, startOfWeek,
 } from 'date-fns';
 import { ChevronLeftIcon, ChevronRightIcon, ListIcon, PlusIcon } from 'lucide-react';
 import { Button, Skeleton } from '@heroui/react';
@@ -171,8 +171,4 @@ export function WeekCalendar({
 export function weekRange(anchor: Date): { start: Date; end: Date } {
   const start = startOfWeek(anchor, WEEK_OPTS);
   return { start, end: endOfWeek(anchor, WEEK_OPTS) };
-}
-
-export function sameWeek(a: Date, b: Date): boolean {
-  return isSameDay(startOfWeek(a, WEEK_OPTS), startOfWeek(b, WEEK_OPTS));
 }

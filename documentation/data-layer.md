@@ -23,13 +23,11 @@
 | `permissionResolver.ts` | Resolves groups/users → `permittedPageIds` | denormalizes onto user docs |
 | `groupService.ts` | Group membership | admin claim refresh on membership change |
 | `activeSessionService.ts` | `active_sessions/{userId}` presence docs | see [time-tracking.md](time-tracking.md) |
-| `timeEntryService.ts` | `time_entries` ledger | written at clock-out |
 | `screenshotService.ts` | Screenshot metadata + Storage paths | |
 | `shiftService.ts` | Shift definitions | |
 | `campaignTrackingService.ts` | `campaign-tracking` reads/writes | see [campaign-tracking.md](campaign-tracking.md) |
 | `resourceService.ts` | `app-resources` reads/writes | see [resources.md](resources.md) |
 | `promptLibraryService.ts` | `prompt-library` reads/writes + version transactions | 60s cache; see [prompt-library.md](prompt-library.md) |
-| `teamspaceService.ts` | Teamspace data | |
 | `smmService.ts` | SMM access gates, current round, link-usage lookup, serializers | see [smm-portal.md](smm-portal.md) |
 
 ---
@@ -52,7 +50,7 @@
 
 **Caching pattern (sessionStorage hooks):** versioned key + 5-min TTL, mirrored across `useCreators` / `useResources` / `useBasicUsers`. Reuse this pattern for new reference-data hooks rather than fetching in components.
 
-**Reload is the refresh.** Pages carry no refresh button: Reload in the desktop shell's bar is the only one. `sessionStorage` survives a reload, so `getCache` / `getCacheEntry` treat anything cached before one as expired. A new cached hook must go through `queryCache` to get this, and must not also let the browser cache the response, or Reload shows old figures. Three kinds of button stay: **Retry** on a failed load, a button that makes the server fetch from a provider (OnlyMonster sync, Growth Tracking's *Refresh now*), and the GoLogin window's Refresh, because that window has no bar.
+**Reload is the refresh.** Pages carry no refresh button: Reload in the desktop shell's bar is the only one. `sessionStorage` survives a reload, so `getCache` treats anything cached before one as expired. A new cached hook must go through `queryCache` to get this, and must not also let the browser cache the response, or Reload shows old figures. Three kinds of button stay: **Retry** on a failed load, a button that makes the server fetch from a provider (OnlyMonster sync, Growth Tracking's *Refresh now*), and the GoLogin window's Refresh, because that window has no bar.
 
 ---
 

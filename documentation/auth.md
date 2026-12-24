@@ -9,7 +9,6 @@
 | `src/middleware.ts` | Edge middleware: blocks non-Electron browser access |
 | `src/app/auth/google/` | Server component: builds OAuth URL, redirects to Google |
 | `src/app/auth/callback/` | Client component: hands `code` back to Electron via deep link |
-| `src/app/api/auth/google-url/route.ts` | Generates OAuth URL (for Electron direct use) |
 | `src/app/api/auth/exchange-code/route.ts` | Code → Firebase custom token, sets claims, **enforces the allowlist** |
 | `src/app/api/auth/migrate-email/route.ts` | One-time company → personal email switch |
 | `src/app/api/admin/users/route.ts` (POST) | **Registration** — the only path that creates a user |
@@ -149,7 +148,7 @@ bluu://callback?code=...   ── hands code back to Electron ──►  Electro
 ```
 
 **API routes:**
-- `/api/auth/google-url` — generates OAuth URL (used by Electron directly; `/auth/google` builds its own URL server-side). Neither sets `hd` any more.
+- `/auth/google` (a page, not an API route) builds the OAuth URL server-side. It no longer sets `hd`.
 - `/api/auth/exchange-code` — exchanges code for a Firebase custom token, **enforces the allowlist**, sets custom claims, records the login, and (in `after()`, best-effort) **emails the user a sign-in alert** at the address they signed in with — time in their timezone, device label, approximate location and IP from Vercel's edge headers, and a **Report** button for a sign-in that wasn't them. See [creator-onboarding.md](creator-onboarding.md#every-automated-email).
 
 ### The allowlist (the authorisation gate)

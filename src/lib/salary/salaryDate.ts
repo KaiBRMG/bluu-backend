@@ -65,11 +65,6 @@ export function dayKeyToStartMs(day: SalaryDayKey): number {
   return Date.UTC(year, month - 1, date) - OFFSET_MS;
 }
 
-/** UTC instant at which this salary day ends, exclusive. */
-export function dayKeyToEndMs(day: SalaryDayKey): number {
-  return dayKeyToStartMs(day) + MS_PER_DAY;
-}
-
 /** `[startMs, endMs)` covering one salary day. */
 export function dayKeyRange(day: SalaryDayKey): [number, number] {
   const start = dayKeyToStartMs(day);

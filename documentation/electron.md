@@ -242,7 +242,7 @@ One 44px row of the shell's own chrome at the top of the **main window** (build 
 **Rules.**
 
 - **One tab, until a page says otherwise.** `shellTabs.setMode({ maxTabs })` raises the limit, so allowing a second tab is a web change. Even then none opens unless the host runs time tracking, and a hosted service stays in the host while several tabs are open, because each page would otherwise run its own copy.
-- **Who may have tabs is `SHELL_TABS`** in [`shellServicesConfig.ts`](../src/lib/shellServicesConfig.ts), **off for everyone in production, on for everyone under `npm run dev`** (`/api/shell/config`). It turns on the shell's sidebar and every hosted service for that person too, so no tab runs its own copy. `AuthWrapper` reads it on every page load and sends `maxTabs`.
+- **Who may have tabs is `SHELL_TABS`** in [`shellServicesConfig.ts`](../src/lib/shellServicesConfig.ts), **a rollout list in production, on for everyone under `npm run dev`** (`/api/shell/config`). It turns on the shell's sidebar and every hosted service for that person too, so no tab runs its own copy. `AuthWrapper` reads it on every page load and sends `maxTabs`.
 - **Go anywhere in the app through [`openPage`](../src/lib/openPage.ts)** from the sidebar, *Go to*, a notification or a deep link: it switches to the page's tab, opens one, or navigates here when there are no tabs. `exact` also moves a tab that is already open to the address, for a notification about one request. A link inside a page stays a plain link and navigates its own tab.
 - **`Cmd/Ctrl`+click in the sidebar always opens a new tab**, in front, even when the page already has one. With a page open twice, a plain click stays on the one in front, or goes to the one used last. Both return at the next launch. While a second tab is not allowed it is a plain click.
 - **Sign-in shows no bar**, only the empty strip that moves the window; onboarding shows the controls and one tab that cannot be closed. `AuthWrapper` reports this. A web version that never reports gets the full bar.
@@ -265,7 +265,7 @@ One 44px row of the shell's own chrome at the top of the **main window** (build 
 
 ## The shell's sidebar
 
-The sidebar as a view of its own, left of the page and under the bar, so a page that reloads, crashes or is offline leaves it standing. **Off for everyone** until `SHELL_SIDEBAR` in [`shellServicesConfig.ts`](../src/lib/shellServicesConfig.ts) names someone; it needs a shell with `electronAPI.shellSidebar`. A browser, an older shell and anyone outside the switch get the page's own [`AppSidebar`](../src/components/frame/AppSidebar.tsx).
+The sidebar as a view of its own, left of the page and under the bar, so a page that reloads, crashes or is offline leaves it standing. It is on for whoever `SHELL_SIDEBAR` or `SHELL_TABS` names in [`shellServicesConfig.ts`](../src/lib/shellServicesConfig.ts); it needs a shell with `electronAPI.shellSidebar`. A browser, an older shell and anyone outside the switch get the page's own [`AppSidebar`](../src/components/frame/AppSidebar.tsx).
 
 | Piece | Job |
 |---|---|

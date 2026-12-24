@@ -247,11 +247,6 @@ export async function releaseOccurrenceForCoverage(params: {
   };
 }
 
-/** The day key an occurrence belongs to — exported so callers can label a release. */
-export function occurrenceDayKey(occurrenceStart: number): string {
-  return toDayKey(occurrenceStart);
-}
-
 /** Re-exported for callers that need to build a Timestamp without importing firestore. */
 export { Timestamp };
 
