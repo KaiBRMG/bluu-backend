@@ -65,7 +65,9 @@ export function SubmissionCard({ submission, onOpen, onSetStatus }: {
       <div className="flex flex-col gap-3 p-4">
         <div className="min-w-0">
           <p className="flex items-baseline gap-1.5">
-            <Link onPress={onOpen} className="truncate text-sm font-semibold text-foreground">{name}</Link>
+            <Link onPress={onOpen} className="min-w-0 text-sm font-semibold text-foreground">
+              <span className="truncate">{name}</span>
+            </Link>
             <span className="text-sm tabular-nums text-muted">{submission.age}</span>
           </p>
           <p className="truncate text-xs text-muted">{submission.city}, {submission.country}</p>

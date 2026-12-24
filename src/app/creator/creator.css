@@ -11,6 +11,15 @@
  * gates visibility on a transition.
  */
 
+/* ── Touch targets ─────────────────────────────────────────────────────────────
+ * HeroUI draws a toast's close button at 20px; this makes the target 44px. */
+
+.toast__close-button::before {
+  content: "";
+  position: absolute;
+  inset: -0.75rem;
+}
+
 /* ── The completion seal ───────────────────────────────────────────────────────
  * The portal's ONE authored moment. A creator's whole reason for opening this
  * app is to finish something, so finishing is the beat that gets the motion
