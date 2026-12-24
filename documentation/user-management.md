@@ -118,7 +118,7 @@ The Time Tracking switch writes the whole `time-tracking` permission map back, s
 | `src/hooks/useAdminUsers.ts` | `/api/admin/users` — user management (incl. archived) |
 | `src/hooks/useDisputesData.ts` | `/api/disputes/users` — filters archived server-side |
 | `src/components/DeletedUser.tsx` | Renders italic *Deleted User* + `resolveUserName(uid, names)` |
-| `src/components/people/UserAvatar.tsx` | The avatar renderer for finished pages (rule 7) |
+| `src/components/people/UserAvatar.tsx` | The avatar renderer (rule 7) |
 | `src/components/pickers/TokenPicker.tsx` | The one picker for people, creators, groups and labels (`DESIGN.md`, Token Picker). Hands its choice over once, on close |
 | `src/components/people/PersonPicker.tsx` | `TokenPicker` with faces; searches name and email |
 | `src/components/people/UserAvatarStack.tsx` | Several people as overlapping avatars with a `+N` (Sharing → Individuals) |
@@ -257,7 +257,7 @@ Internal names live on `users/{uid}` as `displayName` (+ `firstName` / `lastName
 
 ## 4. Profile Pictures
 
-- **RULE:** Render a person through `src/components/people/UserAvatar.tsx` (HeroUI `Avatar`) in finished code; a page not yet redesigned keeps `src/components/ui/avatar.tsx` (`Avatar`, `AvatarImage`, `AvatarFallback`) until its v2.0 phase. **Never** a plain `<img>` for avatars.
+- **RULE:** Render a person through `src/components/people/UserAvatar.tsx` (HeroUI `Avatar`). **Never** a plain `<img>` for avatars.
 - Creator `photoURL` **and `photoThumb`** are included in `useCreators` and `/api/creators` output. `photoThumb` is a 64px WebP `data:` URI and is what avatars actually render — `photoURL` is the 256px fallback. See [ca-salary.md §11b](ca-salary.md#11b-creator-avatars-format-caching-and-render-cost).
 - `DisputeDocument` carries `creatorPhotoURL`, `createdByPhotoURL`, `assignedToPhotoURL` — all resolved server-side in `/api/disputes/route.ts`.
 

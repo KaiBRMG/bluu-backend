@@ -918,7 +918,7 @@ Once the controls are ours, **playback speed is a control** (`SNIP_PLAYBACK_RATE
 
 **The accessibility the UA sheet gave away for free is re-paid explicitly**, because that was the real cost of leaving it. Every control is a real `Button` with a label; the scrubber and the volume are HeroUI `Slider`s that speak seconds and percent; and the surface takes the usual player keys (space/k, ←/→, m, f), which it has to, because a `<video>` without `controls` is not focusable and the UA's own key handling left with the chrome.
 
-**`thumbProps` on `Slider` exists for this.** Radix puts `role="slider"` on the **Thumb**, so an `aria-label` spread onto the Root — which is what the shadcn wrapper's `...props` does — never reaches the element a screen reader announces. A video scrubber sitting on top of the picture has nowhere to put an external `<label>`, and `aria-valuetext` matters for the same reason: without it the bar reads "0.4 of 132", a number of nothing.
+**Label the slider's thumb, not only its root.** React Aria puts `role="slider"` on an input inside the thumb, so that is where the accessible name and value text have to land. A video scrubber sitting on top of the picture has nowhere to put an external `<label>`, and without value text the bar reads "0.4 of 132", a number of nothing.
 
 **Scrubbing commits, it does not track.** `onValueChange` moves the bar, `onValueCommit` moves the media. Seeking per pointer-move would be a range request — and therefore a redirect invocation — per pixel dragged.
 

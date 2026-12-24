@@ -172,11 +172,7 @@ The editor (`RichPromptEditor`) is `contentEditable` + `document.execCommand`. D
 
 **Shortcuts:** `Ctrl/⌘+B`, `+I`, `+U`, and `Ctrl/⌘+Shift+8` for the bullet list (the one Docs and Word use). Chromium implements the first three natively inside `contentEditable`, but `onKeyDown` intercepts them anyway so they run through the same path as the toolbar — that is what keeps the buttons' pressed state honest and publishes the draft on the same tick, and it is the only way the list gets a shortcut at all. The digit shortcut is matched on `e.code`, since Shift+8 reports `e.key` as `*`. Each shortcut is in the button's `aria-label`, not only its `title` — a tooltip is unreachable by keyboard, which is exactly the audience.
 
-> **`Ctrl/⌘+B` collides with the sidebar toggle**, which `components/ui/sidebar.tsx` binds on the **window**. That is closed from both ends, and both halves are needed:
-> - the editor calls `stopPropagation()`, which handles the ordinary case but **cannot be relied on alone** — the drawer is a portalled dialog, so the native event does not necessarily bubble through React's root container;
-> - `sidebar.tsx` carries a **local modification** — it ignores a keystroke whose `event.target.isContentEditable` is true, and any already-`defaultPrevented` event. Plain inputs and textareas are deliberately not excluded, so the sidebar shortcut still works from a search box.
->
-> That guard is the general fix, so a future rich-text surface inherits it. **`npx shadcn add sidebar --overwrite` would silently delete it** — it is commented in place as a local modification for that reason.
+> **`Ctrl/⌘+B` also toggles the sidebar.** [`useSidebarShortcut`](../src/components/frame/useSidebarShortcut.ts) stands down in a typing target (`isTypingTarget`), which covers the editor; keep that check, and the editor's `stopPropagation()`.
 
 **The body sets `font-normal` explicitly, and marks render at 900 plus a text-stroke.** `globals.css` sets `body { font-weight: 500 }` app-wide, so prompt text left to inherit reads as already bold and only 500→700 separates it from an actual `<b>`. The editor drops its base to 400 and lifts `b`/`strong` to `font-black` + white. The `-webkit-text-stroke` alongside it is not decoration: Google Sans may ship no 900 face, and a missing weight is silently served as the nearest one available — so `font-black` alone can render identically to `font-bold`. Stroking the glyph thickens it whatever faces exist. Don't remove the `font-normal` as redundant either; it is doing work.
 

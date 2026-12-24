@@ -23,7 +23,7 @@
 | `src/app/api/model-submissions/admin/route.ts` | Review queue (page permission) |
 | `src/app/api/model-submissions/admin/[id]/route.ts` | Full record + approve/reject (page permission) |
 | `src/hooks/useModelSubmissions.ts` | `useModelSubmissions` (queue) + `useSubmissionDetail` (one record) |
-| `src/app/(main)/(app)/creator-portal/model-submissions/` | The review page + `SubmissionCard` / `SubmissionDetail` / `InvitePromptCard` |
+| `src/app/(main)/(app)/creator-portal/model-submissions/` | The review page + `SubmissionCard` / `DecidedTable` / `SubmissionDrawer` / `InvitePromptCard` |
 | `src/middleware.ts` | `/model-submissions` is browser-allowlisted (applicants have no desktop app) |
 | `tests/firestore-rules/firestore-rules.test.ts` | §21 — asserts every path is client-denied |
 
@@ -138,7 +138,7 @@ Translators replace text nodes **in place** (Safari swaps the node, Chrome wraps
 
 [`NoTranslate`](../src/app/model-submissions/_components/NoTranslate.tsx) sets `translate="no"` + `.notranslate` **on `<html>`**, mounted from the route layout and restored on unmount.
 
-- **It has to be `<html>`, not the form.** Radix portals its overlays to `document.body` — a *sibling* of the form, not a descendant — and `translate` is inherited down the tree. Marking the form alone leaves the exact subtree that crashed still translatable.
+- **It has to be `<html>`, not the form.** Overlays are portalled to `document.body` — a *sibling* of the form, not a descendant — and `translate` is inherited down the tree. Marking the form alone leaves the exact subtree that crashed still translatable.
 - **It is route-scoped, not global**, because translation is a real convenience elsewhere in the app. This is the surface where it is both most likely (an international, often non-English-speaking audience) and most costly (one unauthenticated shot at a form with no server-side draft).
 - `<main>` also carries the static pair in both branches, covering the window before hydration runs the effect.
 
@@ -209,15 +209,17 @@ The public endpoints are the main unauthenticated write path in the project (`/t
 
 ## The review page
 
+The page is a queue, then an index. **To review** is a grid of cards, longest waiting first. **Decided** below is a table (All / Approved / Rejected, newest decision first) with who decided, the onboarding email and **Undo**, which returns the record to `new` and clears the review trail. A search box covers names and locations; it and the decision filter live in the address. The full record opens in a right-hand drawer.
+
 Product register, console house style. Cards, not a table, because the decision is photographic.
 
 - **Filter tabs** — New / Approved / Rejected / All, each with a count badge and its status dot. Defaults to **New**: the queue's purpose is the unreviewed pile.
-- **The card is a fixed 9:16 frame** (phone-portrait, matching how these photos are almost always shot). `aspect-ratio` alone only sets a *preferred* size — it does not clamp content, so a tall in-flow image stretches the box and the card resizes as the reviewer pages through photos. Everything inside the frame is therefore `absolute inset-0` (out of flow, so it contributes no height) with `object-cover` doing the crop, and the images carry no intrinsic `width`/`height`. The decision row is pinned to `h-8` in both states so reviewed and unreviewed cards are the same height and grid rows stay level. Anything wider than 9:16 is cropped at the sides here; the uncropped image is one click away in the detail viewer. The same `absolute inset-0` rule applies to the public form's upload tiles.
-- **The card pages photos in place.** Every selfie and body thumbnail travels with the summary, so the common decision ("do the photos work?") never needs the detail view. Approve / Reject sit on the card. Reviewed cards swap the buttons for the reviewer's name and an **Undo** that returns the record to `new` and clears the review trail.
+- **The card is a fixed 9:16 frame** (phone-portrait, matching how these photos are almost always shot). `aspect-ratio` alone only sets a *preferred* size — it does not clamp content, so a tall in-flow image stretches the box and the card resizes as the reviewer pages through photos. Everything inside the frame is therefore `absolute inset-0` (out of flow, so it contributes no height) with `object-cover` doing the crop, and the images carry no intrinsic `width`/`height`. Anything wider than 9:16 is cropped at the sides here; the uncropped image is one click away in the record. The same `absolute inset-0` rule applies to the public form's upload tiles.
+- **The card pages photos in place.** Every selfie and body thumbnail travels with the summary, so the common decision ("do the photos work?") never needs the record. Approve / Reject sit on the card.
 - **Detail dialog** — full record beside a viewer with arrow-key paging and a thumbnail rail. This is the only place the earnings screenshots and contact details appear. Social pages render as one link per platform (stored URLs, so nothing is reconstructed), with a single copy control on the section heading that hands over `socialLinks` as a block; a record from before the per-platform fields falls back to rendering that block as text.
 - **Image strategy** — thumbnails are 480px **WebP**, `loading="lazy"`, `decoding="async"`, with intrinsic `width`/`height` so the grid never shifts. Full-size renders load **only** for the photo being looked at. Opening a record costs one large image, not thirteen.
-- **Copy controls** — every handle and link in the detail view carries a copy button. Handles copy the **resolved URL** (`https://t.me/…`), not the bare handle, so it pastes straight into a browser or a message; social links copy as one block. The icon confirms in place for ~1.6s as well as toasting, so the feedback is where the eye already is.
-- **Approving offers the onboarding email.** An approval raises `InvitePromptCard` (non-modal, never steals focus) asking whether to email the applicant their onboarding link; approved cards carry an **Invite / Invited** action for later or a re-send. The list carries `onboardingInvitedAt` for this. See [creator-onboarding.md](creator-onboarding.md#approval--the-welcome-email).
+- **Copy controls** — every handle and link in the record carries a copy button. Handles copy the **resolved URL** (`https://t.me/…`), not the bare handle, so it pastes straight into a browser or a message; social links copy as one block. The icon confirms in place.
+- **Approving offers the onboarding email.** An approval raises `InvitePromptCard` (non-modal, never steals focus) asking whether to email the applicant their onboarding link; approved rows carry **Email link** / **Emailed {date}** for later or a re-send. The list carries `onboardingInvitedAt` for this. See [creator-onboarding.md](creator-onboarding.md#approval--the-welcome-email).
 - **Status writes are optimistic** — the card flips immediately and rolls back with an error toast if the server refuses. A reviewer moving through a queue should never wait on a round trip.
 
 ### Image caching (why the grid used to flicker)

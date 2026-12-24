@@ -153,7 +153,7 @@ Bluu is a near-black, blue-tinted depth with one azure light in it. Every neutra
 
 People work in this for a whole shift, so the atmosphere stays in the material and out of the way. The frame is thin and never moves, pages follow a small set of fixed patterns, and type is compact and even. Components are soft and solid: filled shapes with generous corners, pill buttons, and few outlines.
 
-The system is HeroUI 3 with a Bluu theme, dark only. This file describes the v2.0 look, taken from finished pages (the `FINISHED` list in `src/eslint.config.mjs`). Pages outside that list, and the Creator Mini App, still show the older look and are not a reference. Colour values are normative in `src/app/globals.css`. Where this file and `REDESIGN.md` §3–§4 disagree, the plan wins.
+The system is HeroUI 3 with a Bluu theme, dark only. Colour values are normative in `src/app/globals.css`. Where this file and `REDESIGN.md` §3–§4 disagree, the plan wins. The Creator Mini App uses the same theme; its own rules (the time axis, shape plus colour, 44px controls) are in `REDESIGN.md` §3.8a.
 
 **Key Characteristics:**
 - One hue for every neutral, one azure accent
@@ -353,5 +353,5 @@ Labels are 12px Muted, grid lines use Separator, and axes have no rules or ticks
 - **Don't** set solid Danger as text; use the soft danger text colour.
 - **Don't** show a failed load as an empty list.
 - **Don't** repeat the page title in the page body, or add a welcome line under it.
-- **Don't** copy styling from a page that is not on the finished list.
+- **Don't** add a palette or hex colour; lint refuses it.
 - **Don't** build a light theme; the light values in the stylesheet are unused.
