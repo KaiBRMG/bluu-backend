@@ -531,7 +531,7 @@ The shell exposes its version so the fleet can be tracked and nudged:
 
 ### Sign-out after a shell update
 
-[`ShellUpdateSignOut`](../src/components/ShellUpdateSignOut.tsx) signs the employee out on the first start after the shell's version changes, clocking out an open shift first. The last version is kept per machine in `localStorage` (`bluu:shell-version`); a machine on 2.0.0 or later with no record counts as just updated. Every release therefore costs everyone who installs it one sign-in.
+[`ShellUpdateSignOut`](../src/components/ShellUpdateSignOut.tsx) signs the employee out on the first start after the shell's version changes, clocking out an open shift first. It waits for `AuthProvider`'s `user` as well as `isHydrating`: with no user yet, time tracking reports a settled "clocked out", so `isHydrating` alone would sign out over an open shift. The last version is kept per machine in `localStorage` (`bluu:shell-version`); a machine on 2.0.0 or later with no record counts as just updated. Every release therefore costs everyone who installs it one sign-in.
 
 ### The v2.0 welcome window
 

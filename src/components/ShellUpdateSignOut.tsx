@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { auth } from '@/firebase-config';
+import { useAuth } from '@/components/AuthProvider';
 import { useTimerStatus } from '@/contexts/TimeTrackingContext';
 import { getAppInfo } from '@/lib/appVersion';
 import { clearPermissionsCache } from '@/lib/permissionsCache';
@@ -22,6 +23,7 @@ const FIRST_TRACKED = '2.0.0';
  * sign-out has happened, so a failure is retried at the next start.
  */
 export default function ShellUpdateSignOut() {
+  const { user } = useAuth();
   const { isHydrating, clockOutAndFlush } = useTimerStatus();
   const doneRef = useRef(false);
 
@@ -40,7 +42,11 @@ export default function ShellUpdateSignOut() {
 
       if (updated && auth.currentUser) {
         // Until then the app does not know of an open shift. Re-runs when it does.
-        if (isHydrating) return;
+        // `user` as well: Firebase has a user before AuthProvider has finished
+        // checking them, and time tracking with no user says "clocked out", not
+        // "hydrating". Signing out there would leave the shift open and fail
+        // AuthProvider's read with "Missing or insufficient permissions".
+        if (!user || isHydrating) return;
         doneRef.current = true;
         try {
           await clockOutAndFlush();
@@ -61,7 +67,7 @@ export default function ShellUpdateSignOut() {
     })();
 
     return () => { cancelled = true; };
-  }, [isHydrating, clockOutAndFlush]);
+  }, [user, isHydrating, clockOutAndFlush]);
 
   return null;
 }
